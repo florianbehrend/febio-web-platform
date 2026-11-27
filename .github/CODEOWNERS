@@ -1,0 +1,4 @@
+# Automatically request a review from these team members on every pull request.
+# The pull request author is never requested. Approval is still governed by the
+# "Protect main" ruleset (1 approval required; code owner review not required).
+* @florianbehrend @codeFromAScheitpost @sienkozuzanna @teoozkaya @NikitasSonis

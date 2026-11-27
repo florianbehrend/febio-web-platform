@@ -38,8 +38,10 @@ on the spec and on reference cases are the evidence that results are correct.
 - Humans MUST review and approve every spec and every plan before implementation starts.
   Agents implement; humans decide.
 - Every pull request MUST additionally be reviewed by a separate reviewer agent that did not
-  write the code. The concrete reviewer tool is decided later
-  (TODO(REVIEWER_AGENT)).
+  write the code. The reviewer agent is Claude Code Review, run automatically on every
+  pull request by the GitHub Action in `.github/workflows/claude-code-review.yml`.
+  GitHub Copilot code review runs as an additional reviewer. Both check pull requests
+  against this constitution.
 
 **Rationale**: Agents produce code quickly but need human direction and independent checks.
 Approval gates on specs and plans, plus independent review, catch errors early, when they are
@@ -105,4 +107,4 @@ documented API lets frontend and agents be developed and tested independently of
 - AGENTS.md provides runtime guidance for coding agents and MUST be consistent with this
   constitution.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-24 | **Last Amended**: 2026-11-24
+**Version**: 1.0.1 | **Ratified**: 2026-11-24 | **Last Amended**: 2026-11-27

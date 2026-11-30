@@ -1,0 +1,246 @@
+# Design contract for the Backend Foundation HTTP API.
+#
+# This file is the design target written before implementation. The source of truth at
+# runtime is the schema FastAPI generates from code, committed as backend/openapi.json
+# (REQ-BF-003). Contract tests in backend/tests/contract/ check that the generated schema
+# provides every path, method, status code and schema field defined here.
+openapi: 3.1.0
+info:
+  title: FEBio Web Platform API
+  version: 0.1.0
+  description: >
+    Backend foundation: health, job submission (dummy job) and job status.
+    All error responses use RFC 9457 Problem Details.
+servers:
+  - url: http://localhost:8000
+    description: Local Docker Compose stack
+tags:
+  - name: health
+  - name: jobs
+
+paths:
+  /api/v1/health:
+    get:
+      tags: [health]
+      operationId: getHealth
+      summary: Report reachability of backend, database, job queue and workers
+      description: >
+        Checks run concurrently with a 1 s timeout each; the response arrives within 2 s
+        (REQ-BF-013). The worker component is informational and does not affect the overall
+        status (REQ-BF-014, REQ-BF-015).
+      responses:
+        "200":
+          description: Backend, database and job queue are reachable.
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthReport" }
+        "503":
+          description: At least one of backend, database or job queue is unreachable.
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthReport" }
+
+  /api/v1/jobs/dummy:
+    post:
+      tags: [jobs]
+      operationId: submitDummyJob
+      summary: Submit a dummy job (development and CI only)
+      description: >
+        Only present while DUMMY_JOBS_ENABLED is true (default). When disabled, this path
+        is absent from the API description and requests receive 404 (REQ-BF-045, REQ-BF-046).
+        The response is returned without waiting for the job to run (REQ-BF-030, REQ-BF-031).
+      parameters:
+        - $ref: "#/components/parameters/X-Request-ID"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DummyJobParams" }
+      responses:
+        "202":
+          description: Job accepted and queued.
+          headers:
+            Location:
+              description: URL of the job resource.
+              schema: { type: string, example: /api/v1/jobs/3f1c9a7e-2b4d-4c55-9d1e-7a0b2f6c8e11 }
+            X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /api/v1/jobs/{job_id}:
+    get:
+      tags: [jobs]
+      operationId: getJob
+      summary: Get a job's status, timestamps and result or error
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/X-Request-ID"
+      responses:
+        "200":
+          description: The job.
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+components:
+  parameters:
+    X-Request-ID:
+      name: X-Request-ID
+      in: header
+      required: false
+      description: >
+        Optional client-supplied request ID (1–128 characters, letters, digits, '-', '_').
+        If absent or invalid, the backend generates one. Echoed in the response.
+      schema: { type: string, maxLength: 128, pattern: "^[A-Za-z0-9_-]{1,128}$" }
+
+  headers:
+    X-Request-ID:
+      description: Request ID used in all log entries for this request (REQ-BF-071).
+      schema: { type: string }
+
+  responses:
+    ValidationError:
+      description: Request input is invalid (REQ-BF-004).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
+    NotFound:
+      description: The resource does not exist (REQ-BF-036).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    ServiceUnavailable:
+      description: A required component (for example the job queue) is unreachable (REQ-BF-037).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    JobStatus:
+      type: string
+      enum: [queued, running, succeeded, failed]
+
+    JobErrorCode:
+      type: string
+      enum: [job_error, timeout, worker_lost]
+
+    Job:
+      type: object
+      required: [job_id, job_type, status, params, created_at]
+      properties:
+        job_id: { type: string, format: uuid }
+        job_type: { type: string, example: dummy }
+        status: { $ref: "#/components/schemas/JobStatus" }
+        params:
+          type: object
+          additionalProperties: true
+          description: Validated input parameters of the job type.
+        result:
+          description: Present only when status is succeeded.
+          oneOf:
+            - { type: object, additionalProperties: true }
+            - { type: "null" }
+        error:
+          description: Present only when status is failed.
+          oneOf:
+            - { $ref: "#/components/schemas/JobError" }
+            - { type: "null" }
+        created_at: { type: string, format: date-time }
+        started_at: { oneOf: [{ type: string, format: date-time }, { type: "null" }] }
+        finished_at: { oneOf: [{ type: string, format: date-time }, { type: "null" }] }
+
+    JobError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { $ref: "#/components/schemas/JobErrorCode" }
+        message: { type: string, example: dummy job failed on request }
+
+    DummyJobParams:
+      type: object
+      additionalProperties: false
+      properties:
+        duration_seconds:
+          type: number
+          minimum: 0
+          maximum: 60
+          default: 5
+          description: How long the dummy job waits before returning (REQ-BF-038).
+        should_fail:
+          type: boolean
+          default: false
+          description: If true, the job fails with a fixed error message (REQ-BF-039).
+
+    ComponentStatus:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
+        detail:
+          type: string
+          description: Short reason when unavailable. Never contains credentials.
+        workers:
+          type: integer
+          minimum: 0
+          description: Worker component only; number of workers that answered.
+
+    HealthReport:
+      type: object
+      required: [status, components, checked_at]
+      properties:
+        status:
+          type: string
+          enum: [ok, unavailable]
+          description: Derived from backend, database and queue only.
+        components:
+          type: object
+          required: [backend, database, queue, worker]
+          properties:
+            backend: { $ref: "#/components/schemas/ComponentStatus" }
+            database: { $ref: "#/components/schemas/ComponentStatus" }
+            queue: { $ref: "#/components/schemas/ComponentStatus" }
+            worker: { $ref: "#/components/schemas/ComponentStatus" }
+        checked_at: { type: string, format: date-time }
+
+    Problem:
+      description: RFC 9457 Problem Details (REQ-BF-005).
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri-reference, example: about:blank }
+        title: { type: string, example: Not Found }
+        status: { type: integer, example: 404 }
+        detail: { type: string, example: Job 3f1c9a7e-2b4d-4c55-9d1e-7a0b2f6c8e11 does not exist. }
+        instance: { type: string, example: /api/v1/jobs/3f1c9a7e-2b4d-4c55-9d1e-7a0b2f6c8e11 }
+        request_id: { type: string }
+
+    ValidationProblem:
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field:
+                    type: string
+                    description: Dotted path to the invalid field, e.g. body.duration_seconds.
+                  message: { type: string }

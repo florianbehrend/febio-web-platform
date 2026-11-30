@@ -1,0 +1,62 @@
+# FEBio Web Platform: Frontend
+
+Angular 22 + Angular Material single-page app. Spec: [`specs/001-frontend-foundation`](../specs/001-frontend-foundation/spec.md). Decision record: [ADR 0001](../docs/adr/0001-frontend-angular-material.md).
+
+## Prerequisites
+
+- Node 26 LTS (see `.nvmrc`), npm 11
+- Docker (for the container image)
+- For the e2e tests, once: `npx playwright install chromium`
+
+## Commands
+
+| Command                           | What it does                                                                                          |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `npm ci`                          | Install dependencies                                                                                  |
+| `npm start`                       | Dev server on http://localhost:4200                                                                   |
+| `npm run build`                   | Production build to `dist/frontend/browser`                                                           |
+| `npm run lint`                    | ESLint (TypeScript + templates, incl. accessibility rules)                                            |
+| `npm run lint:styles`             | Stylelint, plus a self-test proving literal colours are rejected                                      |
+| `npm run format` / `format:check` | Prettier                                                                                              |
+| `npm run typecheck`               | TypeScript, app + specs                                                                               |
+| `npm test`                        | Unit tests (Vitest), watch mode                                                                       |
+| `npm run test:ci`                 | Unit tests once with coverage; **fails below 70 %**                                                   |
+| `npm run e2e`                     | Playwright against the production build: theme behaviour, deep links, axe WCAG 2.1 AA in light + dark |
+| `npm run check`                   | lint + lint:styles + format:check + typecheck + test:ci (the CI gate)                                 |
+
+### Docker
+
+```powershell
+docker build -t febio-frontend .
+docker run --rm -p 8080:8080 febio-frontend
+```
+
+The app is served by unprivileged nginx on port 8080. Every app URL falls back to `index.html`.
+
+## Styling rules (keep the look unified)
+
+The full contract is [`contracts/design-tokens.md`](../specs/001-frontend-foundation/contracts/design-tokens.md). In short:
+
+1. **Use an Angular Material component first.** Build a custom one only when Material has none.
+2. **Colours only from `--mat-sys-*` tokens**, always in pairs (`surface` / `on-surface`, `primary` / `on-primary`, …). Literal colours (hex, named, `rgb()`, …) are allowed only in `src/styles/_theme*.scss`; Stylelint fails anywhere else.
+3. **Spacing** only from `--app-space-1` (4 px) … `--app-space-8` (64 px); layout and z-index from `--app-layout-*` / `--app-z-*` (`src/styles/_tokens.scss`).
+4. **Type** from Material's scale (`font: var(--mat-sys-body-medium)`, `--mat-sys-title-large`, …). Use `var(--app-font-mono)` or `<code>` for numbers, IDs and logs.
+5. **Icons** only from Material Symbols Outlined: `<mat-icon>settings</mat-icon>`.
+6. **Customise Material** via `mat.*-overrides()` in `_theme.scss`, never with `::ng-deep` or Material's internal classes.
+7. **Brand colours**: change the palettes in `src/styles/_theme.scss` (or generate them with `ng generate @angular/material:theme-color`). Nothing else needs to change.
+
+## Theme (light / dark / system)
+
+- `src/app/core/theme/`: `ThemeService` (signals) and `<app-theme-toggle>`.
+- The pre-paint script in `src/index.html` prevents a flash of the wrong theme.
+- The storage key, `<html>` classes and service API are in [`contracts/theme-preference.md`](../specs/001-frontend-foundation/contracts/theme-preference.md).
+
+## Layout
+
+```text
+src/
+├── styles/            # _theme (colours, type), _tokens (spacing, layout), _typography, _base
+├── app/core/theme/    # theme service + toggle
+└── app/pages/         # routed views (theme-demo is TEMPORARY, not-found)
+e2e/                   # Playwright + axe tests
+```

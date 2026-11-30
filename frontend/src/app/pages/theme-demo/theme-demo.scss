@@ -1,0 +1,32 @@
+.intro {
+  margin-block-end: var(--app-space-6);
+
+  h1 {
+    margin: 0 0 var(--app-space-2);
+    font: var(--mat-sys-headline-medium);
+  }
+
+  p {
+    margin: 0;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--app-space-5);
+}
+
+.form {
+  padding-block-start: var(--app-space-4);
+
+  mat-form-field {
+    width: 100%;
+  }
+}
+
+.job-id {
+  margin-block: var(--app-space-4) 0;
+  color: var(--mat-sys-on-surface-variant);
+}

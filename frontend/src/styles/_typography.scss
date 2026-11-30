@@ -1,0 +1,15 @@
+// Typography beyond Material's type scale (REQ-FE-014).
+// The UI typeface (Inter) is set in _theme.scss; this adds the single monospace
+// face for numbers, identifiers and logs.
+:root {
+  --app-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+code,
+kbd,
+samp,
+pre,
+.app-mono {
+  font-family: var(--app-font-mono);
+  font-variant-numeric: tabular-nums;
+}

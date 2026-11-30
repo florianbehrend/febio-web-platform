@@ -1,0 +1,48 @@
+// Single source of truth for colours, type scale and density (REQ-FE-012).
+// Contract: specs/001-frontend-foundation/contracts/design-tokens.md
+// `theme-type: color-scheme` makes Material emit every system colour as a CSS
+// `light-dark()` value. Which side is used is decided only by the `color-scheme`
+// property below (contracts/theme-preference.md):
+//   - no class        -> follows the OS (REQ-FE-001, REQ-FE-002, REQ-FE-008)
+//   - .theme-light    -> light (REQ-FE-004)
+//   - .theme-dark     -> dark  (REQ-FE-004)
+// To adopt brand colours later, run `ng generate @angular/material:theme-color`
+// and swap the palettes below for the generated ones. No other file changes (SC-006).
+@use '@angular/material' as mat;
+
+html {
+  color-scheme: light dark;
+
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$azure-palette,
+        tertiary: mat.$blue-palette,
+        theme-type: color-scheme,
+      ),
+      typography: (
+        plain-family: (
+          'Inter Variable',
+          'Inter',
+          system-ui,
+          sans-serif,
+        ),
+        brand-family: (
+          'Inter Variable',
+          'Inter',
+          system-ui,
+          sans-serif,
+        ),
+      ),
+      density: 0,
+    )
+  );
+
+  &.theme-light {
+    color-scheme: light;
+  }
+
+  &.theme-dark {
+    color-scheme: dark;
+  }
+}

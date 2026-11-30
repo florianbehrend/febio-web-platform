@@ -51,3 +51,9 @@ rules below and name the violated rule in each finding, e.g. "Principle V: ...".
 - Prioritise correctness, security and constitution violations over style.
 - Do not comment on formatting that linters already enforce.
 - Keep each finding short and give a concrete fix where possible.
+
+### When the review runs
+
+Claude Code Review runs once when a pull request is opened, reopened or marked ready for
+review, not on every push. To get another review after new commits, add the label
+`claude-review` to the pull request; it is removed automatically after the review.

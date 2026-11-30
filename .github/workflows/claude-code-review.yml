@@ -27,7 +27,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-      issues: read
+      issues: write # labels on pull requests are issue labels; needed to remove claude-review
       id-token: write
     steps:
       - uses: actions/checkout@v6
@@ -74,9 +74,10 @@ jobs:
             --model claude-opus-5-5
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Read,Grep,Glob"
 
-      # Allow the label to trigger another review later.
+      # Allow the label to trigger another review later. Also covers a label that was added
+      # while the pull request was still a draft (that run was skipped).
       - name: Remove the claude-review label
-        if: always() && github.event.action == 'labeled'
+        if: always() && contains(github.event.pull_request.labels.*.name, 'claude-review')
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh pr edit ${{ github.event.pull_request.number }} --repo ${{ github.repository }} --remove-label claude-review

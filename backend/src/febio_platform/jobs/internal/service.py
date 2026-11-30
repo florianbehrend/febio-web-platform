@@ -98,9 +98,14 @@ def check_queue(timeout_s: float) -> ComponentStatus:
 
 
 def check_workers(timeout_s: float) -> ComponentStatus:
-    """Health probe: number of workers answering a ping (REQ-BF-014, informational)."""
+    """Health probe: is at least one worker answering a ping (REQ-BF-014, informational).
+
+    Celery's ping waits its whole timeout for replies unless ``limit`` is reached, so it
+    stops at the first reply and uses most, not all, of the health timeout. ``workers`` is
+    therefore 0 or 1, not the total number of workers.
+    """
     try:
-        replies = celery_app.control.ping(timeout=timeout_s) or []
+        replies = celery_app.control.ping(timeout=timeout_s * 0.8, limit=1) or []
     except Exception as exc:
         return ComponentStatus(status="unavailable", detail=type(exc).__name__, workers=0)
     if replies:

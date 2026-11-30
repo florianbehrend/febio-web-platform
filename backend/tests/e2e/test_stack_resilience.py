@@ -31,7 +31,8 @@ def test_req_bf_024_sc_005_job_survives_restart() -> None:
     job_id = httpx.post(
         f"{BASE_URL}/api/v1/jobs/dummy", json={"duration_seconds": 0}, timeout=5
     ).json()["job_id"]
-    wait_for(f"/api/v1/jobs/{job_id}", lambda r: r.json()["status"] == "succeeded", 15)
+    # Earlier e2e tests may leave a backlog (the load test queues 20 jobs), so allow for it.
+    wait_for(f"/api/v1/jobs/{job_id}", lambda r: r.json()["status"] == "succeeded", 90)
     compose("restart", "api", "worker")
     _healthy()
     assert _job(job_id)["status"] == "succeeded"

@@ -97,7 +97,7 @@ the reconciler.
 | `components.backend`  | object | `{status: ok}`                                                        |
 | `components.database` | object | `{status: ok \| unavailable, detail?: string}`                        |
 | `components.queue`    | object | `{status: ok \| unavailable, detail?: string}`                        |
-| `components.worker`   | object | `{status: ok \| unavailable, detail?: string, workers?: int}` — informational only |
+| `components.worker`   | object | `{status: ok \| unavailable, detail?: string, workers?: 0 \| 1}` — informational only; 1 if at least one worker answered |
 | `checked_at`          | string | ISO 8601 UTC timestamp                                                |
 
 `detail` gives a short reason (for example `"timeout after 1.0s"`) and never contains

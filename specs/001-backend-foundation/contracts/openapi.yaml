@@ -196,7 +196,9 @@ components:
         workers:
           type: integer
           minimum: 0
-          description: Worker component only; number of workers that answered.
+          description: >
+            Worker component only; 1 if at least one worker answered the ping, else 0.
+            The probe stops at the first reply so it stays within the health timeout.
 
     HealthReport:
       type: object

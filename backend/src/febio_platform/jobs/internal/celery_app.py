@@ -18,6 +18,8 @@ celery_app = Celery("febio_platform", include=["febio_platform.jobs.internal.tas
 
 def configure_celery(settings: Settings) -> Celery:
     """Apply broker URL and the required reliability settings."""
+    # Drop cached connection and producer pools so a changed broker URL takes effect.
+    celery_app.close()
     celery_app.conf.update(
         broker_url=settings.broker_url.get_secret_value(),
         task_acks_late=True,

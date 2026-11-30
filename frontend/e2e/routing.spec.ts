@@ -1,0 +1,22 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('US3: bookmarks and reloads work', () => {
+  test('REQ-FE-010: opening an unknown URL directly shows the app not-found view', async ({
+    page,
+  }) => {
+    const response = await page.goto('/does/not/exist');
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page not found');
+
+    await page.getByRole('link', { name: 'Back to start' }).click();
+    await expect(page).toHaveURL('/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Design foundation');
+  });
+
+  test('REQ-FE-010: reloading a route keeps it', async ({ page }) => {
+    await page.goto('/some/deep/link');
+    await page.reload();
+    await expect(page).toHaveURL('/some/deep/link');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page not found');
+  });
+});

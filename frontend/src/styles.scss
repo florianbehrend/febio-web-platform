@@ -1,0 +1,6 @@
+// Global styles entry point. Fonts and icons are self-hosted via angular.json
+// "styles" (REQ-FE-015). See contracts/design-tokens.md for the styling rules.
+@use 'styles/theme';
+@use 'styles/tokens';
+@use 'styles/typography';
+@use 'styles/base';

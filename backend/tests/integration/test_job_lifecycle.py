@@ -8,12 +8,13 @@ from typing import Any
 import pytest
 from celery.contrib.testing.worker import start_worker
 from fastapi.testclient import TestClient
+from kombu.exceptions import OperationalError
 from sqlalchemy import func, select
 
 from febio_platform.app.main import create_app
 from febio_platform.core.db import session_scope
 from febio_platform.jobs import celery_app
-from febio_platform.jobs.internal import dummy
+from febio_platform.jobs.internal import dummy, service
 from febio_platform.jobs.internal.models import Job
 from tests.conftest import make_settings
 
@@ -94,13 +95,18 @@ def test_req_bf_036_unknown_job_is_404(client: TestClient) -> None:
     assert response.headers["content-type"].startswith("application/problem+json")
 
 
-def test_req_bf_037_queue_down_returns_503_and_leaves_no_row() -> None:
-    client = TestClient(create_app(make_settings(broker_url="redis://127.0.0.1:1/0")))
+def test_req_bf_037_queue_down_returns_503_and_leaves_no_row(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The publish fails as it does when the broker is unreachable. Re-pointing the
+    # process-wide Celery app at a dead broker is unreliable inside one test process; the
+    # real broker outage is covered end to end in tests/e2e/test_stack_resilience.py.
+    def unreachable(*_args: object, **_kwargs: object) -> None:
+        raise OperationalError("broker unreachable")
+
+    monkeypatch.setattr(service.run, "apply_async", unreachable)
     before = _queued_count()
-    try:
-        response = client.post("/api/v1/jobs/dummy", json={})
-    finally:
-        create_app(make_settings())  # restore the real broker for later tests
+    response = client.post("/api/v1/jobs/dummy", json={})
     assert response.status_code == 503
     assert response.headers["content-type"].startswith("application/problem+json")
     assert _queued_count() == before

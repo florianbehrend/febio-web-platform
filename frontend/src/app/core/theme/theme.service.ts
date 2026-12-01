@@ -43,9 +43,10 @@ export class ThemeService {
       destroyRef.onDestroy(() => mql.removeEventListener('change', onOsChange));
     }
 
-    // Other tabs changed the preference.
+    // Other tabs changed the preference. `key === null` means another tab called
+    // localStorage.clear(); newValue is then null, which parses to System (REQ-FE-007).
     const onStorage = (e: StorageEvent) => {
-      if (e.key === THEME_STORAGE_KEY) {
+      if (e.key === THEME_STORAGE_KEY || e.key === null) {
         this.apply(parsePreference(e.newValue));
       }
     };

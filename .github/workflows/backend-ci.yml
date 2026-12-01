@@ -1,6 +1,10 @@
 # Backend quality gates (constitution: Development Workflow; ADR-005; REQ-BF-080)
 name: Backend CI
 
+# The workflow always starts, and a `changes` job decides whether the backend was touched.
+# A path filter under `on:` would skip the whole workflow on frontend-only PRs, and required
+# checks that never report would then block those PRs forever. Jobs skipped by `if:` count as
+# passed for required status checks. The secret scan covers the whole repository and always runs.
 on:
   pull_request:
   push:
@@ -14,8 +18,30 @@ defaults:
     working-directory: backend
 
 jobs:
+  changes:
+    name: Detect backend changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - 'compose.yaml'
+              - '.env.example'
+              - '.github/workflows/backend-ci.yml'
+
   lint:
     name: Lint, types, imports
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,6 +68,8 @@ jobs:
 
   test:
     name: Tests and coverage
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -93,7 +121,8 @@ jobs:
   e2e:
     name: End-to-end (Docker Compose)
     runs-on: ubuntu-latest
-    needs: [lint, test]
+    needs: [changes, lint, test]
+    if: needs.changes.outputs.backend == 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

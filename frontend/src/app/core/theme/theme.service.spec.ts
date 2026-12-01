@@ -139,5 +139,13 @@ describe('ThemeService', () => {
       window.dispatchEvent(new StorageEvent('storage', { key: 'other', newValue: 'light' }));
       expect(s.preference()).toBe('dark');
     });
+
+    it('REQ-FE-007: falls back to "system" when another tab clears all storage (key null)', () => {
+      const s = createService(false);
+      s.setPreference('dark');
+      window.dispatchEvent(new StorageEvent('storage', { key: null, newValue: null }));
+      expect(s.preference()).toBe('system');
+      expect(html.classList.contains('theme-dark')).toBe(false);
+    });
   });
 });

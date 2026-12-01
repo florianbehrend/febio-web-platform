@@ -1,0 +1,165 @@
+"""Celery tasks: the generic job runner and the reconciler (research R7, R8).
+
+``run_job`` and ``reconcile_jobs`` hold the logic and are plain functions so they can be
+tested without a worker. The Celery tasks are thin wrappers.
+"""
+
+import uuid
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import structlog
+from celery import Task
+from celery.exceptions import SoftTimeLimitExceeded
+
+from febio_platform.core.db import session_scope
+from febio_platform.jobs.internal import repository as repo
+from febio_platform.jobs.internal.celery_app import celery_app
+from febio_platform.jobs.internal.registry import JobType, get_job_type
+
+log = structlog.get_logger(__name__)
+
+#: Extra time after max_runtime before the reconciler declares a running job overdue.
+OVERDUE_GRACE_SECONDS = 60
+
+
+def execute_handler(job_type: JobType, params: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Validate stored params with the type's model and call its handler."""
+    return job_type.handler(job_type.params_model.model_validate(params))
+
+
+def run_job(job_id: str, worker_id: str) -> None:
+    """Run one job at most once and record the outcome (REQ-BF-032 to REQ-BF-044)."""
+    structlog.contextvars.bind_contextvars(job_id=job_id)
+    try:
+        _run_job(job_id, worker_id)
+    finally:
+        structlog.contextvars.unbind_contextvars("job_id", "job_type", "request_id")
+
+
+def _run_job(job_id: str, worker_id: str) -> None:
+    jid = uuid.UUID(job_id)
+    with session_scope() as s:
+        started = repo.mark_running(s, jid, worker_id)
+        job = repo.get(s, jid)
+    if job is None:
+        log.warning("job_missing", job_id=job_id)
+        return
+    structlog.contextvars.bind_contextvars(job_type=job.job_type, request_id=job.request_id)
+    if not started:
+        if job.status == "running":
+            # The message was redelivered: the worker that started this job is gone.
+            # Not a retry (clarification Q1, REQ-BF-044).
+            with session_scope() as s:
+                repo.mark_failed(s, jid, "worker_lost", "worker lost")
+        else:
+            log.info("job_already_finished", job_id=job_id, status=job.status)
+        return
+
+    try:
+        result = execute_handler(get_job_type(job.job_type), job.params)
+    except SoftTimeLimitExceeded:
+        message = f"job exceeded its maximum run time of {job.max_runtime_seconds} s"
+        with session_scope() as s:
+            repo.mark_failed(s, jid, "timeout", message)
+    except Exception as exc:
+        log.exception("job_handler_failed", job_id=job_id)
+        with session_scope() as s:
+            repo.mark_failed(s, jid, "job_error", str(exc) or type(exc).__name__)
+    else:
+        with session_scope() as s:
+            repo.mark_succeeded(s, jid, result)
+
+
+def reconcile_jobs(alive_workers: set[str] | None) -> None:
+    """Fail running jobs whose worker is gone or that are overdue (REQ-BF-040, REQ-BF-044).
+
+    ``alive_workers`` is ``None`` when the worker ping itself failed; then worker loss is
+    not judged, to avoid failing every job during a broker hiccup.
+    """
+    now = datetime.now(UTC)
+    with session_scope() as s:
+        running = repo.list_running(s)
+    for job in running:
+        with session_scope() as s:
+            if (
+                alive_workers is not None
+                and job.worker_id is not None
+                and job.worker_id not in alive_workers
+            ):
+                repo.mark_failed(s, job.id, "worker_lost", "worker lost")
+            elif job.started_at is not None and job.started_at < now - timedelta(
+                seconds=job.max_runtime_seconds + OVERDUE_GRACE_SECONDS
+            ):
+                repo.mark_failed(
+                    s,
+                    job.id,
+                    "timeout",
+                    f"job exceeded its maximum run time of {job.max_runtime_seconds} s",
+                )
+
+
+def fail_jobs_of_restarted_worker(worker_id: str) -> int:
+    """Fail jobs still ``running`` under this worker's name (REQ-BF-044).
+
+    Called when a worker starts: a freshly started worker runs nothing yet, so any job
+    recorded as running on it was lost when its previous instance stopped. Docker Compose
+    restarts keep the hostname, so the reconciler's ping alone would not notice.
+    """
+    with session_scope() as s:
+        lost = [job.id for job in repo.list_running(s) if job.worker_id == worker_id]
+    count = 0
+    for job_id in lost:
+        with session_scope() as s:
+            count += repo.mark_failed(s, job_id, "worker_lost", "worker lost")
+    return count
+
+
+@celery_app.task(name="jobs.run", bind=True)
+def run(self: Task, job_id: str) -> None:
+    run_job(job_id, worker_id=self.request.hostname or "unknown")
+
+
+#: Timeouts of the reconciler's two pings. Longer than the health check's, since a missed
+#: reply here fails jobs irreversibly.
+FIRST_PING_TIMEOUT_SECONDS = 3.0
+SECOND_PING_TIMEOUT_SECONDS = 5.0
+
+Ping = Callable[[list[str] | None, float], list[dict[str, Any]]]
+
+
+def find_alive_workers(ping: Ping, running_on: set[str]) -> set[str]:
+    """Return the workers that answered, pinging missing ones a second time.
+
+    A worker counts as lost only if it misses two pings in a row, so one slow reply under
+    load or a brief broker hiccup does not fail healthy jobs.
+    """
+    alive = {name for reply in ping(None, FIRST_PING_TIMEOUT_SECONDS) for name in reply}
+    missing = running_on - alive
+    if missing:
+        second = ping(sorted(missing), SECOND_PING_TIMEOUT_SECONDS)
+        alive |= {name for reply in second for name in reply}
+    return alive
+
+
+def _celery_ping(destination: list[str] | None, timeout: float) -> list[dict[str, Any]]:
+    replies: list[dict[str, Any]] = (
+        celery_app.control.ping(destination=destination, timeout=timeout) or []
+    )
+    return replies
+
+
+@celery_app.task(name="jobs.reconcile")
+def reconcile() -> None:
+    with session_scope() as s:
+        running_on = {job.worker_id for job in repo.list_running(s) if job.worker_id}
+    if not running_on:
+        reconcile_jobs(None)  # no worker to judge; only overdue checks apply
+        return
+    try:
+        alive: set[str] | None = find_alive_workers(_celery_ping, running_on)
+    except Exception as exc:
+        log.warning("reconcile_ping_failed", error=type(exc).__name__)
+        alive = None
+    reconcile_jobs(alive)

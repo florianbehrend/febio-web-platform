@@ -1,0 +1,15 @@
+# Secret scanning (REQ-BF-065, ADR-005). Uses gitleaks' default rules.
+title = "FEBio Web Platform gitleaks config"
+
+[extend]
+useDefault = true
+
+# Only files whose credentials are deliberately fake are allowlisted:
+# - .env.example: local-only placeholders (REQ-BF-064)
+# - backend/tests/: fake passwords used to prove secrets are never logged (REQ-BF-073)
+[allowlist]
+description = "Local-only placeholders and test fixtures"
+paths = [
+  '''^\.env\.example$''',
+  '''^backend/tests/''',
+]

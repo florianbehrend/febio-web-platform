@@ -1,0 +1,142 @@
+"""RFC 9457 Problem Details for every error response (REQ-BF-004, REQ-BF-005, research R10)."""
+
+from typing import Any
+
+import structlog
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.status import HTTP_422_UNPROCESSABLE_CONTENT
+
+log = structlog.get_logger(__name__)
+
+PROBLEM_MEDIA_TYPE = "application/problem+json"
+
+
+class Problem(BaseModel):
+    """RFC 9457 Problem Details."""
+
+    type: str = "about:blank"
+    title: str
+    status: int
+    detail: str | None = None
+    instance: str | None = None
+    request_id: str | None = None
+
+
+class FieldError(BaseModel):
+    """One invalid input field."""
+
+    field: str
+    message: str
+
+
+class ValidationProblem(Problem):
+    """Problem Details with the list of invalid fields."""
+
+    errors: list[FieldError]
+
+
+class ProblemError(Exception):
+    """Raise to return a Problem Details response with the given status."""
+
+    def __init__(self, status: int, title: str, detail: str | None = None) -> None:
+        super().__init__(detail or title)
+        self.status = status
+        self.title = title
+        self.detail = detail
+
+
+def _problem(e: Problem) -> JSONResponse:
+    return JSONResponse(
+        e.model_dump(exclude_none=True), status_code=e.status, media_type=PROBLEM_MEDIA_TYPE
+    )
+
+
+def _request_id() -> str | None:
+    value = structlog.contextvars.get_contextvars().get("request_id")
+    return value if isinstance(value, str) else None
+
+
+_TITLES = {
+    400: "Bad Request",
+    404: "Not Found",
+    405: "Method Not Allowed",
+    422: "Unprocessable Content",
+    500: "Internal Server Error",
+    503: "Service Unavailable",
+}
+
+
+def install_error_handlers(app: FastAPI) -> None:
+    """Make every error response a Problem Details document."""
+
+    @app.exception_handler(ProblemError)
+    async def _problem_error(request: Request, exc: ProblemError) -> JSONResponse:
+        return _problem(
+            Problem(
+                title=exc.title,
+                status=exc.status,
+                detail=exc.detail,
+                instance=request.url.path,
+                request_id=_request_id(),
+            )
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        detail = exc.detail if isinstance(exc.detail, str) else None
+        title = _TITLES.get(exc.status_code, detail or "Error")
+        return _problem(
+            Problem(
+                title=title,
+                status=exc.status_code,
+                detail=detail if detail != title else None,
+                instance=request.url.path,
+                request_id=_request_id(),
+            )
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        errors = [
+            FieldError(field=".".join(str(p) for p in err["loc"]), message=str(err["msg"]))
+            for err in exc.errors()
+        ]
+        return _problem(
+            ValidationProblem(
+                title="Unprocessable Content",
+                status=HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="The request contains invalid fields.",
+                instance=request.url.path,
+                request_id=_request_id(),
+                errors=errors,
+            )
+        )
+
+    @app.exception_handler(Exception)
+    async def _unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        log.exception("unhandled_error", path=request.url.path)
+        return _problem(
+            Problem(
+                title="Internal Server Error",
+                status=500,
+                instance=request.url.path,
+                request_id=_request_id(),
+            )
+        )
+
+
+def problem_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
+    """OpenAPI ``responses`` entries documenting Problem Details for the given statuses."""
+    out: dict[int | str, dict[str, Any]] = {}
+    for status in statuses:
+        model = ValidationProblem if status == 422 else Problem
+        out[status] = {
+            "model": model,
+            "description": _TITLES.get(status, "Error"),
+            "content": {PROBLEM_MEDIA_TYPE: {"schema": model.model_json_schema()}},
+        }
+    return out

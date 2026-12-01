@@ -27,4 +27,4 @@ The FEBio web platform needs a TypeScript frontend (constitution: Technical Cons
 
 - Positive: no licence risk; the library is released in lock-step with Angular; dark mode and contrast-safe colour pairs come built in; brand colours can be changed in one file.
 - Negative: Material's look is recognisable and needs deliberate token tuning to feel like a product of its own. Advanced data grids (tree tables, pivoting) are not included. If they are needed later, they are built on the CDK table or chosen under a separate ADR.
-- Licence hygiene: `@axe-core/playwright`/`axe-core` are MPL-2.0. They are used only as dev/test tools and are not shipped in the bundle.
+- Licence hygiene: every runtime dependency is MIT, Apache-2.0 or OFL-1.1. MPL-2.0 (weak, file-level copyleft) appears only in dev/build tools that are not shipped in the bundle: `@axe-core/playwright` and `axe-core` (e2e accessibility tests) and `lightningcss` (CSS processing inside `@angular/build`). We use them unmodified, so MPL-2.0 places no obligations on our code.

@@ -13,6 +13,11 @@ test.describe('US3: bookmarks and reloads work', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Design foundation');
   });
 
+  test('REQ-FE-010: a missing static asset is a 404, not the app page', async ({ request }) => {
+    const response = await request.get('/does-not-exist.js');
+    expect(response.status()).toBe(404);
+  });
+
   test('REQ-FE-010: reloading a route keeps it', async ({ page }) => {
     await page.goto('/some/deep/link');
     await page.reload();

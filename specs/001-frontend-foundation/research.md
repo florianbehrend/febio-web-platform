@@ -61,7 +61,7 @@ Versions and licences below were checked against the npm registry on 2026-11-27.
 ## R8. Testing and coverage
 
 - **Decision**:
-  - Unit and component tests: the Angular CLI default runner (`@angular/build:unit-test` with Vitest 5, jsdom), with `@vitest/coverage-v8`. A 70 % threshold for lines, branches, functions and statements is configured in the builder's coverage-threshold options (REQ-FE-017).
+  - Unit and component tests: the Angular CLI default runner (`@angular/build:unit-test` with Vitest 5, jsdom), with `@vitest/coverage-v8`. A 70 % threshold for lines, branches, functions and statements is configured in `frontend/vitest-base.config.mts` (`coverage.thresholds`), which `angular.json` passes to the builder as `runnerConfig` (REQ-FE-017).
   - End-to-end and accessibility: Playwright (`@playwright/test`, Apache-2.0) plus `@axe-core/playwright` (MPL-2.0; a dev-only test tool that is not shipped, so this is fine for commercial use). It runs against the production build served exactly like the container serves it. Each test names the REQ-IDs it covers.
     - Contrast: axe `color-contrast` rule (WCAG 2.1 AA) on every route in light and in dark (REQ-FE-011, SC-004). jsdom cannot compute real colours, so this must run in a real browser.
     - OS preference: Playwright `colorScheme: 'dark' | 'light' | 'no-preference'` emulation (REQ-FE-001, REQ-FE-002, REQ-FE-008).

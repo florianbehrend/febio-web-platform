@@ -46,11 +46,11 @@ Create the Angular 22 frontend in `frontend/` with Angular Material as the singl
 | IV. Controlled AI in product | n/a | No AI feature |
 | V. Modular, API-first | ✅ | Frontend is separate in `frontend/`; there is no backend coupling yet; a future API client will come from OpenAPI |
 | TS frontend; Docker | ✅ | TypeScript; multi-stage Dockerfile |
-| OSS licences allowing commercial use | ✅ | All MIT / Apache-2.0 / OFL-1.1; dev-only MPL-2.0 (axe-core). PrimeNG rejected for this reason |
+| OSS licences allowing commercial use | ✅ | All MIT / Apache-2.0 / OFL-1.1; MPL-2.0 only in dev/build tools that are not shipped (axe-core, lightningcss). PrimeNG rejected for this reason |
 | Frameworks documented as ADR | ✅ | [docs/adr/0001-frontend-angular-material.md](../../docs/adr/0001-frontend-angular-material.md) |
-| CI green (lint, types, tests, coverage) | ⚠️ partial | `npm run check` provides every gate locally. The CI workflow itself is out of scope (spec Assumptions) and is a tracked follow-up |
+| CI green (lint, types, tests, coverage) | ⚠️ deviation | `npm run check` provides every gate locally, but no CI workflow runs it yet. Justified in Complexity Tracking; tracked in issue #5 |
 
-**Post-design re-check**: still passes; no violations, so Complexity Tracking stays empty.
+**Post-design re-check**: passes, with one justified deviation (no CI yet); see Complexity Tracking.
 
 ## Project Structure
 
@@ -67,7 +67,7 @@ specs/001-frontend-foundation/
 │   ├── theme-preference.md  # storage key, <html> classes, ThemeService API
 │   └── design-tokens.md     # styling rules every screen follows
 ├── checklists/requirements.md
-└── tasks.md                 # /speckit-tasks (not yet created)
+└── tasks.md                 # /speckit-tasks output
 docs/adr/0001-frontend-angular-material.md
 ```
 
@@ -75,10 +75,12 @@ docs/adr/0001-frontend-angular-material.md
 
 ```text
 frontend/
-├── Dockerfile               # node:26-alpine build → nginx-unprivileged (REQ-FE-016)
-├── nginx.conf               # SPA fallback, cache headers (REQ-FE-010)
+├── Dockerfile               # pinned node:26 Alpine build → pinned nginx-unprivileged 1.30 (REQ-FE-016)
+├── nginx.conf               # SPA fallback, cache headers, asset 404s (REQ-FE-010)
+├── security-headers.conf    # baseline security headers, included in each nginx location
 ├── .dockerignore  .nvmrc  .prettierrc  .prettierignore  .stylelintrc.json  eslint.config.js
-├── angular.json             # unit-test builder with coverage thresholds 70 %
+├── angular.json             # unit-test builder; runnerConfig → vitest-base.config.mts
+├── vitest-base.config.mts   # coverage thresholds 70 % (REQ-FE-017)
 ├── package.json             # scripts: start, build, lint, lint:styles, format, format:check, typecheck, test, test:ci, e2e, check
 ├── playwright.config.ts     # serves the production build; chromium
 ├── README.md                # how to run + styling rules (links contracts/design-tokens.md)
@@ -121,4 +123,6 @@ frontend/
 
 ## Complexity Tracking
 
-No constitution violations to justify.
+| Violation | Why Needed | Simpler Alternative Rejected Because |
+|-----------|------------|-------------------------------------|
+| Development Workflow: no CI workflow runs the lint, type, test and coverage gates for this PR | The team decided (2026-11-30) to keep CI out of this feature and add it on a separate branch right after the merge, tracked in issue #5. Every gate already runs with `npm run check`, and the author and a reviewer ran it locally | Adding CI here would widen the feature beyond its spec, which lists CI as out of scope. Until #5 lands, reviewers run `npm run check` locally before approving frontend PRs |

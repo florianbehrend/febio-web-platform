@@ -4,7 +4,7 @@ Angular 22 + Angular Material single-page app. Spec: [`specs/001-frontend-founda
 
 ## Prerequisites
 
-- Node 26 LTS (see `.nvmrc`), npm 11
+- Node 26 LTS (see `.nvmrc`), npm 11. Angular CLI 22 requires Node `^22.22.3`, `^24.15.0` or `>=26`; older patch releases such as 22.21 fail.
 - Docker (for the container image)
 - For the e2e tests, once: `npx playwright install chromium`
 

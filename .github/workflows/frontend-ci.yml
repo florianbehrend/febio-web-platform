@@ -1,0 +1,139 @@
+# Frontend quality gates (constitution: Development Workflow; REQ-FE-016, REQ-FE-017; issue #5)
+name: Frontend CI
+
+# The workflow always starts, and a `changes` job decides whether the frontend was touched.
+# A path filter under `on:` would skip the whole workflow on backend-only PRs, and required
+# checks that never report would then block those PRs forever. Jobs skipped by `if:` count as
+# passed for required status checks.
+# The weekly schedule runs only the dependency audit, so new advisories surface without a code change.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 6 * * 1' # Mondays 06:00 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: frontend
+
+jobs:
+  changes:
+    name: Detect frontend changes
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            frontend:
+              - 'frontend/**'
+              - '.github/workflows/frontend-ci.yml'
+
+  check:
+    name: Lint, types, format, unit tests and coverage
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: ESLint, Stylelint + self-test, Prettier, typecheck, Vitest (coverage >= 70 %)
+        run: npm run check
+      - name: Upload coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-coverage
+          path: frontend/coverage/
+          if-no-files-found: ignore
+
+  audit:
+    name: Dependency audit (npm audit)
+    needs: changes
+    # `!cancelled()` lets the job run on the schedule, where `changes` is skipped.
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || needs.changes.outputs.frontend == 'true') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+      # Reads only package-lock.json; no install needed. Fails on high or critical advisories in
+      # any dependency: dev tooling runs on developer machines and in CI, not only in the image.
+      - name: Known vulnerabilities (high and critical fail)
+        run: npm audit --audit-level=high
+      - name: Registry signatures and provenance
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit signatures
+
+  e2e:
+    name: End-to-end and accessibility (Playwright + axe)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Theme behaviour, deep links, axe WCAG 2.1 AA in light and dark
+        run: npm run e2e
+      - name: Upload Playwright report and traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          if-no-files-found: ignore
+
+  docker:
+    name: Docker image builds and serves (REQ-FE-016)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image
+        run: docker build -t febio-frontend:ci .
+      - name: Smoke test (root and deep link fall back to index.html)
+        run: |
+          docker run -d --name febio-frontend -p 8080:8080 febio-frontend:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8080/ >/dev/null && break
+            sleep 1
+          done
+          curl -fsS http://localhost:8080/ | grep -q '<app-root'
+          curl -fsS http://localhost:8080/some/deep/link | grep -q '<app-root'
+      - name: Show container logs on failure
+        if: failure()
+        run: docker logs febio-frontend

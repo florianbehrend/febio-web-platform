@@ -28,7 +28,7 @@ description: "Task list for Frontend Foundation & Theming"
 - [X] T005 [P] Add Prettier config `frontend/.prettierrc` and `frontend/.prettierignore` (single quotes, 100 columns)
 - [X] T006 [P] Add Stylelint config `frontend/.stylelintrc.json` (`stylelint-config-standard-scss`; `color-no-hex`, `color-named: never`, `function-disallowed-list` for rgb/rgba/hsl/hsla/hwb/lab/lch/oklab/oklch; override disabling these only for `src/styles/_theme*.scss`) (REQ-FE-013)
 - [X] T007 Add `.nvmrc` (26) and `engines` to `frontend/`, and npm scripts in `frontend/package.json`: `lint`, `lint:styles`, `format`, `format:check`, `typecheck`, `test`, `test:ci`, `e2e`, `check`
-- [X] T008 Configure the unit-test builder in `frontend/angular.json` with coverage (v8) and thresholds of 70 for statements, branches, functions and lines (REQ-FE-017)
+- [X] T008 Configure coverage (v8) with thresholds of 70 for statements, branches, functions and lines in `frontend/vitest-base.config.mts`, wired via `runnerConfig` in `frontend/angular.json` (REQ-FE-017)
 - [X] T009 [P] Add Playwright (`@playwright/test`, `@axe-core/playwright`) with `frontend/playwright.config.ts` serving the production build with SPA fallback on a fixed port; e2e files in `frontend/e2e/`
 
 ---

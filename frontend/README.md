@@ -33,6 +33,19 @@ docker run --rm -p 8080:8080 febio-frontend
 
 The app is served by unprivileged nginx on port 8080. Every app URL falls back to `index.html`.
 
+## Continuous integration
+
+[`.github/workflows/frontend-ci.yml`](../.github/workflows/frontend-ci.yml) runs on every pull request and on pushes to `main`. Its jobs run only when `frontend/**` or the workflow itself changed; otherwise they are skipped, which counts as passed. Every Monday at 06:00 UTC it also runs the `audit` job alone, so new advisories show up without a code change.
+
+| Job      | What it runs                                                                                                                |
+| -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `check`  | `npm ci` + `npm run check` on the Node version from `.nvmrc`; uploads `coverage/`                                           |
+| `audit`  | `npm audit --audit-level=high` (fails on high or critical advisories, dev dependencies included) and `npm audit signatures` |
+| `e2e`    | `npx playwright install --with-deps chromium` + `npm run e2e`; uploads `playwright-report/` and traces on failure           |
+| `docker` | `docker build`, then a smoke test that `/` and a deep link return the app                                                   |
+
+Run `npm run check` and `npm run e2e` locally before pushing to catch the same failures.
+
 ## Styling rules (keep the look unified)
 
 The full contract is [`contracts/design-tokens.md`](../specs/002-frontend-foundation/contracts/design-tokens.md). In short:

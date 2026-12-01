@@ -1,4 +1,4 @@
-// Theme preference model. Contract: specs/001-frontend-foundation/contracts/theme-preference.md
+// Theme preference model. Contract: specs/002-frontend-foundation/contracts/theme-preference.md
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';

@@ -2,7 +2,7 @@
 
 - **Status**: Accepted (plan approved 2026-11-27)
 - **Date**: 2026-11-27
-- **Feature**: [specs/001-frontend-foundation](../../specs/001-frontend-foundation/spec.md)
+- **Feature**: [specs/002-frontend-foundation](../../specs/002-frontend-foundation/spec.md)
 
 ## Context
 

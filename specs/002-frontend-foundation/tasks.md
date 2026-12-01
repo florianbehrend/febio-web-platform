@@ -4,7 +4,7 @@ description: "Task list for Frontend Foundation & Theming"
 
 # Tasks: Frontend Foundation & Theming
 
-**Input**: Design documents from `specs/001-frontend-foundation/`
+**Input**: Design documents from `specs/002-frontend-foundation/`
 
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
 
@@ -90,7 +90,7 @@ description: "Task list for Frontend Foundation & Theming"
 
 - [X] T026 [P] [US4] Playwright `frontend/e2e/a11y-contrast.spec.ts`: axe `color-contrast` (wcag2aa) on `/` and the not-found route, in light and dark, zero violations (REQ-FE-011)
 - [X] T027 [P] [US4] Stylelint negative test: fixture `frontend/stylelint-fixtures/bad-color.scss` plus `frontend/scripts/check-stylelint-rule.mjs`, which asserts that Stylelint reports `color-no-hex` for it; added to `npm run check` (REQ-FE-013)
-- [X] T028 [US4] Tune tokens/overrides in `frontend/src/styles/_theme.scss` until T026 passes; document the styling rules in `frontend/README.md`, linking `specs/001-frontend-foundation/contracts/design-tokens.md` (REQ-FE-012, REQ-FE-014)
+- [X] T028 [US4] Tune tokens/overrides in `frontend/src/styles/_theme.scss` until T026 passes; document the styling rules in `frontend/README.md`, linking `specs/002-frontend-foundation/contracts/design-tokens.md` (REQ-FE-012, REQ-FE-014)
 
 ---
 

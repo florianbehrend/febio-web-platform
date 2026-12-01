@@ -48,9 +48,9 @@ Create the Angular 22 frontend in `frontend/` with Angular Material as the singl
 | TS frontend; Docker | ✅ | TypeScript; multi-stage Dockerfile |
 | OSS licences allowing commercial use | ✅ | All MIT / Apache-2.0 / OFL-1.1; MPL-2.0 only in dev/build tools that are not shipped (axe-core, lightningcss). PrimeNG rejected for this reason |
 | Frameworks documented as ADR | ✅ | [docs/adr/0001-frontend-angular-material.md](../../docs/adr/0001-frontend-angular-material.md) |
-| CI green (lint, types, tests, coverage) | ⚠️ deviation | `npm run check` provides every gate locally, but no CI workflow runs it yet. Justified in Complexity Tracking; tracked in issue #5 |
+| CI green (lint, types, tests, coverage) | ✅ | [`.github/workflows/frontend-ci.yml`](../../.github/workflows/frontend-ci.yml) runs `npm run check` (incl. the 70 % coverage gate), the Playwright + axe e2e tests and the Docker build on every PR that touches `frontend/`, and on pushes to `main` (issue #5). The deviation recorded for the foundation PR is resolved; see Complexity Tracking |
 
-**Post-design re-check**: passes, with one justified deviation (no CI yet); see Complexity Tracking.
+**Post-design re-check**: passes. The foundation PR had one justified deviation (no CI yet), resolved by issue #5; see Complexity Tracking.
 
 ## Project Structure
 
@@ -125,4 +125,4 @@ frontend/
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
-| Development Workflow: no CI workflow runs the lint, type, test and coverage gates for this PR | The team decided (2026-11-30) to keep CI out of this feature and add it on a separate branch right after the merge, tracked in issue #5. Every gate already runs with `npm run check`, and the author and a reviewer ran it locally | Adding CI here would widen the feature beyond its spec, which lists CI as out of scope. Until #5 lands, reviewers run `npm run check` locally before approving frontend PRs |
+| Development Workflow: no CI workflow runs the lint, type, test and coverage gates for this PR | The team decided (2026-11-30) to keep CI out of this feature and add it on a separate branch right after the merge, tracked in issue #5. Every gate already runs with `npm run check`, and the author and a reviewer ran it locally | Adding CI here would widen the feature beyond its spec, which lists CI as out of scope. **Resolved** by issue #5: Frontend CI (`.github/workflows/frontend-ci.yml`) |

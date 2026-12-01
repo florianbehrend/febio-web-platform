@@ -2,7 +2,7 @@
 
 **Branch**: `001-frontend-foundation` | **Date**: 2026-11-27 | **Spec**: [spec.md](spec.md)
 
-**Input**: Feature specification from `specs/001-frontend-foundation/spec.md`
+**Input**: Feature specification from `specs/002-frontend-foundation/spec.md`
 
 ## Summary
 
@@ -57,7 +57,7 @@ Create the Angular 22 frontend in `frontend/` with Angular Material as the singl
 ### Documentation (this feature)
 
 ```text
-specs/001-frontend-foundation/
+specs/002-frontend-foundation/
 ├── spec.md
 ├── plan.md                  # this file
 ├── research.md

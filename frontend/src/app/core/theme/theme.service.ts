@@ -10,7 +10,7 @@ import {
 
 /**
  * Owns the Light/Dark/System preference (REQ-FE-001…007).
- * Contract: specs/001-frontend-foundation/contracts/theme-preference.md
+ * Contract: specs/002-frontend-foundation/contracts/theme-preference.md
  *
  * The visual switch itself is pure CSS (`color-scheme` on <html>, see styles/_theme.scss).
  * This service only sets the class for explicit choices, persists the choice and

@@ -1,6 +1,6 @@
 # FEBio Web Platform: Frontend
 
-Angular 22 + Angular Material single-page app. Spec: [`specs/001-frontend-foundation`](../specs/001-frontend-foundation/spec.md). Decision record: [ADR 0001](../docs/adr/0001-frontend-angular-material.md).
+Angular 22 + Angular Material single-page app. Spec: [`specs/002-frontend-foundation`](../specs/002-frontend-foundation/spec.md). Decision record: [ADR 0001](../docs/adr/0001-frontend-angular-material.md).
 
 ## Prerequisites
 
@@ -35,7 +35,7 @@ The app is served by unprivileged nginx on port 8080. Every app URL falls back t
 
 ## Styling rules (keep the look unified)
 
-The full contract is [`contracts/design-tokens.md`](../specs/001-frontend-foundation/contracts/design-tokens.md). In short:
+The full contract is [`contracts/design-tokens.md`](../specs/002-frontend-foundation/contracts/design-tokens.md). In short:
 
 1. **Use an Angular Material component first.** Build a custom one only when Material has none.
 2. **Colours only from `--mat-sys-*` tokens**, always in pairs (`surface` / `on-surface`, `primary` / `on-primary`, …). Literal colours (hex, named, `rgb()`, …) are allowed only in `src/styles/_theme*.scss`; Stylelint fails anywhere else.
@@ -49,7 +49,7 @@ The full contract is [`contracts/design-tokens.md`](../specs/001-frontend-founda
 
 - `src/app/core/theme/`: `ThemeService` (signals) and `<app-theme-toggle>`.
 - The pre-paint script in `src/index.html` prevents a flash of the wrong theme.
-- The storage key, `<html>` classes and service API are in [`contracts/theme-preference.md`](../specs/001-frontend-foundation/contracts/theme-preference.md).
+- The storage key, `<html>` classes and service API are in [`contracts/theme-preference.md`](../specs/002-frontend-foundation/contracts/theme-preference.md).
 
 ## Layout
 

@@ -1,5 +1,5 @@
 // Single source of truth for colours, type scale and density (REQ-FE-012).
-// Contract: specs/001-frontend-foundation/contracts/design-tokens.md
+// Contract: specs/002-frontend-foundation/contracts/design-tokens.md
 // `theme-type: color-scheme` makes Material emit every system colour as a CSS
 // `light-dark()` value. Which side is used is decided only by the `color-scheme`
 // property below (contracts/theme-preference.md):

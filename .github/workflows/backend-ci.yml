@@ -36,6 +36,10 @@ jobs:
               - 'backend/**'
               - 'compose.yaml'
               - '.env.example'
+              # Read by backend tests outside backend/: the API contract (test_openapi_contract.py)
+              # and the .env ignore rule (test_repo_hygiene.py).
+              - '.gitignore'
+              - 'specs/**/contracts/openapi.yaml'
               - '.github/workflows/backend-ci.yml'
 
   lint:

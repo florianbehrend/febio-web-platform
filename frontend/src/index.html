@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>FEBio Web Platform</title>
+    <base href="/" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/x-icon" href="favicon.ico" />
+    <!--
+      Pre-paint theme script (REQ-FE-009). Applies a saved Light/Dark choice before the
+      first paint so there is no flash of the other theme. "System" needs no class.
+      Contract: specs/002-frontend-foundation/contracts/theme-preference.md
+      Keep in sync with src/app/core/theme/theme-preference.ts.
+    -->
+    <script>
+      (function () {
+        try {
+          var p = localStorage.getItem('febio.theme-preference');
+          if (p === 'light' || p === 'dark') {
+            document.documentElement.classList.add('theme-' + p);
+          }
+        } catch (e) {
+          /* storage blocked: follow the OS (REQ-FE-007) */
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <app-root></app-root>
+  </body>
+</html>

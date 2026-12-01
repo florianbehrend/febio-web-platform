@@ -1,0 +1,45 @@
+"""Celery entrypoint for the ``worker`` and ``scheduler`` services (research R7, R15).
+
+celery -A febio_platform.app.worker worker
+celery -A febio_platform.app.worker beat
+"""
+
+from celery.signals import beat_init, celeryd_init, setup_logging, worker_ready
+
+from febio_platform.core.config import load_settings_or_exit
+from febio_platform.core.logging import configure_logging, log_startup
+from febio_platform.jobs import (
+    configure_celery,
+    fail_jobs_of_restarted_worker,
+    register_dummy_job_type,
+)
+
+settings = load_settings_or_exit()
+app = configure_celery(settings)
+if settings.dummy_jobs_enabled:
+    register_dummy_job_type()
+
+
+@setup_logging.connect
+def _keep_our_logging(**_kwargs: object) -> None:
+    """Connected so that Celery does not install its own logging configuration."""
+
+
+@celeryd_init.connect
+def _on_worker_init(**_kwargs: object) -> None:
+    configure_logging(settings, "worker")
+    log_startup(settings, "worker")
+
+
+@beat_init.connect
+def _on_beat_init(**_kwargs: object) -> None:
+    configure_logging(settings, "scheduler")
+    log_startup(settings, "scheduler")
+
+
+@worker_ready.connect
+def _on_worker_ready(sender: object = None, **_kwargs: object) -> None:
+    """Fail jobs that a previous instance of this worker left ``running`` (REQ-BF-044)."""
+    hostname = getattr(sender, "hostname", None)
+    if isinstance(hostname, str):
+        fail_jobs_of_restarted_worker(hostname)

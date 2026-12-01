@@ -1,0 +1,275 @@
+# Research: Simulation Input Setup
+
+**Feature**: [spec.md](spec.md) | **Plan**: [plan.md](plan.md) | **Date**: 2026-12-01
+
+This document resolves every open technical question from the plan's Technical Context.
+Decisions that introduce a framework or library are also recorded as ADRs in `docs/adr/`
+(ADR-007 to ADR-009), as the constitution requires.
+
+Already decided by earlier features and reused unchanged: FastAPI, Celery + Valkey,
+PostgreSQL + SQLAlchemy + Alembic, structlog, uv/Ruff/mypy/pytest, import-linter (ADR-001 to
+ADR-006); Angular 22 + Angular Material (ADR 0001).
+
+Statements marked **measured** were checked on 2026-12-01 against the files Freudenberg
+provided. Statements marked **verify** are from general knowledge and must be confirmed by
+the task that implements them.
+
+---
+
+## R1. Reading CAD files: geometry kernel
+
+- **Decision**: **Open CASCADE Technology (OCCT)** through the **`cadquery-ocp`** Python
+  bindings, used only inside `geometry/internal/`.
+- **Rationale**: OCCT is the standard open-source B-rep kernel. It reads STEP and IGES,
+  finds solids, computes bounding boxes and volumes, sews surfaces and triangulates for
+  display. `cadquery-ocp` installs from PyPI as a binary wheel, so it fits `uv` and Docker
+  without a system-wide OCCT build.
+- **Measured** (cadquery-ocp 8.0.1.1.0, Python 3.13, macOS arm64):
+
+  | File | Result | Time |
+  |------|--------|------|
+  | `CAD_oring_assembly.step` | 3 valid solids | read 0.04 s, triangulation 0.03 s |
+  | `3D-Model-circular.stp` | 3 valid solids | read 0.03 s |
+  | `CAD_oring_assembly.iges` | 0 solids; after sewing 3 closed shells → 3 solids | read 0.35 s |
+  | `3D-Model-circular.igs` | 0 solids; after sewing 2 closed shells + 1 open shell | read 0.02 s |
+  | `CAD_oring_assembly.stp` (699 bytes, not STEP) | reader returns failure | — |
+
+  Part sizes in the v2 STEP file: 21.84 × 4.48 × 21.84 mm, 17.29 × 4.00 × 17.29 mm and
+  17.90 × 1.50 × 17.90 mm (the O-ring, volume 91 mm³).
+- **Licences**: OCCT is LGPL-2.1 with the Open CASCADE exception; `cadquery-ocp` bindings are
+  Apache-2.0. Used as an unmodified library; commercial use is allowed.
+- **Alternatives considered**: `pythonocc-core` (same kernel, but distributed through conda,
+  which does not fit the uv-based toolchain); Gmsh's built-in OCCT reader (GPL-2.0+, and a
+  mesher is out of scope here); FreeCAD as a library (very large, awkward headless install);
+  writing a STEP parser (not realistic).
+- **Verify during implementation**: (a) a Linux wheel exists for the Docker platforms in use
+  (x86-64, and arm64 for Apple-silicon machines); (b) which system libraries the wheel needs
+  in `python:3.13-slim` (OCCT wheels commonly need `libgl1`); (c) image size growth is
+  acceptable (the wheel is large).
+- **ADR**: [ADR-007](../../docs/adr/ADR-007-cad-kernel.md).
+
+## R2. What counts as a part, and the IGES files
+
+- **Decision**: A part is one **solid** in the file. For files without solids (IGES), all
+  faces are sewn (tolerance 0.01 mm); each **closed** shell becomes one solid, with its
+  orientation corrected so that its volume is positive. If any face is left over that is
+  not part of a closed shell, the whole import fails (REQ-SI-028).
+- **Rationale**: Measured above. Sewing `CAD_oring_assembly.iges` gives the same three parts
+  as the STEP file (volumes within 0.3 %), but one comes out inside-out (volume −581 mm³), so
+  orientation must be fixed. In `3D-Model-circular.igs` one part's surfaces do not close;
+  importing the other two would silently drop a part, which a non-expert could not notice.
+- **Alternatives considered**: import what closes and warn (rejected: silent data loss);
+  reject IGES entirely (rejected: the v2 file works, and Freudenberg provided the format);
+  try to heal open shells (rejected: unpredictable results).
+
+## R3. Parasolid (`.x_t`)
+
+- **Decision**: Not supported. `.x_t` uploads are rejected by the extension check
+  (REQ-SI-011) with a message naming STEP and IGES.
+- **Rationale**: OCCT has no Parasolid reader, and no open-source reader with a
+  commercial-use licence is known; Parasolid is the native format of a commercial Siemens
+  kernel. Every provided model also exists as STEP.
+- **Alternatives considered**: commercial converters (violates the open-source constraint);
+  asking users to convert (this is what the error message does).
+
+## R4. Upload validation before any parsing
+
+- **Decision**: The API process never parses CAD content. It only:
+  1. checks the extension against `.stp .step .igs .iges` (case-insensitive);
+  2. streams the body to a temporary file, aborting above `MAX_UPLOAD_BYTES` (default
+     50 MB) and rejecting an empty file;
+  3. sniffs the format: STEP must start with `ISO-10303-21;` (after optional byte-order
+     mark and whitespace); IGES must have fixed 80-character records with the section
+     letter `S` in column 73 of the first line;
+  4. stores the file under a server-generated name and submits the import job.
+- **Rationale**: Fulfils REQ-SI-011 to REQ-SI-014 and REQ-SI-017 with cheap, deterministic
+  checks. The 699-byte `.stp` fails step 3. Real parsing happens in the worker (R5).
+- **New dependency**: `python-multipart` (Apache-2.0), required by FastAPI for file uploads.
+  Covered by ADR-007.
+- **Alternatives considered**: parse in the request (violates the "no long work in a
+  request" rule and exposes the API process to kernel crashes); `libmagic` (does not know
+  STEP/IGES better than the two-line sniff above).
+
+## R5. Background import and failure handling
+
+- **Decision**: One job type, `geometry_import`, registered by `simulation_setup` through
+  `jobs.register_job_type` with `max_runtime_seconds=300`. Its handler calls the public
+  `geometry.process_geometry(geometry_id)` and then switches the setup to the new geometry.
+  The import state shown to the user is derived on read from the geometry row **and** the
+  job row: if the job is `failed` (including `timeout` and `worker_lost`) while the geometry
+  still says `processing`, the import is reported as `failed` with a readable reason.
+- **Rationale**: The handler lives in `simulation_setup` because the layers allow it to call
+  `geometry` and not the reverse. Deriving the state on read needs no extra reconciler and
+  covers a kernel crash that kills the worker (spec 001 marks such a job `worker_lost`).
+  The previous geometry is untouched until the new one is ready (REQ-SI-016, REQ-SI-018).
+- **Alternatives considered**: a callback registry in `geometry` (more machinery for one
+  caller); switching the setup lazily in a GET (writes inside reads).
+
+## R6. Storing uploaded files and previews
+
+- **Decision**: Files live on a directory given by `STORAGE_DIR` (default `/data`), a named
+  Docker volume mounted into `api` and `worker`. Layout:
+  `geometry/<geometry_id>/source` and `geometry/<geometry_id>/preview.glb`. Paths are built
+  only from server-generated UUIDs.
+- **Rationale**: API and worker need the same files; a shared volume is the simplest thing
+  that works in Compose and maps to a persistent volume on Kubernetes or Azure later. The
+  original file name is kept only as text in the database (REQ-SI-017).
+- **Alternatives considered**: PostgreSQL `bytea`/large objects (50 MB values strain
+  backups and memory); S3-compatible object storage such as MinIO (extra service, and
+  MinIO's AGPL licence needs its own review); deferred until deployment needs it.
+
+## R7. Geometry is immutable and shared by duplicated setups
+
+- **Decision**: A geometry record and its files never change after import. Setup-specific
+  data (part names, mesh sizes, materials, loads) lives in the setup's own rows that point
+  to the geometry's bodies. Duplicating a setup copies those rows and points to the same
+  geometry. A geometry is deleted when the last setup that uses it is deleted or replaces it.
+- **Rationale**: REQ-SI-006 and REQ-SI-007 without copying files, and the preview can be
+  cached by the browser forever.
+
+## R8. Preview format
+
+- **Decision**: The worker triangulates each solid (linear deflection 0.1 % of the model's
+  bounding-box diagonal, angular deflection 0.3 rad) and writes one **binary glTF 2.0**
+  file (`.glb`) with one mesh node per body, named with the body's ID. The writer is a
+  small internal function (positions, normals, indices); no extra library.
+- **Rationale**: glTF is the standard web 3D format and loads with three.js's stock loader.
+  Measured triangle counts are small (about 11,000 for the whole v2 model). One node per
+  body gives picking and highlighting for free.
+- **Alternatives considered**: OCCT's own glTF writer (needs an XCAF document and
+  RapidJSON-enabled builds; not guaranteed in the wheel); JSON arrays (several times
+  larger, custom loader); STL (no per-part structure).
+
+## R9. 3D viewer in the frontend
+
+- **Decision**: **three.js** with its `GLTFLoader` and `OrbitControls`, wrapped in one
+  Angular component (`ModelViewer`). Highlighting swaps the material of the selected body's
+  mesh; picking uses a raycaster on click; an axes indicator shows x, y, z (REQ-SI-026).
+  Colours come from the Material theme tokens, read from CSS at runtime, so the viewer
+  follows light/dark and the "no literal colours" rule.
+- **Rationale**: three.js is MIT, the de-facto standard, and small enough when imported by
+  module. Angular Material has no 3D component.
+- **Testing consequence**: jsdom has no WebGL. Viewer logic that does not need a GPU
+  (selection state, mapping body IDs to meshes, colour choice) is kept in plain functions
+  with unit tests; rendering and picking are covered by Playwright in Chromium.
+- **Alternatives considered**: Babylon.js (Apache-2.0, heavier, more engine than needed);
+  `<model-viewer>` web component (no per-part picking); vtk.js (BSD, aimed at scientific
+  results; a candidate for the results feature, not needed here).
+- **ADR**: [ADR-008](../../docs/adr/ADR-008-3d-viewer.md).
+
+## R10. How the frontend talks to the backend
+
+- **Decision**: Angular `HttpClient` with TypeScript types **generated** from
+  `backend/openapi.json` by `openapi-typescript` (MIT, development-only) into a committed
+  file, plus a CI check that the file is up to date. The browser calls same-origin `/api/…`;
+  nginx (production image) and the Angular dev server (`proxy.conf.json`) forward `/api/`
+  to the backend. The frontend becomes a `frontend` service in `compose.yaml`.
+- **Rationale**: Types from the API description keep frontend and backend in step
+  (Principle V) without hand-written models. Same-origin calls need no CORS configuration
+  and work with a future Content-Security-Policy. nginx needs `client_max_body_size` above
+  the upload limit.
+- **Alternatives considered**: a fully generated Angular client (large generated code,
+  generator runs on Java or lags Angular versions); hand-written interfaces (drift);
+  CORS with two origins (more configuration, weaker defaults).
+- **ADR**: [ADR-009](../../docs/adr/ADR-009-frontend-api-access.md).
+
+## R11. Material models and their parameters
+
+- **Decision**: Three models, each with a fixed parameter set and fixed units:
+
+  | Model | Parameters |
+  |-------|------------|
+  | `linear_elastic` | Young's modulus E [MPa] > 0; Poisson's ratio ν, 0 ≤ ν < 0.5 |
+  | `neo_hooke` | C10 [MPa] > 0; bulk modulus K [MPa] > 0; optional Shore A hardness it was estimated from |
+  | `mooney_rivlin` | C10 [MPa] > 0; C01 [MPa] ≥ 0; bulk modulus K [MPa] > 0 |
+
+  Every material also has a density [kg/m³] > 0.
+- **Rationale**: These are the models on Freudenberg's FEM slide. C10/C01/K is the common
+  textbook and Abaqus-style parameterisation that designers meet in data sheets. The solver
+  adapter converts to FEBio's own inputs later (FEBio's `neo-Hookean` takes E and ν, its
+  `Mooney-Rivlin` takes c1, c2, k: **verify** in the simulation feature), and converts
+  density to solver units there.
+- **Alternatives considered**: storing FEBio's native parameters (ties the data model to
+  one solver, against Principle V); Ogden or Yeoh models (not requested; can be added as
+  further model types without schema changes, see data-model.md).
+
+## R12. Estimating Neo-Hooke coefficients from Shore A hardness
+
+- **Decision**: Gent's relation gives Young's modulus from hardness `S`:
+
+  ```text
+  E [MPa] = 0.0981 · (56 + 7.62336 · S) / (0.137505 · (254 − 2.54 · S))
+  G = E / 3          C10 = G / 2          K = 2·G·(1 + ν) / (3·(1 − 2ν))  with ν = 0.495
+  ```
+
+  For 50 Shore A: E ≈ 2.456 MPa, G ≈ 0.819 MPa, **C10 ≈ 0.409 MPa**, K ≈ 81.6 MPa. Allowed
+  input range 30 to 90 (REQ-SI-042). The predefined rubber uses exactly these values.
+- **Rationale**: A fixed, published rule of thumb, as the spec requires; E = 3G holds for an
+  incompressible material; ν = 0.495 keeps rubber nearly incompressible while staying
+  numerically friendly.
+- **Verify**: the constants are quoted from memory of A. N. Gent, "On the relation between
+  indentation hardness and Young's modulus", Rubber Chemistry and Technology 31 (1958),
+  896–906. The implementing task must check them against the paper or a second source, and
+  a unit test pins the 50 Shore A values. The predefined rubber is replaced when
+  Freudenberg's material list arrives.
+- **Alternatives considered**: a lookup table (same information, harder to cite); asking an
+  LLM (forbidden as a first step by Principle IV, and unnecessary).
+
+## R13. Meaning of fixing and moving a whole part
+
+- **Decision**: As clarified in the spec, a part with a fixation or a prescribed movement
+  is "held stiff". For the data model this means:
+  - a **fixation** stores three booleans (x, y, z), at least one true;
+  - a **prescribed movement** stores a translation vector (dx, dy, dz) in mm, not all zero,
+    and prescribes the whole translation of the part (a zero component means "does not
+    move in that direction");
+  - a part has at most one fixation, one movement and one force;
+  - a movement component that is non-zero in a direction the part is fixed in is the
+    conflict of REQ-SI-054.
+- **Rationale**: One entry per kind per part is enough for whole-part inputs and makes PUT
+  semantics simple. Rotation of held-stiff parts is not offered; the simulation feature
+  locks it.
+- **Input form**: the screens offer "axis + distance" (for example −y, 4.0 mm) and "x/y/z
+  components"; both produce the same vector (REQ-SI-051, REQ-SI-052).
+
+## R14. Default maximum mesh size
+
+- **Decision**: `default = round_to_2_significant_digits(smallest bounding-box extent / 10)`,
+  never below 0.01 mm. For the reference O-ring (smallest extent 1.5 mm) this gives 0.15 mm.
+- **Rationale**: Deterministic, depends only on the part (REQ-SI-070), and lands in the
+  range of Freudenberg's example values (0.1 to 1.0 mm).
+
+## R15. Readiness check
+
+- **Decision**: A pure function `evaluate_readiness(setup) -> ReadinessReport` in
+  `simulation_setup`, with one small rule per finding and stable finding codes. It runs on
+  every read of a setup; nothing is stored.
+- **Rationale**: REQ-SI-080 to REQ-SI-088; purely deterministic (REQ-SI-085, Principle IV:
+  deterministic checks first); trivially unit-testable; the later "run simulation" feature
+  calls the same function before submitting.
+
+## R16. Material snapshots
+
+- **Decision**: An assignment stores a JSON copy of the material (name, model, density,
+  parameters) plus `source_material_id` and `source_version`. Each library material has an
+  integer `version` that increases on every edit. The "library changed" note is shown when
+  the source is gone or its version is higher.
+- **Rationale**: REQ-SI-038, REQ-SI-039, REQ-SI-048, REQ-SI-049 with one comparison and no
+  history table.
+
+## R17. Test fixtures
+
+- **Decision**: The six provided files used by SC-002 are committed under
+  `backend/tests/fixtures/geometry/` (about 1.4 MB in total) and reused by the Playwright
+  tests.
+- **Open point for the team**: these are Freudenberg's files. Confirm that they may be
+  stored in the team's GitHub repository before committing them. If not, the tests generate
+  equivalent models with the kernel (three concentric solids) and the real files are used
+  only locally.
+
+## R18. Where the 002 demo page goes
+
+- **Decision**: `/` redirects to `/setups`. The temporary theme demo moves to `/theme-demo`
+  and the existing Playwright tests that open `/` for the demo are pointed there.
+- **Rationale**: Spec 002 calls the demo temporary and says it "will be replaced by real
+  screens"; no REQ-FE requirement names the path, so spec 002 does not change.

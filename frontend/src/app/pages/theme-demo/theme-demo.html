@@ -1,0 +1,45 @@
+<header class="intro">
+  <h1>Design foundation</h1>
+  <p>Temporary preview of the shared look. Switch between Light, Dark and System in the top bar.</p>
+</header>
+
+<div class="grid">
+  <mat-card appearance="outlined">
+    <mat-card-header>
+      <mat-icon matCardAvatar aria-hidden="true">tune</mat-icon>
+      <mat-card-title>Simulation setup</mat-card-title>
+      <mat-card-subtitle>Form fields and actions</mat-card-subtitle>
+    </mat-card-header>
+    <mat-card-content class="form">
+      <mat-form-field appearance="outline">
+        <mat-label>O-ring inner diameter</mat-label>
+        <input matInput type="number" value="24.5" />
+        <span matTextSuffix>mm</span>
+        <mat-hint>Example input</mat-hint>
+      </mat-form-field>
+    </mat-card-content>
+    <mat-card-actions align="end">
+      <button mat-button type="button">Cancel</button>
+      <button mat-flat-button type="button">
+        <mat-icon aria-hidden="true">play_arrow</mat-icon>
+        Queue simulation
+      </button>
+    </mat-card-actions>
+  </mat-card>
+
+  <mat-card appearance="outlined">
+    <mat-card-header>
+      <mat-icon matCardAvatar aria-hidden="true">list_alt</mat-icon>
+      <mat-card-title>Job status</mat-card-title>
+      <mat-card-subtitle>Chips and monospace identifiers</mat-card-subtitle>
+    </mat-card-header>
+    <mat-card-content>
+      <mat-chip-set aria-label="Example job states">
+        <mat-chip>Queued</mat-chip>
+        <mat-chip highlighted>Running</mat-chip>
+        <mat-chip>Finished</mat-chip>
+      </mat-chip-set>
+      <p class="job-id">Job <code>8f3c-21a7</code> · 12 345 elements</p>
+    </mat-card-content>
+  </mat-card>
+</div>

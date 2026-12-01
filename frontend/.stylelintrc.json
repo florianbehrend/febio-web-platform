@@ -1,0 +1,30 @@
+{
+  "extends": ["stylelint-config-standard-scss"],
+  "ignoreFiles": ["dist/**", "coverage/**", "node_modules/**", ".angular/**"],
+  "rules": {
+    "color-no-hex": [
+      true,
+      { "message": "Use --mat-sys-* colour tokens instead of literal colours (REQ-FE-013)" }
+    ],
+    "color-named": [
+      "never",
+      { "message": "Use --mat-sys-* colour tokens instead of named colours (REQ-FE-013)" }
+    ],
+    "function-disallowed-list": [
+      ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color-mix"],
+      { "message": "Use --mat-sys-* colour tokens instead of colour functions (REQ-FE-013)" }
+    ],
+    "selector-type-no-unknown": [true, { "ignore": ["custom-elements"] }],
+    "selector-pseudo-element-no-unknown": [true, { "ignorePseudoElements": ["ng-deep"] }]
+  },
+  "overrides": [
+    {
+      "files": ["src/styles/_theme*.scss"],
+      "rules": {
+        "color-no-hex": null,
+        "color-named": null,
+        "function-disallowed-list": null
+      }
+    }
+  ]
+}

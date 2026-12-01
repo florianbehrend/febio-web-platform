@@ -1,7 +1,99 @@
 # AGENTS.md
 
-Guidance for AI agents working in this repository. The project constitution
-(`.specify/memory/constitution.md`) takes precedence over this file.
+Guidance for AI agents (Claude Code and others) working in this repository, and a good summary
+for humans. The project [constitution](.specify/memory/constitution.md) takes precedence over
+this file; if the two ever disagree, the constitution wins and this file must be fixed.
+
+## Workflow
+
+1. Every feature starts as a Spec Kit spec in `specs/NNN-name/` (`/speckit-specify`).
+   Requirements use EARS notation and have unique REQ-IDs (e.g. `REQ-BF-031`).
+2. A human approves the spec, then the plan, before implementation starts. Agents implement;
+   humans decide.
+3. Tests come first. Write acceptance tests from the EARS criteria, run them, see them fail,
+   then implement. Test names or docstrings start with the REQ-ID
+   (`def test_req_bf_031_submit_returns_queued_within_1s`).
+4. Commits, tests and pull requests reference the REQ-IDs they implement.
+5. A behaviour change updates the spec first, in the same pull request.
+6. New frameworks or libraries need an ADR in `docs/adr/` (MADR template, see ADR-001).
+7. Pull requests come from branches in this repository (not forks), need green CI and one
+   human approval, and are reviewed by Claude Code Review and Copilot.
+
+## Repository layout
+
+```text
+compose.yaml                 Local stack: db, broker, migrate, api, worker, scheduler
+backend/
+  pyproject.toml             Dependencies and all tool config (ruff, mypy, pytest, import-linter)
+  openapi.json               Committed API description; regenerate after any API change
+  migrations/versions/       Alembic migrations
+  src/febio_platform/
+    app/                     Composition root: FastAPI app, health, Celery entrypoint
+    core/                    Shared base: config, logging, db, errors (imports no feature module)
+    jobs/                    Job queue, job records, job types
+    solver_adapter/          The only place that may call a solver
+    projects/ geometry/ simulation_setup/ results/   Reserved for later features
+  tests/{unit,integration,contract,architecture,e2e}/
+docs/adr/                    Architecture Decision Records
+specs/                       Specs, plans, tasks
+```
+
+## Module rules (ADR-006)
+
+- A module's **public surface** is `__init__.py`, `schemas.py` and `router.py`. Everything else
+  goes in `<module>/internal/`.
+- Never import another module's `internal`. Use its public surface.
+- Layers: `app` → feature modules → `core`. `core` never imports a feature module.
+- **Adding a module**: create `febio_platform/<name>/__init__.py` with a docstring (purpose and
+  public API), an empty `internal/__init__.py`, and a new `forbidden` contract in
+  `backend/pyproject.toml` protecting `febio_platform.<name>.internal`. Add the module to the
+  layers contract and to `MODULES` in `tests/architecture/test_module_layout.py`.
+- Only `febio_platform/solver_adapter/` may start processes (`subprocess`, `os.system`, …).
+  FEBio is reached only through the `SolverAdapter` protocol.
+
+## Backend rules
+
+- **Database access is synchronous.** Endpoints that use the database are `def`, not
+  `async def`. Use `core.db.session_scope()`.
+- **Never run long work in a request.** Register a job type and submit it:
+
+  ```python
+  from febio_platform.jobs import register_job_type, submit_job
+
+  register_job_type("simulation", SimulationParams, run_simulation, max_runtime_seconds=3600)
+  job = submit_job("simulation", params)
+  ```
+
+  Handlers are plain synchronous functions `handler(params) -> dict`. They raise an exception
+  to fail the job. They never change job status themselves.
+- Do not use Celery directly and do not change Celery settings in
+  `jobs/internal/celery_app.py` without a new ADR. Never write `async def` Celery tasks.
+- Every schema change needs an Alembic migration in `backend/migrations/versions/`.
+- Errors are RFC 9457 Problem Details: raise `core.errors.ProblemError(status, title, detail)`.
+- API paths live under `/api/v1`. After changing the API, regenerate the description:
+  `uv run python -m febio_platform.app.export_openapi > openapi.json` (CI checks it).
+- Configuration comes only from environment variables via `core.config.Settings`. Add new
+  variables to `Settings`, `.env.example` and `contracts/configuration-and-logs.md`.
+
+## Logging rules (ADR-004)
+
+- Use `structlog.get_logger(__name__)`. Never `print`. Never configure logging anywhere except
+  `core/logging.py`.
+- Log events as `snake_case` names with fields: `log.info("job_status_changed", job_id=...)`.
+- Never log secrets, connection strings or full request bodies.
+
+## Commands
+
+```bash
+cd backend
+uv sync                                       # install
+uv run ruff check . && uv run ruff format .   # lint and format
+uv run mypy                                   # types (strict)
+uv run lint-imports                           # module boundaries
+uv run pytest --cov                           # unit, contract, architecture (≥ 70% coverage)
+uv run pytest -m integration                  # needs DATABASE_URL and BROKER_URL
+uv run pytest -m e2e                          # needs `docker compose up`
+```
 
 ## Pull request review
 
@@ -51,3 +143,12 @@ rules below and name the violated rule in each finding, e.g. "Principle V: ...".
 - Prioritise correctness, security and constitution violations over style.
 - Do not comment on formatting that linters already enforce.
 - Keep each finding short and give a concrete fix where possible.
+
+## Decisions
+
+[ADR-001](docs/adr/ADR-001-backend-framework.md) FastAPI ·
+[ADR-002](docs/adr/ADR-002-job-queue.md) Celery + Valkey ·
+[ADR-003](docs/adr/ADR-003-database-and-data-access.md) PostgreSQL, SQLAlchemy, Alembic ·
+[ADR-004](docs/adr/ADR-004-structured-logging.md) structlog ·
+[ADR-005](docs/adr/ADR-005-python-toolchain-and-quality-gates.md) uv, Ruff, mypy, pytest, gitleaks ·
+[ADR-006](docs/adr/ADR-006-module-boundary-enforcement.md) import-linter + Ruff boundaries

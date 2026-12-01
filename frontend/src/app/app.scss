@@ -1,0 +1,32 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--app-z-sticky);
+  gap: var(--app-space-4);
+  background-color: var(--mat-sys-surface-container);
+  color: var(--mat-sys-on-surface);
+}
+
+.app-title {
+  color: inherit;
+  font: var(--mat-sys-title-large);
+  text-decoration: none;
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.app-main {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--app-layout-max-width);
+  margin: 0 auto;
+  padding: var(--app-space-6) var(--app-space-5);
+}

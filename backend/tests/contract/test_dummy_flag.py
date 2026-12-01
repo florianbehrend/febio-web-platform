@@ -5,8 +5,10 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from febio_platform.app.main import create_app
+from febio_platform.core.config import Settings
 from febio_platform.jobs import JobNotFound
 from tests.conftest import make_settings
 
@@ -14,8 +16,17 @@ from tests.conftest import make_settings
 ROUTER_MODULE = importlib.import_module("febio_platform.jobs.router")
 
 
-def test_req_bf_045_enabled_by_default() -> None:
-    schema = create_app(make_settings()).openapi()
+def test_req_bf_045_disabled_by_default() -> None:
+    settings = Settings(  # only the required values; everything else is the default
+        database_url=SecretStr("postgresql+psycopg://u:p@localhost/db"),
+        broker_url=SecretStr("redis://localhost:6379/0"),
+    )
+    assert settings.dummy_jobs_enabled is False
+    assert "/api/v1/jobs/dummy" not in create_app(settings).openapi()["paths"]
+
+
+def test_req_bf_045_offered_when_enabled() -> None:
+    schema = create_app(make_settings(dummy_jobs_enabled=True)).openapi()
     assert "/api/v1/jobs/dummy" in schema["paths"]
 
 

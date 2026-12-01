@@ -110,12 +110,16 @@ Already decided before this plan:
      restarted worker would otherwise answer the reconciler's ping on behalf of its dead
      predecessor, and the broker would only redeliver after the visibility timeout.
   4. **Reconciler**: a periodic task (every 30 s, run by a single scheduler process) checks all
-     `running` jobs. If the worker recorded on the job does not answer a ping, the job becomes
-     `failed` / `worker_lost`. If the job is older than `max_runtime + 60 s`, it becomes
+     `running` jobs. If the worker recorded on the job misses **two pings in a row** (3 s, then
+     5 s to just the missing workers), the job becomes `failed` / `worker_lost`. One slow reply
+     under load or a brief broker hiccup therefore does not fail healthy jobs (PR #7 review). If the job is older than `max_runtime + 60 s`, it becomes
      `failed` / `timeout`.
-- **Broker settings**: `worker_prefetch_multiplier = 1`; broker `visibility_timeout` set above
-  the longest `max_runtime` (default 11 minutes), so Redis-protocol brokers do not redeliver
-  jobs that are still running.
+- **Broker settings**: `worker_prefetch_multiplier = 1`; broker `visibility_timeout` is
+  **derived** from `JOB_MAX_RUNTIME_LIMIT_SECONDS` (default 6 h) + the 30 s hard-limit extra +
+  a 60 s margin, and `register_job_type()` rejects runtimes above that limit (REQ-BF-047). So a
+  Redis-protocol broker can never redeliver a job that is still running. A fixed timeout
+  (originally 660 s) let job types with longer runtimes be redelivered and wrongly failed while
+  the first worker was still computing (PR #7 review).
 - **Rationale**: Clarification Q1 chose "fail, no automatic retry". Layer 2 turns Celery's
   redelivery into failure detection instead of a retry; layer 3 covers workers that never come
   back and catches jobs within ~30 s of loss instead of waiting for the visibility timeout.
@@ -144,7 +148,8 @@ Already decided before this plan:
   - backend: always `ok` if the handler runs;
   - database: `SELECT 1`;
   - job queue: open a broker connection and send `PING`;
-  - worker: Celery `control.ping` with a 1 s timeout; `ok` if at least one worker answers.
+  - worker: Celery `control.ping` stopping at the first reply (`limit=1`, 0.8 × the timeout);
+    `ok` if at least one worker answers.
   The overall status is `ok` (HTTP 200) when backend, database and queue are `ok`; otherwise
   `unavailable` (HTTP 503). The worker check is reported but does not affect the overall status
   (clarification Q2).
@@ -166,7 +171,8 @@ Already decided before this plan:
   - The committed contract lives at **`backend/openapi.json`**. A script exports the schema
     from the app with default settings; CI regenerates it and fails on any `git diff`
     (REQ-BF-003).
-  - The dummy job router is included only when `DUMMY_JOBS_ENABLED=true` (default). When the
+  - The dummy job router is included only when `DUMMY_JOBS_ENABLED=true` (default `false`;
+    `.env.example` and CI set it to `true`). When the
     router is not included, FastAPI returns 404 for the path and omits it from the schema
     (REQ-BF-045, REQ-BF-046).
 - **Rationale**: RFC 9457 is the IETF standard for HTTP API errors and is understood by client

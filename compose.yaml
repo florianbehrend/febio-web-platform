@@ -6,7 +6,8 @@ x-backend: &backend
   build: ./backend
   env_file: .env
   environment:
-    DUMMY_JOBS_ENABLED: ${DUMMY_JOBS_ENABLED:-true}
+    # Read from .env (true in .env.example); off when unset (REQ-BF-045).
+    DUMMY_JOBS_ENABLED: ${DUMMY_JOBS_ENABLED:-false}
     LOG_LEVEL: ${LOG_LEVEL:-INFO}
   restart: unless-stopped
 

@@ -41,9 +41,16 @@ def register_job_type(
     """Register a job type. ``handler(params)`` runs in a worker and returns a JSON mapping."""
     if name in _registry:
         raise ValueError(f"job type {name!r} is already registered")
-    runtime = max_runtime_seconds or get_settings().job_default_max_runtime_seconds
+    settings = get_settings()
+    runtime = max_runtime_seconds or settings.job_default_max_runtime_seconds
     if runtime <= 0:
         raise ValueError("max_runtime_seconds must be positive")
+    if runtime > settings.job_max_runtime_limit_seconds:
+        # Longer jobs could be redelivered by the broker while still running (REQ-BF-047).
+        raise ValueError(
+            f"max_runtime_seconds {runtime} exceeds JOB_MAX_RUNTIME_LIMIT_SECONDS "
+            f"({settings.job_max_runtime_limit_seconds}); raise the limit if this is intended"
+        )
     job_type = JobType(name, params_model, handler, runtime)
     _registry[name] = job_type
     return job_type

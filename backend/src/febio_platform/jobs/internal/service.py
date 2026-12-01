@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from febio_platform.core.db import session_scope
 from febio_platform.core.health import ComponentStatus
 from febio_platform.jobs.internal import repository as repo
-from febio_platform.jobs.internal.celery_app import celery_app
+from febio_platform.jobs.internal.celery_app import HARD_LIMIT_EXTRA_SECONDS, celery_app
 from febio_platform.jobs.internal.errors import JobNotFound, QueueUnavailable
 from febio_platform.jobs.internal.models import Job
 from febio_platform.jobs.internal.registry import get_job_type
@@ -18,9 +18,6 @@ from febio_platform.jobs.internal.tasks import run
 from febio_platform.jobs.schemas import JobError, JobErrorCode, JobStatus, JobView
 
 log = structlog.get_logger(__name__)
-
-#: Hard limit = soft limit + this; the soft limit lets the job record a timeout itself.
-HARD_LIMIT_EXTRA_SECONDS = 30
 
 
 def to_view(job: Job) -> JobView:

@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-30
 
-**Status**: Approved (2026-11-30)
+**Status**: Approved (2026-11-30); amended 2026-12-01 after the PR #7 review (REQ-BF-045, REQ-BF-047, REQ-BF-063)
 
 
 **Input**: User description: "Backend foundation for the simulation platform. This feature provides the base that later features (projects, geometry upload, simulation setup, jobs, results) build on. It contains no simulation logic yet. Scope: documented HTTP API with machine-readable API description and browsable docs page; health endpoint reporting backend, database and job queue reachability; relational database with versioned, automatically applied schema changes; long-running work only via a job queue and separate worker, with job status (queued, running, succeeded, failed) queryable through the API, proven by a dummy job; modular monolith with separate modules for later features plus a solver adapter interface (no FEBio implementation); whole backend stack starts locally with one command; configuration from environment variables, no secrets in the repository; structured logging for API requests and job execution. Out of scope: authentication, real simulation features, FEBio integration, frontend. Users of this feature are the other developers on the team and CI."
@@ -16,6 +16,7 @@
 - Q: When a worker crashes or is stopped while a job is running, what should happen to that job? → A: Mark the job `failed` with reason "worker lost"; no automatic retry. The user resubmits if wanted.
 - Q: Should the health endpoint also report whether at least one worker is running and taking jobs? → A: Yes, as information only: worker availability is reported, but a missing worker alone does not make overall health "not OK".
 - Q: Should the endpoint for submitting a dummy job always be available, or only when a setting turns it on? → A: Controlled by a setting, on by default; when off, the endpoint is not offered and does not appear in the API description.
+- Amendment 2026-12-01 (PR #7 review, approved by the author): the dummy-job setting is now **off by default**, because there is no authentication yet and anyone who can reach the API could queue jobs. Local development (`.env.example`) and CI turn it on. This replaces "on by default" in the answer above.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -293,10 +294,14 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   finishes, then the system shall set the job's status to `failed` with the reason
   "worker lost" and shall not retry the job automatically.
 - **REQ-BF-045**: The system shall offer the dummy job submission endpoint only while the
-  dummy-job setting is enabled; the setting shall be enabled by default.
+  dummy-job setting is enabled; the setting shall be disabled by default, and the example
+  configuration for local development and CI shall enable it.
 - **REQ-BF-046**: While the dummy-job setting is disabled, the backend shall not offer the
   dummy job submission endpoint and shall omit it from the API description; job status
   queries shall remain available.
+- **REQ-BF-047**: If a job type is registered with a maximum run time above the configured
+  maximum run time limit, then the system shall reject the registration; the job queue shall
+  not hand a job to a second worker before that job's run time limit has passed.
 - **REQ-BF-042**: The job status shall only move forward along `queued` → `running` →
   `succeeded` or `failed`; finished jobs shall not change status.
 - **REQ-BF-043**: The jobs module shall be generic, so that later features can register new
@@ -327,8 +332,9 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   constitution.
 - **REQ-BF-062**: The system shall read all configuration, including database location,
   queue location and log level, from environment variables.
-- **REQ-BF-063**: If a required configuration value is missing or invalid at startup, then
-  the API or worker shall exit with an error message naming the value.
+- **REQ-BF-063**: If a required configuration value is missing, empty or invalid (for example
+  a database or queue location that is not a valid URL of the expected kind) at startup, then
+  the API or worker shall exit with an error message naming the value, without printing it.
 - **REQ-BF-064**: The repository shall contain an example configuration file with
   placeholder values and no real secrets, and the real configuration file shall be excluded
   from version control.
@@ -404,7 +410,10 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   migration tool and logging library are chosen in the plan phase and recorded as ADRs.
 - Developers have Docker (with Compose) and git installed; no other local installs are needed
   to run the stack.
-- Any deployment beyond local development and CI disables the dummy-job setting.
+- The dummy-job setting is off by default; local development and CI enable it through the
+  example configuration. Real deployments leave it off.
+- The maximum run time limit for any job type defaults to 6 hours and is configurable; real
+  FEBio job types must stay within it.
 - No authentication: all endpoints are open. The stack is only run locally and in CI during
   this feature. Authentication is a later feature.
 - Jobs are not cancellable in this feature, and there is no endpoint to list all jobs; both

@@ -5,7 +5,7 @@ tested without a worker. The Celery tasks are thin wrappers.
 """
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -83,7 +83,11 @@ def reconcile_jobs(alive_workers: set[str] | None) -> None:
         running = repo.list_running(s)
     for job in running:
         with session_scope() as s:
-            if alive_workers is not None and job.worker_id not in alive_workers:
+            if (
+                alive_workers is not None
+                and job.worker_id is not None
+                and job.worker_id not in alive_workers
+            ):
                 repo.mark_failed(s, job.id, "worker_lost", "worker lost")
             elif job.started_at is not None and job.started_at < now - timedelta(
                 seconds=job.max_runtime_seconds + OVERDUE_GRACE_SECONDS
@@ -117,11 +121,44 @@ def run(self: Task, job_id: str) -> None:
     run_job(job_id, worker_id=self.request.hostname or "unknown")
 
 
+#: Timeouts of the reconciler's two pings. Longer than the health check's, since a missed
+#: reply here fails jobs irreversibly.
+FIRST_PING_TIMEOUT_SECONDS = 3.0
+SECOND_PING_TIMEOUT_SECONDS = 5.0
+
+Ping = Callable[[list[str] | None, float], list[dict[str, Any]]]
+
+
+def find_alive_workers(ping: Ping, running_on: set[str]) -> set[str]:
+    """Return the workers that answered, pinging missing ones a second time.
+
+    A worker counts as lost only if it misses two pings in a row, so one slow reply under
+    load or a brief broker hiccup does not fail healthy jobs.
+    """
+    alive = {name for reply in ping(None, FIRST_PING_TIMEOUT_SECONDS) for name in reply}
+    missing = running_on - alive
+    if missing:
+        second = ping(sorted(missing), SECOND_PING_TIMEOUT_SECONDS)
+        alive |= {name for reply in second for name in reply}
+    return alive
+
+
+def _celery_ping(destination: list[str] | None, timeout: float) -> list[dict[str, Any]]:
+    replies: list[dict[str, Any]] = (
+        celery_app.control.ping(destination=destination, timeout=timeout) or []
+    )
+    return replies
+
+
 @celery_app.task(name="jobs.reconcile")
 def reconcile() -> None:
+    with session_scope() as s:
+        running_on = {job.worker_id for job in repo.list_running(s) if job.worker_id}
+    if not running_on:
+        reconcile_jobs(None)  # no worker to judge; only overdue checks apply
+        return
     try:
-        replies = celery_app.control.ping(timeout=1.0) or []
-        alive: set[str] | None = {name for reply in replies for name in reply}
+        alive: set[str] | None = find_alive_workers(_celery_ping, running_on)
     except Exception as exc:
         log.warning("reconcile_ping_failed", error=type(exc).__name__)
         alive = None

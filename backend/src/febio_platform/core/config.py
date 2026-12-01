@@ -6,9 +6,17 @@ The full list of variables is documented in
 
 import sys
 from functools import lru_cache
-from typing import Any, Literal
+from typing import Any, Literal, Self
+from urllib.parse import urlsplit
 
-from pydantic import PositiveFloat, PositiveInt, SecretStr, ValidationError
+from pydantic import (
+    PositiveFloat,
+    PositiveInt,
+    SecretStr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,16 +29,55 @@ class Settings(BaseSettings):
     broker_url: SecretStr
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_format: Literal["json", "console"] = "json"
-    dummy_jobs_enabled: bool = True
+    #: Off by default: with no authentication yet, anyone who can reach the API could queue
+    #: jobs. Local development and CI enable it in ``.env.example`` (REQ-BF-045).
+    dummy_jobs_enabled: bool = False
     job_default_max_runtime_seconds: PositiveInt = 600
+    #: Upper bound for any job type's max runtime. The broker's redelivery timeout is
+    #: derived from it, so a running job is never redelivered (REQ-BF-047, ADR-002).
+    job_max_runtime_limit_seconds: PositiveInt = 21600
     job_reconcile_interval_seconds: PositiveInt = 30
     worker_concurrency: PositiveInt = 2
     health_check_timeout_seconds: PositiveFloat = 1.0
     db_connect_retry_seconds: PositiveInt = 30
 
+    @field_validator("database_url")
+    @classmethod
+    def _check_database_url(cls, value: SecretStr) -> SecretStr:
+        """Reject empty or non-PostgreSQL URLs at startup (REQ-BF-063). Never echo the value."""
+        _check_url(
+            value, schemes=("postgresql",), example="postgresql+psycopg://user:pw@db:5432/db"
+        )
+        return value
+
+    @field_validator("broker_url")
+    @classmethod
+    def _check_broker_url(cls, value: SecretStr) -> SecretStr:
+        """Reject empty or non-Redis-protocol URLs at startup (REQ-BF-063)."""
+        _check_url(value, schemes=("redis", "rediss"), example="redis://broker:6379/0")
+        return value
+
+    @model_validator(mode="after")
+    def _check_runtime_limits(self) -> Self:
+        if self.job_default_max_runtime_seconds > self.job_max_runtime_limit_seconds:
+            raise ValueError(
+                "JOB_DEFAULT_MAX_RUNTIME_SECONDS must not exceed JOB_MAX_RUNTIME_LIMIT_SECONDS"
+            )
+        return self
+
     def safe_dump(self) -> dict[str, Any]:
         """Return all settings with secret values masked (REQ-BF-073)."""
         return self.model_dump(mode="json")
+
+
+def _check_url(value: SecretStr, schemes: tuple[str, ...], example: str) -> None:
+    raw = value.get_secret_value().strip()
+    if not raw:
+        raise ValueError("must not be empty")
+    parts = urlsplit(raw)
+    scheme = parts.scheme.split("+", 1)[0]
+    if scheme not in schemes or not parts.hostname:
+        raise ValueError(f"must be a URL like {example}")
 
 
 @lru_cache(maxsize=1)
@@ -48,8 +95,13 @@ def load_settings_or_exit() -> Settings:
         return get_settings()
     except ValidationError as exc:
         lines = [
-            f"Configuration error: {'.'.join(str(p) for p in err['loc']).upper()} ({err['msg']})"
+            f"Configuration error: {_variable_name(err['loc'])} ({err['msg']})"
             for err in exc.errors(include_input=False, include_url=False)
         ]
         sys.stderr.write("\n".join(lines) + "\n")
         sys.exit(2)
+
+
+def _variable_name(loc: tuple[int | str, ...]) -> str:
+    """Environment variable name for an error location; whole-model errors have none."""
+    return ".".join(str(p) for p in loc).upper() or "SETTINGS"

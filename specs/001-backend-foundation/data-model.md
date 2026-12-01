@@ -22,7 +22,7 @@ registering new job types.
 | `result`              | jsonb         | yes  | Set only when `status = succeeded`.                                                       |
 | `error_code`          | text          | yes  | Set only when `status = failed`: `job_error`, `timeout` or `worker_lost`.                 |
 | `error_message`       | text          | yes  | Set only when `status = failed`: readable message.                                        |
-| `max_runtime_seconds` | integer       | no   | Copied from the job type at submission (default 600). `CHECK > 0`.                        |
+| `max_runtime_seconds` | integer       | no   | Copied from the job type at submission (default 600). `CHECK > 0`; at most `JOB_MAX_RUNTIME_LIMIT_SECONDS` (REQ-BF-047). |
 | `request_id`          | text          | yes  | Request ID of the submitting API request, for log correlation (SC-007).                   |
 | `worker_id`           | text          | yes  | Celery worker hostname that started the job; used by the reconciler.                      |
 | `created_at`          | timestamptz   | no   | Set on insert (UTC).                                                                      |

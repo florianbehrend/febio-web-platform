@@ -9,9 +9,25 @@ from celery import Celery
 
 from febio_platform.core.config import Settings
 
-#: Broker redelivers unacknowledged messages after this many seconds. Must be longer than
-#: the longest allowed job (default max runtime 600 s), see ADR-002.
-VISIBILITY_TIMEOUT_SECONDS = 660
+#: A job is hard-killed this long after its soft time limit (its max runtime).
+HARD_LIMIT_EXTRA_SECONDS = 30
+#: Extra safety margin before the broker may redeliver a message.
+VISIBILITY_MARGIN_SECONDS = 60
+
+
+def visibility_timeout_seconds(settings: Settings) -> int:
+    """Seconds after which the broker redelivers an unacknowledged message.
+
+    Derived from the largest allowed runtime, so a job that is still running can never be
+    redelivered to a second worker (REQ-BF-047, ADR-002). ``register_job_type`` rejects
+    runtimes above ``job_max_runtime_limit_seconds``.
+    """
+    return (
+        settings.job_max_runtime_limit_seconds
+        + HARD_LIMIT_EXTRA_SECONDS
+        + VISIBILITY_MARGIN_SECONDS
+    )
+
 
 celery_app = Celery("febio_platform", include=["febio_platform.jobs.internal.tasks"])
 
@@ -30,7 +46,7 @@ def configure_celery(settings: Settings) -> Celery:
         task_serializer="json",
         accept_content=["json"],
         broker_transport_options={
-            "visibility_timeout": VISIBILITY_TIMEOUT_SECONDS,
+            "visibility_timeout": visibility_timeout_seconds(settings),
             "socket_connect_timeout": 1.0,
             "socket_timeout": 5.0,
             # Publishing from the API fails fast when the broker is down (REQ-BF-037)

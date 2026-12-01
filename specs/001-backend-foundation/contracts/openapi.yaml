@@ -50,7 +50,8 @@ paths:
       operationId: submitDummyJob
       summary: Submit a dummy job (development and CI only)
       description: >
-        Only present while DUMMY_JOBS_ENABLED is true (default). When disabled, this path
+        Only present while DUMMY_JOBS_ENABLED is true (default false; .env.example and CI
+        enable it). When disabled, this path
         is absent from the API description and requests receive 404 (REQ-BF-045, REQ-BF-046).
         The response is returned without waiting for the job to run (REQ-BF-030, REQ-BF-031).
       parameters:

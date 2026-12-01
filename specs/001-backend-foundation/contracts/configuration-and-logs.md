@@ -5,7 +5,8 @@
 ## Environment variables
 
 Read by `febio_platform.core.config.Settings` (pydantic-settings). Missing or invalid required
-values stop the process with an error naming each variable (REQ-BF-063). `.env.example`
+values stop the process with an error naming each variable, never its value (REQ-BF-063). Database
+and broker URLs must be non-empty and use the `postgresql` / `redis` scheme with a host. `.env.example`
 contains every variable with a local-only placeholder; `.env` is git-ignored (REQ-BF-064).
 
 | Variable                       | Required | Default        | Secret | Used by                    | Meaning                                             |
@@ -14,8 +15,9 @@ contains every variable with a local-only placeholder; `.env` is git-ignored (RE
 | `BROKER_URL`                   | yes      | —              | yes    | api, worker, scheduler     | Broker URL, `redis://broker:6379/0`                 |
 | `LOG_LEVEL`                    | no       | `INFO`         | no     | all                        | `DEBUG`, `INFO`, `WARNING`, `ERROR` (REQ-BF-074)    |
 | `LOG_FORMAT`                   | no       | `json`         | no     | all                        | `json` (default) or `console` for readable local logs |
-| `DUMMY_JOBS_ENABLED`           | no       | `true`         | no     | api, worker                | Enables the dummy job endpoint and type (REQ-BF-045) |
-| `JOB_DEFAULT_MAX_RUNTIME_SECONDS` | no    | `600`          | no     | api, worker, scheduler     | Default maximum run time per job (REQ-BF-040)       |
+| `DUMMY_JOBS_ENABLED`           | no       | `false`        | no     | api, worker                | Enables the dummy job endpoint and type (REQ-BF-045) |
+| `JOB_DEFAULT_MAX_RUNTIME_SECONDS` | no    | `600`          | no     | api, worker, scheduler     | Default maximum run time per job (REQ-BF-040); must not exceed the limit below |
+| `JOB_MAX_RUNTIME_LIMIT_SECONDS` | no      | `21600`        | no     | api, worker, scheduler     | Largest run time any job type may register; the broker's redelivery timeout is derived from it (REQ-BF-047) |
 | `JOB_RECONCILE_INTERVAL_SECONDS`  | no    | `30`           | no     | scheduler                  | How often lost / overdue jobs are checked           |
 | `WORKER_CONCURRENCY`           | no       | `2`            | no     | worker                     | Parallel jobs per worker container                  |
 | `HEALTH_CHECK_TIMEOUT_SECONDS` | no       | `1.0`          | no     | api                        | Per-component timeout (REQ-BF-013)                  |

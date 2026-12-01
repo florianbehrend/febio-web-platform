@@ -236,9 +236,28 @@ module skeletons and boundary rules. Every user story depends on this phase.
 - [X] T074 [P] E2E resilience tests in `backend/tests/e2e/test_stack_resilience.py` (marker `e2e`, uses the `docker compose` CLI): job survives `docker compose restart api worker` with its last status (REQ-BF-024, SC-005); a 60 s dummy job whose worker is killed (`docker compose kill worker`, then `start`) ends `failed`/`worker_lost` within 60 s and is not re-run (REQ-BF-044); `docker compose stop broker` → submit returns 503 and the job count is unchanged, then `start broker` (REQ-BF-037)
 - [X] T075 [P] E2E load test in `backend/tests/e2e/test_stack_load.py` (marker `e2e`): submit 20 dummy jobs (`duration_seconds=2`) concurrently with a thread pool; health answers in < 1 s while they run; all 20 reach `succeeded` within 120 s (SC-004)
 - [X] T076 [P] Add `.github/pull_request_template.md` with sections "REQ-IDs implemented", "Spec/plan updated in this PR?", "Tests (written first)", "ADR needed?" (constitution Principle I and Development Workflow)
-- [ ] T077 Run all checks locally (`ruff check`, `ruff format --check`, `mypy`, `lint-imports`, `pytest -m "not e2e" --cov --cov-fail-under=70`, e2e against `docker compose up`) and fix any failure; confirm coverage ≥ 70% (REQ-BF-080, SC-008)
-- [ ] T078 Walk through every section of [quickstart.md](quickstart.md) on a clean clone and fix any mismatch between the guide, `README.md` and the actual behaviour
+- [X] T077 Run all checks locally (`ruff check`, `ruff format --check`, `mypy`, `lint-imports`, `pytest -m "not e2e" --cov --cov-fail-under=70`, e2e against `docker compose up`) and fix any failure; confirm coverage ≥ 70% (REQ-BF-080, SC-008)
+- [X] T078 Walk through every section of [quickstart.md](quickstart.md) on a clean clone and fix any mismatch between the guide, `README.md` and the actual behaviour
 - [ ] T079 Ask a team member who did not build this feature to start the stack and run a dummy job using only `README.md`; record the result and the time taken in the pull request description (SC-001, SC-009)
+
+**Status notes (2026-12-01)**: T077 ran in CI (all jobs green, including integration and e2e).
+T078 was run on a teammate's machine with Docker (PR #7 comment); its findings are fixed in
+Phase 10. T079 was run by an agent on a teammate's machine (2.5 min from README to a finished
+dummy job); the team decides whether that satisfies SC-009.
+
+---
+
+## Phase 10: PR #7 review follow-up
+
+**Purpose**: Changes requested in the PR #7 review (2026-11-30).
+
+- [X] T080 Merge `main` into the branch and combine both `AGENTS.md` versions: keep the workflow and engineering rules and the full "Pull request review" section from `main`
+- [X] T081 Add `job_max_runtime_limit_seconds` (default 21600) to `Settings` in `backend/src/febio_platform/core/config.py`, validate that the default runtime does not exceed it, derive the broker `visibility_timeout` from it in `backend/src/febio_platform/jobs/internal/celery_app.py`, and reject longer runtimes in `register_job_type()` in `backend/src/febio_platform/jobs/internal/registry.py`; tests in `backend/tests/unit/test_job_registry.py` and `backend/tests/unit/test_config.py` (REQ-BF-047)
+- [X] T082 Validate `database_url` and `broker_url` in `Settings` (non-empty, `postgresql` / `redis` scheme, host present) so `load_settings_or_exit()` names the variable without echoing it; parametrised tests in `backend/tests/unit/test_config.py` (REQ-BF-063)
+- [X] T083 Reconciler treats a worker as lost only after two missed pings (3 s, then 5 s to the missing workers only) via `find_alive_workers()` in `backend/src/febio_platform/jobs/internal/tasks.py`; ignore running jobs without a recorded worker; tests in `backend/tests/unit/test_reconciler.py` (REQ-BF-044)
+- [X] T084 Make the dummy endpoint off by default (`Settings`, `compose.yaml`), enable it in `.env.example` and test settings, regenerate `backend/openapi.json` with default settings, update `backend/tests/contract/test_dummy_flag.py` (REQ-BF-045, REQ-BF-046)
+- [X] T085 Fix `quickstart.md` step 8 (fresh job after the restart in step 5), step 9 (invalid URL case) and step 10 (gitleaks command identical to CI)
+- [X] T086 Update spec (clarification amendment, REQ-BF-045, new REQ-BF-047, REQ-BF-063), research R7/R9/R10, plan, data model, contracts and ADR-002 for the above
 
 ---
 

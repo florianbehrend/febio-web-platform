@@ -199,7 +199,7 @@ Details and rationale: [research.md](research.md) R5–R8; state machine:
 ### Key settings (Celery)
 
 `task_acks_late=True`, `task_reject_on_worker_lost=True`, `worker_prefetch_multiplier=1`,
-`task_ignore_result=True`, `broker_transport_options.visibility_timeout = 660 s`,
+`task_ignore_result=True`, `broker_transport_options.visibility_timeout` = `JOB_MAX_RUNTIME_LIMIT_SECONDS` + 90 s (REQ-BF-047),
 `soft_time_limit = max_runtime`, `time_limit = max_runtime + 30 s`, JSON serializer only.
 
 ### Compose startup order

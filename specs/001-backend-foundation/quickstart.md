@@ -24,6 +24,9 @@ cp .env.example .env
 docker compose up --build
 ```
 
+`.env.example` turns on the dummy job endpoint (`DUMMY_JOBS_ENABLED=true`), which is off by
+default (REQ-BF-045).
+
 Expected: `db` and `broker` become healthy, `migrate` runs and exits with code 0, then `api`,
 `worker` and `scheduler` start. No other manual step is needed.
 
@@ -152,7 +155,12 @@ curl -s http://localhost:8000/api/v1/openapi.json | jq '.paths | has("/api/v1/jo
 
 ## 8. Logs (US5, REQ-BF-070 to REQ-BF-073, SC-007)
 
+Step 5 recreated the containers, so submit a fresh job and read its logs:
+
 ```bash
+JOB=$(curl -s -X POST http://localhost:8000/api/v1/jobs/dummy -H 'Content-Type: application/json' \
+  -d '{"duration_seconds": 1}' | jq -r .job_id)
+sleep 5
 docker compose logs --no-log-prefix api worker | grep "$JOB" | jq -c '{service, event, from_status, to_status}'
 ```
 
@@ -163,9 +171,11 @@ job; no line contains the database password.
 
 ```bash
 docker compose run --rm -e DATABASE_URL= api
+docker compose run --rm -e DATABASE_URL=not-a-url api
 ```
 
-Expected: the process exits non-zero with a message naming `DATABASE_URL`.
+Expected: each exits immediately with a non-zero code and a `Configuration error:` line naming
+`DATABASE_URL`, without a traceback and without printing the value.
 
 ## 10. Quality gates (REQ-BF-052, REQ-BF-053, REQ-BF-065, REQ-BF-080, SC-006, SC-008)
 
@@ -177,7 +187,7 @@ uv run mypy
 uv run lint-imports
 uv run pytest --cov --cov-fail-under=70     # unit, contract, architecture
 docker compose up -d db broker && uv run pytest -m integration
-docker run --rm -v "$PWD/..:/repo" zricethezav/gitleaks:latest detect --source /repo --no-banner
+docker run --rm -v "$PWD/..:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2 git /repo --config /repo/.gitleaks.toml --redact --no-banner   # same as CI
 ```
 
 Expected: all commands succeed; the architecture tests confirm seeded boundary violations are

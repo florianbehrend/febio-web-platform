@@ -95,7 +95,9 @@ This decision is followed when:
   `worker_prefetch_multiplier = 1`, `task_acks_late = True`,
   `task_reject_on_worker_lost = True`, a `task_time_limit` per job type, and a Redis
   `visibility_timeout` longer than the longest allowed simulation (otherwise Redis redelivers
-  long-running jobs and they run twice).
+  long-running jobs and they run twice). Since 2026-12-01 the timeout is derived from
+  `JOB_MAX_RUNTIME_LIMIT_SECONDS`, and job types with longer runtimes are rejected
+  (spec 001, REQ-BF-047).
 - A redelivered message is **not a retry**. When a worker receives a job that is already
   `running`, it marks the job `failed` with reason `worker_lost` instead of running it again
   (spec 001, REQ-BF-044; research R7).

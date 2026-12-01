@@ -32,6 +32,8 @@ def make_settings(**overrides: object) -> Settings:
         "database_url": os.environ.get("DATABASE_URL", DEFAULT_TEST_DATABASE_URL),
         "broker_url": os.environ.get("BROKER_URL", DEFAULT_TEST_BROKER_URL),
         "log_format": "json",
+        # Off by default in Settings; local development and CI turn it on (REQ-BF-045).
+        "dummy_jobs_enabled": True,
     }
     values.update(overrides)
     return Settings(**values)  # type: ignore[arg-type]

@@ -9,10 +9,11 @@ import os
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 import structlog
-from fastapi import Request
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from febio_platform import identity
@@ -45,12 +46,26 @@ def make_settings(**overrides: object) -> Settings:
     return Settings(**values)  # type: ignore[arg-type]
 
 
-@pytest.fixture(autouse=True)
-def _reset_caches(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Each test starts with fresh settings, engine and job registry."""
+def set_test_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Required variables for code that reads ``get_settings()`` from the environment."""
     monkeypatch.setenv("DATABASE_URL", os.environ.get("DATABASE_URL", DEFAULT_TEST_DATABASE_URL))
     monkeypatch.setenv("BROKER_URL", os.environ.get("BROKER_URL", DEFAULT_TEST_BROKER_URL))
     config.get_settings.cache_clear()
+
+
+def openapi_schema(**overrides: object) -> dict[str, Any]:
+    """OpenAPI description of the app; usable at collection time, outside any fixture."""
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        set_test_environment(monkeypatch)
+        schema = create_app(make_settings(**overrides)).openapi()
+    config.get_settings.cache_clear()
+    return schema
+
+
+@pytest.fixture(autouse=True)
+def _reset_caches(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Each test starts with fresh settings, engine and job registry."""
+    set_test_environment(monkeypatch)
     db.get_engine.cache_clear()
     db.get_sessionmaker.cache_clear()
     structlog.contextvars.clear_contextvars()
@@ -81,17 +96,21 @@ TEST_ACCOUNT = CurrentAccount(
 )
 
 
-@pytest.fixture
-def authenticated_client(settings: Settings) -> TestClient:
-    """API client whose requests count as signed in, without a database (research R11)."""
-    app = create_app(settings)
+def sign_in_as_test_account(app: FastAPI) -> FastAPI:
+    """Make every request to ``app`` count as signed in as ``TEST_ACCOUNT``."""
 
     def signed_in(request: Request) -> CurrentAccount:
         request.state.account = TEST_ACCOUNT
         return TEST_ACCOUNT
 
     app.dependency_overrides[identity.require_session] = signed_in
-    return TestClient(app, raise_server_exceptions=False)
+    return app
+
+
+@pytest.fixture
+def authenticated_client(settings: Settings) -> TestClient:
+    """API client whose requests count as signed in, without a database (research R11)."""
+    return TestClient(sign_in_as_test_account(create_app(settings)), raise_server_exceptions=False)
 
 
 @pytest.fixture

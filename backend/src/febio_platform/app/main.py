@@ -2,6 +2,9 @@
 
 Start with ``uvicorn febio_platform.app.main:create_app --factory``. Building the app does not
 connect to the database or broker, so the OpenAPI description can be exported without them.
+
+Routers are added only with ``include_protected`` or ``include_public``; ``create_app`` fails
+if any route is neither protected nor public (spec 004, REQ-AU-011).
 """
 
 from collections.abc import AsyncIterator
@@ -15,6 +18,12 @@ from febio_platform.core.config import Settings, load_settings_or_exit
 from febio_platform.core.db import wait_for_database
 from febio_platform.core.errors import install_error_handlers
 from febio_platform.core.logging import RequestContextMiddleware, configure_logging, log_startup
+from febio_platform.identity import (
+    CrossSiteRequestMiddleware,
+    assert_all_routes_protected,
+    include_protected,
+    include_public,
+)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -32,7 +41,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="FEBio Web Platform API",
         version=__version__,
-        description="Backend foundation: health, job submission and job status.",
+        description="Health, authentication, job submission and job status.",
         openapi_url="/api/v1/openapi.json",
         docs_url="/api/docs",
         redoc_url=None,
@@ -40,10 +49,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     install_error_handlers(app)
+    # Added first, so it runs inside RequestContextMiddleware and refusals are logged with a
+    # request ID (REQ-AU-014).
+    app.add_middleware(CrossSiteRequestMiddleware)
     app.add_middleware(RequestContextMiddleware)
-    app.include_router(health.router)
-    app.include_router(jobs.router)
+    include_public(app, health.router)
+    include_protected(app, jobs.router)
     if settings.dummy_jobs_enabled:
         jobs.register_dummy_job_type()
-        app.include_router(jobs.dummy_router)
+        include_protected(app, jobs.dummy_router)
+    assert_all_routes_protected(app)
     return app

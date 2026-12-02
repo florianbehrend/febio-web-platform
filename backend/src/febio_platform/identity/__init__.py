@@ -12,6 +12,7 @@ The composition root adds routers only with :func:`include_protected` or
 """
 
 from febio_platform.identity.internal.accounts import create_account
+from febio_platform.identity.internal.csrf import CrossSiteRequestMiddleware
 from febio_platform.identity.internal.dependencies import current_account, require_session
 from febio_platform.identity.internal.errors import (
     AccountNotFound,
@@ -32,6 +33,7 @@ __all__ = [
     "PUBLIC_OPERATION_IDS",
     "AccountNotFound",
     "AccountRecord",
+    "CrossSiteRequestMiddleware",
     "CurrentAccount",
     "DuplicateSignInName",
     "InvalidAccountField",

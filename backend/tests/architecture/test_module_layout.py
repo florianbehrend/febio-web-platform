@@ -7,7 +7,15 @@ import pytest
 
 from tests.conftest import BACKEND_DIR
 
-MODULES = ["jobs", "solver_adapter", "projects", "geometry", "simulation_setup", "results"]
+MODULES = [
+    "jobs",
+    "solver_adapter",
+    "projects",
+    "geometry",
+    "simulation_setup",
+    "results",
+    "identity",
+]
 SRC = BACKEND_DIR / "src" / "febio_platform"
 
 

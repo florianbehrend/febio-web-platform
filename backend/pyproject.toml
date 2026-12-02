@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Backend of the FEBio Web Platform"
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "argon2-cffi>=23.1",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
     "celery[redis]>=5.4",
@@ -110,11 +111,12 @@ skip_covered = true
 root_package = "febio_platform"
 
 [[tool.importlinter.contracts]]
-name = "Layers: app -> feature modules -> core"
+name = "Layers: app -> feature modules -> identity -> core"
 type = "layers"
 layers = [
     "febio_platform.app",
     "febio_platform.jobs : febio_platform.solver_adapter : febio_platform.projects : febio_platform.geometry : febio_platform.simulation_setup : febio_platform.results",
+    "febio_platform.identity",
     "febio_platform.core",
 ]
 
@@ -128,6 +130,7 @@ source_modules = [
     "febio_platform.geometry",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.identity",
     "febio_platform.core",
     "febio_platform.app",
 ]
@@ -143,6 +146,7 @@ source_modules = [
     "febio_platform.geometry",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.identity",
     "febio_platform.core",
     "febio_platform.app",
 ]
@@ -158,6 +162,7 @@ source_modules = [
     "febio_platform.geometry",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.identity",
     "febio_platform.core",
     "febio_platform.app",
 ]
@@ -173,6 +178,7 @@ source_modules = [
     "febio_platform.projects",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.identity",
     "febio_platform.core",
     "febio_platform.app",
 ]
@@ -188,6 +194,7 @@ source_modules = [
     "febio_platform.projects",
     "febio_platform.geometry",
     "febio_platform.results",
+    "febio_platform.identity",
     "febio_platform.core",
     "febio_platform.app",
 ]
@@ -203,7 +210,24 @@ source_modules = [
     "febio_platform.projects",
     "febio_platform.geometry",
     "febio_platform.simulation_setup",
+    "febio_platform.identity",
     "febio_platform.core",
     "febio_platform.app",
 ]
 forbidden_modules = ["febio_platform.results.internal"]
+
+[[tool.importlinter.contracts]]
+name = "identity.internal is private to identity"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "febio_platform.jobs",
+    "febio_platform.solver_adapter",
+    "febio_platform.projects",
+    "febio_platform.geometry",
+    "febio_platform.simulation_setup",
+    "febio_platform.results",
+    "febio_platform.core",
+    "febio_platform.app",
+]
+forbidden_modules = ["febio_platform.identity.internal"]

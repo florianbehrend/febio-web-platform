@@ -45,7 +45,7 @@ def find_valid_session(db: Session, secret: str, settings: Settings) -> CurrentA
     ).first()
     if row is None:
         return None
-    session, account = row.tuple()
+    session, account = row
     return CurrentAccount(
         account_id=account.id,
         sign_in_name=account.sign_in_name,

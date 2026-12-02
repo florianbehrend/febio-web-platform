@@ -10,7 +10,7 @@ from pydantic import SecretStr
 from febio_platform.app.main import create_app
 from febio_platform.core.config import Settings
 from febio_platform.jobs import JobNotFound
-from tests.conftest import make_settings
+from tests.conftest import make_settings, sign_in_as_test_account
 
 # jobs/__init__.py exports an APIRouter named `router`, which hides the submodule name.
 ROUTER_MODULE = importlib.import_module("febio_platform.jobs.router")
@@ -31,7 +31,7 @@ def test_req_bf_045_offered_when_enabled() -> None:
 
 
 def test_req_bf_046_disabled_endpoint_is_absent(monkeypatch: pytest.MonkeyPatch) -> None:
-    app = create_app(make_settings(dummy_jobs_enabled=False))
+    app = sign_in_as_test_account(create_app(make_settings(dummy_jobs_enabled=False)))
     client = TestClient(app)
 
     response = client.post("/api/v1/jobs/dummy", json={})

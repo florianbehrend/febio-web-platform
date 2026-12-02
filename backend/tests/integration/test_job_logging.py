@@ -7,18 +7,16 @@ import pytest
 from celery.contrib.testing.worker import start_worker
 from fastapi.testclient import TestClient
 
-from febio_platform.app.main import create_app
 from febio_platform.jobs import celery_app
-from tests.conftest import make_settings
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("clean_db")]
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
-    client = TestClient(create_app(make_settings()))
+def client(signed_in_client: TestClient) -> Iterator[TestClient]:
+    """Job endpoints require sign-in (REQ-AU-010)."""
     with start_worker(celery_app, pool="solo", perform_ping_check=False, shutdown_timeout=10):
-        yield client
+        yield signed_in_client
 
 
 def test_req_bf_072_one_entry_per_transition_with_request_id(

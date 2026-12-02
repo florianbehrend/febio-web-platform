@@ -22,3 +22,7 @@
 ## Decisions
 
 - [ ] No new framework or library, or an ADR is added in `docs/adr/`
+
+<!-- Claude Code Review runs once when the PR is opened or marked ready for review, not on
+every push. After new commits, add the label `claude-review` to get another review. -->
+

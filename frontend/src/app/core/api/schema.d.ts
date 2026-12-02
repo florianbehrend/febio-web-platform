@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+  '/api/v1/auth/session': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Sign in and start a session
+     * @description Public. On success, sets the `febio_session` cookie (HttpOnly, SameSite=Strict, Path=/api, Secure unless SESSION_COOKIE_SECURE=false) and returns the session. Unknown sign-in name, wrong password and deactivated account all return the identical 401 response (REQ-AU-002, REQ-AU-003). Cross-site requests are refused with 403 (REQ-AU-014).
+     */
+    post: operations['signIn'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/health': {
     parameters: {
       query?: never;
@@ -43,6 +63,22 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /**
+     * AccountView
+     * @description The signed-in account as shown to the user (REQ-AU-015).
+     */
+    AccountView: {
+      /**
+       * Display Name
+       * @example Anna Example
+       */
+      display_name: string;
+      /**
+       * Sign In Name
+       * @example anna@example.com
+       */
+      sign_in_name: string;
+    };
+    /**
      * ComponentStatus
      * @description Reachability of one component. ``detail`` never contains credentials.
      */
@@ -56,6 +92,16 @@ export interface components {
       status: 'ok' | 'unavailable';
       /** Workers */
       workers?: number | null;
+    };
+    /**
+     * FieldError
+     * @description One invalid input field.
+     */
+    FieldError: {
+      /** Field */
+      field: string;
+      /** Message */
+      message: string;
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -173,6 +219,41 @@ export interface components {
        */
       type: string;
     };
+    /**
+     * SessionView
+     * @description The current session (sign-in response and ``GET /api/v1/auth/session``).
+     */
+    SessionView: {
+      account: components['schemas']['AccountView'];
+      /**
+       * Expires At
+       * Format: date-time
+       * @description Maximum lifetime end (REQ-AU-022). The idle timeout may end the session earlier.
+       */
+      expires_at: string;
+      /**
+       * Idle Timeout Seconds
+       * @example 28800
+       */
+      idle_timeout_seconds: number;
+    };
+    /**
+     * SignInRequest
+     * @description Body of ``POST /api/v1/auth/session``. Field errors never echo the values (REQ-AU-010).
+     */
+    SignInRequest: {
+      /**
+       * Password
+       * Format: password
+       */
+      password: string;
+      /**
+       * Sign In Name
+       * @description Compared after trimming and lower-casing (REQ-AU-004).
+       * @example anna@example.com
+       */
+      sign_in_name: string;
+    };
     /** ValidationError */
     ValidationError: {
       /** Context */
@@ -186,6 +267,29 @@ export interface components {
       /** Error Type */
       type: string;
     };
+    /**
+     * ValidationProblem
+     * @description Problem Details with the list of invalid fields.
+     */
+    ValidationProblem: {
+      /** Detail */
+      detail?: string | null;
+      /** Errors */
+      errors: components['schemas']['FieldError'][];
+      /** Instance */
+      instance?: string | null;
+      /** Request Id */
+      request_id?: string | null;
+      /** Status */
+      status: number;
+      /** Title */
+      title: string;
+      /**
+       * Type
+       * @default about:blank
+       */
+      type: string;
+    };
   };
   responses: never;
   parameters: never;
@@ -195,6 +299,82 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  signIn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SignInRequest'];
+      };
+    };
+    responses: {
+      /** @description Signed in. A new session secret is set in the cookie (REQ-AU-005). */
+      200: {
+        headers: {
+          /** @description `febio_session=<secret>; HttpOnly; SameSite=Strict; Path=/api; Max-Age=<seconds>` (+ `Secure`) */
+          'Set-Cookie'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   getHealth: {
     parameters: {
       query?: never;
@@ -251,23 +431,7 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Problem'];
-          'application/problem+json': {
-            /** Detail */
-            detail?: string | null;
-            /** Instance */
-            instance?: string | null;
-            /** Request Id */
-            request_id?: string | null;
-            /** Status */
-            status: number;
-            /** Title */
-            title: string;
-            /**
-             * Type
-             * @default about:blank
-             */
-            type: string;
-          };
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Not Found */
@@ -277,23 +441,7 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Problem'];
-          'application/problem+json': {
-            /** Detail */
-            detail?: string | null;
-            /** Instance */
-            instance?: string | null;
-            /** Request Id */
-            request_id?: string | null;
-            /** Status */
-            status: number;
-            /** Title */
-            title: string;
-            /**
-             * Type
-             * @default about:blank
-             */
-            type: string;
-          };
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Validation Error */

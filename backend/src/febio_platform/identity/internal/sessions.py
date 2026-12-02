@@ -3,17 +3,73 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+from pydantic import SecretStr
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from febio_platform.core.config import Settings
+from febio_platform.identity.internal.accounts import normalise_sign_in_name
+from febio_platform.identity.internal.errors import ServiceUnavailable, SignInFailed
 from febio_platform.identity.internal.models import Account, UserSession
+from febio_platform.identity.internal.passwords import (
+    hash_password,
+    needs_rehash,
+    verify_dummy,
+    verify_password,
+)
 from febio_platform.identity.internal.tokens import hash_secret, new_secret
-from febio_platform.identity.schemas import CurrentAccount
+from febio_platform.identity.schemas import AccountView, CurrentAccount, SessionView
 
 
 def utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def find_account(db: Session, normalised_name: str) -> Account | None:
+    return db.scalar(select(Account).where(Account.sign_in_name == normalised_name))
+
+
+def record_failure(
+    db: Session, normalised_name: str, client_address: str, settings: Settings
+) -> None:
+    """Rate-limit hook (US5, T084): replaced by ``rate_limit.record_failure``. Does nothing yet."""
+
+
+def sign_in(
+    db: Session, sign_in_name: str, password: SecretStr, client_address: str, settings: Settings
+) -> tuple[str, SessionView]:
+    """Check the credentials and start a session; return the secret and the session view.
+
+    Exactly one password verification runs whatever the outcome, against the dummy hash for an
+    unknown name (REQ-AU-003). Every refusal raises the same :class:`SignInFailed`
+    (REQ-AU-002); database errors raise :class:`ServiceUnavailable` (REQ-AU-006).
+    """
+    name = normalise_sign_in_name(sign_in_name)
+    try:
+        # Rate-limit hook (US5, T084): check_limits(...) goes here, before any lookup.
+        account = find_account(db, name)
+        if account is None:
+            verify_dummy(password)
+            accepted = False
+        else:
+            accepted = verify_password(account.password_hash, password) and account.is_active
+        if account is None or not accepted:
+            record_failure(db, name, client_address, settings)
+            raise SignInFailed
+        secret, session = create_session(db, account.id, settings)
+        account.last_sign_in_at = session.created_at
+        if needs_rehash(account.password_hash):
+            account.password_hash = hash_password(password)
+        db.flush()
+    except OperationalError as exc:
+        raise ServiceUnavailable from exc
+    view = SessionView(
+        account=AccountView(sign_in_name=account.sign_in_name, display_name=account.display_name),
+        expires_at=session.expires_at,
+        idle_timeout_seconds=settings.session_idle_timeout_seconds,
+    )
+    return secret, view
 
 
 def create_session(db: Session, account_id: UUID, settings: Settings) -> tuple[str, UserSession]:

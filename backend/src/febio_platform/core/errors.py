@@ -149,9 +149,12 @@ def problem_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
     out: dict[int | str, dict[str, Any]] = {}
     for status in statuses:
         model = ValidationProblem if status == 422 else Problem
+        # A $ref to the component that "model" registers; an inlined model_json_schema()
+        # would carry "#/$defs/..." references that do not resolve inside the document.
+        schema_ref = {"$ref": f"#/components/schemas/{model.__name__}"}
         out[status] = {
             "model": model,
             "description": _TITLES.get(status, "Error"),
-            "content": {PROBLEM_MEDIA_TYPE: {"schema": model.model_json_schema()}},
+            "content": {PROBLEM_MEDIA_TYPE: {"schema": schema_ref}},
         }
     return out

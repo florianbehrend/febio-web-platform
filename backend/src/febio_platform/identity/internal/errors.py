@@ -27,6 +27,15 @@ class PasswordRuleViolation(Exception):
         self.message = message
 
 
+class SignInFailed(Exception):
+    """Unknown sign-in name, wrong password or deactivated account; deliberately one error
+    for all three (REQ-AU-002)."""
+
+
+class ServiceUnavailable(Exception):
+    """The account store is unreachable (REQ-AU-006)."""
+
+
 class InvalidAccountField(Exception):
     """The sign-in name or display name breaks a rule."""
 

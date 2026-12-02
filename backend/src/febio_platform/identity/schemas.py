@@ -6,7 +6,40 @@ None of them has a password, hash or session secret field in a response (REQ-AU-
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+
+class SignInRequest(BaseModel):
+    """Body of ``POST /api/v1/auth/session``. Field errors never echo the values (REQ-AU-010)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sign_in_name: str = Field(
+        min_length=1,
+        max_length=254,
+        description="Compared after trimming and lower-casing (REQ-AU-004).",
+        examples=["anna@example.com"],
+    )
+    password: SecretStr = Field(min_length=1, max_length=1024)
+
+
+class AccountView(BaseModel):
+    """The signed-in account as shown to the user (REQ-AU-015)."""
+
+    sign_in_name: str = Field(examples=["anna@example.com"])
+    display_name: str = Field(examples=["Anna Example"])
+
+
+class SessionView(BaseModel):
+    """The current session (sign-in response and ``GET /api/v1/auth/session``)."""
+
+    account: AccountView
+    expires_at: datetime = Field(
+        description=(
+            "Maximum lifetime end (REQ-AU-022). The idle timeout may end the session earlier."
+        )
+    )
+    idle_timeout_seconds: int = Field(ge=1, examples=[28800])
 
 
 class CurrentAccount(BaseModel):

@@ -23,6 +23,8 @@ from febio_platform.identity import (
     assert_all_routes_protected,
     include_protected,
     include_public,
+    init_password_hashing,
+    public_router,
 )
 
 
@@ -30,11 +32,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the FastAPI application."""
     settings = settings or load_settings_or_exit()
     jobs.configure_celery(settings)
+    # Also here, not only in the lifespan, so that test clients without a lifespan get the
+    # dummy hash before the first sign-in (REQ-AU-003).
+    init_password_hashing()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         configure_logging(settings, "api")
         log_startup(settings, "api")
+        init_password_hashing()
         wait_for_database(settings.db_connect_retry_seconds)
         yield
 
@@ -54,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(CrossSiteRequestMiddleware)
     app.add_middleware(RequestContextMiddleware)
     include_public(app, health.router)
+    include_public(app, public_router)
     include_protected(app, jobs.router)
     if settings.dummy_jobs_enabled:
         jobs.register_dummy_job_type()

@@ -28,6 +28,16 @@ export class ApiClient {
   signIn(body: ApiSchemas['SignInRequest']): Observable<ApiSchemas['SessionView']> {
     return this.http.post<ApiSchemas['SessionView']>(SESSION_PATH, body);
   }
+
+  /** `signOut`: ends this session on the server; the response clears the cookie (REQ-AU-034). */
+  signOut(): Observable<void> {
+    return this.http.delete<void>(SESSION_PATH);
+  }
+
+  /** `changePassword`: 204, or 403 for a wrong current password, 422 for a broken rule. */
+  changePassword(body: ApiSchemas['ChangePasswordRequest']): Observable<void> {
+    return this.http.post<void>('/api/v1/auth/password', body);
+  }
 }
 
 /** Sign-in, current session and sign-out share one path; the method tells them apart. */

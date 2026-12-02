@@ -4,7 +4,7 @@
  */
 
 export interface paths {
-  '/api/v1/auth/session': {
+  '/api/v1/auth/password': {
     parameters: {
       query?: never;
       header?: never;
@@ -14,11 +14,39 @@ export interface paths {
     get?: never;
     put?: never;
     /**
+     * Change the signed-in user's password
+     * @description Replaces the password, ends all other sessions of the account and keeps the current one (REQ-AU-028). A wrong current password changes nothing and returns 403, not 401, so the frontend does not treat it as an ended session (REQ-AU-029).
+     */
+    post: operations['changePassword'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/session': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Return the signed-in account and session expiry
+     * @description Used by the frontend to find out whether the user is signed in (REQ-AU-015).
+     */
+    get: operations['getSession'];
+    put?: never;
+    /**
      * Sign in and start a session
      * @description Public. On success, sets the `febio_session` cookie (HttpOnly, SameSite=Strict, Path=/api, Secure unless SESSION_COOKIE_SECURE=false) and returns the session. Unknown sign-in name, wrong password and deactivated account all return the identical 401 response (REQ-AU-002, REQ-AU-003). Cross-site requests are refused with 403 (REQ-AU-014).
      */
     post: operations['signIn'];
-    delete?: never;
+    /**
+     * Sign out (end this session)
+     * @description Ends the current session on the server and clears the cookie. Other sessions of the account stay valid (REQ-AU-023).
+     */
+    delete: operations['signOut'];
     options?: never;
     head?: never;
     patch?: never;
@@ -77,6 +105,23 @@ export interface components {
        * @example anna@example.com
        */
       sign_in_name: string;
+    };
+    /**
+     * ChangePasswordRequest
+     * @description Body of ``POST /api/v1/auth/password`` (REQ-AU-028).
+     */
+    ChangePasswordRequest: {
+      /**
+       * Current Password
+       * Format: password
+       */
+      current_password: string;
+      /**
+       * New Password
+       * Format: password
+       * @description Must meet the password rules (REQ-AU-052); checked by the server.
+       */
+      new_password: string;
     };
     /**
      * ComponentStatus
@@ -299,6 +344,98 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  changePassword: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChangePasswordRequest'];
+      };
+    };
+    responses: {
+      /** @description Password changed. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The session is valid. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   signIn: {
     parameters: {
       query?: never;
@@ -365,6 +502,44 @@ export interface operations {
       };
       /** @description Service Unavailable */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  signOut: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Signed out. The cookie is cleared (`Max-Age=0`). */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };

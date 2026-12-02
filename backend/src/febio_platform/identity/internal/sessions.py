@@ -9,9 +9,9 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from febio_platform.core.config import Settings
-from febio_platform.identity.internal.accounts import normalise_sign_in_name
 from febio_platform.identity.internal.errors import ServiceUnavailable, SignInFailed
 from febio_platform.identity.internal.models import Account, UserSession
+from febio_platform.identity.internal.names import normalise_sign_in_name
 from febio_platform.identity.internal.passwords import (
     hash_password,
     needs_rehash,
@@ -88,8 +88,16 @@ def create_session(db: Session, account_id: UUID, settings: Settings) -> tuple[s
     return secret, session
 
 
+#: ``last_seen_at`` is written only when older than this, so most requests do not write.
+LAST_SEEN_RESOLUTION = timedelta(seconds=60)
+
+
 def find_valid_session(db: Session, secret: str, settings: Settings) -> CurrentAccount | None:
-    """Return the account of an open session of an active account, or ``None``."""
+    """Return the account of a valid session, or ``None`` (research R7).
+
+    A session past its lifetime or idle for longer than the timeout is ended here, when the
+    browser next presents it (REQ-AU-021, REQ-AU-022).
+    """
     row = db.execute(
         select(UserSession, Account)
         .join(Account, Account.id == UserSession.account_id)
@@ -102,11 +110,34 @@ def find_valid_session(db: Session, secret: str, settings: Settings) -> CurrentA
     if row is None:
         return None
     session, account = row
+    now = utc_now()
+    if now >= session.expires_at:
+        end_session(db, session.id, "max_lifetime")
+        return None
+    if now - session.last_seen_at > timedelta(seconds=settings.session_idle_timeout_seconds):
+        end_session(db, session.id, "idle_timeout")
+        return None
+    if now - session.last_seen_at > LAST_SEEN_RESOLUTION:
+        session.last_seen_at = now
     return CurrentAccount(
         account_id=account.id,
         sign_in_name=account.sign_in_name,
         display_name=account.display_name,
         session_id=session.id,
+    )
+
+
+def session_view(db: Session, current: CurrentAccount, settings: Settings) -> SessionView:
+    """The current session as returned by ``GET /api/v1/auth/session`` (REQ-AU-015)."""
+    expires_at = db.scalar(
+        select(UserSession.expires_at).where(UserSession.id == current.session_id)
+    )
+    if expires_at is None:
+        raise RuntimeError("session_view needs the session of a protected request")
+    return SessionView(
+        account=AccountView(sign_in_name=current.sign_in_name, display_name=current.display_name),
+        expires_at=expires_at,
+        idle_timeout_seconds=settings.session_idle_timeout_seconds,
     )
 
 

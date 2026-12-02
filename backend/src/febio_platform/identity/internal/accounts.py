@@ -5,20 +5,26 @@ import unicodedata
 from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from febio_platform.core.db import session_scope
-from febio_platform.identity.internal.errors import DuplicateSignInName, InvalidAccountField
+from febio_platform.identity.internal.errors import (
+    CurrentPasswordIncorrect,
+    DuplicateSignInName,
+    InvalidAccountField,
+)
 from febio_platform.identity.internal.models import Account
-from febio_platform.identity.internal.passwords import check_password_rules, hash_password
-from febio_platform.identity.schemas import AccountRecord
+from febio_platform.identity.internal.names import normalise_sign_in_name
+from febio_platform.identity.internal.passwords import (
+    check_password_rules,
+    hash_password,
+    verify_password,
+)
+from febio_platform.identity.internal.sessions import end_all_sessions, utc_now
+from febio_platform.identity.schemas import AccountRecord, CurrentAccount
 
 SIGN_IN_NAME_RULE = "The sign-in name must have 3–254 characters and no control characters."
 DISPLAY_NAME_RULE = "The display name must have 1–100 characters and no control characters."
-
-
-def normalise_sign_in_name(sign_in_name: str) -> str:
-    """Trim and case-fold, so that names differing only in case or spaces match."""
-    return sign_in_name.strip().casefold()
 
 
 def _has_control_characters(value: str) -> bool:
@@ -68,3 +74,28 @@ def create_account(sign_in_name: str, display_name: str, password: SecretStr) ->
         if "uq_account_sign_in_name" in str(exc.orig):
             raise DuplicateSignInName(name) from None
         raise InvalidAccountField("sign_in_name", SIGN_IN_NAME_RULE) from None
+
+
+def change_password(
+    db: Session, current: CurrentAccount, current_password: SecretStr, new_password: SecretStr
+) -> int:
+    """Replace the signed-in user's password and end their other sessions (REQ-AU-028).
+
+    A wrong current password raises :class:`CurrentPasswordIncorrect` and changes nothing
+    (REQ-AU-029). Returns the number of other sessions ended.
+    """
+    account = db.get(Account, current.account_id)
+    if account is None:
+        raise CurrentPasswordIncorrect
+    # Rate-limit hook (US5, T084): check_limits(...) with the account's name key goes here.
+    if not verify_password(account.password_hash, current_password):
+        # Rate-limit hook (US5, T084): record_failure(...) goes here.
+        raise CurrentPasswordIncorrect
+    check_password_rules(new_password, account.sign_in_name)
+    now = utc_now()
+    account.password_hash = hash_password(new_password)
+    account.password_changed_at = now
+    account.updated_at = now
+    return end_all_sessions(
+        db, account.id, "password_changed", except_session_id=current.session_id
+    )

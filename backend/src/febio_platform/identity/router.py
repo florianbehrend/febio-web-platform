@@ -1,23 +1,41 @@
 """HTTP endpoints of the identity module (specs/004-user-auth/contracts/openapi.yaml).
 
 ``public_router`` holds sign-in, the only public identity operation (REQ-AU-012); include it
-with ``include_public``.
+with ``include_public``. ``router`` holds the session and password operations; include it
+with ``include_protected``.
 """
 
 import math
+from typing import Annotated
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.exc import OperationalError
 
 from febio_platform.core.config import Settings
 from febio_platform.core.db import session_scope
-from febio_platform.core.errors import ProblemError, problem_responses
-from febio_platform.identity.internal.errors import ServiceUnavailable, SignInFailed
-from febio_platform.identity.internal.sessions import sign_in, utc_now
-from febio_platform.identity.internal.tokens import set_session_cookie
-from febio_platform.identity.schemas import SessionView, SignInRequest
+from febio_platform.core.errors import FieldError, ProblemError, problem_responses
+from febio_platform.identity.internal.accounts import change_password
+from febio_platform.identity.internal.dependencies import require_session
+from febio_platform.identity.internal.errors import (
+    CurrentPasswordIncorrect,
+    PasswordRuleViolation,
+    ServiceUnavailable,
+    SignInFailed,
+)
+from febio_platform.identity.internal.sessions import end_session, session_view, sign_in, utc_now
+from febio_platform.identity.internal.tokens import clear_session_cookie, set_session_cookie
+from febio_platform.identity.schemas import (
+    ChangePasswordRequest,
+    CurrentAccount,
+    SessionView,
+    SignInRequest,
+)
 
 public_router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+
+#: The same dependency that include_protected adds; FastAPI runs it once per request.
+SignedIn = Annotated[CurrentAccount, Depends(require_session)]
 
 
 def service_unavailable() -> ProblemError:
@@ -70,3 +88,69 @@ def sign_in_endpoint(body: SignInRequest, request: Request, response: Response) 
     max_age = max(1, math.ceil((view.expires_at - utc_now()).total_seconds()))
     set_session_cookie(response, secret, max_age=max_age, secure=settings.session_cookie_secure)
     return view
+
+
+@router.get(
+    "/session",
+    operation_id="getSession",
+    summary="Return the signed-in account and session expiry",
+    description="Used by the frontend to find out whether the user is signed in (REQ-AU-015).",
+    response_model=SessionView,
+    responses={200: {"description": "The session is valid."}},
+)
+def get_session(request: Request, account: SignedIn) -> SessionView:
+    with session_scope() as db:
+        return session_view(db, account, request.app.state.settings)
+
+
+@router.delete(
+    "/session",
+    operation_id="signOut",
+    summary="Sign out (end this session)",
+    description=(
+        "Ends the current session on the server and clears the cookie. Other sessions of the "
+        "account stay valid (REQ-AU-023)."
+    ),
+    status_code=204,
+    responses={
+        204: {"description": "Signed out. The cookie is cleared (`Max-Age=0`)."},
+        **problem_responses(403),
+    },
+)
+def sign_out(request: Request, account: SignedIn) -> Response:
+    settings: Settings = request.app.state.settings
+    with session_scope() as db:
+        end_session(db, account.session_id, "signed_out")
+    response = Response(status_code=204)
+    clear_session_cookie(response, secure=settings.session_cookie_secure)
+    return response
+
+
+@router.post(
+    "/password",
+    operation_id="changePassword",
+    summary="Change the signed-in user's password",
+    description=(
+        "Replaces the password, ends all other sessions of the account and keeps the current "
+        "one (REQ-AU-028). A wrong current password changes nothing and returns 403, not 401, "
+        "so the frontend does not treat it as an ended session (REQ-AU-029)."
+    ),
+    status_code=204,
+    responses={204: {"description": "Password changed."}, **problem_responses(403, 422, 429)},
+)
+def change_password_endpoint(body: ChangePasswordRequest, account: SignedIn) -> Response:
+    try:
+        with session_scope() as db:
+            change_password(db, account, body.current_password, body.new_password)
+    except CurrentPasswordIncorrect:
+        raise ProblemError(
+            403, "Current password incorrect", "The current password is incorrect."
+        ) from None
+    except PasswordRuleViolation as exc:
+        raise ProblemError(
+            422,
+            "Unprocessable Content",
+            "The request contains invalid fields.",
+            errors=[FieldError(field="new_password", message=exc.message)],
+        ) from None
+    return Response(status_code=204)

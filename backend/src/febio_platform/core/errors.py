@@ -1,6 +1,6 @@
 """RFC 9457 Problem Details for every error response (REQ-BF-004, REQ-BF-005, research R10)."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import structlog
@@ -41,7 +41,10 @@ class ValidationProblem(Problem):
 
 
 class ProblemError(Exception):
-    """Raise to return a Problem Details response with the given status."""
+    """Raise to return a Problem Details response with the given status.
+
+    With ``errors``, the response is a :class:`ValidationProblem` listing the invalid fields.
+    """
 
     def __init__(
         self,
@@ -49,12 +52,14 @@ class ProblemError(Exception):
         title: str,
         detail: str | None = None,
         headers: Mapping[str, str] | None = None,
+        errors: Sequence[FieldError] | None = None,
     ) -> None:
         super().__init__(detail or title)
         self.status = status
         self.title = title
         self.detail = detail
         self.headers = dict(headers or {})
+        self.errors = list(errors) if errors is not None else None
 
 
 def _problem(e: Problem, headers: Mapping[str, str] | None = None) -> JSONResponse:
@@ -89,16 +94,16 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ProblemError)
     async def _problem_error(request: Request, exc: ProblemError) -> JSONResponse:
-        return _problem(
-            Problem(
-                title=exc.title,
-                status=exc.status,
-                detail=exc.detail,
-                instance=request.url.path,
-                request_id=_request_id(),
-            ),
-            exc.headers,
+        problem = Problem(
+            title=exc.title,
+            status=exc.status,
+            detail=exc.detail,
+            instance=request.url.path,
+            request_id=_request_id(),
         )
+        if exc.errors is not None:
+            problem = ValidationProblem(**problem.model_dump(), errors=exc.errors)
+        return _problem(problem, exc.headers)
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:

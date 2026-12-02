@@ -4,7 +4,7 @@ import pytest
 from pydantic import SecretStr
 
 from febio_platform import identity
-from febio_platform.identity.internal.accounts import normalise_sign_in_name
+from febio_platform.identity.internal.names import normalise_sign_in_name
 
 PASSWORD = SecretStr("long-enough-password")
 

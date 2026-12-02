@@ -11,7 +11,9 @@ RUN npm run build
 
 # --- Runtime stage: unprivileged nginx (stable line) on port 8080 ------------
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# nginx.conf is a template: the image's entrypoint substitutes API_UPSTREAM at start (ADR-009).
+ENV API_UPSTREAM=http://api:8000
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /app/dist/frontend/browser /usr/share/nginx/html
 EXPOSE 8080

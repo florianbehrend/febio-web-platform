@@ -20,11 +20,13 @@ no simulation logic and no frontend yet.
 
 ```bash
 cp .env.example .env          # local-only placeholder values
-docker compose up --build     # db, broker, migrate, api, worker, scheduler
+docker compose up --build     # db, broker, migrate, api, worker, scheduler, frontend
 ```
 
 | What                    | Where                                    |
 | ----------------------- | ---------------------------------------- |
+| Frontend                | <http://localhost:4200>                  |
+| API through the frontend (same origin, ADR-009) | <http://localhost:4200/api/v1/health> |
 | API docs                | <http://localhost:8000/api/docs>         |
 | OpenAPI description     | <http://localhost:8000/api/v1/openapi.json> |
 | Health                  | <http://localhost:8000/api/v1/health>    |

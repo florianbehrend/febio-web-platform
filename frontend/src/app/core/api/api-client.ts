@@ -1,0 +1,21 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import type { components } from './schema';
+
+/** Schemas of the backend API, generated from backend/openapi.json (`npm run api:generate`). */
+export type ApiSchemas = components['schemas'];
+
+/**
+ * The only place that knows API paths (ADR-009). Requests go to `/api/…` on the app's own
+ * origin; nginx (production) or proxy.conf.json (`ng serve`) forwards them to the backend.
+ * Types come from the generated schema, so a breaking backend change fails the build.
+ */
+@Injectable({ providedIn: 'root' })
+export class ApiClient {
+  private readonly http = inject(HttpClient);
+
+  getHealth(): Observable<ApiSchemas['HealthReport']> {
+    return this.http.get<ApiSchemas['HealthReport']>('/api/v1/health');
+  }
+}

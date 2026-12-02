@@ -10,24 +10,26 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { AuthService } from '../../core/auth/auth.service';
 import { safeReturnUrl } from '../../core/auth/return-url';
+import { tooManyAttemptsMessageFor } from '../../core/auth/retry-after-message';
 
 /** Plain-language reasons for a refused sign-in (contracts/ui-screens.md, REQ-AU-036). */
 export const SIGN_IN_MESSAGES = {
   wrongCredentials: 'The sign-in name or password is incorrect.',
-  tooManyAttempts: 'Too many failed attempts. Try again later.',
   blocked: 'The request was blocked. Reload the page and try again.',
   unavailable: 'The service is temporarily unavailable. Try again later.',
 } as const;
 
 function refusalMessage(error: unknown): string {
-  const status = error instanceof HttpErrorResponse ? error.status : 0;
-  switch (status) {
+  if (!(error instanceof HttpErrorResponse)) {
+    return SIGN_IN_MESSAGES.unavailable;
+  }
+  switch (error.status) {
     case 401:
       return SIGN_IN_MESSAGES.wrongCredentials;
     case 403:
       return SIGN_IN_MESSAGES.blocked;
     case 429:
-      return SIGN_IN_MESSAGES.tooManyAttempts;
+      return tooManyAttemptsMessageFor(error);
     default:
       return SIGN_IN_MESSAGES.unavailable;
   }

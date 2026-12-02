@@ -397,6 +397,8 @@ export interface operations {
       /** @description Too Many Requests */
       429: {
         headers: {
+          /** @description Seconds until the request may be repeated. */
+          'Retry-After'?: number;
           [name: string]: unknown;
         };
         content: {
@@ -493,6 +495,8 @@ export interface operations {
       /** @description Too Many Requests */
       429: {
         headers: {
+          /** @description Seconds until the request may be repeated. */
+          'Retry-After'?: number;
           [name: string]: unknown;
         };
         content: {

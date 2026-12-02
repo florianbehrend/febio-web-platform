@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { ComponentFixture } from '@angular/core/testing';
 import { AuthService } from '../../core/auth/auth.service';
 import { ChangePassword } from './change-password';
@@ -92,6 +92,20 @@ describe('ChangePassword page', () => {
     expect(repeatField.querySelector('mat-error')?.textContent?.trim()).toBe(
       'The passwords do not match.',
     );
+  });
+
+  it('REQ-AU-036: shows "Too many failed attempts. Try again in N minutes." on 429, with N from Retry-After rounded up', async () => {
+    changePassword.mockRejectedValue(
+      new HttpErrorResponse({ status: 429, headers: new HttpHeaders({ 'Retry-After': '900' }) }),
+    );
+    await submit();
+    expect(alertText()).toBe('Too many failed attempts. Try again in 15 minutes.');
+  });
+
+  it('REQ-AU-036: falls back to "Try again later." without Retry-After', async () => {
+    changePassword.mockRejectedValue(new HttpErrorResponse({ status: 429 }));
+    await submit();
+    expect(alertText()).toBe('Too many failed attempts. Try again later.');
   });
 
   it('REQ-AU-037: shows "Try again later." for other errors', async () => {

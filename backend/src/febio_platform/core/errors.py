@@ -162,4 +162,11 @@ def problem_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
             "description": _TITLES.get(status, "Error"),
             "content": {PROBLEM_MEDIA_TYPE: {"schema": schema_ref}},
         }
+        if status == 429:
+            out[status]["headers"] = {
+                "Retry-After": {
+                    "description": "Seconds until the request may be repeated.",
+                    "schema": {"type": "integer", "minimum": 1},
+                }
+            }
     return out

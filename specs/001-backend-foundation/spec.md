@@ -17,6 +17,7 @@
 - Q: Should the health endpoint also report whether at least one worker is running and taking jobs? → A: Yes, as information only: worker availability is reported, but a missing worker alone does not make overall health "not OK".
 - Q: Should the endpoint for submitting a dummy job always be available, or only when a setting turns it on? → A: Controlled by a setting, on by default; when off, the endpoint is not offered and does not appear in the API description.
 - Amendment 2026-12-01 (PR #7 review, approved by the author): the dummy-job setting is now **off by default**, because there is no authentication yet and anyone who can reach the API could queue jobs. Local development (`.env.example`) and CI turn it on. This replaces "on by default" in the answer above.
+- Amendment 2026-12-02 (spec 004): every endpoint except health and the API description now requires sign-in (REQ-AU-010).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -414,8 +415,8 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   example configuration. Real deployments leave it off.
 - The maximum run time limit for any job type defaults to 6 hours and is configurable; real
   FEBio job types must stay within it.
-- No authentication: all endpoints are open. The stack is only run locally and in CI during
-  this feature. Authentication is a later feature.
+- Authentication is specified in [spec 004](../004-user-auth/spec.md): every endpoint except
+  health and the API description requires sign-in (REQ-AU-010).
 - Jobs are not cancellable in this feature, and there is no endpoint to list all jobs; both
   can be added by the later jobs feature.
 - Job records are kept indefinitely; a retention policy is decided when real simulation

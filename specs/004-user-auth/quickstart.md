@@ -86,7 +86,7 @@ curl -s -b jar.txt -o /dev/null -w '%{http_code}\n' http://localhost:8000/api/v1
 docker compose exec api python -m febio_platform.app.accounts reactivate --sign-in-name anna@example.com
 ```
 
-**Expected**: the command reports `1 sessions ended`; the old cookie is refused; signing in
+**Expected**: the command reports `1 session ended`; the old cookie is refused; signing in
 works again after reactivation.
 
 ## 6. Cross-site requests are refused (REQ-AU-014)
@@ -100,7 +100,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8000/api/v1/au
 ## 7. Logs contain events, not secrets (REQ-AU-060 to REQ-AU-064, SC-007)
 
 ```bash
-docker compose logs api | grep -E '"event":"(sign_in_attempt|session_ended|cross_site_request_refused)"'
+docker compose logs api | grep -E '"event": "(sign_in_attempt|session_ended|cross_site_request_refused)"'
 docker compose logs api | grep -c 'wrong-password-123'   # 0
 docker compose logs api | grep -c 'nobody@example.com'   # 0
 ```

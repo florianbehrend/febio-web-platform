@@ -34,12 +34,40 @@ docker compose up --build     # db, broker, migrate, api, worker, scheduler, fro
 Stop the stack with `docker compose down` (keeps data). Reset all data with
 `docker compose down -v`.
 
-Try a dummy job:
+## Create the first account
+
+Every page and every API endpoint except health and sign-in needs a signed-in user
+(spec [004-user-auth](specs/004-user-auth/spec.md)). There is no self-registration: an
+administrator creates accounts with a command in the API container, which already has
+`DATABASE_URL`:
 
 ```bash
-curl -s -X POST http://localhost:8000/api/v1/jobs/dummy \
+docker compose exec api python -m febio_platform.app.accounts create \
+  --sign-in-name anna@example.com --display-name "Anna Example"
+# asks for the password twice (at least 12 characters, not the sign-in name)
+```
+
+In scripts and CI, pass the password on standard input instead (`-T` disables the terminal):
+
+```bash
+printf '%s\n' "$PASSWORD" | docker compose exec -T api python -m febio_platform.app.accounts \
+  create --sign-in-name ci@example.com --display-name "CI user" --password-stdin
+```
+
+Passwords are never accepted as command-line arguments. `set-password`, `deactivate`,
+`reactivate` and `list` work the same way; see
+[account-cli.md](specs/004-user-auth/contracts/account-cli.md). Then sign in at
+<http://localhost:4200>.
+
+Try a dummy job (sign in first; `curl` keeps the session cookie in `cookies.txt`):
+
+```bash
+curl -s -c cookies.txt -X POST http://localhost:8000/api/v1/auth/session \
+  -H 'Content-Type: application/json' \
+  -d '{"sign_in_name": "anna@example.com", "password": "<your password>"}'
+curl -s -b cookies.txt -X POST http://localhost:8000/api/v1/jobs/dummy \
   -H 'Content-Type: application/json' -d '{"duration_seconds": 3}'
-curl -s http://localhost:8000/api/v1/jobs/<job_id>
+curl -s -b cookies.txt http://localhost:8000/api/v1/jobs/<job_id>
 ```
 
 ## Run the checks

@@ -11,7 +11,13 @@ The composition root adds routers only with :func:`include_protected` or
 ``Depends(identity.current_account)``.
 """
 
-from febio_platform.identity.internal.accounts import create_account
+from febio_platform.identity.internal.accounts import (
+    create_account,
+    deactivate_account,
+    list_accounts,
+    reactivate_account,
+    set_password,
+)
 from febio_platform.identity.internal.csrf import CrossSiteRequestMiddleware
 from febio_platform.identity.internal.dependencies import current_account, require_session
 from febio_platform.identity.internal.errors import (
@@ -53,10 +59,14 @@ __all__ = [
     "assert_all_routes_protected",
     "create_account",
     "current_account",
+    "deactivate_account",
     "include_protected",
     "include_public",
     "init_password_hashing",
+    "list_accounts",
     "public_router",
+    "reactivate_account",
     "require_session",
     "router",
+    "set_password",
 ]

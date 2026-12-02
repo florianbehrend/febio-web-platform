@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from febio_platform.core.db import session_scope
 from febio_platform.identity.internal.errors import (
+    AccountNotFound,
     CurrentPasswordIncorrect,
     DuplicateSignInName,
     InvalidAccountField,
@@ -74,6 +75,58 @@ def create_account(sign_in_name: str, display_name: str, password: SecretStr) ->
         if "uq_account_sign_in_name" in str(exc.orig):
             raise DuplicateSignInName(name) from None
         raise InvalidAccountField("sign_in_name", SIGN_IN_NAME_RULE) from None
+
+
+def _account_by_name(db: Session, sign_in_name: str) -> Account:
+    name = normalise_sign_in_name(sign_in_name)
+    account = db.scalar(select(Account).where(Account.sign_in_name == name).with_for_update())
+    if account is None:
+        raise AccountNotFound(name)
+    return account
+
+
+def set_password(sign_in_name: str, password: SecretStr) -> int:
+    """Replace an account's password and end all its sessions (REQ-AU-024, REQ-AU-050).
+
+    Returns the number of sessions ended.
+    """
+    name = normalise_sign_in_name(sign_in_name)
+    check_password_rules(password, name)
+    password_hash = hash_password(password)
+    with session_scope() as db:
+        account = _account_by_name(db, name)
+        now = utc_now()
+        account.password_hash = password_hash
+        account.password_changed_at = now
+        account.updated_at = now
+        return end_all_sessions(db, account.id, "password_set")
+
+
+def deactivate_account(sign_in_name: str) -> int:
+    """Refuse further sign-ins and end all sessions, in one transaction (REQ-AU-024).
+
+    Returns the number of sessions ended.
+    """
+    with session_scope() as db:
+        account = _account_by_name(db, sign_in_name)
+        account.is_active = False
+        account.updated_at = utc_now()
+        return end_all_sessions(db, account.id, "account_deactivated")
+
+
+def reactivate_account(sign_in_name: str) -> None:
+    """Allow sign-in again; sessions ended by the deactivation stay ended (REQ-AU-050)."""
+    with session_scope() as db:
+        account = _account_by_name(db, sign_in_name)
+        account.is_active = True
+        account.updated_at = utc_now()
+
+
+def list_accounts() -> list[AccountRecord]:
+    """All accounts ordered by sign-in name, without password data (REQ-AU-054)."""
+    with session_scope() as db:
+        accounts = db.scalars(select(Account).order_by(Account.sign_in_name)).all()
+        return [to_record(account) for account in accounts]
 
 
 def change_password(

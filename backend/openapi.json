@@ -1,6 +1,31 @@
 {
   "components": {
     "schemas": {
+      "AccountView": {
+        "description": "The signed-in account as shown to the user (REQ-AU-015).",
+        "properties": {
+          "display_name": {
+            "examples": [
+              "Anna Example"
+            ],
+            "title": "Display Name",
+            "type": "string"
+          },
+          "sign_in_name": {
+            "examples": [
+              "anna@example.com"
+            ],
+            "title": "Sign In Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sign_in_name",
+          "display_name"
+        ],
+        "title": "AccountView",
+        "type": "object"
+      },
       "ComponentStatus": {
         "description": "Reachability of one component. ``detail`` never contains credentials.",
         "properties": {
@@ -39,6 +64,25 @@
           "status"
         ],
         "title": "ComponentStatus",
+        "type": "object"
+      },
+      "FieldError": {
+        "description": "One invalid input field.",
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "message"
+        ],
+        "title": "FieldError",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -293,6 +337,65 @@
         "title": "Problem",
         "type": "object"
       },
+      "SessionView": {
+        "description": "The current session (sign-in response and ``GET /api/v1/auth/session``).",
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/AccountView"
+          },
+          "expires_at": {
+            "description": "Maximum lifetime end (REQ-AU-022). The idle timeout may end the session earlier.",
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "idle_timeout_seconds": {
+            "examples": [
+              28800
+            ],
+            "minimum": 1.0,
+            "title": "Idle Timeout Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account",
+          "expires_at",
+          "idle_timeout_seconds"
+        ],
+        "title": "SessionView",
+        "type": "object"
+      },
+      "SignInRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /api/v1/auth/session``. Field errors never echo the values (REQ-AU-010).",
+        "properties": {
+          "password": {
+            "format": "password",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          },
+          "sign_in_name": {
+            "description": "Compared after trimming and lower-casing (REQ-AU-004).",
+            "examples": [
+              "anna@example.com"
+            ],
+            "maxLength": 254,
+            "minLength": 1,
+            "title": "Sign In Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sign_in_name",
+          "password"
+        ],
+        "title": "SignInRequest",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -332,6 +435,71 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "ValidationProblem": {
+        "description": "Problem Details with the list of invalid fields.",
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "status",
+          "errors"
+        ],
+        "title": "ValidationProblem",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -350,6 +518,122 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/auth/session": {
+      "post": {
+        "description": "Public. On success, sets the `febio_session` cookie (HttpOnly, SameSite=Strict, Path=/api, Secure unless SESSION_COOKIE_SECURE=false) and returns the session. Unknown sign-in name, wrong password and deactivated account all return the identical 401 response (REQ-AU-002, REQ-AU-003). Cross-site requests are refused with 403 (REQ-AU-014).",
+        "operationId": "signIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description": "Signed in. A new session secret is set in the cookie (REQ-AU-005).",
+            "headers": {
+              "Set-Cookie": {
+                "description": "`febio_session=<secret>; HttpOnly; SameSite=Strict; Path=/api; Max-Age=<seconds>` (+ `Secure`)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [],
+        "summary": "Sign in and start a session",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "getHealth",
@@ -416,61 +700,7 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "description": "RFC 9457 Problem Details.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status"
-                  ],
-                  "title": "Problem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },
@@ -485,61 +715,7 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "description": "RFC 9457 Problem Details.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status"
-                  ],
-                  "title": "Problem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },

@@ -18,4 +18,17 @@ export class ApiClient {
   getHealth(): Observable<ApiSchemas['HealthReport']> {
     return this.http.get<ApiSchemas['HealthReport']>('/api/v1/health');
   }
+
+  /** `getSession`: the signed-in account, or a 401 while signed out (REQ-AU-015). */
+  getSession(): Observable<ApiSchemas['SessionView']> {
+    return this.http.get<ApiSchemas['SessionView']>(SESSION_PATH);
+  }
+
+  /** `signIn`: the browser stores the HttpOnly session cookie from the response (REQ-AU-025). */
+  signIn(body: ApiSchemas['SignInRequest']): Observable<ApiSchemas['SessionView']> {
+    return this.http.post<ApiSchemas['SessionView']>(SESSION_PATH, body);
+  }
 }
+
+/** Sign-in, current session and sign-out share one path; the method tells them apart. */
+export const SESSION_PATH = '/api/v1/auth/session';

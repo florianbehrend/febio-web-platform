@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from febio_platform.core.config import Settings
 from febio_platform.core.db import session_scope
 from febio_platform.identity.internal.errors import (
     AccountNotFound,
@@ -21,6 +22,7 @@ from febio_platform.identity.internal.passwords import (
     hash_password,
     verify_password,
 )
+from febio_platform.identity.internal.rate_limit import check_limits, name_key, record_failure
 from febio_platform.identity.internal.sessions import end_all_sessions, utc_now
 from febio_platform.identity.schemas import AccountRecord, CurrentAccount
 
@@ -130,19 +132,26 @@ def list_accounts() -> list[AccountRecord]:
 
 
 def change_password(
-    db: Session, current: CurrentAccount, current_password: SecretStr, new_password: SecretStr
+    db: Session,
+    current: CurrentAccount,
+    current_password: SecretStr,
+    new_password: SecretStr,
+    client_address: str,
+    settings: Settings,
 ) -> int:
     """Replace the signed-in user's password and end their other sessions (REQ-AU-028).
 
-    A wrong current password raises :class:`CurrentPasswordIncorrect` and changes nothing
-    (REQ-AU-029). Returns the number of other sessions ended.
+    A wrong current password raises :class:`CurrentPasswordIncorrect`, changes nothing and
+    counts as a failed sign-in of the account (REQ-AU-029); a limited account or address raises
+    :class:`RateLimited`. Returns the number of other sessions ended.
     """
     account = db.get(Account, current.account_id)
     if account is None:
         raise CurrentPasswordIncorrect
-    # Rate-limit hook (US5, T084): check_limits(...) with the account's name key goes here.
+    key = name_key(account.sign_in_name)
+    check_limits(db, key, client_address, settings)
     if not verify_password(account.password_hash, current_password):
-        # Rate-limit hook (US5, T084): record_failure(...) goes here.
+        record_failure(db, key, client_address, settings)
         raise CurrentPasswordIncorrect
     check_password_rules(new_password, account.sign_in_name)
     now = utc_now()

@@ -22,6 +22,7 @@ from febio_platform.identity.internal.errors import (
     ServiceUnavailable,
     SignInFailed,
 )
+from febio_platform.identity.internal.rate_limit import RateLimited
 from febio_platform.identity.internal.sessions import end_session, session_view, sign_in, utc_now
 from febio_platform.identity.internal.tokens import clear_session_cookie, set_session_cookie
 from febio_platform.identity.schemas import (
@@ -42,6 +43,20 @@ def service_unavailable() -> ProblemError:
     return ProblemError(
         503, "Service Unavailable", "The service is temporarily unavailable. Try again later."
     )
+
+
+def too_many_attempts(exc: RateLimited) -> ProblemError:
+    """The same 429 whether the name or the address is limited (REQ-AU-040..042)."""
+    return ProblemError(
+        429,
+        "Too Many Requests",
+        "Too many failed sign-in attempts. Try again later.",
+        headers={"Retry-After": str(exc.retry_after_seconds)},
+    )
+
+
+def _client_address(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
 
 
 @public_router.post(
@@ -75,10 +90,12 @@ def service_unavailable() -> ProblemError:
 )
 def sign_in_endpoint(body: SignInRequest, request: Request, response: Response) -> SessionView:
     settings: Settings = request.app.state.settings
-    client_address = request.client.host if request.client else "unknown"
+    client_address = _client_address(request)
     try:
         with session_scope() as db:
             secret, view = sign_in(db, body.sign_in_name, body.password, client_address, settings)
+    except RateLimited as exc:
+        raise too_many_attempts(exc) from None
     except SignInFailed:
         raise ProblemError(
             401, "Sign-in failed", "The sign-in name or password is incorrect."
@@ -138,10 +155,22 @@ def sign_out(request: Request, account: SignedIn) -> Response:
     status_code=204,
     responses={204: {"description": "Password changed."}, **problem_responses(403, 422, 429)},
 )
-def change_password_endpoint(body: ChangePasswordRequest, account: SignedIn) -> Response:
+def change_password_endpoint(
+    body: ChangePasswordRequest, request: Request, account: SignedIn
+) -> Response:
+    settings: Settings = request.app.state.settings
     try:
         with session_scope() as db:
-            change_password(db, account, body.current_password, body.new_password)
+            change_password(
+                db,
+                account,
+                body.current_password,
+                body.new_password,
+                _client_address(request),
+                settings,
+            )
+    except RateLimited as exc:
+        raise too_many_attempts(exc) from None
     except CurrentPasswordIncorrect:
         raise ProblemError(
             403, "Current password incorrect", "The current password is incorrect."

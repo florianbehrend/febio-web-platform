@@ -18,6 +18,7 @@ from febio_platform.identity.internal.passwords import (
     verify_dummy,
     verify_password,
 )
+from febio_platform.identity.internal.rate_limit import check_limits, name_key, record_failure
 from febio_platform.identity.internal.tokens import hash_secret, new_secret
 from febio_platform.identity.schemas import AccountView, CurrentAccount, SessionView
 
@@ -30,24 +31,20 @@ def find_account(db: Session, normalised_name: str) -> Account | None:
     return db.scalar(select(Account).where(Account.sign_in_name == normalised_name))
 
 
-def record_failure(
-    db: Session, normalised_name: str, client_address: str, settings: Settings
-) -> None:
-    """Rate-limit hook (US5, T084): replaced by ``rate_limit.record_failure``. Does nothing yet."""
-
-
 def sign_in(
     db: Session, sign_in_name: str, password: SecretStr, client_address: str, settings: Settings
 ) -> tuple[str, SessionView]:
     """Check the credentials and start a session; return the secret and the session view.
 
-    Exactly one password verification runs whatever the outcome, against the dummy hash for an
-    unknown name (REQ-AU-003). Every refusal raises the same :class:`SignInFailed`
+    A limited name or address raises :class:`RateLimited` before any lookup (REQ-AU-040..042).
+    Otherwise exactly one password verification runs whatever the outcome, against the dummy
+    hash for an unknown name (REQ-AU-003). Every refusal raises the same :class:`SignInFailed`
     (REQ-AU-002); database errors raise :class:`ServiceUnavailable` (REQ-AU-006).
     """
     name = normalise_sign_in_name(sign_in_name)
+    key = name_key(name)
     try:
-        # Rate-limit hook (US5, T084): check_limits(...) goes here, before any lookup.
+        check_limits(db, key, client_address, settings)
         account = find_account(db, name)
         if account is None:
             verify_dummy(password)
@@ -55,7 +52,7 @@ def sign_in(
         else:
             accepted = verify_password(account.password_hash, password) and account.is_active
         if account is None or not accepted:
-            record_failure(db, name, client_address, settings)
+            record_failure(db, key, client_address, settings)
             raise SignInFailed
         secret, session = create_session(db, account.id, settings)
         account.last_sign_in_at = session.created_at

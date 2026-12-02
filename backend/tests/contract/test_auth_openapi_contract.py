@@ -55,6 +55,17 @@ def test_req_au_013_get_session_sign_out_and_change_password_match_design(
     assert set(designed["responses"]) <= set(operation["responses"])
 
 
+@pytest.mark.parametrize(
+    ("path", "method"), [("/api/v1/auth/session", "post"), ("/api/v1/auth/password", "post")]
+)
+def test_req_au_040_429_documents_retry_after_header(
+    design: dict[str, Any], generated: dict[str, Any], path: str, method: str
+) -> None:
+    designed = design["paths"][path][method]["responses"]["429"]["headers"]["Retry-After"]
+    header = generated["paths"][path][method]["responses"]["429"]["headers"]["Retry-After"]
+    assert header["schema"] == designed["schema"] == {"type": "integer", "minimum": 1}
+
+
 def _assert_password_field(field: dict[str, Any]) -> None:
     assert field["format"] == "password"
     assert field["writeOnly"] is True

@@ -18,6 +18,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { AuthService } from '../../core/auth/auth.service';
+import { tooManyAttemptsMessageFor } from '../../core/auth/retry-after-message';
 import { SIGN_IN_MESSAGES } from '../sign-in/sign-in';
 
 /** Texts from contracts/ui-screens.md (REQ-AU-037). */
@@ -123,7 +124,7 @@ export class ChangePassword {
       status === 403
         ? CHANGE_PASSWORD_MESSAGES.currentIncorrect
         : status === 429
-          ? SIGN_IN_MESSAGES.tooManyAttempts
+          ? tooManyAttemptsMessageFor(error as HttpErrorResponse)
           : SIGN_IN_MESSAGES.unavailable,
     );
   }

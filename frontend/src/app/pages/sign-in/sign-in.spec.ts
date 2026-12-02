@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Component } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthService } from '../../core/auth/auth.service';
@@ -77,6 +77,22 @@ describe('SignIn page', () => {
     const el = await open();
     await submit(el);
     expect(alertText(el)).toBe('The request was blocked. Reload the page and try again.');
+  });
+
+  it('REQ-AU-036: shows "Too many failed attempts. Try again in N minutes." on 429, with N from Retry-After rounded up', async () => {
+    signIn.mockRejectedValue(
+      new HttpErrorResponse({ status: 429, headers: new HttpHeaders({ 'Retry-After': '61' }) }),
+    );
+    const el = await open();
+    await submit(el);
+    expect(alertText(el)).toBe('Too many failed attempts. Try again in 2 minutes.');
+  });
+
+  it('REQ-AU-036: falls back to "Try again later." without Retry-After', async () => {
+    signIn.mockRejectedValue(new HttpErrorResponse({ status: 429 }));
+    const el = await open();
+    await submit(el);
+    expect(alertText(el)).toBe('Too many failed attempts. Try again later.');
   });
 
   it('REQ-AU-036: the message is in an element with role="alert"', async () => {

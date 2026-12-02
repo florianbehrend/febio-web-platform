@@ -1,0 +1,113 @@
+# Contract: Backend Module Interfaces
+
+**Requirements**: REQ-SI-090, REQ-BF-050 to REQ-BF-053 (module boundaries), Principle V
+
+This feature fills two reserved modules (`geometry`, `simulation_setup`) and adds one new
+module (`materials`). Each module's public surface is its `__init__.py`, `schemas.py` and
+`router.py`; everything else is in `internal/` (ADR-006).
+
+## Allowed dependencies
+
+```text
+app ──▶ simulation_setup ──▶ geometry ──▶ core
+                 │   └──────▶ materials ─▶ core
+                 └──────────▶ jobs ──────▶ core
+```
+
+- `geometry` and `materials` import no other feature module.
+- `simulation_setup` uses `geometry`, `materials` and `jobs` through their public surface
+  only.
+- Nothing in this feature imports `solver_adapter`; no code starts a process.
+- The CAD kernel (`OCP`) is imported only in `geometry/internal/`. An import-linter
+  `forbidden` contract enforces this for every other package.
+
+New `materials` module follows the "Adding a module" steps in AGENTS.md: docstring, empty
+`internal/__init__.py`, a `forbidden` contract for `materials.internal`, entry in the
+layers contract and in `MODULES` of `tests/architecture/test_module_layout.py`. The
+independent-modules relation above is added to the layers contract as
+`simulation_setup` above `geometry : materials`.
+
+## `febio_platform.materials`
+
+| Name | Signature | Behaviour |
+|------|-----------|-----------|
+| `list_materials` | `() -> list[MaterialView]` | Predefined first, then by name. |
+| `get_material` | `(material_id: UUID) -> MaterialView` | Raises `MaterialNotFound`. |
+| `create_material` | `(data: MaterialInput) -> MaterialView` | Raises `MaterialNameTaken`. |
+| `update_material` | `(material_id: UUID, data: MaterialInput) -> MaterialView` | Increases `version`. Raises `MaterialNotFound`, `MaterialReadOnly`, `MaterialNameTaken`. |
+| `delete_material` | `(material_id: UUID) -> None` | Raises `MaterialNotFound`, `MaterialReadOnly`. |
+| `copy_material` | `(material_id: UUID) -> MaterialView` | New user material with a unique name. |
+| `material_versions` | `(ids: Collection[UUID]) -> dict[UUID, int]` | Current versions of existing materials; missing IDs are absent. Used for `library_state`. |
+| `estimate_neo_hooke_from_shore_a` | `(shore_a: float) -> HardnessEstimate` | Pure function (research R12). Raises `ValueError` outside 30–90. |
+| `router` | `APIRouter` | `/api/v1/materials…` |
+
+Schemas (`materials.schemas`): `MaterialModel`, `MaterialInput`, `MaterialView`,
+`LinearElasticParameters`, `NeoHookeParameters`, `MooneyRivlinParameters`,
+`HardnessEstimate`. `MaterialInput` validates parameters against the model (a Pydantic
+discriminated check), so the same rules apply to the API and to internal callers.
+
+## `febio_platform.geometry`
+
+| Name | Signature | Behaviour |
+|------|-----------|-----------|
+| `store_upload` | `(filename: str, stream: BinaryIO) -> GeometryView` | Checks extension, size (exact cap `MAX_UPLOAD_BYTES`) and signature while copying to storage; creates the row with status `processing`. The request body itself is capped earlier, see "Rules". Raises `UnsupportedFormat`, `ContentMismatch`, `FileTooLarge`, `EmptyFile`. Never parses CAD content. |
+| `process_geometry` | `(geometry_id: UUID) -> GeometryView \| None` | Runs in a worker. Reads the file with the kernel and writes `preview.glb.tmp` without a lock; then locks the row, renames the preview, stores the bodies and sets `ready` in one transaction. Returns `None` and removes the folder if the row was deleted meanwhile. On failure sets `failed` with a readable message and raises `GeometryImportError`. Safe to call again on a `ready` geometry (returns it unchanged). |
+| `attach_job` | `(geometry_id: UUID, job_id: UUID) -> None` | Records the import job. |
+| `get_geometry` | `(geometry_id: UUID) -> GeometryView` | Includes bodies when `ready`. Raises `GeometryNotFound`. |
+| `open_preview` | `(geometry_id: UUID) -> Path` | Path of the preview file. Raises `GeometryNotFound` if missing or not ready. |
+| `delete_geometry` | `(geometry_id: UUID) -> None` | Deletes the row (waiting for a worker that is finishing), commits, then removes the folder. Raises `GeometryInUse` if a setup still references it; nothing is removed then. Unknown IDs are ignored. |
+| `remove_orphan_files` | `() -> int` | Removes storage folders that have no row and are older than `GEOMETRY_IMPORT_MAX_WAIT_SECONDS`. Called when a worker starts. |
+| `router` | `APIRouter` | `GET /api/v1/geometries/{geometry_id}/preview` |
+
+Schemas (`geometry.schemas`): `GeometryFormat`, `GeometryStatus`, `GeometryView`,
+`BodyView` (id, index, source name, bounding box, volume).
+
+Internal structure (not importable from outside):
+
+| File | Responsibility |
+|------|----------------|
+| `internal/validation.py` | Extension list, size limit, STEP/IGES signature sniff. |
+| `internal/storage.py` | Paths under `STORAGE_DIR`; streaming write with size cap; delete. |
+| `internal/cad_kernel.py` | The only file importing `OCP`: read, find or sew solids, measure, triangulate. Returns plain dataclasses and arrays. |
+| `internal/glb.py` | Writes binary glTF from arrays. No kernel import. |
+| `internal/models.py`, `repository.py`, `service.py` | ORM models, queries, the functions above. |
+
+## `febio_platform.simulation_setup`
+
+| Name | Signature | Behaviour |
+|------|-----------|-----------|
+| `register_job_types` | `() -> None` | Registers `geometry_import` (max runtime 300 s). Called by `app/main.py` and `app/worker.py`; safe to call twice. |
+| `get_setup` | `(setup_id: UUID) -> SetupDetail` | Full view with parts, contacts, import state (derived as in data-model.md, "State transitions") and readiness. Raises `SetupNotFound`. |
+| `evaluate_readiness` | `(setup: SetupDetail) -> ReadinessReport` | Pure and deterministic (REQ-SI-085). The simulation feature calls `get_setup(...).readiness` before submitting a run. |
+| `router` | `APIRouter` | `/api/v1/setups…` |
+
+Schemas (`simulation_setup.schemas`): `SetupSummary`, `SetupDetail`, `PartView`,
+`MaterialAssignment`, `Fixation`, `Movement`, `Force`, `ContactView`, `GeometryInfo`,
+`GeometryImport`, `ReadinessReport`, `Finding`, `FindingCode`.
+
+### Job type `geometry_import`
+
+| Property | Value |
+|----------|-------|
+| Params | `{ "setup_id": UUID, "geometry_id": UUID }` |
+| Handler | `geometry.process_geometry(geometry_id)`, then, with the setup row locked, take the geometry over into the setup (data-model.md, "Import succeeds"). If the setup was deleted or has a newer upload meanwhile, delete the geometry and succeed. |
+| Result | `{ "geometry_id": …, "part_count": n }` |
+| Failure | `GeometryImportError` is re-raised as `JobHandlerError` with the same readable message; the setup keeps its previous geometry. |
+| Idempotence | Running twice for the same geometry leaves one set of parts (the take-over checks `setup.pending_geometry_id == geometry_id`). A second delivery after a worker stopped between "geometry ready" and the take-over completes the take-over. |
+
+## Rules for all three modules
+
+- Endpoints that use the database are `def`, not `async def`, and use
+  `core.db.session_scope()`. The upload endpoint is `def` too: it reads from
+  `UploadFile.file` (a blocking file object) in FastAPI's thread pool.
+- Errors leave routers as `core.errors.ProblemError(status, title, detail)`.
+- Every service function that changes a setup starts with `SELECT … FOR UPDATE` on the
+  setup row (data-model.md, "Concurrency and consistency"; REQ-SI-096).
+- The upload route is registered with the request-body limit middleware of `core`
+  (`MAX_UPLOAD_BYTES` + 1 MiB), so an oversized body is refused with 413 while it arrives
+  and before the endpoint runs (research R4; REQ-SI-013).
+- `setup.geometry_id` and `setup.pending_geometry_id` are foreign keys to `geometry`
+  declared by table name; this is the only database-level link between two modules.
+- Migrations are added story by story as one chain: `0002_geometry`, `0003_setup`,
+  `0004_material` (also seeds the predefined rows), `0005_loads`, `0006_contact`.
+- After the routers exist, `backend/openapi.json` is regenerated.

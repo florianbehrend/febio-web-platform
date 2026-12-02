@@ -1,5 +1,6 @@
 """RFC 9457 Problem Details for every error response (REQ-BF-004, REQ-BF-005, research R10)."""
 
+from collections.abc import Mapping
 from typing import Any
 
 import structlog
@@ -42,16 +43,26 @@ class ValidationProblem(Problem):
 class ProblemError(Exception):
     """Raise to return a Problem Details response with the given status."""
 
-    def __init__(self, status: int, title: str, detail: str | None = None) -> None:
+    def __init__(
+        self,
+        status: int,
+        title: str,
+        detail: str | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> None:
         super().__init__(detail or title)
         self.status = status
         self.title = title
         self.detail = detail
+        self.headers = dict(headers or {})
 
 
-def _problem(e: Problem) -> JSONResponse:
+def _problem(e: Problem, headers: Mapping[str, str] | None = None) -> JSONResponse:
     return JSONResponse(
-        e.model_dump(exclude_none=True), status_code=e.status, media_type=PROBLEM_MEDIA_TYPE
+        e.model_dump(exclude_none=True),
+        status_code=e.status,
+        media_type=PROBLEM_MEDIA_TYPE,
+        headers=dict(headers) if headers else None,
     )
 
 
@@ -62,9 +73,12 @@ def _request_id() -> str | None:
 
 _TITLES = {
     400: "Bad Request",
+    401: "Unauthorized",
+    403: "Forbidden",
     404: "Not Found",
     405: "Method Not Allowed",
     422: "Unprocessable Content",
+    429: "Too Many Requests",
     500: "Internal Server Error",
     503: "Service Unavailable",
 }
@@ -82,7 +96,8 @@ def install_error_handlers(app: FastAPI) -> None:
                 detail=exc.detail,
                 instance=request.url.path,
                 request_id=_request_id(),
-            )
+            ),
+            exc.headers,
         )
 
     @app.exception_handler(StarletteHTTPException)

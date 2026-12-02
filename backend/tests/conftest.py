@@ -6,16 +6,20 @@ Unit, contract and architecture tests need no external services. Integration tes
 """
 
 import os
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 import structlog
+from fastapi import Request
 from fastapi.testclient import TestClient
 
+from febio_platform import identity
 from febio_platform.app.main import create_app
 from febio_platform.core import config, db
 from febio_platform.core.config import Settings
+from febio_platform.identity import CurrentAccount
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_DIR.parent
@@ -34,6 +38,8 @@ def make_settings(**overrides: object) -> Settings:
         "log_format": "json",
         # Off by default in Settings; local development and CI turn it on (REQ-BF-045).
         "dummy_jobs_enabled": True,
+        # As in .env.example: the test client talks plain HTTP (REQ-AU-025).
+        "session_cookie_secure": False,
     }
     values.update(overrides)
     return Settings(**values)  # type: ignore[arg-type]
@@ -62,8 +68,30 @@ def settings() -> Settings:
 
 @pytest.fixture
 def client(settings: Settings) -> TestClient:
-    """API client without running the lifespan (no database wait)."""
+    """API client without running the lifespan (no database wait) and without a session."""
     return TestClient(create_app(settings), raise_server_exceptions=False)
+
+
+#: The account that ``authenticated_client`` acts as; no database row exists for it.
+TEST_ACCOUNT = CurrentAccount(
+    account_id=uuid.UUID(int=1),
+    sign_in_name="test@example.com",
+    display_name="Test User",
+    session_id=uuid.UUID(int=2),
+)
+
+
+@pytest.fixture
+def authenticated_client(settings: Settings) -> TestClient:
+    """API client whose requests count as signed in, without a database (research R11)."""
+    app = create_app(settings)
+
+    def signed_in(request: Request) -> CurrentAccount:
+        request.state.account = TEST_ACCOUNT
+        return TEST_ACCOUNT
+
+    app.dependency_overrides[identity.require_session] = signed_in
+    return TestClient(app, raise_server_exceptions=False)
 
 
 @pytest.fixture

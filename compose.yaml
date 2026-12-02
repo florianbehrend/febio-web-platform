@@ -1,4 +1,4 @@
-# Backend stack (research R15).
+# Local stack (spec 001 research R15; frontend service from ADR-009).
 #   Start:  cp .env.example .env && docker compose up --build
 #   Stop:   docker compose down        Reset all data: docker compose down -v
 
@@ -79,6 +79,18 @@ services:
         condition: service_completed_successfully
       broker:
         condition: service_healthy
+
+  # The Angular app behind nginx; nginx forwards /api/ to the api service, so the browser
+  # calls the API on its own origin (ADR-009).
+  frontend:
+    build: ./frontend
+    ports:
+      - "4200:8080"
+    environment:
+      API_UPSTREAM: http://api:8000
+    depends_on:
+      - api
+    restart: unless-stopped
 
 volumes:
   pgdata:

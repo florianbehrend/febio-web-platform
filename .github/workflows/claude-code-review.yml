@@ -13,8 +13,13 @@ on:
   pull_request:
     types: [opened, reopened, ready_for_review, labeled]
 
+# Concurrency applies to the whole run, before the job's `if` is checked. Events for other
+# labels get their own group, so adding e.g. `bug` cannot cancel a review that is running.
 concurrency:
-  group: claude-review-${{ github.event.pull_request.number }}
+  group: >-
+    claude-review-${{ github.event.pull_request.number }}-${{
+    github.event.action == 'labeled' && github.event.label.name != 'claude-review'
+    && 'ignored' || 'review' }}
   cancel-in-progress: true
 
 jobs:

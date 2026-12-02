@@ -30,6 +30,7 @@ backend/
   src/febio_platform/
     app/                     Composition root: FastAPI app, health, Celery entrypoint
     core/                    Shared base: config, logging, db, errors (imports no feature module)
+    identity/                Accounts, sessions, sign-in; its own layer below the feature modules
     jobs/                    Job queue, job records, job types
     solver_adapter/          The only place that may call a solver
     projects/ geometry/ simulation_setup/ results/   Reserved for later features
@@ -43,7 +44,9 @@ specs/                       Specs, plans, tasks
 - A module's **public surface** is `__init__.py`, `schemas.py` and `router.py`. Everything else
   goes in `<module>/internal/`.
 - Never import another module's `internal`. Use its public surface.
-- Layers: `app` → feature modules → `core`. `core` never imports a feature module.
+- Layers: `app` → feature modules → `identity` → `core`. `core` never imports a feature module.
+- Add routers only with `identity.include_protected` or `identity.include_public`; only
+  `getHealth` and `signIn` are public; `create_app` fails otherwise.
 - **Adding a module**: create `febio_platform/<name>/__init__.py` with a docstring (purpose and
   public API), an empty `internal/__init__.py`, and a new `forbidden` contract in
   `backend/pyproject.toml` protecting `febio_platform.<name>.internal`. Add the module to the
@@ -68,6 +71,7 @@ specs/                       Specs, plans, tasks
   to fail the job. They never change job status themselves.
 - Do not use Celery directly and do not change Celery settings in
   `jobs/internal/celery_app.py` without a new ADR. Never write `async def` Celery tasks.
+- Get the signed-in account with `Depends(identity.current_account)`.
 - Every schema change needs an Alembic migration in `backend/migrations/versions/`.
 - Errors are RFC 9457 Problem Details: raise `core.errors.ProblemError(status, title, detail)`.
 - API paths live under `/api/v1`. After changing the API, regenerate the description:
@@ -93,6 +97,8 @@ uv run lint-imports                           # module boundaries
 uv run pytest --cov                           # unit, contract, architecture (≥ 70% coverage)
 uv run pytest -m integration                  # needs DATABASE_URL and BROKER_URL
 uv run pytest -m e2e                          # needs `docker compose up`
+docker compose exec api python -m febio_platform.app.accounts create \
+  --sign-in-name NAME --display-name NAME     # create an account (prompts for the password)
 ```
 
 ## Pull request review
@@ -151,4 +157,7 @@ rules below and name the violated rule in each finding, e.g. "Principle V: ...".
 [ADR-003](docs/adr/ADR-003-database-and-data-access.md) PostgreSQL, SQLAlchemy, Alembic ·
 [ADR-004](docs/adr/ADR-004-structured-logging.md) structlog ·
 [ADR-005](docs/adr/ADR-005-python-toolchain-and-quality-gates.md) uv, Ruff, mypy, pytest, gitleaks ·
-[ADR-006](docs/adr/ADR-006-module-boundary-enforcement.md) import-linter + Ruff boundaries
+[ADR-006](docs/adr/ADR-006-module-boundary-enforcement.md) import-linter + Ruff boundaries ·
+[ADR-009](docs/adr/ADR-009-frontend-api-access.md) frontend API access via same-origin proxy ·
+[ADR-010](docs/adr/ADR-010-password-hashing.md) Argon2id password hashing ·
+[ADR-011](docs/adr/ADR-011-session-cookies.md) server-side sessions in cookies

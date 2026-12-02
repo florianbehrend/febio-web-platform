@@ -135,9 +135,13 @@ so the table stays small without a scheduled job.
   text, and unknown names behave exactly like known ones (REQ-AU-042).
 - It is testable with the existing integration database.
 
-**Known limitation**: Two attempts in parallel can both pass the count before either inserts,
-so an attacker can exceed the limit by at most the number of parallel requests. This is
-accepted; the limit is a slowdown, not a lockout (spec assumptions).
+**Parallel attempts**: `check_limits` first takes a PostgreSQL advisory lock on the name key
+(`pg_advisory_xact_lock`), held until the attempt's transaction ends. Parallel attempts for one
+name therefore count and record one after the other, and the per-name limit holds exactly.
+**Known limitation**: the per-address limit takes no lock (a lock per address would serialise
+every sign-in behind one NAT or proxy), so parallel attempts for different names from one
+address can exceed it by at most the number of parallel requests. This is accepted; the limit
+is a slowdown, not a lockout (spec assumptions).
 
 **Alternatives considered**:
 
@@ -151,9 +155,14 @@ accepted; the limit is a slowdown, not a lockout (spec assumptions).
 **Client address**: `request.client.host`. Uvicorn is started with `--proxy-headers`, and
 `FORWARDED_ALLOW_IPS` (read by Uvicorn itself, default `127.0.0.1`) says which proxies may set
 `X-Forwarded-For`. While the API is reached directly (port 8000), the address is the real
-client. When the nginx frontend proxy is added to Compose, `FORWARDED_ALLOW_IPS` must name it;
-otherwise every user shares the proxy's address and the per-address limit (20) applies to all
-of them together. The per-name limit is unaffected.
+client. Behind the nginx frontend proxy, `FORWARDED_ALLOW_IPS` must name the proxy; otherwise
+every user shares the proxy's address and the per-address limit (20) applies to all of them
+together. Compose therefore gives the default network the fixed subnet `172.31.250.0/24`,
+pins the `frontend` service to `172.31.250.10` and sets `FORWARDED_ALLOW_IPS=172.31.250.10`
+for `api`. nginx replaces `X-Forwarded-For` with its own `$remote_addr`, so a browser cannot
+choose its address. `*` is not used: port 8000 is published, and direct callers could then
+send their own `X-Forwarded-For` and evade the per-address limit. An e2e test signs in through
+the proxy and checks the logged `client_address`.
 
 ## R6. Secure by default: how endpoints become protected (REQ-AU-010 to REQ-AU-013)
 

@@ -1,6 +1,8 @@
 """US5 repeated failed sign-ins are slowed down (REQ-AU-029, REQ-AU-040 to REQ-AU-044)."""
 
 import hashlib
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -95,6 +97,22 @@ def test_req_au_040_correct_password_works_after_window() -> None:
             )
         )
     assert _attempt(client, password=TEST_PASSWORD).status_code == 200
+
+
+@pytest.mark.usefixtures("account")
+def test_req_au_040_parallel_failures_do_not_exceed_the_limit() -> None:
+    app = create_app(make_settings())
+    start = threading.Barrier(10)
+
+    def attempt(_: int) -> int:
+        client = TestClient(app)
+        start.wait()
+        return _attempt(client).status_code
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        statuses = sorted(pool.map(attempt, range(10)))
+    assert statuses == [401] * 5 + [429] * 5
+    assert _failures() == 5
 
 
 @pytest.mark.usefixtures("account")

@@ -28,6 +28,7 @@ def _with_failures(monkeypatch: pytest.MonkeyPatch, per_name: int, per_address: 
         return [NOW - timedelta(seconds=60 * (count - i)) for i in range(count)]
 
     monkeypatch.setattr(rate_limit, "failure_times", failure_times)
+    monkeypatch.setattr(rate_limit, "lock_name_key", lambda *_: None)
 
 
 def test_req_au_043_limits_come_from_settings(monkeypatch: pytest.MonkeyPatch) -> None:

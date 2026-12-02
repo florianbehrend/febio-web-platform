@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from febio_platform.core.config import Settings
@@ -49,6 +49,15 @@ def failure_times(
     ).all()
 
 
+def lock_name_key(db: Session, key: bytes) -> None:
+    """Serialise attempts for one name until the transaction ends (PostgreSQL advisory lock).
+
+    Without it, parallel attempts could all pass the count before any failure is stored.
+    """
+    lock_id = int.from_bytes(key[:8], "big", signed=True)
+    db.execute(select(func.pg_advisory_xact_lock(lock_id)))
+
+
 def check_limits(
     db: Session,
     key: bytes,
@@ -59,7 +68,10 @@ def check_limits(
     """Raise :class:`RateLimited` if the name or the address has reached its limit.
 
     Runs before the password is checked, so a limited attempt costs no hash (REQ-AU-040).
+    Holds the name's lock until the caller's transaction ends, which ``record_failure``
+    does by committing.
     """
+    lock_name_key(db, key)
     now = now or datetime.now(UTC)
     window = settings.sign_in_failure_window_seconds
     since = now - timedelta(seconds=window)

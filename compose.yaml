@@ -2,14 +2,23 @@
 #   Start:  cp .env.example .env && docker compose up --build
 #   Stop:   docker compose down        Reset all data: docker compose down -v
 
+x-backend-environment: &backend-environment
+  # Read from .env (true in .env.example); off when unset (REQ-BF-045).
+  DUMMY_JOBS_ENABLED: ${DUMMY_JOBS_ENABLED:-false}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
 x-backend: &backend
   build: ./backend
   env_file: .env
-  environment:
-    # Read from .env (true in .env.example); off when unset (REQ-BF-045).
-    DUMMY_JOBS_ENABLED: ${DUMMY_JOBS_ENABLED:-false}
-    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  environment: *backend-environment
   restart: unless-stopped
+
+# A fixed subnet, so that the frontend proxy has a known address that the API can trust.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
 
 services:
   db:
@@ -43,6 +52,12 @@ services:
 
   api:
     <<: *backend
+    environment:
+      <<: *backend-environment
+      # Uvicorn takes the client address from X-Forwarded-For only for requests from the
+      # frontend proxy (research R5, REQ-AU-041). Never "*": port 8000 is published, and
+      # direct callers could then choose their own address and evade the per-address limit.
+      FORWARDED_ALLOW_IPS: 172.31.250.10
     ports:
       - "8000:8000"
     depends_on:
@@ -88,6 +103,10 @@ services:
       - "4200:8080"
     environment:
       API_UPSTREAM: http://api:8000
+    networks:
+      default:
+        # Trusted by the api service's FORWARDED_ALLOW_IPS; change both together.
+        ipv4_address: 172.31.250.10
     depends_on:
       - api
     restart: unless-stopped

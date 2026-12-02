@@ -30,7 +30,7 @@ The session and sign-in variables from spec 004 are validated too: all integers 
 | `SIGN_IN_MAX_FAILURES_PER_NAME` | no      | `5`            | no     | api                        | Failures per sign-in name in the window before attempts are refused (REQ-AU-040) |
 | `SIGN_IN_MAX_FAILURES_PER_ADDRESS` | no   | `20`           | no     | api                        | Failures per client address in the window (REQ-AU-041) |
 | `SIGN_IN_FAILURE_WINDOW_SECONDS` | no     | `900` (15 min) | no     | api                        | Length of the sliding window (REQ-AU-043)           |
-| `FORWARDED_ALLOW_IPS`          | no       | `127.0.0.1`    | no     | api (read by Uvicorn)      | Proxies allowed to set `X-Forwarded-For` (spec 004 research R5); not set in `.env.example` |
+| `FORWARDED_ALLOW_IPS`          | no       | `127.0.0.1`    | no     | api (read by Uvicorn)      | Proxies allowed to set `X-Forwarded-For` (spec 004 research R5); not set in `.env.example`; `compose.yaml` sets it to the frontend proxy, `172.31.250.10` (never `*` while port 8000 is published) |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | yes (Compose only) | — | password: yes | `db` container | Initialise the local database |
 
 ## Log format

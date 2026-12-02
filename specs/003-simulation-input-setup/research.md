@@ -66,18 +66,34 @@ the task that implements them.
 
 - **Decision**: Not supported. `.x_t` uploads are rejected by the extension check
   (REQ-SI-011) with a message naming STEP and IGES.
-- **Rationale**: OCCT has no Parasolid reader, and no open-source reader with a
-  commercial-use licence is known; Parasolid is the native format of a commercial Siemens
-  kernel. Every provided model also exists as STEP.
+- **Rationale**: Parasolid is the native format of a commercial Siemens kernel. The
+  open-source OCCT has no reader for it; Open CASCADE sells one as a commercial add-on
+  (Parasolid Import SDK). Every provided model also exists as STEP, and the provided `.x_t`
+  file (1,468 bytes) is too small to be a real model, so there is no file to test with.
+- **Checked on 2026-12-02**: a few small community projects parse `.x_t` without a
+  Parasolid licence (for example `xtopen` and `parasolid-kit`, both MIT). They are young,
+  state that they cover only part of the format, and were not tried here. None of them is
+  part of an established kernel. They are not used: a reader that silently drops or
+  misreads geometry is worse for a simulation than a clear "export as STEP". Worth
+  re-evaluating if Freudenberg's designers can export only Parasolid.
 - **Alternatives considered**: commercial converters (violates the open-source constraint);
-  asking users to convert (this is what the error message does).
+  a community `.x_t` parser converting to STEP (see above); asking users to convert (this
+  is what the error message does).
 
 ## R4. Upload validation before any parsing
 
 - **Decision**: The API process never parses CAD content. It only:
   1. checks the extension against `.stp .step .igs .iges` (case-insensitive);
-  2. streams the body to a temporary file, aborting above `MAX_UPLOAD_BYTES` (default
-     50 MB) and rejecting an empty file;
+  2. limits the size at three points (REQ-SI-013). FastAPI hands an `UploadFile` to the
+     endpoint only after the framework has received the whole request body into a
+     temporary file, so a check inside the endpoint alone would come too late:
+     - a request whose `Content-Length` is above `MAX_UPLOAD_BYTES` plus 1 MiB (room for
+       the multipart envelope) is answered with 413 before any of the body is read;
+     - a small ASGI middleware in `core/`, configured in `app/main.py` for the upload
+       route, counts the bytes as they arrive and answers 413 at the same threshold, which
+       covers requests without or with a wrong `Content-Length`;
+     - `store_upload` copies the file part to storage with an exact cap of
+       `MAX_UPLOAD_BYTES` and rejects an empty file;
   3. sniffs the format: STEP must start with `ISO-10303-21;` (after optional byte-order
      mark and whitespace); IGES must have fixed 80-character records with the section
      letter `S` in column 73 of the first line;
@@ -98,9 +114,17 @@ the task that implements them.
   The import state shown to the user is derived on read from the geometry row **and** the
   job row: if the job is `failed` (including `timeout` and `worker_lost`) while the geometry
   still says `processing`, the import is reported as `failed` with a readable reason.
+  The same holds when more than `GEOMETRY_IMPORT_MAX_WAIT_SECONDS` (default 600) have
+  passed since the upload (REQ-SI-029). The full rule table, including the state between
+  "geometry row is ready" and "setup has taken it over", is in data-model.md ("State
+  transitions").
 - **Rationale**: The handler lives in `simulation_setup` because the layers allow it to call
   `geometry` and not the reverse. Deriving the state on read needs no extra reconciler and
   covers a kernel crash that kills the worker (spec 001 marks such a job `worker_lost`).
+  The time limit is needed because spec 001's reconciler only fails jobs that are
+  `running`: a job that stays `queued` because no worker is up would otherwise leave the
+  setup in "processing" for ever. Changing the jobs module to time out queued jobs was not
+  chosen here because it changes spec 001; it can replace this rule later.
   The previous geometry is untouched until the new one is ready (REQ-SI-016, REQ-SI-018).
 - **Alternatives considered**: a callback registry in `geometry` (more machinery for one
   caller); switching the setup lazily in a GET (writes inside reads).
@@ -110,7 +134,10 @@ the task that implements them.
 - **Decision**: Files live on a directory given by `STORAGE_DIR` (default `/data`), a named
   Docker volume mounted into `api` and `worker`. Layout:
   `geometry/<geometry_id>/source` and `geometry/<geometry_id>/preview.glb`. Paths are built
-  only from server-generated UUIDs.
+  only from server-generated UUIDs. Who may write and delete a folder, and in which order,
+  is fixed in data-model.md ("Files"): the database row decides, the worker finishes under
+  a row lock, a delete removes the row before the files, and a sweep at worker start
+  removes leftovers. This keeps the API from deleting a folder the worker is writing to.
 - **Rationale**: API and worker need the same files; a shared volume is the simplest thing
   that works in Compose and maps to a persistent volume on Kubernetes or Azure later. The
   original file name is kept only as text in the database (REQ-SI-017).
@@ -124,6 +151,9 @@ the task that implements them.
   data (part names, mesh sizes, materials, loads) lives in the setup's own rows that point
   to the geometry's bodies. Duplicating a setup copies those rows and points to the same
   geometry. A geometry is deleted when the last setup that uses it is deleted or replaces it.
+  "Last" is decided by the database: `setup.geometry_id` is a foreign key with
+  `ON DELETE RESTRICT`, so a duplicate created at the same moment keeps the geometry
+  (data-model.md, "Concurrency and consistency").
 - **Rationale**: REQ-SI-006 and REQ-SI-007 without copying files, and the preview can be
   cached by the browser forever.
 
@@ -217,8 +247,9 @@ the task that implements them.
 
 ## R13. Meaning of fixing and moving a whole part
 
-- **Decision**: As clarified in the spec, a part with a fixation or a prescribed movement
-  is "held stiff". For the data model this means:
+- **Decision**: A part with a fixation or a prescribed movement is "held stiff". What that
+  means for the designer is defined in the spec (REQ-SI-057, REQ-SI-059). For the data
+  model it means:
   - a **fixation** stores three booleans (x, y, z), at least one true;
   - a **prescribed movement** stores a translation vector (dx, dy, dz) in mm, not all zero,
     and prescribes the whole translation of the part (a zero component means "does not

@@ -1,6 +1,6 @@
 # Contract: Configuration and Log Events (additions of spec 003)
 
-**Requirements**: REQ-SI-013, REQ-SI-014, REQ-SI-017, and the rules of spec 001
+**Requirements**: REQ-SI-009, REQ-SI-013, REQ-SI-014, REQ-SI-017, REQ-SI-029, and the rules of spec 001
 (REQ-BF-062 to REQ-BF-064, REQ-BF-070 to REQ-BF-073)
 
 These are additions to
@@ -15,6 +15,7 @@ table in that file, as AGENTS.md requires.
 | `STORAGE_DIR` | no | `/data` | no | api, worker | Directory for uploaded geometry files and previews. Must exist and be writable; api and worker must see the same directory. |
 | `MAX_UPLOAD_BYTES` | no | `52428800` (50 MB) | no | api | Largest accepted geometry file (REQ-SI-013). Positive integer. |
 | `GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS` | no | `300` | no | api, worker | Maximum run time of the `geometry_import` job. Must not exceed `JOB_MAX_RUNTIME_LIMIT_SECONDS`. |
+| `GEOMETRY_IMPORT_MAX_WAIT_SECONDS` | no | `600` | no | api, worker | Longest time from upload to a finished import, waiting in the queue included; after it the import is shown as failed (REQ-SI-029). Must be greater than `GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS`. |
 
 Frontend container (nginx):
 
@@ -23,7 +24,8 @@ Frontend container (nginx):
 | `API_UPSTREAM` | `http://api:8000` | Where nginx forwards `/api/`. |
 
 `client_max_body_size` in nginx is set above `MAX_UPLOAD_BYTES` (55 MB), so the backend's
-own limit produces the readable error.
+own limit produces the readable error. The backend does not rely on nginx: it refuses a
+request body above `MAX_UPLOAD_BYTES` + 1 MiB while it arrives (research R4).
 
 ## Compose
 
@@ -39,10 +41,12 @@ content, full request bodies and storage paths outside `STORAGE_DIR` are never l
 | Event | Written by | Level | Extra fields | Requirement |
 |-------|------------|-------|--------------|-------------|
 | `geometry_upload_accepted` | api | info | `setup_id`, `geometry_id`, `format`, `size_bytes`, `request_id` | REQ-SI-014 |
-| `geometry_upload_rejected` | api | warning | `setup_id`, `reason` (`unsupported_format`, `content_mismatch`, `too_large`, `empty`), `size_bytes` if known, `request_id` | REQ-SI-011 to REQ-SI-013 |
+| `geometry_upload_rejected` | api | warning | `setup_id`, `reason` (`unsupported_format`, `content_mismatch`, `too_large`, `body_too_large`, `empty`), `size_bytes` if known, `request_id` | REQ-SI-011 to REQ-SI-013 |
 | `geometry_import_succeeded` | worker | info | `geometry_id`, `setup_id`, `body_count`, `duration_ms`, `job_id` | REQ-SI-015 |
 | `geometry_import_failed` | worker | warning | `geometry_id`, `setup_id`, `reason` (`unreadable`, `no_solids`, `open_surfaces`, `internal`), `job_id` | REQ-SI-016, REQ-SI-028 |
-| `geometry_deleted` | api, worker | info | `geometry_id` | REQ-SI-004, REQ-SI-018 |
+| `geometry_import_discarded` | worker | info | `geometry_id`, `setup_id`, `reason` (`setup_deleted`, `superseded`, `geometry_deleted`), `job_id` | REQ-SI-009 |
+| `geometry_deleted` | api, worker | info | `geometry_id` | REQ-SI-004, REQ-SI-009, REQ-SI-018 |
+| `geometry_orphans_removed` | worker | info | `count` | REQ-SI-009 |
 | `setup_changed` | api | info | `setup_id`, `change` (for example `created`, `renamed`, `duplicated`, `deleted`, `material_assigned`, `fixation_set`, `contact_created`), `part_id` if any, `request_id` | REQ-SI-094 |
 | `material_changed` | api | info | `material_id`, `change` (`created`, `updated`, `deleted`, `copied`), `request_id` | REQ-SI-036 |
 

@@ -42,8 +42,9 @@ files give three valid solids; `CAD_oring_assembly.iges` gives three solids afte
 `3D-Model-circular.igs` has one part whose surfaces do not close and is rejected; the
 provided non-STEP `.stp` file is refused by the reader. Reading takes well under a second.
 
-Parasolid (`.x_t`) is **not** supported: OCCT has no reader for it and no open-source
-reader with a suitable licence is known.
+Parasolid (`.x_t`) is **not** supported: the open-source OCCT has no reader for it (Open
+CASCADE sells one as a commercial add-on), and the few open-source community parsers cover
+only part of the format and are not mature enough to rely on (spec 003 research R3).
 
 ### Consequences
 

@@ -179,12 +179,15 @@ paths:
         "409":
           description: >
             The setup already has a geometry and `replace` is not true, or an import is still
-            being processed.
+            being processed. An import that has exceeded its time limit counts as failed
+            and does not block a new upload (REQ-SI-029).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "413":
-          description: File larger than the limit; the detail states the limit (REQ-SI-013).
+          description: >
+            File larger than the limit; the detail states the limit. The server stops
+            receiving the body once the limit is exceeded (REQ-SI-013).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -674,7 +677,8 @@ components:
         geometry_import:
           description: >
             The latest upload that has not been taken over (processing or failed); null
-            otherwise. Inputs that refer to parts are offered only while `geometry` is not
+            otherwise. `failed` also covers an import that did not finish within the time
+            limit (REQ-SI-029). Inputs that refer to parts are offered only while `geometry` is not
             null (REQ-SI-027).
           oneOf:
             - $ref: "#/components/schemas/GeometryImport"
@@ -710,7 +714,7 @@ components:
         status: { type: string, enum: [processing, failed] }
         error_message:
           type: [string, "null"]
-          description: Readable reason when failed (REQ-SI-016, REQ-SI-028).
+          description: Readable reason when failed (REQ-SI-016, REQ-SI-028, REQ-SI-029).
         job_id: { type: [string, "null"], format: uuid }
         uploaded_at: { type: string, format: date-time }
 

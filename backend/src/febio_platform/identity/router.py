@@ -8,6 +8,7 @@ with ``include_protected``.
 import math
 from typing import Annotated
 
+import structlog
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.exc import OperationalError
 
@@ -31,6 +32,8 @@ from febio_platform.identity.schemas import (
     SessionView,
     SignInRequest,
 )
+
+log = structlog.get_logger(__name__)
 
 public_router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
@@ -101,6 +104,14 @@ def sign_in_endpoint(body: SignInRequest, request: Request, response: Response) 
             401, "Sign-in failed", "The sign-in name or password is incorrect."
         ) from None
     except (ServiceUnavailable, OperationalError):
+        # Whether the account exists is unknown here, so account_known is null.
+        log.warning(
+            "sign_in_attempt",
+            outcome="service_unavailable",
+            account_id=None,
+            account_known=None,
+            client_address=client_address,
+        )
         raise service_unavailable() from None
     max_age = max(1, math.ceil((view.expires_at - utc_now()).total_seconds()))
     set_session_cookie(response, secret, max_age=max_age, secure=settings.session_cookie_secure)

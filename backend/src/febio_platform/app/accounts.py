@@ -9,6 +9,9 @@
 Passwords come only from a hidden prompt or, with ``--password-stdin``, from one line of
 standard input; there is no password argument (REQ-AU-053). Exit codes: 0 success, 1 rejected
 input, 2 usage or configuration error, 3 database unreachable.
+
+Log entries (``account_command``, ``session_ended``; service ``cli``) go to stderr, so that
+stdout carries only the messages and the ``list`` table.
 """
 
 import argparse
@@ -23,6 +26,7 @@ from sqlalchemy.exc import OperationalError
 
 from febio_platform import identity
 from febio_platform.core.config import load_settings_or_exit
+from febio_platform.core.logging import configure_logging
 
 EXIT_OK = 0
 EXIT_REJECTED = 1
@@ -175,7 +179,7 @@ def main(argv: Sequence[str] | None = None, stdin: TextIO | None = None) -> int:
             "use the prompt or --password-stdin.\n"
         )
         return EXIT_USAGE
-    load_settings_or_exit()
+    configure_logging(load_settings_or_exit(), "cli", stream=sys.stderr)
     stdin = stdin or sys.stdin
     try:
         message = COMMANDS[args.command](args, stdin)

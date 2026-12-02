@@ -9,6 +9,7 @@ import re
 import sys
 import time
 import uuid
+from typing import TextIO
 
 import structlog
 from starlette.datastructures import Headers, MutableHeaders
@@ -18,8 +19,11 @@ from structlog.typing import Processor
 from febio_platform.core.config import Settings
 
 
-def configure_logging(settings: Settings, service: str) -> None:
-    """Route structlog and stdlib logging to one JSON (or console) stream on stdout."""
+def configure_logging(settings: Settings, service: str, stream: TextIO | None = None) -> None:
+    """Route structlog and stdlib logging to one JSON (or console) stream, stdout by default.
+
+    Command-line tools pass ``sys.stderr`` so that stdout keeps only their own output.
+    """
 
     def add_service(
         _logger: object, _method: str, event_dict: structlog.typing.EventDict
@@ -58,7 +62,7 @@ def configure_logging(settings: Settings, service: str) -> None:
         foreign_pre_chain=shared,
         processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, renderer],
     )
-    handler = logging.StreamHandler(sys.stdout)
+    handler = logging.StreamHandler(stream or sys.stdout)
     handler.setFormatter(formatter)
 
     root = logging.getLogger()

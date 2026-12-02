@@ -54,4 +54,5 @@ printf '%s\n' "$PASSWORD" | docker compose exec -T api python -m febio_platform.
 
 Each command writes one structured `account_command` entry with `service="cli"` (see
 [configuration-and-logs.md](configuration-and-logs.md)). It never writes the password or any
-hash.
+hash. Log entries go to stderr as JSON lines, next to any `Error: <message>` line; stdout
+carries only the messages and the `list` table.

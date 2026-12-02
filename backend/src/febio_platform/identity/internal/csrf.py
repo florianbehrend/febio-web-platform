@@ -14,6 +14,8 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from febio_platform.core.errors import PROBLEM_MEDIA_TYPE, Problem
 
+log = structlog.get_logger(__name__)
+
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 ALLOWED_FETCH_SITES = frozenset({"same-origin", "none"})
 
@@ -40,6 +42,13 @@ class CrossSiteRequestMiddleware:
         if scope["type"] == "http" and scope["method"] in UNSAFE_METHODS:
             headers = Headers(scope=scope)
             if is_cross_site(headers):
+                log.warning(
+                    "cross_site_request_refused",
+                    method=scope["method"],
+                    path=scope["path"],
+                    origin=headers.get("origin"),
+                    sec_fetch_site=headers.get("sec-fetch-site"),
+                )
                 request_id = structlog.contextvars.get_contextvars().get("request_id")
                 problem = Problem(
                     title="Forbidden",

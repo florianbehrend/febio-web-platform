@@ -305,7 +305,7 @@ output for the test passwords and session secrets: zero hits (SC-007).
 - [X] T094 Regenerate `backend/openapi.json` once more and, on Case B, `frontend/src/app/core/api/schema.d.ts`; confirm that the CI drift checks (`git diff --exit-code`) are clean
 - [X] T095 Run all backend gates in `backend/`: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`, `uv run lint-imports`, `uv run pytest --cov` (≥ 70 %), `uv run pytest -m integration`, `uv run alembic upgrade head && uv run alembic check`. Then `docker compose up -d --build` and `uv run pytest -m e2e` (REQ-AU-080)
 - [X] T096 Run all frontend gates in `frontend/`: `npm run check` (lint, styles, format, types, `api:check` on Case B, unit tests ≥ 70 %) and `npm run e2e` (REQ-AU-080)
-- [ ] T097 Walk through every step of `specs/004-user-auth/quickstart.md` on a fresh stack, and have a second team member do steps 1–3 and 8 using only the README (SC-001, SC-006, SC-009). Record the outcome in the pull request
+- [X] T097 Walk through every step of `specs/004-user-auth/quickstart.md` on a fresh stack, and have a second team member do steps 1–3 and 8 using only the README (SC-001, SC-006, SC-009). Record the outcome in the pull request
 - [ ] T098 Open the pull request from `004-user-auth`. List REQ-AU-001 … REQ-AU-080 with their tests, state the ADR-009 case (T001), mention the migration revision `0002` and the spec 001 amendment, and ask the spec 003 owner to review because of the shared files (`app/main.py`, `compose.yaml`, Alembic revisions)
 
 ---

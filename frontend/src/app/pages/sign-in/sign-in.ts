@@ -1,6 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, inject, signal, viewChild } from '@angular/core';
+import {
+  FormGroupDirective,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -55,6 +60,7 @@ export class SignIn {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly formDirective = viewChild.required(FormGroupDirective);
 
   readonly form = inject(NonNullableFormBuilder).group({
     signInName: ['', [Validators.required, Validators.maxLength(254)]],
@@ -83,7 +89,8 @@ export class SignIn {
       await this.auth.signIn(signInName, password);
     } catch (error) {
       this.message.set(refusalMessage(error));
-      this.form.controls.password.reset();
+      // Also clears the submitted state, so the emptied password shows no "required" error.
+      this.formDirective().resetForm({ signInName, password: '' });
       return;
     } finally {
       this.busy.set(false);

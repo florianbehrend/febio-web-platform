@@ -111,6 +111,14 @@ describe('SignIn page', () => {
     expect(input(el, 'current-password').value).toBe('');
   });
 
+  it('REQ-AU-036: the cleared password field shows no "required" error after a failure', async () => {
+    signIn.mockRejectedValue(new HttpErrorResponse({ status: 401 }));
+    const el = await open();
+    await submit(el, 'anna@example.com', 'wrong-password');
+    expect(alertText(el)).toBe('The sign-in name or password is incorrect.');
+    expect(el.querySelectorAll('mat-error')).toHaveLength(0);
+  });
+
   it('REQ-AU-031: navigates to the validated returnUrl after success', async () => {
     signIn.mockResolvedValue(ACCOUNT);
     const el = await open();

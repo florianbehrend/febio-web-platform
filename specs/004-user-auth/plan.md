@@ -94,7 +94,9 @@ constitution violation, but it is a sequencing risk. Resolution, in order of pre
 2. Otherwise, this feature brings ADR-009 and its groundwork over exactly as specified there,
    and spec 003 rebases. Either way, there is only one API layer.
 
-The team decides at the tasks phase which case applies.
+**Decision (2026-12-02): option 2 above ("Case B" in tasks.md).** This feature merges before spec 003. It brings over ADR-009
+unchanged and builds its groundwork (tasks T030–T035); spec 003 rebases onto it and reuses
+that groundwork instead of adding its own.
 
 **Gate result (pre-research)**: PASS with two tracked actions (spec 001 amendment, AGENTS.md
 update) that are part of this feature's tasks, not deferred. ADR-010 and ADR-011 were accepted

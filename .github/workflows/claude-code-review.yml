@@ -1,19 +1,38 @@
 # Independent reviewer agent (constitution Principle III).
-# Claude reviews every non-draft pull request once and posts inline comments.
-# Based on the official example in https://code.claude.com/docs/en/github-actions
+#
+# Claude reviews a pull request once, not on every push:
+#   - when a non-draft pull request is opened or reopened,
+#   - when a draft pull request is marked ready for review.
+# To request another review after new commits, add the label `claude-review` to the pull
+# request. The label is removed again after the review, so it can be added again later.
+#
+# Based on https://github.com/anthropics/claude-code-action/blob/main/examples/pr-review-comprehensive.yml
 name: Claude Code Review
 
 on:
   pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
+    types: [opened, reopened, ready_for_review, labeled]
+
+# Concurrency applies to the whole run, before the job's `if` is checked. Events for other
+# labels get their own group, so adding e.g. `bug` cannot cancel a review that is running.
+concurrency:
+  group: >-
+    claude-review-${{ github.event.pull_request.number }}-${{
+    github.event.action == 'labeled' && github.event.label.name != 'claude-review'
+    && 'ignored' || 'review' }}
+  cancel-in-progress: true
 
 jobs:
   review:
+    if: >-
+      github.event.pull_request.draft == false &&
+      (github.event.action != 'labeled' || github.event.label.name == 'claude-review')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
-      pull-requests: read
-      issues: read
+      pull-requests: write
+      issues: write # labels on pull requests are issue labels; needed to remove claude-review
       id-token: write
     steps:
       - uses: actions/checkout@v6
@@ -23,7 +42,47 @@ jobs:
       - uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          plugin_marketplaces: "https://github.com/anthropics/claude-plugins-official.git"
-          plugins: "code-review@claude-plugins-official"
-          prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
-          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment"'
+          track_progress: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+            HEAD SHA: ${{ github.event.pull_request.head.sha }}
+
+            You are the independent reviewer agent required by Principle III of the project
+            constitution. You did not write this code. Review the whole pull request at its
+            current head.
+
+            1. Read `.specify/memory/constitution.md` and the "Pull request review" section of
+               `AGENTS.md`. These are the review rules.
+            2. Read the PR title, description and existing review comments
+               (`gh pr view <number> --comments`). Do not repeat findings that are already
+               raised there unless they are still unfixed at the current head.
+            3. Read the full diff (`gh pr diff <number>`). Open changed files and related code
+               with Read, Grep and Glob when you need context to confirm a finding.
+            4. Check the changes against every rule in AGENTS.md: REQ-ID traceability and spec
+               updates (Principle I), tests and the 70% coverage rule (Principle II), AI
+               features (Principle IV), architecture, module boundaries, solver adapter, job
+               queue, REST/OpenAPI, licences and ADRs (Principle V and technical constraints),
+               plus correctness bugs and security issues.
+            5. Only report findings you have verified in the code. No style nits that linters
+               enforce, no speculation.
+
+            Output:
+            - One inline comment per verified finding, on the exact line, using
+              `mcp__github_inline_comment__create_inline_comment`. Start each with the
+              severity (blocking / suggestion) and the rule, e.g. "Blocking, Principle V: ...",
+              and give a concrete fix.
+            - Then one summary comment with `gh pr comment`: a short verdict, the list of
+              findings by severity, and what you could not check (for example, tests you did
+              not run). If there are no findings, say so and list what you checked.
+          claude_args: |
+            --model claude-opus-5-5
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Read,Grep,Glob"
+
+      # Allow the label to trigger another review later. Also covers a label that was added
+      # while the pull request was still a draft (that run was skipped).
+      - name: Remove the claude-review label
+        if: always() && contains(github.event.pull_request.labels.*.name, 'claude-review')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr edit ${{ github.event.pull_request.number }} --repo ${{ github.repository }} --remove-label claude-review

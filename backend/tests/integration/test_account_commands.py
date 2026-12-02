@@ -27,6 +27,11 @@ def _run(argv: list[str], password: str | None = None) -> int:
     return main(argv, stdin=stdin)
 
 
+def _messages(stderr: str) -> str:
+    """Stderr without the JSON log lines the command writes there."""
+    return "".join(line for line in stderr.splitlines(keepends=True) if not line.startswith("{"))
+
+
 def _sign_in(name: str = TEST_SIGN_IN_NAME, password: str = TEST_PASSWORD) -> TestClient:
     """A client that tried to sign in; check ``.get(SESSION)`` to see whether it worked."""
     client = TestClient(create_app(make_settings()))
@@ -53,7 +58,7 @@ def test_req_au_051_duplicate_name_in_other_case_exits_1_and_changes_nothing(
     make_account()
     argv = ["create", "--sign-in-name", "ANNA@example.com", "--display-name", "Other"]
     assert _run([*argv, "--password-stdin"], OTHER_TEST_PASSWORD) == 1
-    assert capsys.readouterr().err == (
+    assert _messages(capsys.readouterr().err) == (
         "Error: An account with the sign-in name anna@example.com already exists.\n"
     )
     assert [a.display_name for a in identity.list_accounts()] == ["Anna Example"]
@@ -66,7 +71,9 @@ def test_req_au_052_create_with_short_password_exits_1_naming_the_rule(
 ) -> None:
     argv = ["create", "--sign-in-name", "dora@example.com", "--display-name", "Dora"]
     assert _run([*argv, "--password-stdin"], "short-pw") == 1
-    assert capsys.readouterr().err == "Error: The password must have at least 12 characters.\n"
+    assert _messages(capsys.readouterr().err) == (
+        "Error: The password must have at least 12 characters.\n"
+    )
     assert identity.list_accounts() == []
 
 
@@ -156,7 +163,7 @@ def test_req_au_050_unknown_account_exits_1(
     if password is not None:
         argv.append("--password-stdin")
     assert _run(argv, password) == 1
-    assert capsys.readouterr().err == (
+    assert _messages(capsys.readouterr().err) == (
         "Error: No account with the sign-in name nobody@example.com exists.\n"
     )
 

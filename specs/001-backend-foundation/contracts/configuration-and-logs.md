@@ -35,7 +35,9 @@ The session and sign-in variables from spec 004 are validated too: all integers 
 
 ## Log format
 
-One JSON object per line on stdout (REQ-BF-070). Fields present on every entry:
+One JSON object per line on stdout (REQ-BF-070). The account commands (`service` = `cli`,
+spec 004) write their entries to stderr instead, so that stdout carries only their messages
+and the `list` table. Fields present on every entry:
 
 | Field       | Example                          |
 | ----------- | -------------------------------- |
@@ -43,7 +45,7 @@ One JSON object per line on stdout (REQ-BF-070). Fields present on every entry:
 | `level`     | `info`                           |
 | `logger`    | `febio_platform.jobs.internal.worker` |
 | `event`     | `job_status_changed`             |
-| `service`   | `api` \| `worker` \| `scheduler` \| `migrate` |
+| `service`   | `api` \| `worker` \| `scheduler` \| `migrate` \| `cli` |
 
 Context fields, when known: `request_id`, `job_id`, `job_type`.
 
@@ -56,6 +58,26 @@ Context fields, when known: `request_id`, `job_id`, `job_type`.
 | `job_submit_failed`  | api        | `job_type`, `reason`, `request_id`                                   | REQ-BF-037  |
 | `migration_failed`   | migrate    | `revision`, `error`                                                  | REQ-BF-023  |
 | `startup`            | all        | `service`, `version`, settings with secrets shown as `**********`    | REQ-BF-073  |
+
+### Authentication events (spec 004)
+
+Accounts are identified by `account_id` (UUID), never by sign-in name. Sessions are identified
+by `session_id` (the row ID), never by the secret.
+
+| Event | Level | Written by | Extra fields | Requirement |
+|---|---|---|---|---|
+| `sign_in_attempt` | `info` (succeeded) / `warning` (other) | api | `outcome` (`succeeded`, `failed`, `rate_limited`, `service_unavailable`), `account_id` (`null` when unknown), `account_known` (bool; `null` on `service_unavailable`), `client_address`, `session_id` (on success), `limit` (`name` / `address`, when rate-limited) | REQ-AU-060, REQ-AU-061 |
+| `session_ended` | `info` | api, cli | `session_id`, `account_id`, `reason` (`signed_out`, `idle_timeout`, `max_lifetime`, `account_deactivated`, `password_set`, `password_changed`) | REQ-AU-062 |
+| `password_change_attempt` | `info` / `warning` | api | `account_id`, `outcome` (`changed`, `wrong_current_password`, `rule_violation`, `rate_limited`), `rule_id` (on rule violation), `sessions_ended` | REQ-AU-065 |
+| `account_command` | `info` / `warning` | cli | `action` (`create`, `set_password`, `deactivate`, `reactivate`, `list`), `account_id` (when known), `outcome` (`ok`, `duplicate`, `not_found`, `rule_violation`, `invalid_field`), `sessions_ended` | REQ-AU-063 |
+| `cross_site_request_refused` | `warning` | api | `method`, `path`, `origin`, `sec_fetch_site` | REQ-AU-014 |
+
+#### Never logged (REQ-AU-064, SC-007)
+
+Passwords, password hashes, session secrets, the `Cookie` and `Set-Cookie` headers, sign-in
+names of unknown accounts, and request bodies. The existing `http_request` entry logs only
+method, path, status, duration and request ID, so it stays safe. A test searches all captured
+log output of a full test run for the test passwords and session secrets.
 
 Example:
 

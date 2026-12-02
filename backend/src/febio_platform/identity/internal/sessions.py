@@ -1,10 +1,12 @@
 """Create, validate and end sessions (data-model.md state machine, research R7)."""
 
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+import structlog
 from pydantic import SecretStr
-from sqlalchemy import func, select, update
+from sqlalchemy import Row, func, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -18,13 +20,36 @@ from febio_platform.identity.internal.passwords import (
     verify_dummy,
     verify_password,
 )
-from febio_platform.identity.internal.rate_limit import check_limits, name_key, record_failure
+from febio_platform.identity.internal.rate_limit import (
+    RateLimited,
+    check_limits,
+    name_key,
+    record_failure,
+)
 from febio_platform.identity.internal.tokens import hash_secret, new_secret
 from febio_platform.identity.schemas import AccountView, CurrentAccount, SessionView
+
+log = structlog.get_logger(__name__)
 
 
 def utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def log_sign_in_attempt(
+    outcome: str, account_id: UUID | None, client_address: str, **fields: str
+) -> None:
+    """One ``sign_in_attempt`` entry (REQ-AU-060). Never the name, so an unknown name or a
+    password typed into the name field stays out of the logs (REQ-AU-061)."""
+    write = log.info if outcome == "succeeded" else log.warning
+    write(
+        "sign_in_attempt",
+        outcome=outcome,
+        account_id=str(account_id) if account_id else None,
+        account_known=account_id is not None,
+        client_address=client_address,
+        **fields,
+    )
 
 
 def find_account(db: Session, normalised_name: str) -> Account | None:
@@ -44,7 +69,14 @@ def sign_in(
     name = normalise_sign_in_name(sign_in_name)
     key = name_key(name)
     try:
-        check_limits(db, key, client_address, settings)
+        try:
+            check_limits(db, key, client_address, settings)
+        except RateLimited as exc:
+            known = find_account(db, name)
+            log_sign_in_attempt(
+                "rate_limited", known.id if known else None, client_address, limit=exc.limit
+            )
+            raise
         account = find_account(db, name)
         if account is None:
             verify_dummy(password)
@@ -52,7 +84,9 @@ def sign_in(
         else:
             accepted = verify_password(account.password_hash, password) and account.is_active
         if account is None or not accepted:
+            account_id = account.id if account else None
             record_failure(db, key, client_address, settings)
+            log_sign_in_attempt("failed", account_id, client_address)
             raise SignInFailed
         secret, session = create_session(db, account.id, settings)
         account.last_sign_in_at = session.created_at
@@ -61,6 +95,7 @@ def sign_in(
         db.flush()
     except OperationalError as exc:
         raise ServiceUnavailable from exc
+    log_sign_in_attempt("succeeded", account.id, client_address, session_id=str(session.id))
     view = SessionView(
         account=AccountView(sign_in_name=account.sign_in_name, display_name=account.display_name),
         expires_at=session.expires_at,
@@ -146,7 +181,16 @@ def end_session(db: Session, session_id: UUID, reason: str) -> bool:
         .values(ended_at=func.now(), end_reason=reason)
         .returning(UserSession.id, UserSession.account_id)
     ).all()
+    _log_ended(ended, reason)
     return bool(ended)
+
+
+def _log_ended(ended: Sequence[Row[UUID, UUID]], reason: str) -> None:
+    """One ``session_ended`` entry per ended session (REQ-AU-062)."""
+    for session_id, account_id in ended:
+        log.info(
+            "session_ended", session_id=str(session_id), account_id=str(account_id), reason=reason
+        )
 
 
 def end_all_sessions(
@@ -163,4 +207,5 @@ def end_all_sessions(
             UserSession.id, UserSession.account_id
         )
     ).all()
+    _log_ended(ended, reason)
     return len(ended)

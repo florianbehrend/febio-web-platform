@@ -5,6 +5,7 @@ Unit, contract and architecture tests need no external services. Integration tes
 ``tests/integration/conftest.py``.
 """
 
+import logging
 import os
 import uuid
 from collections.abc import Iterator
@@ -74,6 +75,18 @@ def _reset_caches(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     config.get_settings.cache_clear()
     db.get_engine.cache_clear()
     db.get_sessionmaker.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _restore_logging() -> Iterator[None]:
+    """Undo ``configure_logging`` calls (the account CLI makes one) after each test."""
+    structlog_config = structlog.get_config()
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    yield
+    structlog.configure(**structlog_config)
+    root.handlers[:] = handlers
+    root.setLevel(level)
 
 
 @pytest.fixture

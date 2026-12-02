@@ -36,13 +36,14 @@ row ID), never by the secret.
 
 | Event | Level | Written by | Extra fields | Requirement |
 |---|---|---|---|---|
-| `sign_in_attempt` | `info` (succeeded) / `warning` (other) | api | `outcome` (`succeeded`, `failed`, `rate_limited`, `service_unavailable`), `account_id` (`null` when unknown), `account_known` (bool), `client_address`, `session_id` (on success), `limit` (`name` / `address`, when rate-limited) | REQ-AU-060, REQ-AU-061 |
+| `sign_in_attempt` | `info` (succeeded) / `warning` (other) | api | `outcome` (`succeeded`, `failed`, `rate_limited`, `service_unavailable`), `account_id` (`null` when unknown), `account_known` (bool; `null` on `service_unavailable`, where the lookup did not happen), `client_address`, `session_id` (on success), `limit` (`name` / `address`, when rate-limited) | REQ-AU-060, REQ-AU-061 |
 | `session_ended` | `info` | api, cli | `session_id`, `account_id`, `reason` (`signed_out`, `idle_timeout`, `max_lifetime`, `account_deactivated`, `password_set`, `password_changed`) | REQ-AU-062 |
 | `password_change_attempt` | `info` / `warning` | api | `account_id`, `outcome` (`changed`, `wrong_current_password`, `rule_violation`, `rate_limited`), `rule_id` (on rule violation), `sessions_ended` | REQ-AU-065 |
 | `account_command` | `info` / `warning` | cli | `action` (`create`, `set_password`, `deactivate`, `reactivate`, `list`), `account_id` (when known), `outcome` (`ok`, `duplicate`, `not_found`, `rule_violation`, `invalid_field`), `sessions_ended` | REQ-AU-063 |
 | `cross_site_request_refused` | `warning` | api | `method`, `path`, `origin`, `sec_fetch_site` | REQ-AU-014 |
 
-`service` gains the value `cli` for the account commands.
+`service` gains the value `cli` for the account commands. The account commands write their
+log entries to stderr, so that stdout carries only their messages and the `list` table.
 
 ### Never logged (REQ-AU-064, SC-007)
 

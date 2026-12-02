@@ -2,9 +2,13 @@
 
 **Feature**: [spec.md](spec.md) | **Plan**: [plan.md](plan.md) | **Date**: 2026-12-01
 
-Three backend modules own the persisted data. Tables reference each other across modules
-only by ID; code crosses module borders only through public interfaces
-([contracts/module-interfaces.md](contracts/module-interfaces.md)).
+Three backend modules own the persisted data. Code crosses module borders only through
+public interfaces ([contracts/module-interfaces.md](contracts/module-interfaces.md)).
+Tables of different modules reference each other by ID. Two of these references are real
+foreign keys, because the database has to protect them against simultaneous requests:
+`setup.geometry_id` and `setup.pending_geometry_id` (see
+[Concurrency and consistency](#concurrency-and-consistency)). The ORM declares them by
+table name, so no module imports another module's `internal`.
 
 ```text
 materials            geometry                        simulation_setup
@@ -106,16 +110,55 @@ upload accepted ──▶ processing ──(import job succeeds)──▶ ready
                         └──(import error | no solids | open surfaces | timeout | worker lost)──▶ failed
 ```
 
-`ready` and `failed` are final. A job that failed without the handler running (timeout,
-worker lost) leaves the row at `processing`; readers treat "job failed + row processing" as
-`failed` with a reason derived from the job's error code (research R5).
+`ready` and `failed` are final for the geometry row. What the user sees is the **import
+state** of a setup's pending upload. It is derived on every read, in this order (research
+R5):
+
+| # | Condition | Import state | Reason shown |
+|---|-----------|--------------|--------------|
+| 1 | Geometry row is `failed` | `failed` | `error_message` of the row |
+| 2 | The import job is `failed` (`job_error`, `timeout`, `worker_lost`) | `failed` | Derived from the job's error code |
+| 3 | More than `GEOMETRY_IMPORT_MAX_WAIT_SECONDS` (default 600) have passed since `uploaded_at` | `failed` | "Processing did not finish in time. Upload the file again." (REQ-SI-029) |
+| 4 | Otherwise | `processing` | — |
+
+Rules 2 and 3 apply whatever the row says, `processing` or `ready`. This covers:
+
+- a job that never starts because no worker is running: the jobs module of spec 001 only
+  times out jobs that are running, so rule 3 is what ends the wait;
+- a worker that stops after the geometry row became `ready` but before the setup took the
+  geometry over (two separate transactions): the pending geometry is `ready` and not yet
+  the setup's geometry. While the job can still be delivered again the state is
+  `processing`; after rule 2 or 3 it is `failed`.
+
+A derived `failed` state behaves like a stored one: a new upload is allowed and the setup
+can be duplicated.
 
 ### Files (under `STORAGE_DIR`)
 
 | Path | Written by | Content |
 |------|-----------|---------|
 | `geometry/<id>/source` | api, on upload | The uploaded bytes, unchanged. |
+| `geometry/<id>/preview.glb.tmp` | worker, during import | The preview while it is being written. |
 | `geometry/<id>/preview.glb` | worker, on import | Binary glTF, one mesh node per body, node name = body ID. |
+
+**Who may write and delete** (one rule, so that two places never work on the same folder
+at the same time):
+
+1. The row decides. A folder belongs to its `geometry` row; a folder without a row is a
+   leftover.
+2. The worker computes without holding a lock and writes only `preview.glb.tmp`. To
+   finish, it locks the row (`SELECT … FOR UPDATE`), renames the file to `preview.glb`,
+   stores the bodies and sets `ready`, all in that one transaction. If the row no longer
+   exists, the worker removes the folder and ends the job as succeeded with nothing
+   imported.
+3. `delete_geometry` deletes the row first and commits, and only then removes the folder.
+   The delete waits for a worker that is in step 2. A worker that is still computing finds
+   no row afterwards and cleans up as in step 2.
+4. `delete_geometry` refuses (`GeometryInUse`) while a setup references the geometry; the
+   foreign keys below enforce this in the database.
+5. When a worker starts, `geometry.remove_orphan_files()` removes folders that have no row
+   and are older than `GEOMETRY_IMPORT_MAX_WAIT_SECONDS` (left by a process that stopped
+   between a row delete and the folder removal, or during an upload).
 
 ---
 
@@ -127,8 +170,8 @@ worker lost) leaves the row at `processing`; readers treat "job failed + row pro
 |-------|------|------|-------|
 | `id` | UUID | no | Primary key. |
 | `name` | text | no | 1–100 characters after trimming (REQ-SI-003). Not unique. |
-| `geometry_id` | UUID | yes | Current geometry (status `ready`). Null until the first import succeeds. |
-| `pending_geometry_id` | UUID | yes | Latest upload that has not been taken over: `processing` or `failed`. |
+| `geometry_id` | UUID | yes | Current geometry (status `ready`). Null until the first import succeeds. FK → `geometry`, `ON DELETE RESTRICT`. |
+| `pending_geometry_id` | UUID | yes | Latest upload that has not been taken over (import state `processing` or `failed`, see the geometry module). FK → `geometry`, `ON DELETE RESTRICT`. |
 | `created_at`, `updated_at` | timestamptz | no | `updated_at` changes on any input change. |
 
 ### Setup part (table `setup_part`)
@@ -178,8 +221,10 @@ otherwise `Part <n>`; duplicates get ` (2)`, ` (3)` … (REQ-SI-021).
 | `part_id` | UUID | no | Primary key and FK → `setup_part`, `ON DELETE CASCADE`. |
 | `fx_n`, `fy_n`, `fz_n` | double | no | Finite. `CHECK`: not all zero (REQ-SI-053). |
 
-**Conflict rule** (REQ-SI-054, checked in the service inside one transaction): for the same
-part, a direction may not be both fixed and have a non-zero movement component.
+**Conflict rule** (REQ-SI-054): for the same part, a direction may not be both fixed and
+have a non-zero movement component. The service checks it after locking the setup row
+(see [Concurrency and consistency](#concurrency-and-consistency)), so two simultaneous
+requests cannot both pass the check.
 
 ### Contact (table `contact`)
 
@@ -194,12 +239,38 @@ part, a direction may not be both fixed and have a non-zero movement component.
 
 | Event | Effect |
 |-------|--------|
-| Upload accepted | New `geometry` (processing); `setup.pending_geometry_id` set; job submitted. If the queue is unreachable, the geometry row and file are removed and the API answers 503 (as REQ-BF-037). |
-| Import succeeds | In one transaction: delete all `setup_part` rows of the setup (cascades to fixation, movement, force, contact); create one part per body with initial name and default mesh size; `geometry_id := pending`, `pending := null`. Then delete the old geometry if no setup uses it (REQ-SI-018). |
+| Upload accepted | File written to `geometry/<id>/source`; then in one transaction (setup row locked): new `geometry` (processing), `setup.pending_geometry_id` set. Then the job is submitted. If the transaction fails, the folder is removed. If the queue is unreachable, the geometry row and file are removed and the API answers 503 (as REQ-BF-037). |
+| Import succeeds | The handler locks the setup row. If the setup is gone or its `pending_geometry_id` is no longer this geometry, the geometry is deleted and the job ends (REQ-SI-009). Otherwise, in the same transaction: delete all `setup_part` rows of the setup (cascades to fixation, movement, force, contact); create one part per body with initial name and default mesh size; `geometry_id := pending`, `pending := null`. Then delete the old geometry; `GeometryInUse` means another setup still uses it and is ignored (REQ-SI-018). Running the handler again is harmless. |
 | Import fails | `geometry_id` and all parts stay as they are; `pending_geometry_id` keeps pointing to the failed geometry so its reason can be shown (REQ-SI-016). |
-| New upload while one is pending | Allowed only if the pending one is `failed`; a `processing` one gives 409. The failed geometry is deleted. |
-| Duplicate | New `setup` with the same `geometry_id`, copies of all parts (new IDs, same `body_id`), fixations, movements, forces and contacts (remapped to the new part IDs). `pending_geometry_id` is not copied. Refused with 409 while the source has a `processing` upload (REQ-SI-008). |
-| Delete setup | Rows cascade; the geometry and a pending geometry are deleted if no other setup uses them (REQ-SI-004). |
+| New upload while one is pending | Allowed only if the import state of the pending one is `failed` (stored or derived, including the time limit of REQ-SI-029); `processing` gives 409. The earlier pending geometry is deleted. A job of the earlier upload that runs later finds that it is no longer pending and discards its work. |
+| Duplicate | Setup row of the source locked. New `setup` with the same `geometry_id`, copies of all parts (new IDs, same `body_id`), fixations, movements, forces and contacts (remapped to the new part IDs). `pending_geometry_id` is not copied. Refused with 409 while the import state of the source is `processing` (REQ-SI-008). |
+| Delete setup | Setup row locked and deleted; rows cascade; commit. Then `delete_geometry` for its geometry and its pending geometry; `GeometryInUse` is ignored (REQ-SI-004). A pending geometry that is being processed is deleted in the same way (REQ-SI-009). |
+
+### Concurrency and consistency
+
+PostgreSQL's default isolation level (read committed) does not stop two simultaneous
+requests from each passing a check that the other one invalidates. Two rules close this
+(REQ-SI-096):
+
+1. **Every write to a setup locks its row first.** Each service function that changes a
+   setup, its parts, fixations, movements, forces or contacts, and also duplicate, delete
+   and the import take-over, starts its transaction with `SELECT … FOR UPDATE` on the
+   `setup` row and reads what it checks after that. Writes to one setup therefore run one
+   after the other; writes to different setups do not wait for each other. Reads take no
+   lock.
+2. **The database guards the geometry references.** `setup.geometry_id` and
+   `setup.pending_geometry_id` are foreign keys with `ON DELETE RESTRICT`. A geometry is
+   never deleted by "check that nobody uses it, then delete"; the service tries the delete
+   and treats the foreign-key violation as "still in use".
+
+Lock order is always setup row, then geometry row.
+
+| Case | Outcome |
+|------|---------|
+| Fixation in y and movement in y for one part, saved at the same moment | The second request waits for the first, then sees its row and is refused with 409 (REQ-SI-054). |
+| Duplicate while the original is deleted | If the delete is first, the duplicate answers 404. If the duplicate is first, the copy references the geometry, the delete of the geometry is refused by the foreign key, and the copy keeps it (REQ-SI-007). |
+| The same contact pair created twice at the same moment | One succeeds; the other gets 409 (also guarded by the `UNIQUE` constraint). |
+| Import take-over while the designer edits parts | They run one after the other; an edit of a part that the take-over removed answers 404. |
 
 ---
 

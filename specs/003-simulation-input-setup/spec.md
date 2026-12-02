@@ -42,6 +42,19 @@ models (`Models v1`: `3D-Model-circular`; `Models v2`: `CAD_oring_assembly`).
   The readiness check blocks a setup in which no part is left free to deform and warns
   when a part with a rubber material is held stiff.
 
+### Session 2026-12-02 (review of pull request #11)
+
+- Q: Can a setup stay in "processing" for ever when no worker picks up the import? → A: No.
+  Processing has a time limit (default 10 minutes); after it the import counts as failed
+  and the designer can upload again (REQ-SI-029).
+- Q: What happens when a setup is deleted while its upload is being processed? → A: The
+  deletion works at once and no file of that upload is left behind (REQ-SI-009).
+- Q: Where is "held stiff" defined? → A: In this spec, not only in the planning notes:
+  REQ-SI-057 and REQ-SI-059 now state what such a part can and cannot do.
+- Q: What if two changes to the same setup arrive at the same moment? → A: They are applied
+  one after the other, and the later one is refused if the result would break a rule
+  (REQ-SI-096).
+
 ## User Scenarios & Testing *(mandatory)*
 
 The user of this feature is a product designer at Freudenberg who knows the component and its
@@ -275,7 +288,13 @@ reload.
 - The designer tries to rename a part to a name already used by another part of the same
   setup, or to an empty name: the rename is refused with the reason.
 - Processing takes long or no worker is running: the setup stays in "processing", the page
-  stays usable, and inputs that need parts are not offered until processing finishes.
+  stays usable, and inputs that need parts are not offered until processing finishes. If
+  processing has not finished after the time limit (default 10 minutes), the setup shows
+  "processing failed" with that reason and the designer can upload again; a setup is never
+  stuck in "processing".
+- The designer deletes a setup while its upload is still being processed: the setup is
+  deleted at once and no file of that upload is left behind, also when the processing
+  finishes later.
 - Processing fails for an internal reason: the setup shows "processing failed" with a
   readable message and offers to upload again.
 - The designer replaces the geometry of a setup that already has assignments, boundary
@@ -289,7 +308,12 @@ reload.
 - The designer duplicates a setup that has no geometry yet or whose geometry "failed": the
   copy is created with the name and without geometry or inputs.
 - The same setup is open in two browser tabs and changed in both: the last saved change
-  wins and a reload shows the stored state.
+  wins and a reload shows the stored state. If the two changes together would break a rule
+  (for example a fixation in y in one tab and a movement in y in the other, saved at the
+  same moment), the later one is refused with the reason.
+- A setup is duplicated at the same moment as the original is deleted: either the
+  duplication is refused because the original no longer exists, or the copy is complete
+  and keeps its geometry.
 - A coefficient of friction of exactly 0 (frictionless) is accepted; a value above 1 is
   accepted with a warning that it is unusually high.
 
@@ -322,6 +346,9 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-008**: If a user duplicates a setup whose geometry is "processing", then the
   system shall refuse the duplication and state that the geometry is still being
   processed.
+- **REQ-SI-009**: When a user deletes a setup whose geometry is "processing", the system
+  shall delete the setup without waiting for the processing to end, and shall keep no
+  file and no part of that upload, including when the processing finishes afterwards.
 
 **Geometry upload**
 
@@ -335,7 +362,8 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   readable file of that format.
 - **REQ-SI-013**: If an uploaded file is empty or larger than the configured size limit
   (default 50 MB), then the system shall reject the upload with a message stating the
-  limit.
+  limit. The system shall stop receiving a file as soon as it exceeds the limit, so that
+  it never stores more than the limit of one upload.
 - **REQ-SI-014**: When a valid geometry file is uploaded, the system shall confirm the
   upload within 2 seconds of receiving the file, show the setup's geometry as "processing",
   and read the file in the background, outside the handling of the upload request.
@@ -349,6 +377,11 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-016**: If the background reading of a geometry file fails or finds no solid body,
   then the system shall show the setup's geometry as "failed" with a readable reason and
   shall keep the setup's previous geometry and inputs, if any.
+- **REQ-SI-029**: If the background reading of a geometry file has not finished within the
+  configured time limit after the upload (default 10 minutes), whether or not the reading
+  has started, then the system shall show the setup's geometry as "failed" with the reason
+  that processing did not finish in time, shall keep the setup's previous geometry and
+  inputs, and shall let the user upload again.
 - **REQ-SI-017**: The system shall treat uploaded files as untrusted data: it shall store
   them under a name it generates itself, shall use the original file name only as display
   text, and shall never execute content of an uploaded file.
@@ -452,10 +485,14 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-056**: The system shall list all fixations, prescribed movements and forces of a
   setup with their part, directions, values and units.
 - **REQ-SI-057**: While a part has a fixation or a prescribed movement, the system shall
-  treat the part as "held stiff", meaning that it keeps its shape and can move as a whole
-  only in directions in which it is not fixed, and shall mark it as "held stiff" with that
-  explanation wherever the part is listed.
+  treat the part as "held stiff" and shall mark it as "held stiff", with an explanation,
+  wherever the part is listed. A "held stiff" part keeps its shape and does not rotate. If
+  it has a prescribed movement, it moves as a whole exactly by that movement, and a
+  component of zero means that it does not move in that direction. If it has only a
+  fixation, it does not move in the fixed directions and can move as a whole in the others.
 - **REQ-SI-058**: A force on a part shall not make the part "held stiff".
+- **REQ-SI-059**: A part shall have at most one fixation, one prescribed movement and one
+  force; entering one again shall replace the earlier one.
 
 **Interactions**
 
@@ -527,6 +564,10 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-095**: The input screens shall follow the accessibility and theme behaviour
   defined in spec 002, including operation by keyboard for everything except free rotation
   of the 3D preview, for which the part list is the keyboard alternative.
+- **REQ-SI-096**: If two changes to the same setup, or a change and a deletion or
+  duplication of it, arrive at the same time, then the system shall apply them one after
+  the other, so that every rule of this specification holds for what is stored, and shall
+  refuse the later one with the reason if it would break a rule.
 
 ### Key Entities
 
@@ -639,8 +680,8 @@ Freudenberg's reference results belongs to the simulation and results features.
   feature; nothing here prevents it.
 - **Whole parts only**: boundary conditions, loads and contacts refer to whole parts
   (clarified 2026-12-01). Selecting faces or edges, and restricting a contact to certain
-  surfaces, is out of scope. A fixed or moved part is "held stiff" (clarified 2026-12-01),
-  which fits the reference case because steel is far stiffer than the rubber. How a
+  surfaces, is out of scope. A fixed or moved part is "held stiff" (clarified 2026-12-01;
+  defined in REQ-SI-057 and REQ-SI-059), which fits the reference case because steel is far stiffer than the rubber. How a
   whole-part contact or force is translated for the solver is decided in the simulation
   feature.
 - **Movement and load are applied once, increasing steadily** from zero to the entered

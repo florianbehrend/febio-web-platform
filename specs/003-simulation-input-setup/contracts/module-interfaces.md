@@ -50,12 +50,13 @@ discriminated check), so the same rules apply to the API and to internal callers
 
 | Name | Signature | Behaviour |
 |------|-----------|-----------|
-| `store_upload` | `(filename: str, stream: BinaryIO) -> GeometryView` | Checks extension, size and signature while streaming to storage; creates the row with status `processing`. Raises `UnsupportedFormat`, `ContentMismatch`, `FileTooLarge`, `EmptyFile`. Never parses CAD content. |
-| `process_geometry` | `(geometry_id: UUID) -> GeometryView` | Runs in a worker. Reads the file with the kernel, stores bodies, writes the preview, sets `ready`. On failure sets `failed` with a readable message and raises `GeometryImportError`. Safe to call again on a `ready` geometry (returns it unchanged). |
+| `store_upload` | `(filename: str, stream: BinaryIO) -> GeometryView` | Checks extension, size (exact cap `MAX_UPLOAD_BYTES`) and signature while copying to storage; creates the row with status `processing`. The request body itself is capped earlier, see "Rules". Raises `UnsupportedFormat`, `ContentMismatch`, `FileTooLarge`, `EmptyFile`. Never parses CAD content. |
+| `process_geometry` | `(geometry_id: UUID) -> GeometryView \| None` | Runs in a worker. Reads the file with the kernel and writes `preview.glb.tmp` without a lock; then locks the row, renames the preview, stores the bodies and sets `ready` in one transaction. Returns `None` and removes the folder if the row was deleted meanwhile. On failure sets `failed` with a readable message and raises `GeometryImportError`. Safe to call again on a `ready` geometry (returns it unchanged). |
 | `attach_job` | `(geometry_id: UUID, job_id: UUID) -> None` | Records the import job. |
 | `get_geometry` | `(geometry_id: UUID) -> GeometryView` | Includes bodies when `ready`. Raises `GeometryNotFound`. |
 | `open_preview` | `(geometry_id: UUID) -> Path` | Path of the preview file. Raises `GeometryNotFound` if missing or not ready. |
-| `delete_geometry` | `(geometry_id: UUID) -> None` | Removes rows and files. The caller guarantees no setup uses it. |
+| `delete_geometry` | `(geometry_id: UUID) -> None` | Deletes the row (waiting for a worker that is finishing), commits, then removes the folder. Raises `GeometryInUse` if a setup still references it; nothing is removed then. Unknown IDs are ignored. |
+| `remove_orphan_files` | `() -> int` | Removes storage folders that have no row and are older than `GEOMETRY_IMPORT_MAX_WAIT_SECONDS`. Called when a worker starts. |
 | `router` | `APIRouter` | `GET /api/v1/geometries/{geometry_id}/preview` |
 
 Schemas (`geometry.schemas`): `GeometryFormat`, `GeometryStatus`, `GeometryView`,
@@ -76,7 +77,7 @@ Internal structure (not importable from outside):
 | Name | Signature | Behaviour |
 |------|-----------|-----------|
 | `register_job_types` | `() -> None` | Registers `geometry_import` (max runtime 300 s). Called by `app/main.py` and `app/worker.py`; safe to call twice. |
-| `get_setup` | `(setup_id: UUID) -> SetupDetail` | Full view with parts, contacts, import state and readiness. Raises `SetupNotFound`. |
+| `get_setup` | `(setup_id: UUID) -> SetupDetail` | Full view with parts, contacts, import state (derived as in data-model.md, "State transitions") and readiness. Raises `SetupNotFound`. |
 | `evaluate_readiness` | `(setup: SetupDetail) -> ReadinessReport` | Pure and deterministic (REQ-SI-085). The simulation feature calls `get_setup(...).readiness` before submitting a run. |
 | `router` | `APIRouter` | `/api/v1/setups…` |
 
@@ -89,10 +90,10 @@ Schemas (`simulation_setup.schemas`): `SetupSummary`, `SetupDetail`, `PartView`,
 | Property | Value |
 |----------|-------|
 | Params | `{ "setup_id": UUID, "geometry_id": UUID }` |
-| Handler | `geometry.process_geometry(geometry_id)`, then take the geometry over into the setup (data-model.md, "Import succeeds"). If the setup was deleted meanwhile, delete the geometry and succeed. |
+| Handler | `geometry.process_geometry(geometry_id)`, then, with the setup row locked, take the geometry over into the setup (data-model.md, "Import succeeds"). If the setup was deleted or has a newer upload meanwhile, delete the geometry and succeed. |
 | Result | `{ "geometry_id": …, "part_count": n }` |
 | Failure | `GeometryImportError` is re-raised as `JobHandlerError` with the same readable message; the setup keeps its previous geometry. |
-| Idempotence | Running twice for the same geometry leaves one set of parts (the take-over checks `setup.pending_geometry_id == geometry_id`). |
+| Idempotence | Running twice for the same geometry leaves one set of parts (the take-over checks `setup.pending_geometry_id == geometry_id`). A second delivery after a worker stopped between "geometry ready" and the take-over completes the take-over. |
 
 ## Rules for all three modules
 
@@ -100,6 +101,13 @@ Schemas (`simulation_setup.schemas`): `SetupSummary`, `SetupDetail`, `PartView`,
   `core.db.session_scope()`. The upload endpoint is `def` too: it reads from
   `UploadFile.file` (a blocking file object) in FastAPI's thread pool.
 - Errors leave routers as `core.errors.ProblemError(status, title, detail)`.
+- Every service function that changes a setup starts with `SELECT … FOR UPDATE` on the
+  setup row (data-model.md, "Concurrency and consistency"; REQ-SI-096).
+- The upload route is registered with the request-body limit middleware of `core`
+  (`MAX_UPLOAD_BYTES` + 1 MiB), so an oversized body is refused with 413 while it arrives
+  and before the endpoint runs (research R4; REQ-SI-013).
+- `setup.geometry_id` and `setup.pending_geometry_id` are foreign keys to `geometry`
+  declared by table name; this is the only database-level link between two modules.
 - Migrations are added story by story as one chain: `0002_geometry`, `0003_setup`,
   `0004_material` (also seeds the predefined rows), `0005_loads`, `0006_contact`.
 - After the routers exist, `backend/openapi.json` is regenerated.

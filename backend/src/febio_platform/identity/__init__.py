@@ -27,10 +27,11 @@ from febio_platform.identity.internal.protection import (
     include_protected,
     include_public,
 )
-from febio_platform.identity.router import public_router
+from febio_platform.identity.router import public_router, router
 from febio_platform.identity.schemas import (
     AccountRecord,
     AccountView,
+    ChangePasswordRequest,
     CurrentAccount,
     SessionView,
     SignInRequest,
@@ -41,6 +42,7 @@ __all__ = [
     "AccountNotFound",
     "AccountRecord",
     "AccountView",
+    "ChangePasswordRequest",
     "CrossSiteRequestMiddleware",
     "CurrentAccount",
     "DuplicateSignInName",
@@ -56,4 +58,5 @@ __all__ = [
     "init_password_hashing",
     "public_router",
     "require_session",
+    "router",
 ]

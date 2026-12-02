@@ -37,7 +37,33 @@ def test_req_au_013_sign_in_matches_design(
     assert body == {"$ref": "#/components/schemas/SignInRequest"}
 
 
-@pytest.mark.parametrize("name", ["SignInRequest", "AccountView", "SessionView"])
+@pytest.mark.parametrize(
+    ("path", "method", "operation_id"),
+    [
+        ("/api/v1/auth/session", "get", "getSession"),
+        ("/api/v1/auth/session", "delete", "signOut"),
+        ("/api/v1/auth/password", "post", "changePassword"),
+    ],
+)
+def test_req_au_013_get_session_sign_out_and_change_password_match_design(
+    design: dict[str, Any], generated: dict[str, Any], path: str, method: str, operation_id: str
+) -> None:
+    designed = design["paths"][path][method]
+    operation = generated["paths"][path][method]
+    assert operation["operationId"] == designed["operationId"] == operation_id
+    assert operation["security"] == designed["security"] == [{"sessionCookie": []}]
+    assert set(designed["responses"]) <= set(operation["responses"])
+
+
+def _assert_password_field(field: dict[str, Any]) -> None:
+    assert field["format"] == "password"
+    assert field["writeOnly"] is True
+    assert (field["minLength"], field["maxLength"]) == (1, 1024)
+
+
+@pytest.mark.parametrize(
+    "name", ["SignInRequest", "ChangePasswordRequest", "AccountView", "SessionView"]
+)
 def test_req_au_013_schemas_have_designed_properties(
     design: dict[str, Any], generated: dict[str, Any], name: str
 ) -> None:
@@ -47,12 +73,13 @@ def test_req_au_013_schemas_have_designed_properties(
     assert set(designed["required"]) == set(schema["required"])
     if name == "SignInRequest":
         assert schema["additionalProperties"] is False
-        password = schema["properties"]["password"]
-        assert password["format"] == "password"
-        assert password["writeOnly"] is True
-        assert (password["minLength"], password["maxLength"]) == (1, 1024)
+        _assert_password_field(schema["properties"]["password"])
         sign_in_name = schema["properties"]["sign_in_name"]
         assert (sign_in_name["minLength"], sign_in_name["maxLength"]) == (1, 254)
+    if name == "ChangePasswordRequest":
+        assert schema["additionalProperties"] is False
+        _assert_password_field(schema["properties"]["current_password"])
+        _assert_password_field(schema["properties"]["new_password"])
 
 
 def _referenced_schemas(node: object, schemas: dict[str, Any], seen: set[str]) -> None:

@@ -13,6 +13,14 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/sign-in/sign-in').then((m) => m.SignIn),
   },
   {
+    // REQ-AU-037
+    path: 'account/password',
+    title: 'Change password · FEBio Web Platform',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./pages/change-password/change-password').then((m) => m.ChangePassword),
+  },
+  {
     // TEMPORARY: theme demo until real pages are specified.
     path: '',
     title: 'FEBio Web Platform',

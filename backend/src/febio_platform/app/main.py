@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from febio_platform import __version__, jobs
+from febio_platform import __version__, identity, jobs
 from febio_platform.app import health
 from febio_platform.core.config import Settings, load_settings_or_exit
 from febio_platform.core.db import wait_for_database
@@ -61,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
     include_public(app, health.router)
     include_public(app, public_router)
+    include_protected(app, identity.router)
     include_protected(app, jobs.router)
     if settings.dummy_jobs_enabled:
         jobs.register_dummy_job_type()

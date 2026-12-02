@@ -48,6 +48,24 @@ export class AuthService {
     return session.account;
   }
 
+  /** Sign out (REQ-AU-034). The account is forgotten whatever the backend answers. */
+  async signOut(): Promise<void> {
+    try {
+      await firstValueFrom(this.api.signOut());
+    } catch {
+      // Already signed out on the server, or unreachable: the user is signed out here anyway.
+    } finally {
+      this.current.set(null);
+    }
+  }
+
+  /** Change the password (REQ-AU-028). Rejects with the `HttpErrorResponse` on refusal. */
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    await firstValueFrom(
+      this.api.changePassword({ current_password: currentPassword, new_password: newPassword }),
+    );
+  }
+
   /** Forget the account after the backend reported that the session has ended (REQ-AU-032). */
   clear(): void {
     this.current.set(null);

@@ -23,6 +23,19 @@ class SignInRequest(BaseModel):
     password: SecretStr = Field(min_length=1, max_length=1024)
 
 
+class ChangePasswordRequest(BaseModel):
+    """Body of ``POST /api/v1/auth/password`` (REQ-AU-028)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: SecretStr = Field(min_length=1, max_length=1024)
+    new_password: SecretStr = Field(
+        min_length=1,
+        max_length=1024,
+        description="Must meet the password rules (REQ-AU-052); checked by the server.",
+    )
+
+
 class AccountView(BaseModel):
     """The signed-in account as shown to the user (REQ-AU-015)."""
 

@@ -83,6 +83,51 @@ describe('AuthService', () => {
     });
   }
 
+  async function signedIn() {
+    const result = auth.loadSession();
+    http.expectOne(SESSION_URL).flush(SESSION);
+    await result;
+  }
+
+  it('REQ-AU-034: signOut calls DELETE and clears the account', async () => {
+    await signedIn();
+    const result = auth.signOut();
+    const req = http.expectOne(SESSION_URL);
+    expect(req.request.method).toBe('DELETE');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    await result;
+    expect(auth.account()).toBeNull();
+  });
+
+  it('REQ-AU-034: signOut calls DELETE and clears the account even when the call fails', async () => {
+    await signedIn();
+    const result = auth.signOut();
+    http.expectOne(SESSION_URL).flush(problem(503), { status: 503, statusText: 'Unavailable' });
+    await expect(result).resolves.toBeUndefined();
+    expect(auth.account()).toBeNull();
+  });
+
+  it('REQ-AU-028: changePassword posts current_password and new_password', async () => {
+    const result = auth.changePassword('old-password-1', 'new-password-12');
+    const req = http.expectOne('/api/v1/auth/password');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({
+      current_password: 'old-password-1',
+      new_password: 'new-password-12',
+    });
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    await expect(result).resolves.toBeUndefined();
+  });
+
+  it('REQ-AU-037: changePassword rejects with the HTTP status', async () => {
+    const result = auth.changePassword('wrong', 'new-password-12');
+    http.expectOne('/api/v1/auth/password').flush(problem(403), {
+      status: 403,
+      statusText: 'Forbidden',
+    });
+    await expect(result).rejects.toMatchObject({ status: 403 });
+  });
+
   it('REQ-AU-032: clear forgets the account', async () => {
     const result = auth.loadSession();
     http.expectOne(SESSION_URL).flush(SESSION);

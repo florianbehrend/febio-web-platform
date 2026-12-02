@@ -32,6 +32,10 @@ class SignInFailed(Exception):
     for all three (REQ-AU-002)."""
 
 
+class CurrentPasswordIncorrect(Exception):
+    """The current password given to change the password is wrong (REQ-AU-029)."""
+
+
 class ServiceUnavailable(Exception):
     """The account store is unreachable (REQ-AU-006)."""
 

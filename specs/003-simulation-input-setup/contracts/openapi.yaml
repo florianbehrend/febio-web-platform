@@ -1,0 +1,906 @@
+# Design contract for the Simulation Input Setup HTTP API (spec 003).
+#
+# Written before implementation as the design target. The source of truth at runtime is the
+# schema FastAPI generates from code, committed as backend/openapi.json (REQ-BF-003).
+# Contract tests in backend/tests/contract/ check that the generated schema provides every
+# path, method, status code and schema field defined here (REQ-SI-090).
+#
+# Conventions inherited from spec 001: paths under /api/v1; errors are RFC 9457 Problem
+# Details (application/problem+json); 422 responses list each invalid field (REQ-SI-092);
+# every response carries X-Request-ID.
+openapi: 3.1.0
+info:
+  title: FEBio Web Platform API - simulation input setup
+  version: 0.2.0
+tags:
+  - name: setups
+  - name: parts
+  - name: contacts
+  - name: materials
+  - name: geometry
+
+paths:
+  # ------------------------------------------------------------------ setups
+  /api/v1/setups:
+    get:
+      tags: [setups]
+      operationId: listSetups
+      summary: List all setups, newest change first (REQ-SI-002)
+      responses:
+        "200":
+          description: Setups.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SetupSummary" }
+    post:
+      tags: [setups]
+      operationId: createSetup
+      summary: Create an empty setup (REQ-SI-001, REQ-SI-003)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetupNameInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SetupDetail" }
+        "422": { $ref: "#/components/responses/ValidationProblem" }
+
+  /api/v1/setups/{setup_id}:
+    parameters:
+      - $ref: "#/components/parameters/SetupId"
+    get:
+      tags: [setups]
+      operationId: getSetup
+      summary: Everything about one setup, including parts, inputs, import state and readiness
+      description: >
+        The single read the input screens use; polled once per second while
+        `geometry_import.status` is `processing` (REQ-SI-014, REQ-SI-086).
+      responses:
+        "200":
+          description: Setup.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SetupDetail" }
+        "404": { $ref: "#/components/responses/Problem" }
+    patch:
+      tags: [setups]
+      operationId: renameSetup
+      summary: Rename a setup (REQ-SI-002, REQ-SI-003)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetupNameInput" }
+      responses:
+        "200":
+          description: Renamed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SetupDetail" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/ValidationProblem" }
+    delete:
+      tags: [setups]
+      operationId: deleteSetup
+      summary: Delete a setup with its inputs and, if unused elsewhere, its geometry (REQ-SI-004)
+      responses:
+        "204": { description: Deleted. }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/setups/{setup_id}/duplicate:
+    parameters:
+      - $ref: "#/components/parameters/SetupId"
+    post:
+      tags: [setups]
+      operationId: duplicateSetup
+      summary: Create an independent full copy of a setup (REQ-SI-006 to REQ-SI-008)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  description: Default is the original name followed by " copy".
+      responses:
+        "201":
+          description: The copy.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SetupDetail" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409":
+          description: The source setup has a geometry that is still being processed.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422": { $ref: "#/components/responses/ValidationProblem" }
+
+  /api/v1/setups/{setup_id}/readiness:
+    parameters:
+      - $ref: "#/components/parameters/SetupId"
+    get:
+      tags: [setups]
+      operationId: getSetupReadiness
+      summary: Deterministic readiness report (REQ-SI-080 to REQ-SI-088)
+      responses:
+        "200":
+          description: Report.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReadinessReport" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  # ---------------------------------------------------------------- geometry
+  /api/v1/setups/{setup_id}/geometry:
+    parameters:
+      - $ref: "#/components/parameters/SetupId"
+    post:
+      tags: [geometry]
+      operationId: uploadSetupGeometry
+      summary: Upload a STEP or IGES file for a setup (REQ-SI-010 to REQ-SI-018)
+      description: >
+        Validates extension, size and file signature, stores the file and queues the import.
+        Answers without waiting for the import. If the setup already has a geometry,
+        `replace=true` is required; the old geometry and inputs stay until the new one is
+        ready.
+      parameters:
+        - name: replace
+          in: query
+          schema: { type: boolean, default: false }
+          description: Confirms replacing an existing geometry and the inputs that refer to it.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "202":
+          description: File accepted; import queued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SetupDetail" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409":
+          description: >
+            The setup already has a geometry and `replace` is not true, or an import is still
+            being processed. An import that has exceeded its time limit counts as failed
+            and does not block a new upload (REQ-SI-029).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "413":
+          description: >
+            File larger than the limit; the detail states the limit. The server stops
+            receiving the body once the limit is exceeded (REQ-SI-013).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "415":
+          description: >
+            Unsupported extension (detail names the supported formats, REQ-SI-011) or content
+            that does not match the extension (REQ-SI-012).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: Missing or empty file (REQ-SI-013).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ValidationProblem" }
+        "503":
+          description: Job queue unreachable; nothing was stored.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/geometries/{geometry_id}/preview:
+    get:
+      tags: [geometry]
+      operationId: getGeometryPreview
+      summary: 3D preview of a ready geometry as binary glTF (REQ-SI-024)
+      description: >
+        One mesh node per body; the node name is the body ID (`Part.body_id`). The file never
+        changes, so the response is cacheable (`Cache-Control: private, max-age=31536000,
+        immutable`).
+      parameters:
+        - name: geometry_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Preview.
+          content:
+            model/gltf-binary:
+              schema: { type: string, format: binary }
+        "404":
+          description: Unknown geometry, or geometry not ready.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  # ------------------------------------------------------------------- parts
+  /api/v1/setups/{setup_id}/parts/{part_id}:
+    parameters:
+      - $ref: "#/components/parameters/SetupId"
+      - $ref: "#/components/parameters/PartId"
+    patch:
+      tags: [parts]
+      operationId: updatePart
+      summary: Rename a part and/or set its maximum mesh size (REQ-SI-022, REQ-SI-023, REQ-SI-071, REQ-SI-072)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                max_mesh_size_mm: { type: number, exclusiveMinimum: 0 }
+      responses:
+        "200": { $ref: "#/components/responses/Part" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/ValidationProblem" }
+
+  /api/v1/setups/{setup_id}/parts/{part_id}/material:
+    parameters:
+      - $ref: "#/components/parameters/SetupId"
+      - $ref: "#/components/parameters/PartId"
+    put:
+      tags: [parts]
+      operationId: assignPartMaterial
+      summary: Assign a library material; stores a copy of its values (REQ-SI-045, REQ-SI-048)
+      description: >
+        Sending the ID of the material the part already came from updates the copy to the
+        current library values (REQ-SI-049).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [material_id]
+              properties:
+                material_id: { type: string, format: uuid }
+      responses:
+        "200": { $ref: "#/components/responses/Part" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/ValidationProblem" }
+    delete:
+      tags: [parts]
+      operationId: removePartMaterial
+      summary: Remove the material from a part (REQ-SI-046)
+      responses:
+        "200": { $ref: "#/components/responses/Part" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/setups/{setup_id}/parts/{part_id}/fixation:
+    parameters:
+      - $ref: "#/components/parameters/SetupId"
+      - $ref: "#/components/parameters/PartId"
+    put:
+      tags: [parts]
+      operationId: setPartFixation
+      summary: Fix a part in x, y and/or z (REQ-SI-050, REQ-SI-054)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Fixation" }
+      responses:
+        "200": { $ref: "#/components/responses/Part" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationProblem" }
+    delete:
+      tags: [parts]
+      operationId: removePartFixation
+      summary: Remove the fixation (REQ-SI-055)
+      responses:
+        "200": { $ref: "#/components/responses/Part" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/setups/{setup_id}/parts/{part_id}/movement:
+    parameters:
+      - $ref: "#/components/parameters/SetupId"
+      - $ref: "#/components/parameters/PartId"
+    put:
+      tags: [parts]
+      operationId: setPartMovement
+      summary: Prescribe a movement of a part in mm (REQ-SI-051, REQ-SI-053, REQ-SI-054)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Movement" }
+      responses:
+        "200": { $ref: "#/components/responses/Part" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationProblem" }
+    delete:
+      tags: [parts]
+      operationId: removePartMovement
+      summary: Remove the prescribed movement (REQ-SI-055)
+      responses:
+        "200": { $ref: "#/components/responses/Part" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/setups/{setup_id}/parts/{part_id}/force:
+    parameters:
+      - $ref: "#/components/parameters/SetupId"
+      - $ref: "#/components/parameters/PartId"
+    put:
+      tags: [parts]
+      operationId: setPartForce
+      summary: Put a force on a part in N (REQ-SI-052, REQ-SI-053)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Force" }
+      responses:
+        "200": { $ref: "#/components/responses/Part" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/ValidationProblem" }
+    delete:
+      tags: [parts]
+      operationId: removePartForce
+      summary: Remove the force (REQ-SI-055)
+      responses:
+        "200": { $ref: "#/components/responses/Part" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  # ---------------------------------------------------------------- contacts
+  /api/v1/setups/{setup_id}/contacts:
+    parameters:
+      - $ref: "#/components/parameters/SetupId"
+    post:
+      tags: [contacts]
+      operationId: createContact
+      summary: Define a contact between two different parts (REQ-SI-060 to REQ-SI-062)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [part_a_id, part_b_id, friction_coefficient]
+              properties:
+                part_a_id: { type: string, format: uuid }
+                part_b_id: { type: string, format: uuid }
+                friction_coefficient: { type: number, minimum: 0 }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Contact" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409":
+          description: This pair of parts already has a contact.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422": { $ref: "#/components/responses/ValidationProblem" }
+
+  /api/v1/setups/{setup_id}/contacts/{contact_id}:
+    parameters:
+      - $ref: "#/components/parameters/SetupId"
+      - name: contact_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [contacts]
+      operationId: updateContact
+      summary: Change the coefficient of friction (REQ-SI-063)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [friction_coefficient]
+              properties:
+                friction_coefficient: { type: number, minimum: 0 }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Contact" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/ValidationProblem" }
+    delete:
+      tags: [contacts]
+      operationId: deleteContact
+      summary: Remove a contact (REQ-SI-063)
+      responses:
+        "204": { description: Deleted. }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  # --------------------------------------------------------------- materials
+  /api/v1/materials:
+    get:
+      tags: [materials]
+      operationId: listMaterials
+      summary: The material library, predefined materials first (REQ-SI-030)
+      responses:
+        "200":
+          description: Materials.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Material" }
+    post:
+      tags: [materials]
+      operationId: createMaterial
+      summary: Create a user material (REQ-SI-033 to REQ-SI-035, REQ-SI-043)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MaterialInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Material" }
+        "409":
+          description: A material with this name already exists.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422": { $ref: "#/components/responses/ValidationProblem" }
+
+  /api/v1/materials/{material_id}:
+    parameters:
+      - $ref: "#/components/parameters/MaterialId"
+    get:
+      tags: [materials]
+      operationId: getMaterial
+      summary: One material
+      responses:
+        "200":
+          description: Material.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Material" }
+        "404": { $ref: "#/components/responses/Problem" }
+    put:
+      tags: [materials]
+      operationId: updateMaterial
+      summary: Replace a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MaterialInput" }
+      responses:
+        "200":
+          description: Updated; `version` is increased.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Material" }
+        "403":
+          description: Predefined materials cannot be changed (REQ-SI-037).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409":
+          description: A material with this name already exists.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422": { $ref: "#/components/responses/ValidationProblem" }
+    delete:
+      tags: [materials]
+      operationId: deleteMaterial
+      summary: Delete a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038)
+      responses:
+        "204": { description: Deleted. }
+        "403":
+          description: Predefined materials cannot be deleted (REQ-SI-037).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/materials/{material_id}/copy:
+    parameters:
+      - $ref: "#/components/parameters/MaterialId"
+    post:
+      tags: [materials]
+      operationId: copyMaterial
+      summary: Create an editable copy of any material (REQ-SI-036)
+      responses:
+        "201":
+          description: The copy.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Material" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/materials/estimate-from-hardness:
+    post:
+      tags: [materials]
+      operationId: estimateNeoHookeFromHardness
+      summary: Estimate Neo-Hooke coefficients from Shore A hardness (REQ-SI-041, REQ-SI-042)
+      description: Fixed formula (research R12). Nothing is stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [shore_a]
+              properties:
+                shore_a: { type: number, minimum: 30, maximum: 90 }
+      responses:
+        "200":
+          description: Estimate.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [shore_a, youngs_modulus_mpa, c10_mpa, bulk_modulus_mpa]
+                properties:
+                  shore_a: { type: number }
+                  youngs_modulus_mpa: { type: number }
+                  c10_mpa: { type: number }
+                  bulk_modulus_mpa: { type: number }
+        "422": { $ref: "#/components/responses/ValidationProblem" }
+
+components:
+  parameters:
+    SetupId:
+      name: setup_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PartId:
+      name: part_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    MaterialId:
+      name: material_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Part:
+      description: The part after the change.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Part" }
+    Problem:
+      description: Error (for example not found).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: The part is already fixed, or already moved, in that direction (REQ-SI-054).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    ValidationProblem:
+      description: Invalid input; `errors` lists each field and reason (REQ-SI-092).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
+
+  schemas:
+    Problem:
+      description: RFC 9457 Problem Details, as defined in spec 001.
+      type: object
+      required: [title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        request_id: { type: string }
+    ValidationProblem:
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+
+    SetupNameInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+
+    SetupSummary:
+      type: object
+      required: [setup_id, name, ready, part_count, created_at, updated_at]
+      properties:
+        setup_id: { type: string, format: uuid }
+        name: { type: string }
+        ready: { type: boolean }
+        part_count: { type: integer }
+        geometry_filename: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    SetupDetail:
+      type: object
+      required: [setup_id, name, geometry, geometry_import, parts, contacts, readiness, created_at, updated_at]
+      properties:
+        setup_id: { type: string, format: uuid }
+        name: { type: string }
+        geometry:
+          description: The geometry the parts belong to; null until a first import succeeds.
+          oneOf:
+            - $ref: "#/components/schemas/GeometryInfo"
+            - type: "null"
+        geometry_import:
+          description: >
+            The latest upload that has not been taken over (processing or failed); null
+            otherwise. `failed` also covers an import that did not finish within the time
+            limit (REQ-SI-029). Inputs that refer to parts are offered only while `geometry` is not
+            null (REQ-SI-027).
+          oneOf:
+            - $ref: "#/components/schemas/GeometryImport"
+            - type: "null"
+        parts:
+          type: array
+          items: { $ref: "#/components/schemas/Part" }
+        contacts:
+          type: array
+          items: { $ref: "#/components/schemas/Contact" }
+        readiness: { $ref: "#/components/schemas/ReadinessReport" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    GeometryInfo:
+      type: object
+      required: [geometry_id, original_filename, format, size_bytes, uploaded_at, preview_url]
+      properties:
+        geometry_id: { type: string, format: uuid }
+        original_filename: { type: string }
+        format: { type: string, enum: [step, iges] }
+        size_bytes: { type: integer }
+        uploaded_at: { type: string, format: date-time }
+        preview_url: { type: string, examples: ["/api/v1/geometries/…/preview"] }
+
+    GeometryImport:
+      type: object
+      required: [geometry_id, original_filename, format, status, uploaded_at]
+      properties:
+        geometry_id: { type: string, format: uuid }
+        original_filename: { type: string }
+        format: { type: string, enum: [step, iges] }
+        status: { type: string, enum: [processing, failed] }
+        error_message:
+          type: [string, "null"]
+          description: Readable reason when failed (REQ-SI-016, REQ-SI-028, REQ-SI-029).
+        job_id: { type: [string, "null"], format: uuid }
+        uploaded_at: { type: string, format: date-time }
+
+    Part:
+      type: object
+      required: [part_id, body_id, name, dimensions_mm, volume_mm3, max_mesh_size_mm, held_stiff, material, fixation, movement, force]
+      properties:
+        part_id: { type: string, format: uuid }
+        body_id:
+          type: string
+          format: uuid
+          description: Node name of this part in the preview file.
+        name: { type: string }
+        source_name: { type: [string, "null"] }
+        dimensions_mm:
+          type: object
+          required: [x, y, z]
+          properties:
+            x: { type: number }
+            y: { type: number }
+            z: { type: number }
+        volume_mm3: { type: number }
+        max_mesh_size_mm: { type: number }
+        held_stiff:
+          type: boolean
+          description: True while the part has a fixation or a movement (REQ-SI-057).
+        material:
+          oneOf:
+            - $ref: "#/components/schemas/MaterialAssignment"
+            - type: "null"
+        fixation:
+          oneOf:
+            - $ref: "#/components/schemas/Fixation"
+            - type: "null"
+        movement:
+          oneOf:
+            - $ref: "#/components/schemas/Movement"
+            - type: "null"
+        force:
+          oneOf:
+            - $ref: "#/components/schemas/Force"
+            - type: "null"
+
+    Fixation:
+      type: object
+      additionalProperties: false
+      required: [x, y, z]
+      description: At least one of x, y, z must be true.
+      properties:
+        x: { type: boolean }
+        y: { type: boolean }
+        z: { type: boolean }
+
+    Movement:
+      type: object
+      additionalProperties: false
+      required: [dx_mm, dy_mm, dz_mm]
+      description: Translation of the whole part in mm; not all zero.
+      properties:
+        dx_mm: { type: number }
+        dy_mm: { type: number }
+        dz_mm: { type: number }
+
+    Force:
+      type: object
+      additionalProperties: false
+      required: [fx_n, fy_n, fz_n]
+      description: Force on the part in N; not all zero.
+      properties:
+        fx_n: { type: number }
+        fy_n: { type: number }
+        fz_n: { type: number }
+
+    Contact:
+      type: object
+      required: [contact_id, part_a_id, part_b_id, friction_coefficient, warnings]
+      properties:
+        contact_id: { type: string, format: uuid }
+        part_a_id: { type: string, format: uuid }
+        part_b_id: { type: string, format: uuid }
+        friction_coefficient: { type: number, minimum: 0 }
+        warnings:
+          type: array
+          description: For example "unusually high" above 1 (REQ-SI-062).
+          items: { type: string }
+
+    MaterialModel:
+      type: string
+      enum: [linear_elastic, neo_hooke, mooney_rivlin]
+
+    MaterialParameters:
+      description: Keys depend on `model`; see data-model.md. Unknown keys are rejected.
+      oneOf:
+        - title: LinearElasticParameters
+          type: object
+          additionalProperties: false
+          required: [youngs_modulus_mpa, poissons_ratio]
+          properties:
+            youngs_modulus_mpa: { type: number, exclusiveMinimum: 0 }
+            poissons_ratio: { type: number, minimum: 0, exclusiveMaximum: 0.5 }
+        - title: NeoHookeParameters
+          type: object
+          additionalProperties: false
+          required: [c10_mpa, bulk_modulus_mpa]
+          properties:
+            c10_mpa: { type: number, exclusiveMinimum: 0 }
+            bulk_modulus_mpa: { type: number, exclusiveMinimum: 0 }
+        - title: MooneyRivlinParameters
+          type: object
+          additionalProperties: false
+          required: [c10_mpa, c01_mpa, bulk_modulus_mpa]
+          properties:
+            c10_mpa: { type: number, exclusiveMinimum: 0 }
+            c01_mpa: { type: number, minimum: 0 }
+            bulk_modulus_mpa: { type: number, exclusiveMinimum: 0 }
+
+    MaterialInput:
+      type: object
+      additionalProperties: false
+      required: [name, model, density_kg_m3, parameters]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        model: { $ref: "#/components/schemas/MaterialModel" }
+        density_kg_m3: { type: number, exclusiveMinimum: 0 }
+        parameters: { $ref: "#/components/schemas/MaterialParameters" }
+        estimated_from_shore_a:
+          type: [number, "null"]
+          minimum: 30
+          maximum: 90
+          description: Only with model neo_hooke (REQ-SI-043).
+
+    Material:
+      type: object
+      required: [material_id, name, model, density_kg_m3, parameters, predefined, version]
+      properties:
+        material_id: { type: string, format: uuid }
+        name: { type: string }
+        model: { $ref: "#/components/schemas/MaterialModel" }
+        density_kg_m3: { type: number }
+        parameters: { $ref: "#/components/schemas/MaterialParameters" }
+        predefined: { type: boolean }
+        estimated_from_shore_a: { type: [number, "null"] }
+        version: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    MaterialAssignment:
+      description: The setup's own copy of a material (REQ-SI-048).
+      type: object
+      required: [name, model, density_kg_m3, parameters, library_state]
+      properties:
+        name: { type: string }
+        model: { $ref: "#/components/schemas/MaterialModel" }
+        density_kg_m3: { type: number }
+        parameters: { $ref: "#/components/schemas/MaterialParameters" }
+        estimated_from_shore_a: { type: [number, "null"] }
+        source_material_id: { type: [string, "null"], format: uuid }
+        library_state:
+          type: string
+          enum: [current, changed, deleted]
+          description: Whether the library material was edited or deleted since (REQ-SI-039).
+
+    ReadinessReport:
+      type: object
+      required: [ready, findings]
+      properties:
+        ready: { type: boolean }
+        findings:
+          type: array
+          items:
+            type: object
+            required: [code, severity, message, step]
+            properties:
+              code:
+                type: string
+                enum:
+                  - geometry_missing
+                  - material_missing
+                  - fixation_missing
+                  - drive_missing
+                  - no_deformable_part
+                  - contacts_missing
+                  - part_unused
+                  - rubber_held_stiff
+                  - friction_high
+              severity: { type: string, enum: [blocking, warning] }
+              message: { type: string }
+              step: { type: string, enum: [geometry, materials, loads, interactions, mesh] }
+              part_id: { type: [string, "null"], format: uuid }

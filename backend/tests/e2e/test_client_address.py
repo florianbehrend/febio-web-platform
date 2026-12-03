@@ -20,7 +20,7 @@ pytestmark = pytest.mark.e2e
 
 FRONTEND_URL = os.environ.get("E2E_FRONTEND_URL", "http://localhost:4200")
 #: The frontend proxy's fixed address in compose.yaml; the only one FORWARDED_ALLOW_IPS trusts.
-PROXY_ADDRESS = "172.31.250.10"
+PROXY_ADDRESS = os.environ.get("PROXY_ADDRESS", "10.231.250.10")
 FORGED_ADDRESS = "203.0.113.7"
 
 

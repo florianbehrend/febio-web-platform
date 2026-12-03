@@ -1,0 +1,144 @@
+"""HTTP endpoints of the materials module (spec 003, contracts/openapi.yaml, tag ``materials``).
+
+All endpoints are plain ``def``: database access is synchronous.
+"""
+
+from typing import NoReturn
+from uuid import UUID
+
+from fastapi import APIRouter, Response
+
+from febio_platform.core.errors import ProblemError, problem_responses
+from febio_platform.materials.internal import service
+from febio_platform.materials.internal.errors import (
+    MaterialNameTaken,
+    MaterialNotFound,
+    MaterialReadOnly,
+)
+from febio_platform.materials.internal.hardness import estimate_neo_hooke_from_shore_a
+from febio_platform.materials.schemas import (
+    HardnessEstimate,
+    HardnessInput,
+    MaterialInput,
+    MaterialView,
+)
+
+router = APIRouter(prefix="/api/v1/materials", tags=["materials"])
+
+
+def _not_found(material_id: UUID) -> NoReturn:
+    raise ProblemError(404, "Not Found", f"Material {material_id} does not exist.") from None
+
+
+def _read_only(exc: MaterialReadOnly) -> NoReturn:
+    raise ProblemError(403, "Forbidden", str(exc)) from None
+
+
+def _name_taken(exc: MaterialNameTaken) -> NoReturn:
+    raise ProblemError(409, "Conflict", str(exc)) from None
+
+
+@router.get(
+    "",
+    operation_id="listMaterials",
+    summary="The material library, predefined materials first (REQ-SI-030)",
+    response_model=list[MaterialView],
+)
+def list_materials() -> list[MaterialView]:
+    return service.list_materials()
+
+
+@router.post(
+    "",
+    operation_id="createMaterial",
+    summary="Create a user material (REQ-SI-033 to REQ-SI-035, REQ-SI-043)",
+    status_code=201,
+    response_model=MaterialView,
+    responses=problem_responses(409, 422),
+)
+def create_material(data: MaterialInput) -> MaterialView:
+    try:
+        return service.create_material(data)
+    except MaterialNameTaken as exc:
+        _name_taken(exc)
+
+
+# Declared before "/{material_id}" so that the fixed path is not read as an ID.
+@router.post(
+    "/estimate-from-hardness",
+    operation_id="estimateNeoHookeFromHardness",
+    summary="Estimate Neo-Hooke coefficients from Shore A hardness (REQ-SI-041, REQ-SI-042)",
+    description="Fixed formula (research R12). Nothing is stored.",
+    response_model=HardnessEstimate,
+    responses=problem_responses(422),
+)
+def estimate_from_hardness(data: HardnessInput) -> HardnessEstimate:
+    return estimate_neo_hooke_from_shore_a(data.shore_a)
+
+
+@router.get(
+    "/{material_id}",
+    operation_id="getMaterial",
+    summary="One material",
+    response_model=MaterialView,
+    responses=problem_responses(404, 422),
+)
+def read_material(material_id: UUID) -> MaterialView:
+    try:
+        return service.get_material(material_id)
+    except MaterialNotFound:
+        _not_found(material_id)
+
+
+@router.put(
+    "/{material_id}",
+    operation_id="updateMaterial",
+    summary=(
+        "Replace a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038)"
+    ),
+    response_model=MaterialView,
+    responses=problem_responses(403, 404, 409, 422),
+)
+def update_material(material_id: UUID, data: MaterialInput) -> MaterialView:
+    try:
+        return service.update_material(material_id, data)
+    except MaterialNotFound:
+        _not_found(material_id)
+    except MaterialReadOnly as exc:
+        _read_only(exc)
+    except MaterialNameTaken as exc:
+        _name_taken(exc)
+
+
+@router.delete(
+    "/{material_id}",
+    operation_id="deleteMaterial",
+    summary=(
+        "Delete a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038)"
+    ),
+    status_code=204,
+    responses=problem_responses(403, 404, 422),
+)
+def delete_material(material_id: UUID) -> Response:
+    try:
+        service.delete_material(material_id)
+    except MaterialNotFound:
+        _not_found(material_id)
+    except MaterialReadOnly as exc:
+        _read_only(exc)
+    return Response(status_code=204)
+
+
+@router.post(
+    "/{material_id}/copy",
+    operation_id="copyMaterial",
+    summary="Create an editable copy of any material (REQ-SI-036)",
+    status_code=201,
+    response_model=MaterialView,
+    responses=problem_responses(404, 422),
+)
+def copy_material(material_id: UUID) -> MaterialView:
+    try:
+        return service.copy_material(material_id)
+    except MaterialNotFound:
+        _not_found(material_id)

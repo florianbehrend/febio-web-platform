@@ -12,12 +12,13 @@ from typing import BinaryIO
 
 import structlog
 
-from febio_platform import geometry, jobs
+from febio_platform import geometry, jobs, materials
 from febio_platform.core.config import get_settings
 from febio_platform.core.db import session_scope
 from febio_platform.geometry import GeometryNotFound, GeometryStatus, GeometryView
 from febio_platform.simulation_setup.internal import repository as repo
 from febio_platform.simulation_setup.internal.errors import (
+    MaterialUnknown,
     PartNameTaken,
     PartNotFound,
     SetupNotFound,
@@ -31,6 +32,8 @@ from febio_platform.simulation_setup.schemas import (
     GeometryImport,
     GeometryInfo,
     ImportStatus,
+    LibraryState,
+    MaterialAssignment,
     PartUpdate,
     PartView,
     ReadinessReport,
@@ -86,6 +89,34 @@ def _pending_import(pending: GeometryView | None) -> GeometryImport | None:
     )
 
 
+def _material_views(parts: list[SetupPart]) -> dict[uuid.UUID, MaterialAssignment]:
+    """The parts' material copies with their state against the library (REQ-SI-039).
+
+    One read of the library for all parts of the setup.
+    """
+    assigned = [part for part in parts if part.material_snapshot is not None]
+    versions = materials.material_versions(
+        {part.material_source_id for part in assigned if part.material_source_id is not None}
+    )
+    views = {}
+    for part in assigned:
+        current_version = versions.get(part.material_source_id) if part.material_source_id else None
+        if current_version is None:
+            state = LibraryState.DELETED
+        elif current_version > (part.material_source_version or 0):
+            state = LibraryState.CHANGED
+        else:
+            state = LibraryState.CURRENT
+        views[part.id] = MaterialAssignment.model_validate(
+            {
+                **(part.material_snapshot or {}),
+                "source_material_id": part.material_source_id,
+                "library_state": state,
+            }
+        )
+    return views
+
+
 def _detail(setup: Setup, parts: list[SetupPart]) -> SetupDetail:
     current = _geometry_or_none(setup.geometry_id)
     info = None
@@ -100,6 +131,7 @@ def _detail(setup: Setup, parts: list[SetupPart]) -> SetupDetail:
             preview_url=f"/api/v1/geometries/{current.id}/preview",
         )
         by_body = {part.body_id: part for part in parts}
+        material_views = _material_views(parts)
         for body in current.bodies:  # in file order
             part = by_body.get(body.id)
             if part is None:
@@ -114,6 +146,7 @@ def _detail(setup: Setup, parts: list[SetupPart]) -> SetupDetail:
                     dimensions_mm=Dimensions(x=x, y=y, z=z),
                     volume_mm3=body.volume_mm3,
                     max_mesh_size_mm=part.max_mesh_size_mm,
+                    material=material_views.get(part.id),
                 )
             )
     detail = SetupDetail(
@@ -210,10 +243,70 @@ def update_part(setup_id: uuid.UUID, part_id: uuid.UUID, change: PartUpdate) -> 
             part.name = change.name
         repo.touch(setup)
     log.info("setup_changed", setup_id=str(setup_id), change="part_renamed", part_id=str(part_id))
+    return _part_view(setup_id, part_id)
+
+
+def _part_view(setup_id: uuid.UUID, part_id: uuid.UUID) -> PartView:
     for view in get_setup(setup_id).parts:
         if view.part_id == part_id:
             return view
     raise PartNotFound(str(part_id))
+
+
+def assign_material(setup_id: uuid.UUID, part_id: uuid.UUID, material_id: uuid.UUID) -> PartView:
+    """Copy the library material's current values into the part (REQ-SI-045, REQ-SI-048).
+
+    The part keeps its copy when the library material is changed or deleted later
+    (REQ-SI-038). Assigning the material the part already came from updates the copy
+    (REQ-SI-049). Raises ``SetupNotFound``, ``PartNotFound``, ``MaterialUnknown``.
+    """
+    with session_scope() as s:
+        setup = repo.lock_setup(s, setup_id)
+        if setup is None:
+            raise SetupNotFound(str(setup_id))
+        part = repo.get_part(s, setup_id, part_id)
+        if part is None:
+            raise PartNotFound(str(part_id))
+        try:
+            material = materials.get_material(material_id)
+        except materials.MaterialNotFound:
+            raise MaterialUnknown(str(material_id)) from None
+        part.material_snapshot = {
+            "name": material.name,
+            "model": material.model.value,
+            "density_kg_m3": material.density_kg_m3,
+            "parameters": material.parameters.model_dump(),
+            "estimated_from_shore_a": material.estimated_from_shore_a,
+        }
+        part.material_source_id = material.material_id
+        part.material_source_version = material.version
+        repo.touch(setup)
+    log.info(
+        "setup_changed", setup_id=str(setup_id), change="material_assigned", part_id=str(part_id)
+    )
+    return _part_view(setup_id, part_id)
+
+
+def remove_material(setup_id: uuid.UUID, part_id: uuid.UUID) -> PartView:
+    """Leave the part without a material (REQ-SI-046).
+
+    Raises ``SetupNotFound``, ``PartNotFound``.
+    """
+    with session_scope() as s:
+        setup = repo.lock_setup(s, setup_id)
+        if setup is None:
+            raise SetupNotFound(str(setup_id))
+        part = repo.get_part(s, setup_id, part_id)
+        if part is None:
+            raise PartNotFound(str(part_id))
+        part.material_snapshot = None
+        part.material_source_id = None
+        part.material_source_version = None
+        repo.touch(setup)
+    log.info(
+        "setup_changed", setup_id=str(setup_id), change="material_removed", part_id=str(part_id)
+    )
+    return _part_view(setup_id, part_id)
 
 
 def _is_processing(geometry_id: uuid.UUID) -> bool:

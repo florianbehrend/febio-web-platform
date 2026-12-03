@@ -1,12 +1,49 @@
-"""Materials: the shared material library (predefined and user-defined materials).
+"""Materials: the shared material library (spec 003, user story 2).
 
-Planned public API (spec 003, ``contracts/module-interfaces.md``): ``list_materials``,
-``get_material``, ``create_material``, ``update_material``, ``delete_material``,
-``copy_material``, ``material_versions``, ``estimate_neo_hooke_from_shore_a`` and ``router``
-(``/api/v1/materials``).
+Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``):
 
-No behaviour yet: this package reserves the module and its boundary; the library arrives with
-user story 2 of spec 003. Public code goes in this package's `__init__.py`, `schemas.py` and
-`router.py`; everything else goes in `internal/`, which other modules must not import
-(ADR-006).
+- :func:`list_materials`, :func:`get_material`, :func:`create_material`,
+  :func:`update_material`, :func:`delete_material`, :func:`copy_material`;
+- :func:`material_versions` tells callers whether a copy they hold is older than the library;
+- :func:`estimate_neo_hooke_from_shore_a`, the fixed hardness formula of research R12;
+- ``STEEL_ID`` and ``RUBBER_50_SHORE_A_ID``, the fixed IDs of the predefined materials;
+- ``router`` serves ``/api/v1/materials``.
+
+The schemas are in :mod:`febio_platform.materials.schemas`. This module imports no other
+feature module. Everything in ``internal/`` is private (ADR-006).
 """
+
+from febio_platform.materials.internal.errors import (
+    MaterialNameTaken,
+    MaterialNotFound,
+    MaterialReadOnly,
+)
+from febio_platform.materials.internal.hardness import estimate_neo_hooke_from_shore_a
+from febio_platform.materials.internal.models import RUBBER_50_SHORE_A_ID, STEEL_ID
+from febio_platform.materials.internal.service import (
+    copy_material,
+    create_material,
+    delete_material,
+    get_material,
+    list_materials,
+    material_versions,
+    update_material,
+)
+from febio_platform.materials.router import router
+
+__all__ = [
+    "RUBBER_50_SHORE_A_ID",
+    "STEEL_ID",
+    "MaterialNameTaken",
+    "MaterialNotFound",
+    "MaterialReadOnly",
+    "copy_material",
+    "create_material",
+    "delete_material",
+    "estimate_neo_hooke_from_shore_a",
+    "get_material",
+    "list_materials",
+    "material_versions",
+    "router",
+    "update_material",
+]

@@ -329,6 +329,55 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HardnessEstimate": {
+        "description": "Neo-Hooke coefficients estimated from a hardness (research R12).",
+        "properties": {
+          "bulk_modulus_mpa": {
+            "title": "Bulk Modulus Mpa",
+            "type": "number"
+          },
+          "c10_mpa": {
+            "title": "C10 Mpa",
+            "type": "number"
+          },
+          "shore_a": {
+            "title": "Shore A",
+            "type": "number"
+          },
+          "youngs_modulus_mpa": {
+            "title": "Youngs Modulus Mpa",
+            "type": "number"
+          }
+        },
+        "required": [
+          "shore_a",
+          "youngs_modulus_mpa",
+          "c10_mpa",
+          "bulk_modulus_mpa"
+        ],
+        "title": "HardnessEstimate",
+        "type": "object"
+      },
+      "HardnessInput": {
+        "additionalProperties": false,
+        "description": "A Shore A hardness to estimate Neo-Hooke coefficients from (REQ-SI-041, REQ-SI-042).",
+        "properties": {
+          "shore_a": {
+            "examples": [
+              70
+            ],
+            "maximum": 90.0,
+            "minimum": 30.0,
+            "title": "Shore A",
+            "type": "number"
+          }
+        },
+        "required": [
+          "shore_a"
+        ],
+        "title": "HardnessInput",
+        "type": "object"
+      },
       "HealthComponents": {
         "properties": {
           "backend": {
@@ -520,6 +569,333 @@
         "title": "JobView",
         "type": "object"
       },
+      "LibraryState": {
+        "description": "How a part's copy of a material relates to the library today (REQ-SI-039).",
+        "enum": [
+          "current",
+          "changed",
+          "deleted"
+        ],
+        "title": "LibraryState",
+        "type": "string"
+      },
+      "LinearElasticParameters": {
+        "additionalProperties": false,
+        "properties": {
+          "poissons_ratio": {
+            "description": "Poisson's ratio \u03bd, without unit.",
+            "exclusiveMaximum": 0.5,
+            "minimum": 0.0,
+            "title": "Poissons Ratio",
+            "type": "number"
+          },
+          "youngs_modulus_mpa": {
+            "description": "Young's modulus E in MPa.",
+            "exclusiveMinimum": 0.0,
+            "title": "Youngs Modulus Mpa",
+            "type": "number"
+          }
+        },
+        "required": [
+          "youngs_modulus_mpa",
+          "poissons_ratio"
+        ],
+        "title": "LinearElasticParameters",
+        "type": "object"
+      },
+      "MaterialAssignment": {
+        "description": "The setup's own copy of a material (REQ-SI-048).",
+        "properties": {
+          "density_kg_m3": {
+            "title": "Density Kg M3",
+            "type": "number"
+          },
+          "estimated_from_shore_a": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated From Shore A"
+          },
+          "library_state": {
+            "$ref": "#/components/schemas/LibraryState",
+            "description": "Whether the library material was edited or deleted since (REQ-SI-039)."
+          },
+          "model": {
+            "$ref": "#/components/schemas/MaterialModel"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinearElasticParameters"
+              },
+              {
+                "$ref": "#/components/schemas/NeoHookeParameters"
+              },
+              {
+                "$ref": "#/components/schemas/MooneyRivlinParameters"
+              }
+            ],
+            "title": "Parameters"
+          },
+          "source_material_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The library material the values were copied from.",
+            "title": "Source Material Id"
+          }
+        },
+        "required": [
+          "name",
+          "model",
+          "density_kg_m3",
+          "parameters",
+          "library_state"
+        ],
+        "title": "MaterialAssignment",
+        "type": "object"
+      },
+      "MaterialAssignmentInput": {
+        "additionalProperties": false,
+        "description": "The library material to copy into a part (REQ-SI-045).",
+        "properties": {
+          "material_id": {
+            "format": "uuid",
+            "title": "Material Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "material_id"
+        ],
+        "title": "MaterialAssignmentInput",
+        "type": "object"
+      },
+      "MaterialInput": {
+        "additionalProperties": false,
+        "description": "What the user enters for a material (REQ-SI-033 to REQ-SI-035, REQ-SI-043).",
+        "properties": {
+          "density_kg_m3": {
+            "description": "Density in kg/m\u00b3.",
+            "examples": [
+              1250
+            ],
+            "exclusiveMinimum": 0.0,
+            "title": "Density Kg M3",
+            "type": "number"
+          },
+          "estimated_from_shore_a": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": 30.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Shore A hardness the coefficients were estimated from; only with model `neo_hooke` (REQ-SI-043).",
+            "title": "Estimated From Shore A"
+          },
+          "model": {
+            "$ref": "#/components/schemas/MaterialModel"
+          },
+          "name": {
+            "examples": [
+              "NBR 70"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinearElasticParameters"
+              },
+              {
+                "$ref": "#/components/schemas/NeoHookeParameters"
+              },
+              {
+                "$ref": "#/components/schemas/MooneyRivlinParameters"
+              }
+            ],
+            "description": "The parameter set of `model`; unknown keys are rejected.",
+            "examples": [
+              {
+                "bulk_modulus_mpa": 183,
+                "c10_mpa": 0.92
+              }
+            ],
+            "title": "Parameters"
+          }
+        },
+        "required": [
+          "name",
+          "model",
+          "density_kg_m3",
+          "parameters"
+        ],
+        "title": "MaterialInput",
+        "type": "object"
+      },
+      "MaterialModel": {
+        "description": "The material models the platform knows (REQ-SI-033).",
+        "enum": [
+          "linear_elastic",
+          "neo_hooke",
+          "mooney_rivlin"
+        ],
+        "title": "MaterialModel",
+        "type": "string"
+      },
+      "MaterialView": {
+        "description": "One material of the library (REQ-SI-030).",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "density_kg_m3": {
+            "title": "Density Kg M3",
+            "type": "number"
+          },
+          "estimated_from_shore_a": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated From Shore A"
+          },
+          "material_id": {
+            "format": "uuid",
+            "title": "Material Id",
+            "type": "string"
+          },
+          "model": {
+            "$ref": "#/components/schemas/MaterialModel"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinearElasticParameters"
+              },
+              {
+                "$ref": "#/components/schemas/NeoHookeParameters"
+              },
+              {
+                "$ref": "#/components/schemas/MooneyRivlinParameters"
+              }
+            ],
+            "title": "Parameters"
+          },
+          "predefined": {
+            "description": "Predefined materials cannot be changed or deleted (REQ-SI-037).",
+            "title": "Predefined",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "description": "Starts at 1 and grows by 1 with every change.",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "material_id",
+          "name",
+          "model",
+          "density_kg_m3",
+          "parameters",
+          "predefined",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "MaterialView",
+        "type": "object"
+      },
+      "MooneyRivlinParameters": {
+        "additionalProperties": false,
+        "properties": {
+          "bulk_modulus_mpa": {
+            "description": "Bulk modulus K in MPa.",
+            "exclusiveMinimum": 0.0,
+            "title": "Bulk Modulus Mpa",
+            "type": "number"
+          },
+          "c01_mpa": {
+            "description": "Coefficient C01 in MPa.",
+            "minimum": 0.0,
+            "title": "C01 Mpa",
+            "type": "number"
+          },
+          "c10_mpa": {
+            "description": "Coefficient C10 in MPa.",
+            "exclusiveMinimum": 0.0,
+            "title": "C10 Mpa",
+            "type": "number"
+          }
+        },
+        "required": [
+          "c10_mpa",
+          "c01_mpa",
+          "bulk_modulus_mpa"
+        ],
+        "title": "MooneyRivlinParameters",
+        "type": "object"
+      },
+      "NeoHookeParameters": {
+        "additionalProperties": false,
+        "properties": {
+          "bulk_modulus_mpa": {
+            "description": "Bulk modulus K in MPa.",
+            "exclusiveMinimum": 0.0,
+            "title": "Bulk Modulus Mpa",
+            "type": "number"
+          },
+          "c10_mpa": {
+            "description": "Coefficient C10 in MPa.",
+            "exclusiveMinimum": 0.0,
+            "title": "C10 Mpa",
+            "type": "number"
+          }
+        },
+        "required": [
+          "c10_mpa",
+          "bulk_modulus_mpa"
+        ],
+        "title": "NeoHookeParameters",
+        "type": "object"
+      },
       "PartUpdate": {
         "additionalProperties": false,
         "description": "Changes to a part. For now only the name (REQ-SI-022, REQ-SI-023).",
@@ -587,14 +963,13 @@
           "material": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/MaterialAssignment"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Material"
+            "description": "The assigned material, or null (REQ-SI-047)."
           },
           "max_mesh_size_mm": {
             "title": "Max Mesh Size Mm",
@@ -1069,7 +1444,7 @@
     }
   },
   "info": {
-    "description": "Health, authentication, jobs, and simulation input setup: setups, geometry upload and parts.",
+    "description": "Health, authentication, jobs, and simulation input setup: setups, geometry upload, parts and the material library.",
     "title": "FEBio Web Platform API",
     "version": "0.1.0"
   },
@@ -1578,6 +1953,573 @@
         "summary": "Get a job's status, timestamps and result or error",
         "tags": [
           "jobs"
+        ]
+      }
+    },
+    "/api/v1/materials": {
+      "get": {
+        "operationId": "listMaterials",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MaterialView"
+                  },
+                  "title": "Response Listmaterials",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The material library, predefined materials first (REQ-SI-030)",
+        "tags": [
+          "materials"
+        ]
+      },
+      "post": {
+        "operationId": "createMaterial",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaterialInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Create a user material (REQ-SI-033 to REQ-SI-035, REQ-SI-043)",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/materials/estimate-from-hardness": {
+      "post": {
+        "description": "Fixed formula (research R12). Nothing is stored.",
+        "operationId": "estimateNeoHookeFromHardness",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HardnessInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HardnessEstimate"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Estimate Neo-Hooke coefficients from Shore A hardness (REQ-SI-041, REQ-SI-042)",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/materials/{material_id}": {
+      "delete": {
+        "operationId": "deleteMaterial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Delete a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038)",
+        "tags": [
+          "materials"
+        ]
+      },
+      "get": {
+        "operationId": "getMaterial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "One material",
+        "tags": [
+          "materials"
+        ]
+      },
+      "put": {
+        "operationId": "updateMaterial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaterialInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Replace a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038)",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/materials/{material_id}/copy": {
+      "post": {
+        "operationId": "copyMaterial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Create an editable copy of any material (REQ-SI-036)",
+        "tags": [
+          "materials"
         ]
       }
     },
@@ -2201,6 +3143,201 @@
           }
         ],
         "summary": "Rename a part (REQ-SI-022, REQ-SI-023)",
+        "tags": [
+          "parts"
+        ]
+      }
+    },
+    "/api/v1/setups/{setup_id}/parts/{part_id}/material": {
+      "delete": {
+        "operationId": "removePartMaterial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "setup_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Setup Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Part Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Remove the material from a part (REQ-SI-046)",
+        "tags": [
+          "parts"
+        ]
+      },
+      "put": {
+        "description": "Sending the ID of the material the part already came from updates the copy to the current library values (REQ-SI-049).",
+        "operationId": "assignPartMaterial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "setup_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Setup Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Part Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaterialAssignmentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Assign a library material; stores a copy of its values (REQ-SI-045, REQ-SI-048)",
         "tags": [
           "parts"
         ]

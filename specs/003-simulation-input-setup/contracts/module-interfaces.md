@@ -50,7 +50,7 @@ discriminated check), so the same rules apply to the API and to internal callers
 
 | Name | Signature | Behaviour |
 |------|-----------|-----------|
-| `store_upload` | `(filename: str, stream: BinaryIO) -> GeometryView` | Checks extension, size (exact cap `MAX_UPLOAD_BYTES`) and signature while copying to storage; creates the row with status `processing`. The request body itself is capped earlier, see "Rules". Raises `UnsupportedFormat`, `ContentMismatch`, `FileTooLarge`, `EmptyFile`. Never parses CAD content. |
+| `store_upload` | `(filename: str, stream: BinaryIO, *, session: Session \| None = None) -> GeometryView` | Checks extension, size (exact cap `MAX_UPLOAD_BYTES`) and signature while copying to storage; creates the row with status `processing`. The request body itself is capped earlier, see "Rules". Raises `UnsupportedFormat`, `ContentMismatch`, `FileTooLarge`, `EmptyFile`. Never parses CAD content. With `session`, the row joins the caller's transaction (the upload does this, so the row and `setup.pending_geometry_id` are committed together); if that transaction fails, the caller removes the file with `delete_geometry`. |
 | `process_geometry` | `(geometry_id: UUID) -> GeometryView \| None` | Runs in a worker. Reads the file with the kernel and writes `preview.glb.tmp` without a lock; then locks the row, renames the preview, stores the bodies and sets `ready` in one transaction. Returns `None` and removes the folder if the row was deleted meanwhile. On failure sets `failed` with a readable message and raises `GeometryImportError`. Safe to call again on a `ready` geometry (returns it unchanged). |
 | `attach_job` | `(geometry_id: UUID, job_id: UUID) -> None` | Records the import job. |
 | `get_geometry` | `(geometry_id: UUID) -> GeometryView` | Includes bodies when `ready`. Raises `GeometryNotFound`. |
@@ -76,7 +76,7 @@ Internal structure (not importable from outside):
 
 | Name | Signature | Behaviour |
 |------|-----------|-----------|
-| `register_job_types` | `() -> None` | Registers `geometry_import` (max runtime 300 s). Called by `app/main.py` and `app/worker.py`; safe to call twice. |
+| `register_job_types` | `(settings: Settings \| None = None) -> None` | Registers `geometry_import` (max runtime 300 s). Called by `app/main.py` and `app/worker.py`; safe to call twice. |
 | `get_setup` | `(setup_id: UUID) -> SetupDetail` | Full view with parts, contacts, import state (derived as in data-model.md, "State transitions") and readiness. Raises `SetupNotFound`. |
 | `evaluate_readiness` | `(setup: SetupDetail) -> ReadinessReport` | Pure and deterministic (REQ-SI-085). The simulation feature calls `get_setup(...).readiness` before submitting a run. |
 | `router` | `APIRouter` | `/api/v1/setups…` |
@@ -111,3 +111,8 @@ Schemas (`simulation_setup.schemas`): `SetupSummary`, `SetupDetail`, `PartView`,
 - Migrations are added story by story as one chain: `0002_geometry`, `0003_setup`,
   `0004_material` (also seeds the predefined rows), `0005_loads`, `0006_contact`.
 - After the routers exist, `backend/openapi.json` is regenerated.
+- Two small additions to the jobs module's public surface (spec 001 `jobs-module.md` is
+  updated): `is_job_type_registered(name)`, so an owning module can register once, and the
+  keyword `settings` of `register_job_type`, so building the app needs no environment.
+- `geometry/internal/service.py` imports `cad_kernel` inside `process_geometry`, so the API
+  process never loads the CAD kernel.

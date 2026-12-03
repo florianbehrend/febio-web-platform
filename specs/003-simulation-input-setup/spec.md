@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-01
 
-**Status**: Draft
+**Status**: Approved (2026-12-03, pull request #11)
 
 **Input**: User description: "Simulation input setup: everything a product designer (not a simulation expert) must provide so that a model is ready for simulation. Builds on the backend foundation (spec 001) and frontend foundation (spec 002). Scope: geometry upload (STEP, IGES, Parasolid provided by Freudenberg) with content validation and a list of the parts found; a material library with predefined materials and user-created materials; assignment of one material to each part; interactions (contact pairs with a coefficient of friction); loads and boundary conditions (fixing parts, prescribing a movement, loads); a maximum mesh size per part; a deterministic readiness check that says whether a setup is ready for simulation and what is missing; all of it available through the documented REST API and through input screens, and persisted. Reference case: the Freudenberg O-ring seal example. Out of scope: generating the mesh, running the simulation, solver input generation and solver integration, result visualisation and reports, authentication, AI assistance, in-app CAD modelling, automatic use of symmetries."
 

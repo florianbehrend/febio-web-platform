@@ -32,7 +32,10 @@ backend/
     core/                    Shared base: config, logging, db, errors (imports no feature module)
     jobs/                    Job queue, job records, job types
     solver_adapter/          The only place that may call a solver
-    projects/ geometry/ simulation_setup/ results/   Reserved for later features
+    geometry/                Uploaded CAD files: validation, storage, import, preview
+    simulation_setup/        Setups and their parts; owns the geometry import job
+    materials/               Material library (spec 003, user story 2)
+    projects/ results/       Reserved for later features
   tests/{unit,integration,contract,architecture,e2e}/
 docs/adr/                    Architecture Decision Records
 specs/                       Specs, plans, tasks
@@ -44,6 +47,10 @@ specs/                       Specs, plans, tasks
   goes in `<module>/internal/`.
 - Never import another module's `internal`. Use its public surface.
 - Layers: `app` → feature modules → `core`. `core` never imports a feature module.
+- Among feature modules, `simulation_setup` may use `geometry`, `materials` and `jobs`
+  (public surface only). `geometry` and `materials` import no other feature module.
+- Only `febio_platform/geometry/internal/cad_kernel.py` may import `OCP` (the CAD kernel,
+  ADR-007).
 - **Adding a module**: create `febio_platform/<name>/__init__.py` with a docstring (purpose and
   public API), an empty `internal/__init__.py`, and a new `forbidden` contract in
   `backend/pyproject.toml` protecting `febio_platform.<name>.internal`. Add the module to the
@@ -70,6 +77,10 @@ specs/                       Specs, plans, tasks
   `jobs/internal/celery_app.py` without a new ADR. Never write `async def` Celery tasks.
 - Every schema change needs an Alembic migration in `backend/migrations/versions/`.
 - Errors are RFC 9457 Problem Details: raise `core.errors.ProblemError(status, title, detail)`.
+- Uploaded files are untrusted: never parse them in a request, never build a path from a
+  user-supplied name; use `geometry.store_upload`.
+- Every service function that changes a setup locks the setup row first
+  (`SELECT … FOR UPDATE`; spec 003 data-model.md, "Concurrency and consistency").
 - API paths live under `/api/v1`. After changing the API, regenerate the description:
   `uv run python -m febio_platform.app.export_openapi > openapi.json` (CI checks it).
 - Configuration comes only from environment variables via `core.config.Settings`. Add new
@@ -157,4 +168,7 @@ review, not on every push. To get another review after new commits, add the labe
 [ADR-003](docs/adr/ADR-003-database-and-data-access.md) PostgreSQL, SQLAlchemy, Alembic ·
 [ADR-004](docs/adr/ADR-004-structured-logging.md) structlog ·
 [ADR-005](docs/adr/ADR-005-python-toolchain-and-quality-gates.md) uv, Ruff, mypy, pytest, gitleaks ·
-[ADR-006](docs/adr/ADR-006-module-boundary-enforcement.md) import-linter + Ruff boundaries
+[ADR-006](docs/adr/ADR-006-module-boundary-enforcement.md) import-linter + Ruff boundaries ·
+[ADR-007](docs/adr/ADR-007-cad-kernel.md) Open CASCADE via cadquery-ocp ·
+[ADR-008](docs/adr/ADR-008-3d-viewer.md) three.js viewer ·
+[ADR-009](docs/adr/ADR-009-frontend-api-access.md) same-origin API access with generated types

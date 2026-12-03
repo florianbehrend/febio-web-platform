@@ -1,10 +1,34 @@
-"""Simulation setup: materials, boundary conditions and solver options for a geometry, validated
-before a run.
+"""Simulation setup: what a designer enters so that a model is ready for simulation (spec 003).
 
-Planned public API (later feature): create and validate a setup; turn a setup into a solver
-input via the solver adapter.
+Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``):
 
-No behaviour in this feature (spec 001, REQ-BF-050): this package only reserves the module and
-its boundary. Public code goes in this package's `__init__.py`, `schemas.py` and `router.py`;
-everything else goes in `internal/`, which other modules must not import (ADR-006).
+- :func:`get_setup` returns the full view of a setup (parts, import state, readiness);
+- :func:`evaluate_readiness` is the deterministic readiness check;
+- :func:`register_job_types` registers the ``geometry_import`` job; the composition root
+  calls it in the API and in the worker;
+- ``router`` serves ``/api/v1/setups…``; ``UPLOAD_PATH_PATTERN`` and
+  :func:`upload_too_large_detail` let the composition root limit the upload's request body.
+
+Uses ``geometry`` and ``jobs`` through their public surface only. Everything in ``internal/``
+is private (ADR-006).
 """
+
+from febio_platform.simulation_setup.internal.errors import SetupNotFound
+from febio_platform.simulation_setup.internal.import_job import register_job_types
+from febio_platform.simulation_setup.internal.readiness import evaluate_readiness
+from febio_platform.simulation_setup.internal.service import get_setup
+from febio_platform.simulation_setup.router import (
+    UPLOAD_PATH_PATTERN,
+    router,
+    upload_too_large_detail,
+)
+
+__all__ = [
+    "UPLOAD_PATH_PATTERN",
+    "SetupNotFound",
+    "evaluate_readiness",
+    "get_setup",
+    "register_job_types",
+    "router",
+    "upload_too_large_detail",
+]

@@ -89,6 +89,8 @@ def test_req_dp_020_images_kept_and_pruned(deploy: dict[str, Any]) -> None:
         "febio-frontend",
     }
     assert all(int(step["with"]["min-versions-to-keep"]) == 2 for step in prune)
+    # A failed clean-up must be visible, or the package quota fills up unnoticed.
+    assert not any(step.get("continue-on-error") for step in prune)
 
 
 def test_req_dp_041_backup_schedule(backup: dict[str, Any]) -> None:

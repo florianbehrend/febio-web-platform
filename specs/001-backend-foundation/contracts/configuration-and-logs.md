@@ -49,8 +49,8 @@ The session and sign-in variables from spec 004 are validated too: all integers 
 On the staging VM, `deploy/compose.prod.yaml` forces `SESSION_COOKIE_SECURE=true` and
 `DUMMY_JOBS_ENABLED=false` whatever `.env` says (REQ-DP-005). The deployment workflows read the
 GitHub Environment `staging`: secrets `STAGING_SSH_KEY` (private key of the VM's `deploy`
-user) and `STAGING_SSH_KNOWN_HOSTS`, variables `STAGING_HOST` (VM address) and `STAGING_URL`
-(host name without scheme). See `specs/005-staging-deployment/contracts/deployment.md`.
+user) and `STAGING_SSH_KNOWN_HOSTS`; repository variables `STAGING_HOST` (VM address) and
+`STAGING_URL` (host name without scheme), which also switch the workflows on. See `specs/005-staging-deployment/contracts/deployment.md`.
 
 ## Log format
 

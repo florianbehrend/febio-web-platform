@@ -78,7 +78,7 @@ The platform runs on one Google Cloud VM (europe-west3) behind Caddy for HTTPS
 
 | What | Where / how |
 | ---- | ----------- |
-| Address | `https://<STAGING_URL>` (GitHub → Settings → Environments → `staging`) |
+| Address | `https://<STAGING_URL>` (GitHub → Settings → Secrets and variables → Actions → Variables) |
 | Runs until | 2027-03-03 at the latest (Google Cloud Free Trial; **never upgrade it to a paid account**) |
 | Deployed structure | `compose.yaml` + [`deploy/compose.prod.yaml`](deploy/compose.prod.yaml) + Caddy ([`deploy/Caddyfile`](deploy/Caddyfile)): the same services as locally; only Caddy (80/443) is reachable |
 | Deploy | automatic on every merge to `main`, or Actions → **Deploy staging** → *Run workflow* (optionally with a commit, tag or branch). Migrations run before the new version starts. |

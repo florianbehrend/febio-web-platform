@@ -300,7 +300,7 @@ creates a user account with the account command; the repository's secret scan fi
   is completed by a team member who did not write the instructions, in under 1 hour.
 - **SC-005**: An outage of the instance is reported to the team within 30 minutes.
 - **SC-006**: The deployment costs the team nothing: no charge on any personal payment card
-  until the end of the course (2027-02-03).
+  until the trial ends (2027-03-03 at the latest).
 
 ## Assumptions
 

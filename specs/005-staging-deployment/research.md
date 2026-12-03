@@ -107,8 +107,9 @@ a private repository and cannot be made private again).
 - **Concurrency**: `group: deploy-staging`, `cancel-in-progress: false`, so a second
   deployment waits (REQ-DP-034).
 - **Environment**: GitHub Environment `staging` holds the secrets `STAGING_SSH_KEY` (private
-  key of the `deploy` user on the VM), `STAGING_SSH_KNOWN_HOSTS`, and the variables
-  `STAGING_HOST` and `STAGING_URL`.
+  key of the `deploy` user on the VM) and `STAGING_SSH_KNOWN_HOSTS`. `STAGING_HOST` and
+  `STAGING_URL` are repository variables, because the job-level `if` that skips the workflow
+  until the VM exists cannot read environment variables.
 - **Steps**: build and push (R4) → copy `compose.yaml`, `deploy/compose.prod.yaml` and
   `deploy/Caddyfile` with `scp` to `/opt/febio/` → run `deploy/scripts/deploy.sh <tag>` over
   SSH → smoke test over HTTPS (R6) → prune package versions.
@@ -253,7 +254,8 @@ another host, and not consistent without stopping the services anyway).
 | `BACKUP_BUCKET` | VM `.env`, `backup.sh` | — | no | Cloud Storage bucket for backups |
 
 GitHub Environment `staging`: secrets `STAGING_SSH_KEY`, `STAGING_SSH_KNOWN_HOSTS`;
-variables `STAGING_HOST`, `STAGING_URL`. All go into `.env.example` (commented, production
+repository variables `STAGING_HOST`, `STAGING_URL` (a job-level `if` cannot read environment
+variables, review of PR #32). All go into `.env.example` (commented, production
 section) and `specs/001-backend-foundation/contracts/configuration-and-logs.md` (REQ-DP-071).
 
 ## R12. VM set-up (one-time, by the project owner)

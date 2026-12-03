@@ -30,3 +30,16 @@ def test_req_dp_034_deploy_backup_and_restore_exclude_each_other() -> None:
     for name in ("deploy.sh", "backup.sh", "restore.sh"):
         assert re.search(r"^flock 9$", _text(name), re.M), name
         assert "9>" in _text(name), name
+
+
+def test_req_dp_044_restore_migrates_before_starting_the_application() -> None:
+    script = _text("restore.sh")
+    migrate = script.index("run --rm --no-deps migrate")
+    start = script.index("up --detach --wait --no-deps api worker scheduler")
+    assert migrate < start
+
+
+def test_req_dp_044_failed_restore_leaves_the_application_stopped() -> None:
+    finish = _text("restore.sh").split("finish() {", 1)[1].split("\n}", 1)[0]
+    commands = [line.strip() for line in finish.splitlines()]
+    assert not any(line.startswith("docker compose") for line in commands)

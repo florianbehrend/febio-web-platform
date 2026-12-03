@@ -45,7 +45,7 @@ time. `deploy.sh` writes `DEPLOYED_TAG` (`IMAGE_TAG=sha-<commit>`); `backup.sh` 
 | --- | --- | --- | --- |
 | `deploy.sh <image-tag>` | registry token on stdin; `.env` | `docker login ghcr.io` → `pull` → `up -d --wait --remove-orphans` → `docker logout` → write `DEPLOYED_COMMIT` → prune images unused for 7 days | 0 if all services are healthy; non-zero if pull, migration or health wait fails |
 | `backup.sh` | `.env` (`BACKUP_BUCKET`) | stop `api`, `worker`, `scheduler` → `pg_dump` + `tar filedata` → start them (always, via `trap`) → upload to `gs://$BACKUP_BUCKET/backups/<timestamp>/` | 0 if uploaded; non-zero otherwise |
-| `restore.sh <timestamp>` | `.env`, backup in the bucket (or `--from <dir>` for a local copy) | download → stop `api`, `worker`, `scheduler` → `pg_restore --clean --if-exists` → replace `filedata` contents → `up -d --wait` | 0 if the stack is healthy afterwards |
+| `restore.sh <timestamp>` | `.env`, backup in the bucket (or `--from <dir>` for a local copy) | download → stop `api`, `worker`, `scheduler` → `pg_restore --clean --if-exists` → replace `filedata` contents → `run --rm migrate` → `up -d --wait` | 0 if the stack is healthy afterwards; on failure the application services stay stopped |
 
 ## Workflows
 
@@ -57,8 +57,8 @@ time. `deploy.sh` writes `DEPLOYED_TAG` (`IMAGE_TAG=sha-<commit>`); `backup.sh` 
 | Concurrency | `group: deploy-staging`, `cancel-in-progress: false` |
 | Environment | `staging` (URL shown in the run = `vars.STAGING_URL`) |
 | Permissions | `contents: read`, `packages: write` |
-| Secrets | `STAGING_SSH_KEY`, `STAGING_SSH_KNOWN_HOSTS` |
-| Variables | `STAGING_HOST`, `STAGING_URL` |
+| Secrets (environment `staging`) | `STAGING_SSH_KEY`, `STAGING_SSH_KNOWN_HOSTS` |
+| Variables (repository) | `STAGING_HOST`, `STAGING_URL`; repository level because the job's `if` is evaluated before environment variables are available |
 | Success means | images pushed, `deploy.sh` exited 0, `https://<STAGING_URL>/api/v1/health` returned 200 within 5 minutes with a valid certificate, HTTP redirected to HTTPS, ports 8000/4200/5432/6379 closed from outside |
 
 ### `backup-staging.yml`

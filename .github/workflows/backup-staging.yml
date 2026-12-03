@@ -22,8 +22,9 @@ permissions:
 jobs:
   backup:
     name: Back up database and files
-    # Skipped until the project owner has set up the VM and the "staging" environment
-    # (specs/005-staging-deployment/quickstart.md, S8-S9).
+    # Skipped until the project owner has set up the VM (quickstart S8-S9). STAGING_HOST is a
+    # repository variable: a job-level `if` is evaluated before the environment's variables
+    # are available.
     if: vars.STAGING_HOST != ''
     runs-on: ubuntu-latest
     environment: staging

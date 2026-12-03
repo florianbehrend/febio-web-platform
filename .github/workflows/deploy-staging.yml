@@ -1,7 +1,9 @@
 # Build the images and deploy them to the staging VM (spec 005, research R4-R6; ADR-012).
 # Runs on every merge to main and by hand ("Run workflow", optionally with a commit, tag or
-# branch). Secrets and variables live in the GitHub Environment "staging"
-# (specs/005-staging-deployment/contracts/deployment.md).
+# branch). The SSH secrets live in the GitHub Environment "staging"; STAGING_HOST and
+# STAGING_URL are repository variables (specs/005-staging-deployment/contracts/deployment.md).
+# If removing old image versions fails, the run fails, so the package quota does not fill up
+# unnoticed; the deployment itself has finished by then.
 name: Deploy staging
 
 on:
@@ -27,8 +29,9 @@ permissions:
 jobs:
   deploy:
     name: Build and deploy to staging
-    # Skipped until the project owner has set up the VM and the "staging" environment
-    # (specs/005-staging-deployment/quickstart.md, S8-S9).
+    # Skipped until the project owner has set up the VM (quickstart S8-S9). STAGING_HOST is a
+    # repository variable: a job-level `if` is evaluated before the environment's variables
+    # are available.
     if: vars.STAGING_HOST != ''
     runs-on: ubuntu-latest
     environment:
@@ -141,7 +144,6 @@ jobs:
       # Keep the running and the previous version only (ADR-012: 2 GB package quota).
       - name: Keep two backend image versions
         uses: actions/delete-package-versions@v5
-        continue-on-error: true
         with:
           package-name: febio-backend
           package-type: container
@@ -149,7 +151,6 @@ jobs:
 
       - name: Keep two frontend image versions
         uses: actions/delete-package-versions@v5
-        continue-on-error: true
         with:
           package-name: febio-frontend
           package-type: container

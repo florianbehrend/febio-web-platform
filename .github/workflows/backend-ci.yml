@@ -36,6 +36,9 @@ jobs:
               - 'backend/**'
               - 'compose.yaml'
               - '.env.example'
+              # The e2e job signs in through the frontend proxy (test_client_address.py).
+              - 'frontend/nginx.conf'
+              - 'frontend/Dockerfile'
               # Read by backend tests outside backend/: the API contract (test_openapi_contract.py)
               # and the .env ignore rule (test_repo_hygiene.py).
               - '.gitignore'

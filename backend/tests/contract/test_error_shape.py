@@ -19,8 +19,8 @@ def _assert_problem(response_json: dict[str, object], status: int) -> None:
     assert response_json["status"] == status
 
 
-def test_req_bf_004_validation_error_lists_fields(client: TestClient) -> None:
-    response = client.post("/api/v1/jobs/dummy", json={"duration_seconds": -1})
+def test_req_bf_004_validation_error_lists_fields(authenticated_client: TestClient) -> None:
+    response = authenticated_client.post("/api/v1/jobs/dummy", json={"duration_seconds": -1})
     assert response.status_code == 422
     assert response.headers["content-type"].startswith("application/problem+json")
     body = response.json()
@@ -30,40 +30,40 @@ def test_req_bf_004_validation_error_lists_fields(client: TestClient) -> None:
 
 
 def test_req_bf_005_unknown_job_is_404_problem(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    authenticated_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def missing(job_id: uuid.UUID) -> None:
         raise JobNotFound(str(job_id))
 
     monkeypatch.setattr(ROUTER_MODULE, "get_job", missing)
-    response = client.get(f"/api/v1/jobs/{uuid.uuid4()}")
+    response = authenticated_client.get(f"/api/v1/jobs/{uuid.uuid4()}")
     assert response.status_code == 404
     assert response.headers["content-type"].startswith("application/problem+json")
     _assert_problem(response.json(), 404)
 
 
-def test_req_bf_005_malformed_job_id_is_404_problem(client: TestClient) -> None:
+def test_req_bf_005_malformed_job_id_is_404_problem(authenticated_client: TestClient) -> None:
     # A non-UUID can never be a job, so the path does not exist (see router.py).
-    response = client.get("/api/v1/jobs/not-a-uuid")
+    response = authenticated_client.get("/api/v1/jobs/not-a-uuid")
     assert response.status_code == 404
     _assert_problem(response.json(), 404)
 
 
 def test_req_bf_005_queue_unavailable_is_503_problem(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    authenticated_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def down(*_args: object) -> None:
         raise QueueUnavailable("down")
 
     monkeypatch.setattr(ROUTER_MODULE, "submit_job", down)
-    response = client.post("/api/v1/jobs/dummy", json={})
+    response = authenticated_client.post("/api/v1/jobs/dummy", json={})
     assert response.status_code == 503
     assert response.headers["content-type"].startswith("application/problem+json")
     _assert_problem(response.json(), 503)
 
 
-def test_req_bf_005_unknown_route_is_404_problem(client: TestClient) -> None:
-    response = client.get("/api/v1/nope")
+def test_req_bf_005_unknown_route_is_404_problem(authenticated_client: TestClient) -> None:
+    response = authenticated_client.get("/api/v1/nope")
     assert response.status_code == 404
     _assert_problem(response.json(), 404)
 

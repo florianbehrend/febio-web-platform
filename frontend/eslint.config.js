@@ -6,7 +6,17 @@ const angular = require('angular-eslint');
 const prettier = require('eslint-config-prettier/flat');
 
 module.exports = defineConfig([
-  { ignores: ['dist/', 'coverage/', '.angular/', 'playwright-report/', 'test-results/'] },
+  {
+    ignores: [
+      'dist/',
+      'coverage/',
+      '.angular/',
+      'playwright-report/',
+      'test-results/',
+      // Generated from backend/openapi.json by `npm run api:generate` (ADR-009).
+      'src/app/core/api/schema.d.ts',
+    ],
+  },
   {
     files: ['**/*.ts'],
     extends: [

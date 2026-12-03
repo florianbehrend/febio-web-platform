@@ -46,6 +46,37 @@ module.exports = defineConfig([
     },
   },
   {
+    // REQ-SI-091, ADR-009: only the API layer talks to the backend. Everything else uses
+    // ApiClient, so paths and types stay in one place. Tests may name paths to check them.
+    files: ['src/app/**/*.ts'],
+    ignores: ['src/app/core/api/**', '**/*.spec.ts', 'src/app/**/testing/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@angular/common/http',
+              importNames: ['HttpClient'],
+              message: 'Use ApiClient from src/app/core/api instead of HttpClient (ADR-009).',
+            },
+          ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Literal[value=/^\\/api\\//]',
+          message: 'API paths belong in src/app/core/api (ADR-009).',
+        },
+        {
+          selector: 'TemplateElement[value.raw=/^\\/api\\//]',
+          message: 'API paths belong in src/app/core/api (ADR-009).',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.html'],
     extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
     rules: {},

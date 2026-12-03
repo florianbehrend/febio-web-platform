@@ -1,6 +1,7 @@
-import { Routes } from '@angular/router';
+import { Routes, UrlSegment } from '@angular/router';
 import { authGuard } from './core/auth/auth.guard';
 import { guestGuard } from './core/auth/guest.guard';
+import { isSetupStep } from './features/setups/steps';
 
 // Every route except /sign-in needs a session (REQ-AU-030), including not-found, so an
 // unknown URL opened while signed out shows sign-in first.
@@ -20,10 +21,35 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./pages/change-password/change-password').then((m) => m.ChangePassword),
   },
+  // Spec 003 contracts/ui-screens.md: the start page is the setup list.
+  { path: '', pathMatch: 'full', redirectTo: 'setups' },
   {
-    // TEMPORARY: theme demo until real pages are specified.
-    path: '',
-    title: 'FEBio Web Platform',
+    path: 'setups',
+    title: 'Setups · FEBio Web Platform',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/setups/setup-list/setup-list').then((m) => m.SetupList),
+  },
+  { path: 'setups/:setupId', pathMatch: 'full', redirectTo: 'setups/:setupId/geometry' },
+  {
+    // An unknown step falls through to the not-found view (REQ-SI-094).
+    path: 'setups/:setupId/:step',
+    title: 'Setup · FEBio Web Platform',
+    canMatch: [(_route: unknown, segments: UrlSegment[]) => isSetupStep(segments[2]?.path)],
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/setups/setup-workspace/setup-workspace').then((m) => m.SetupWorkspace),
+  },
+  {
+    path: 'materials',
+    title: 'Materials · FEBio Web Platform',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/materials/material-library').then((m) => m.MaterialLibrary),
+  },
+  {
+    // TEMPORARY: theme demo from spec 002, kept for the design checks.
+    path: 'theme-demo',
+    title: 'Theme demo · FEBio Web Platform',
     canActivate: [authGuard],
     loadComponent: () => import('./pages/theme-demo/theme-demo').then((m) => m.ThemeDemo),
   },

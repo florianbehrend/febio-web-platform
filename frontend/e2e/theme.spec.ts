@@ -8,25 +8,25 @@ test.beforeEach(async ({ page }) => {
 test.describe('US1: comfortable theme out of the box', () => {
   test('REQ-FE-001: dark OS -> dark theme', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto('/');
+    await page.goto('/theme-demo');
     expect(await shownTheme(page)).toBe('dark');
   });
 
   test('REQ-FE-001: light OS -> light theme', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto('/');
+    await page.goto('/theme-demo');
     expect(await shownTheme(page)).toBe('light');
   });
 
   test('REQ-FE-008: no OS preference -> light theme', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'no-preference' });
-    await page.goto('/');
+    await page.goto('/theme-demo');
     expect(await shownTheme(page)).toBe('light');
   });
 
   test('REQ-FE-002: follows an OS change without reload', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto('/');
+    await page.goto('/theme-demo');
     await page.evaluate(() => ((window as unknown as { marker: number }).marker = 1));
     await page.emulateMedia({ colorScheme: 'dark' });
     expect(await shownTheme(page)).toBe('dark');
@@ -39,7 +39,7 @@ test.describe('US2: choose and keep a theme', () => {
     page,
   }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto('/');
+    await page.goto('/theme-demo');
     const group = page.getByRole('radiogroup', { name: 'Colour theme' });
     await expect(group.getByRole('radio')).toHaveText([/Light/, /Dark/, /System/]);
     await expect(group.getByRole('radio', { name: 'System' })).toBeChecked();
@@ -73,7 +73,7 @@ test.describe('US2: choose and keep a theme', () => {
         }
       }).observe(document, { childList: true, subtree: true });
     });
-    await page.goto('/');
+    await page.goto('/theme-demo');
     const classAtBody = await page.evaluate(
       () => (window as unknown as { classAtBody?: string }).classAtBody,
     );
@@ -84,7 +84,7 @@ test.describe('US2: choose and keep a theme', () => {
   test('REQ-FE-007: invalid saved value falls back to System', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await presetPreference(page, 'purple');
-    await page.goto('/');
+    await page.goto('/theme-demo');
     expect(await shownTheme(page)).toBe('dark');
     await expect(page.getByRole('radio', { name: 'System' })).toBeChecked();
   });

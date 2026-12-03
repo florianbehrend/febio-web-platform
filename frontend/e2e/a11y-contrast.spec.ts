@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { presetPreference, shownTheme, stubSignedIn } from './helpers';
 
-const routes = ['/', '/does/not/exist'];
+const routes = ['/theme-demo', '/does/not/exist'];
 const themes = ['light', 'dark'] as const;
 
 test.beforeEach(async ({ page }) => {

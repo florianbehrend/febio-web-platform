@@ -1,0 +1,104 @@
+@switch (store.loadState()) {
+  @case ('loading') {
+    <mat-progress-bar mode="indeterminate" aria-label="Loading the setup" />
+  }
+  @case ('not-found') {
+    <app-not-found />
+  }
+  @case ('error') {
+    <p class="load-error" role="alert">
+      The setup could not be loaded.
+      <button mat-button type="button" (click)="store.refresh()">Try again</button>
+    </p>
+  }
+  @case ('loaded') {
+    @if (store.setup(); as setup) {
+      <header class="head">
+        <div class="title">
+          <h1>{{ setup.name }}</h1>
+          <button mat-icon-button type="button" aria-label="Rename setup" (click)="rename()">
+            <mat-icon aria-hidden="true">edit</mat-icon>
+          </button>
+        </div>
+        @if (store.partsEnabled()) {
+          <a
+            class="chip"
+            [class.ready]="setup.readiness.ready"
+            [routerLink]="['/setups', setup.setup_id, 'readiness']"
+          >
+            <mat-icon aria-hidden="true">{{
+              setup.readiness.ready ? 'check_circle' : 'pending'
+            }}</mat-icon>
+            {{ setup.readiness.ready ? 'Ready' : toFix() + ' to fix' }}
+          </a>
+        }
+      </header>
+
+      <nav aria-label="Steps">
+        <ol class="steps">
+          @for (item of steps; track item.id) {
+            <li>
+              @if (item.id === 'geometry' || store.partsEnabled()) {
+                <a
+                  [routerLink]="['/setups', setup.setup_id, item.id]"
+                  routerLinkActive="current"
+                  ariaCurrentWhenActive="step"
+                  >{{ item.label }}</a
+                >
+              } @else {
+                <span aria-disabled="true">{{ item.label }}</span>
+              }
+            </li>
+          }
+        </ol>
+      </nav>
+
+      <div class="columns">
+        <div class="panel">
+          @if (step() === 'geometry') {
+            <app-geometry-step />
+          } @else {
+            <app-step-placeholder [title]="stepLabel()" />
+          }
+
+          <section class="parts">
+            <h2 id="parts-heading">Parts</h2>
+            @if (store.parts().length) {
+              <ul role="listbox" aria-labelledby="parts-heading">
+                @for (part of store.parts(); track part.part_id; let index = $index) {
+                  <li
+                    #row
+                    role="option"
+                    [attr.aria-selected]="part.part_id === store.selectedPartId()"
+                    [attr.tabindex]="part.part_id === tabStop() ? 0 : -1"
+                    (click)="store.select(part.part_id)"
+                    (keydown)="rowKey($event, index)"
+                  >
+                    <span class="part-name">{{ part.name }}</span>
+                    <span class="part-size">
+                      {{ part.dimensions_mm.x | number: '1.0-2' }} ×
+                      {{ part.dimensions_mm.y | number: '1.0-2' }} ×
+                      {{ part.dimensions_mm.z | number: '1.0-2' }} mm
+                    </span>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="hint">
+                The parts of the geometry are listed here once a file has been processed.
+              </p>
+            }
+          </section>
+        </div>
+
+        <app-model-viewer
+          class="preview"
+          [geometryId]="setup.geometry?.geometry_id ?? null"
+          [parts]="store.parts()"
+          [selectedBodyId]="store.selectedBodyId()"
+          (bodyPicked)="picked($event)"
+        />
+      </div>
+    }
+  }
+}

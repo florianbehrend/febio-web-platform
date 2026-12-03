@@ -257,18 +257,110 @@ describe('MaterialDialog', () => {
     expect(control('bulk_modulus_mpa').value).toBe('81.6');
     expect(control('c10_mpa').disabled).toBe(false);
 
-    await type('c10_mpa', '0.45');
     await type('name', 'Soft rubber');
     await type('density_kg_m3', '1400');
+    expect(overlay().querySelector('.note')).toBeNull();
     await save();
     const saved = await sent(URL);
     expect(saved.request.body).toEqual({
       name: 'Soft rubber',
       model: 'neo_hooke',
       density_kg_m3: 1400,
-      parameters: { c10_mpa: 0.45, bulk_modulus_mpa: 81.6 },
+      parameters: { c10_mpa: 0.409, bulk_modulus_mpa: 81.6 },
       estimated_from_shore_a: 50,
     });
+    saved.flush(NBR, { status: 201, statusText: 'Created' });
+    await settle();
+  });
+
+  async function estimateFrom50() {
+    await choose('neo_hooke');
+    await toggleHardness();
+    await type('shore_a', '50');
+    (await sent(ESTIMATE_URL)).flush({
+      shore_a: 50,
+      youngs_modulus_mpa: 2.46,
+      c10_mpa: 0.409,
+      bulk_modulus_mpa: 81.6,
+    });
+    await settle();
+  }
+
+  for (const [field, value] of [
+    ['c10_mpa', '0.45'],
+    ['bulk_modulus_mpa', '90'],
+  ]) {
+    it(`REQ-SI-043: a material whose ${field} was changed by hand is not stored as estimated`, async () => {
+      await open();
+      await estimateFrom50();
+      await type('name', 'Soft rubber');
+      await type('density_kg_m3', '1400');
+      await type(field, value);
+      expect(overlay().querySelector('.note')?.textContent).toContain('changed by hand');
+      await save();
+      const saved = await sent(URL);
+      expect(saved.request.body.parameters[field]).toBe(Number(value));
+      expect(saved.request.body.estimated_from_shore_a).toBeNull();
+      saved.flush(NBR, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+  }
+
+  it('REQ-SI-043: typing the estimated value back keeps the hardness', async () => {
+    await open();
+    await estimateFrom50();
+    await type('name', 'Soft rubber');
+    await type('density_kg_m3', '1400');
+    await type('c10_mpa', '0.45');
+    await type('c10_mpa', '0.409');
+    expect(overlay().querySelector('.note')).toBeNull();
+    await save();
+    const saved = await sent(URL);
+    expect(saved.request.body.estimated_from_shore_a).toBe(50);
+    saved.flush(NBR, { status: 201, statusText: 'Created' });
+    await settle();
+  });
+
+  it('REQ-SI-043: an estimated material keeps its hardness when only its name changes, and loses it with its coefficients', async () => {
+    const estimated = { ...NBR, estimated_from_shore_a: 70 };
+    await open(estimated);
+    await type('name', 'NBR 70, batch 2');
+    await save();
+    let request = await sent(`${URL}/${NBR.material_id}`);
+    expect(request.request.body.estimated_from_shore_a).toBe(70);
+    request.flush(estimated);
+    await settle();
+
+    await open(estimated);
+    await type('c10_mpa', '1.1');
+    expect(overlay().querySelector('.note')?.textContent).toContain('changed by hand');
+    await save();
+    request = await sent(`${URL}/${NBR.material_id}`);
+    expect(request.request.body.estimated_from_shore_a).toBeNull();
+    request.flush(NBR);
+    await settle();
+  });
+
+  it('REQ-SI-043: a hardness whose estimate failed is not stored', async () => {
+    await open();
+    await choose('neo_hooke');
+    await toggleHardness();
+    await type('shore_a', '50');
+    (await sent(ESTIMATE_URL)).flush(null, { status: 500, statusText: 'Error' });
+    await settle();
+    expect(control('c10_mpa').value).toBe('');
+    expect(field('shore_a')).toContain('Try again');
+    await type('name', 'Rubber');
+    await type('density_kg_m3', '1400');
+    await type('c10_mpa', '0.5');
+    await type('bulk_modulus_mpa', '100');
+    await save();
+    http.expectNone(URL); // the hardness field still shows the failure
+
+    await toggleHardness(); // enter the coefficients without a hardness instead
+    await save();
+    const saved = await sent(URL);
+    expect(saved.request.body.estimated_from_shore_a).toBeNull();
     saved.flush(NBR, { status: 201, statusText: 'Created' });
     await settle();
   });

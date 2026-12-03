@@ -2,6 +2,51 @@ import { Page } from '@playwright/test';
 
 export const STORAGE_KEY = 'febio.theme-preference';
 
+export const SESSION_URL = '**/api/v1/auth/session';
+
+export interface StubAccount {
+  sign_in_name: string;
+  display_name: string;
+}
+
+export const ANNA: StubAccount = { sign_in_name: 'anna@example.com', display_name: 'Anna Example' };
+
+/** A `SessionView` body as the backend returns it. */
+export function sessionBody(account: StubAccount = ANNA) {
+  return {
+    account,
+    expires_at: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
+    idle_timeout_seconds: 28800,
+  };
+}
+
+/** A Problem Details response for `route.fulfill`. */
+export function problem(status: number, title: string, detail?: string) {
+  return {
+    status,
+    contentType: 'application/problem+json',
+    body: JSON.stringify({ type: 'about:blank', title, status, detail }),
+  };
+}
+
+/** Answers `GET /api/v1/auth/session` with 200, so guarded pages open (REQ-AU-030). */
+export async function stubSignedIn(page: Page, account: StubAccount = ANNA): Promise<void> {
+  await page.route(SESSION_URL, (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: sessionBody(account) })
+      : route.fallback(),
+  );
+}
+
+/** Answers `GET /api/v1/auth/session` with 401, so guarded pages show sign-in. */
+export async function stubSignedOut(page: Page): Promise<void> {
+  await page.route(SESSION_URL, (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill(problem(401, 'Not authenticated', 'Sign in to use this endpoint.'))
+      : route.fallback(),
+  );
+}
+
 /** Saves a theme preference before any page script runs. */
 export async function presetPreference(page: Page, value: string): Promise<void> {
   await page.addInitScript(

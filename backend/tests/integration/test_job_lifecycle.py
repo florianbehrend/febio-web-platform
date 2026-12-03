@@ -11,19 +11,18 @@ from fastapi.testclient import TestClient
 from kombu.exceptions import OperationalError
 from sqlalchemy import func, select
 
-from febio_platform.app.main import create_app
 from febio_platform.core.db import session_scope
 from febio_platform.jobs import celery_app
 from febio_platform.jobs.internal import dummy, service
 from febio_platform.jobs.internal.models import Job
-from tests.conftest import make_settings
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("clean_db")]
 
 
 @pytest.fixture
-def client() -> TestClient:
-    return TestClient(create_app(make_settings()))
+def client(signed_in_client: TestClient) -> TestClient:
+    """Job endpoints require sign-in (REQ-AU-010)."""
+    return signed_in_client
 
 
 @pytest.fixture

@@ -39,6 +39,12 @@ PART_ID = uuid.uuid4()
 PROBLEM = "application/problem+json"
 
 
+@pytest.fixture
+def client(authenticated_client: TestClient) -> TestClient:
+    """The setup routes need a session (spec 004, REQ-AU-011)."""
+    return authenticated_client
+
+
 def _detail(with_geometry: bool = False) -> SetupDetail:
     info = None
     if with_geometry:

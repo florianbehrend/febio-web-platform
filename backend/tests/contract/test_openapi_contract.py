@@ -162,4 +162,6 @@ def test_req_si_092_validation_errors_list_each_field(generated: dict[str, Any])
     for path, method in (("/api/v1/setups", "post"), ("/api/v1/setups/{setup_id}", "patch")):
         response = generated["paths"][path][method]["responses"]["422"]
         schema = response["content"]["application/problem+json"]["schema"]
+        if "$ref" in schema:
+            schema = generated["components"]["schemas"][schema["$ref"].rsplit("/", 1)[-1]]
         assert "errors" in schema["properties"]

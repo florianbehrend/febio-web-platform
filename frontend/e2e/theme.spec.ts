@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { STORAGE_KEY, presetPreference, shownTheme } from './helpers';
+import { STORAGE_KEY, presetPreference, shownTheme, stubSignedIn } from './helpers';
+
+test.beforeEach(async ({ page }) => {
+  await stubSignedIn(page);
+});
 
 test.describe('US1: comfortable theme out of the box', () => {
   test('REQ-FE-001: dark OS -> dark theme', async ({ page }) => {

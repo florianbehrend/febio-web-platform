@@ -1,0 +1,64 @@
+<section class="sign-in">
+  <mat-card appearance="outlined" class="card">
+    <div class="progress">
+      @if (busy()) {
+        <mat-progress-bar mode="indeterminate" aria-label="Signing in" />
+      }
+    </div>
+    <mat-card-content>
+      <h1>Sign in</h1>
+      <p class="intro">
+        Use the sign-in name and password you received for the FEBio Web Platform.
+      </p>
+
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <mat-form-field appearance="outline" hideRequiredMarker>
+          <mat-label>Sign-in name</mat-label>
+          <input
+            matInput
+            formControlName="signInName"
+            autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
+            maxlength="254"
+            required
+          />
+          @if (form.controls.signInName.hasError('required')) {
+            <mat-error>Enter your sign-in name.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" hideRequiredMarker>
+          <mat-label>Password</mat-label>
+          <input
+            matInput
+            formControlName="password"
+            [type]="passwordVisible() ? 'text' : 'password'"
+            autocomplete="current-password"
+            maxlength="1024"
+            required
+          />
+          <button
+            mat-icon-button
+            matSuffix
+            type="button"
+            [attr.aria-label]="passwordVisible() ? 'Hide password' : 'Show password'"
+            [attr.aria-pressed]="passwordVisible()"
+            (click)="togglePasswordVisible()"
+          >
+            <mat-icon aria-hidden="true">{{
+              passwordVisible() ? 'visibility_off' : 'visibility'
+            }}</mat-icon>
+          </button>
+          @if (form.controls.password.hasError('required')) {
+            <mat-error>Enter your password.</mat-error>
+          }
+        </mat-form-field>
+
+        <p class="message" role="alert">{{ message() }}</p>
+
+        <button mat-flat-button type="submit" class="submit" [disabled]="busy()">Sign in</button>
+      </form>
+    </mat-card-content>
+  </mat-card>
+</section>

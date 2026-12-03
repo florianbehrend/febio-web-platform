@@ -20,6 +20,9 @@ import { ModelViewer } from '../model-viewer/model-viewer';
 import { SetupStore } from '../setup.store';
 import { SETUP_STEPS, isSetupStep } from '../steps';
 import { GeometryStep } from '../steps/geometry-step';
+import { HeldStiffChip } from '../steps/held-stiff-chip';
+import { InteractionsStep } from '../steps/interactions-step';
+import { LoadsStep } from '../steps/loads-step';
 import { MaterialsStep } from '../steps/materials-step';
 import { StepPlaceholder } from '../steps/step-placeholder';
 
@@ -37,6 +40,9 @@ import { StepPlaceholder } from '../steps/step-placeholder';
     MatIconModule,
     MatProgressBarModule,
     GeometryStep,
+    HeldStiffChip,
+    InteractionsStep,
+    LoadsStep,
     MaterialsStep,
     ModelViewer,
     NotFound,
@@ -76,11 +82,6 @@ export class SetupWorkspace {
 
   constructor() {
     effect(() => this.store.load(this.setupId()));
-    effect(() => {
-      // A part picked in the preview may be outside the visible part of the list.
-      const index = this.store.parts().findIndex((p) => p.part_id === this.store.selectedPartId());
-      this.rows()[index]?.nativeElement.scrollIntoView?.({ block: 'nearest' });
-    });
   }
 
   protected rename(): void {
@@ -99,6 +100,10 @@ export class SetupWorkspace {
       this.store.clearSelection();
     } else {
       this.store.selectBody(bodyId);
+      // A part picked in the preview may be outside the visible part of the list. Only
+      // then: a part selected by working in a step must not scroll the page away from it.
+      const index = this.store.parts().findIndex((p) => p.part_id === this.store.selectedPartId());
+      this.rows()[index]?.nativeElement.scrollIntoView?.({ block: 'nearest' });
     }
   }
 

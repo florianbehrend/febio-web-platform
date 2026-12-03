@@ -39,6 +39,18 @@ The session and sign-in variables from spec 004 are validated too: all integers 
 | `STACK_IP_RANGE`               | no (Compose only) | `10.231.250.128/25` | no | `compose.yaml` network | Range Docker assigns to containers without a fixed address; must not contain `PROXY_ADDRESS` |
 | `PROXY_ADDRESS`                | no (Compose only) | `10.231.250.10` | no | `frontend` (`ipv4_address`), `api` (`FORWARDED_ALLOW_IPS`) | Fixed address of the frontend proxy; inside `STACK_SUBNET`, outside `STACK_IP_RANGE` |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | yes (Compose only) | — | password: yes | `db` container | Initialise the local database |
+| `TRUSTED_PROXY_ADDRESS`        | no (frontend image) | `10.231.250.11` | no | `frontend` (nginx `set_real_ip_from`) | Only sender whose `X-Forwarded-For` nginx accepts: Caddy on the staging VM (spec 005 research R3) |
+| `SITE_ADDRESS`                 | staging only | — | no | `caddy` (`deploy/`) | Public host name of the staging instance; Caddy gets its certificate for it (spec 005) |
+| `CADDY_ADDRESS`                | no (staging only) | `10.231.250.11` | no | `caddy` (`ipv4_address`), `frontend` (`TRUSTED_PROXY_ADDRESS`) | Caddy's fixed address; inside `STACK_SUBNET`, outside `STACK_IP_RANGE` |
+| `IMAGE_REPOSITORY`             | staging only | — | no | `deploy/compose.prod.yaml` | Registry path of the images, `ghcr.io/<owner>` in lower case |
+| `IMAGE_TAG`                    | no (staging only) | `staging` | no | `deploy/compose.prod.yaml` | Image tag to run; set by `deploy/scripts/deploy.sh` |
+| `BACKUP_BUCKET`                | staging only | — | no | `deploy/scripts/backup.sh`, `restore.sh` | Cloud Storage bucket for backups (spec 005 research R9) |
+
+On the staging VM, `deploy/compose.prod.yaml` forces `SESSION_COOKIE_SECURE=true` and
+`DUMMY_JOBS_ENABLED=false` whatever `.env` says (REQ-DP-005). The deployment workflows read the
+GitHub Environment `staging`: secrets `STAGING_SSH_KEY` (private key of the VM's `deploy`
+user) and `STAGING_SSH_KNOWN_HOSTS`, variables `STAGING_HOST` (VM address) and `STAGING_URL`
+(host name without scheme). See `specs/005-staging-deployment/contracts/deployment.md`.
 
 ## Log format
 

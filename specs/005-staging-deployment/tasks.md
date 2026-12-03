@@ -37,10 +37,10 @@ pull-request work.
 
 ## Phase 1: Setup
 
-- [ ] T001 Create the `deploy/` and `deploy/scripts/` directories with a short
+- [x] T001 Create the `deploy/` and `deploy/scripts/` directories with a short
   `deploy/README.md` that points to the README "Staging" section and to
   `specs/005-staging-deployment/contracts/deployment.md`
-- [ ] T002 Add a test helper `resolved_compose(*files)` in `backend/tests/conftest.py` that
+- [x] T002 Add a test helper `resolved_compose(*files)` in `backend/tests/conftest.py` that
   runs `docker compose -f … config --format json` from `REPO_ROOT` with `.env.example` as env
   file and returns the parsed JSON (reuse the pattern of
   `backend/tests/e2e/test_client_address.py::proxy_address`)
@@ -51,20 +51,20 @@ pull-request work.
 
 Blocks US1: the trusted-address chain must exist before Caddy is put in front.
 
-- [ ] T003 Write `backend/tests/contract/test_nginx_real_ip.py`:
+- [x] T003 Write `backend/tests/contract/test_nginx_real_ip.py`:
   `test_req_dp_011_nginx_trusts_only_trusted_proxy_address` reads `frontend/nginx.conf` and
   `frontend/Dockerfile` and asserts `set_real_ip_from ${TRUSTED_PROXY_ADDRESS};`,
   `real_ip_header X-Forwarded-For;`, no `real_ip_recursive on`, and
   `ENV TRUSTED_PROXY_ADDRESS=10.231.250.11`; run it, see it fail
-- [ ] T004 Add `set_real_ip_from ${TRUSTED_PROXY_ADDRESS};` and
+- [x] T004 Add `set_real_ip_from ${TRUSTED_PROXY_ADDRESS};` and
   `real_ip_header X-Forwarded-For;` to the `server` block of `frontend/nginx.conf` (keep
   `proxy_set_header X-Forwarded-For $remote_addr;`), with a comment referencing research R3
-- [ ] T005 Add `ENV TRUSTED_PROXY_ADDRESS=10.231.250.11` to `frontend/Dockerfile`, next to
+- [x] T005 Add `ENV TRUSTED_PROXY_ADDRESS=10.231.250.11` to `frontend/Dockerfile`, next to
   `API_UPSTREAM`, with a comment ("Caddy's fixed address, spec 005 research R3")
-- [ ] T006 Check that the nginx image has the real-IP module:
+- [x] T006 Check that the nginx image has the real-IP module:
   `docker run --rm nginxinc/nginx-unprivileged:1.30.6-alpine3.24 nginx -V 2>&1 | grep
   realip`; record the result in research.md R3 ("To verify")
-- [ ] T007 Update `specs/004-user-auth/research.md` R5 ("Client address"): in the deployment
+- [x] T007 Update `specs/004-user-auth/research.md` R5 ("Client address"): in the deployment
   the chain is browser → Caddy → nginx → Uvicorn; nginx trusts only `TRUSTED_PROXY_ADDRESS`,
   Uvicorn only `PROXY_ADDRESS`; link spec 005
 - [ ] T008 Run the existing e2e test `backend/tests/e2e/test_client_address.py` locally
@@ -84,7 +84,7 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
 
 ### Tests (write first, see them fail)
 
-- [ ] T009 [P] [US1] Write `backend/tests/contract/test_deploy_config.py` using T002's helper
+- [x] T009 [P] [US1] Write `backend/tests/contract/test_deploy_config.py` using T002's helper
   on `compose.yaml` + `deploy/compose.prod.yaml` (with `IMAGE_REPOSITORY=ghcr.io/example`,
   `SITE_ADDRESS=example.org` in the environment):
   - `test_req_dp_004_only_caddy_publishes_ports`: only `caddy` has `ports`, exactly 80 and
@@ -102,7 +102,7 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
   - `test_req_dp_052_log_limits`: every service has a logging limit
   - `test_req_dp_060_no_secrets_in_override`: `deploy/compose.prod.yaml` contains no
     `POSTGRES_PASSWORD` value, no `DATABASE_URL` value and no literal password-like strings
-- [ ] T010 [P] [US1] Write `backend/tests/e2e/test_deploy_proxy.py` (marker `e2e`, runs
+- [x] T010 [P] [US1] Write `backend/tests/e2e/test_deploy_proxy.py` (marker `e2e`, runs
   against the stack started with `deploy/compose.ci.yaml`, Caddy at
   `E2E_CADDY_URL`, default `http://localhost:8080`):
   - `test_req_dp_010_client_address_through_caddy`: sign in through Caddy with the run's own
@@ -113,14 +113,14 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
     `X-Forwarded-For: 203.0.113.7`; the logged address is not `203.0.113.7`
   - `test_req_dp_001_health_through_caddy`: `GET /api/v1/health` through Caddy answers 200
   - `test_req_dp_004_api_port_not_published`: connecting to `localhost:8000` fails
-- [ ] T011 [US1] Run T009 and T010; confirm they fail (files do not exist yet)
+- [x] T011 [US1] Run T009 and T010; confirm they fail (files do not exist yet)
 
 ### Implementation
 
-- [ ] T012 [US1] Create `deploy/Caddyfile`: site `{$SITE_ADDRESS}`, `reverse_proxy
+- [x] T012 [US1] Create `deploy/Caddyfile`: site `{$SITE_ADDRESS}`, `reverse_proxy
   frontend:8080`, `header Strict-Transport-Security "max-age=31536000"` (browsers honour it
   only over HTTPS); nothing else, nginx already compresses (research R2)
-- [ ] T013 [US1] Create `deploy/compose.prod.yaml` (research R1, contract "Files"):
+- [x] T013 [US1] Create `deploy/compose.prod.yaml` (research R1, contract "Files"):
   `image: ${IMAGE_REPOSITORY}/febio-backend:${IMAGE_TAG:-staging}` on `migrate`, `api`,
   `worker`, `scheduler` and `…/febio-frontend:${IMAGE_TAG:-staging}` on `frontend`;
   `ports: !reset []` on `api` and `frontend`; `SESSION_COOKIE_SECURE: "true"` and
@@ -131,13 +131,13 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
   env `SITE_ADDRESS`, `depends_on: frontend`, `restart: unless-stopped`); `logging: driver:
   local, options: max-size 10m, max-file 3` on every service; volumes `caddy_data`,
   `caddy_config`
-- [ ] T014 [US1] Create `deploy/compose.ci.yaml`: same as T013 but `build:` (no `image:`
+- [x] T014 [US1] Create `deploy/compose.ci.yaml`: same as T013 but `build:` (no `image:`
   change), Caddy published as `8080:80`, `SITE_ADDRESS=http://localhost`,
   `SESSION_COOKIE_SECURE` left as in `.env.example` (plain HTTP in CI); document in a header
   comment why it differs
-- [ ] T015 [US1] Run `docker compose -f compose.yaml -f deploy/compose.prod.yaml config` and
+- [x] T015 [US1] Run `docker compose -f compose.yaml -f deploy/compose.prod.yaml config` and
   T009; all contract tests pass
-- [ ] T016 [US1] Extend the `e2e` job in `.github/workflows/backend-ci.yml`: after the
+- [x] T016 [US1] Extend the `e2e` job in `.github/workflows/backend-ci.yml`: after the
   existing e2e tests and `docker compose down -v`, start
   `docker compose -f compose.yaml -f deploy/compose.ci.yaml up -d --build --wait`, run
   `pytest -m e2e tests/e2e/test_deploy_proxy.py tests/e2e/test_stack_geometry.py` with
@@ -157,7 +157,7 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
 
 ### Tests (write first)
 
-- [ ] T018 [P] [US2] Write `backend/tests/contract/test_deploy_workflow.py`, parsing
+- [x] T018 [P] [US2] Write `backend/tests/contract/test_deploy_workflow.py`, parsing
   `.github/workflows/deploy-staging.yml` with PyYAML:
   - `test_req_dp_030_triggers`: `push` on `main` and `workflow_dispatch` with input `ref`
   - `test_req_dp_034_deploy_workflow_concurrency`: `concurrency.group == "deploy-staging"`
@@ -166,24 +166,24 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
     budget of at least 300 seconds
   - `test_req_dp_060_secrets_only_from_environment`: SSH key and known hosts come from
     `secrets.*`, the job uses `environment: staging`
-- [ ] T019 [P] [US2] Write `backend/tests/e2e/test_failed_migration.py` (marker `e2e`):
+- [x] T019 [P] [US2] Write `backend/tests/e2e/test_failed_migration.py` (marker `e2e`):
   with the stack up, add a temporary Alembic revision file that raises, rebuild the backend
   image under a test tag, run `docker compose … up -d --wait` with it; assert a non-zero exit,
   `migrate` exited non-zero, and `GET /api/v1/health` of the running (old) `api` still answers
   200 (REQ-DP-032, REQ-DP-033); remove the revision and image afterwards. If it cannot run
   within the e2e job's time, mark it `skip` with a reason and keep quickstart V4 as the check
-- [ ] T020 [US2] Run T018 and T019; confirm they fail
+- [x] T020 [US2] Run T018 and T019; confirm they fail
 
 ### Implementation
 
-- [ ] T021 [US2] Create `deploy/scripts/deploy.sh <image-tag>` (contract "Scripts"): read the
+- [x] T021 [US2] Create `deploy/scripts/deploy.sh <image-tag>` (contract "Scripts"): read the
   registry token from stdin, `docker login ghcr.io -u "$GHCR_USER" --password-stdin`, export
   `IMAGE_TAG`, `docker compose -f compose.yaml -f compose.prod.yaml pull`, `up -d --wait
   --remove-orphans`, `docker logout ghcr.io` (also on failure, `trap`), write the commit to
   `DEPLOYED_COMMIT`, `docker image prune -af --filter "until=168h"`; print `[deploy]` lines.
   If T019 shows that `api` is replaced before a failed `migrate`, run
   `docker compose … run --rm migrate` before `up` instead
-- [ ] T022 [US2] Create `.github/workflows/deploy-staging.yml` (contract "Workflows",
+- [x] T022 [US2] Create `.github/workflows/deploy-staging.yml` (contract "Workflows",
   research R4–R6): triggers, concurrency, `environment: staging` with URL, permissions
   `contents: read, packages: write`; job steps: checkout `ref`; `docker/setup-buildx-action`;
   `docker/login-action` to GHCR with `GITHUB_TOKEN`; two `docker/build-push-action` runs
@@ -196,9 +196,9 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
   ports 8000/4200/5432/6379 closed via `nc -z -w 5` expecting failure); then
   `actions/delete-package-versions` with `min-versions-to-keep: 2` for both packages. Pin
   every action to a version tag
-- [ ] T023 [US2] Add `shellcheck deploy/scripts/*.sh` as a step of the `lint` job in
+- [x] T023 [US2] Add `shellcheck deploy/scripts/*.sh` as a step of the `lint` job in
   `.github/workflows/backend-ci.yml`
-- [ ] T024 [US2] Run T018 (and T019 if not skipped); all pass
+- [x] T024 [US2] Run T018 (and T019 if not skipped); all pass
 
 **Checkpoint**: workflows and scripts merged; first real deployment happens in Phase 8.
 
@@ -212,7 +212,7 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
 
 ### Tests (write first)
 
-- [ ] T025 [P] [US3] Write `backend/tests/e2e/test_backup_restore.py` (marker `e2e`, local
+- [x] T025 [P] [US3] Write `backend/tests/e2e/test_backup_restore.py` (marker `e2e`, local
   stack): sign in, create a setup, upload `tests/fixtures` STEP file, wait for the preview;
   run `deploy/scripts/backup.sh --to <tmpdir>` (local target instead of the bucket); check
   `db.dump`, `filedata.tar.gz`, `DEPLOYED_COMMIT` exist and that `api`, `worker`, `scheduler`
@@ -220,15 +220,15 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
   `docker compose down -v`, `up -d --wait`, `deploy/scripts/restore.sh --from <tmpdir>`;
   sign in with the same account and check the setup, geometry file and preview
   (`test_req_dp_044_restore_round_trip`)
-- [ ] T026 [P] [US3] Add to `test_deploy_workflow.py`:
+- [x] T026 [P] [US3] Add to `test_deploy_workflow.py`:
   `test_req_dp_043_backup_failure_opens_issue` (a step with `if: failure()` uses `gh issue`
   with label `ops` and title "Staging backup failed") and
   `test_req_dp_041_backup_schedule` (`cron: '30 2 * * *'` and `workflow_dispatch`)
-- [ ] T027 [US3] Run T025 and T026; confirm they fail
+- [x] T027 [US3] Run T025 and T026; confirm they fail
 
 ### Implementation
 
-- [ ] T028 [US3] Create `deploy/scripts/backup.sh [--to <dir>]` (research R9): find the
+- [x] T028 [US3] Create `deploy/scripts/backup.sh [--to <dir>]` (research R9): find the
   Compose project from the working directory; `trap` that always runs `up -d --wait api
   worker scheduler`; `stop api worker scheduler`; `exec -T db pg_dump --format=custom -U
   "$POSTGRES_USER" "$POSTGRES_DB"` to `db.dump`; `tar czf filedata.tar.gz` of the `filedata`
@@ -236,16 +236,16 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
   `DEPLOYED_COMMIT` (or `unknown`); without `--to`, upload to
   `gs://$BACKUP_BUCKET/backups/<UTC timestamp>/` with `gcloud storage cp` and remove the
   local temp dir
-- [ ] T029 [US3] Create `deploy/scripts/restore.sh <timestamp> | --from <dir>`: download
+- [x] T029 [US3] Create `deploy/scripts/restore.sh <timestamp> | --from <dir>`: download
   (unless `--from`), `stop api worker scheduler`, `pg_restore --clean --if-exists
   --no-owner` into `db`, empty and refill the `filedata` volume from the archive, `up -d
   --wait`; print what was restored and from which commit
-- [ ] T030 [US3] Create `.github/workflows/backup-staging.yml` (contract "Workflows"):
+- [x] T030 [US3] Create `.github/workflows/backup-staging.yml` (contract "Workflows"):
   schedule `30 2 * * *` and `workflow_dispatch`, concurrency group `deploy-staging`,
   `environment: staging`, permissions `contents: read, issues: write`; SSH to the VM and run
   `./scripts/backup.sh`; on failure, open the issue "Staging backup failed" with label `ops`
   or comment on the open one (`gh issue list --label ops --search …`), linking the run
-- [ ] T031 [US3] Add `test_backup_restore.py` to the CI e2e run (T016's stack or the base
+- [x] T031 [US3] Add `test_backup_restore.py` to the CI e2e run (T016's stack or the base
   stack); T025 and T026 pass
 
 **Checkpoint**: backup and restore proven in CI; on the VM with quickstart V5/V6.
@@ -258,7 +258,7 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
 
 **Independent test**: quickstart V7.
 
-- [ ] T032 [US4] Add the exact `gcloud monitoring uptime create` and alert-policy commands
+- [x] T032 [US4] Add the exact `gcloud monitoring uptime create` and alert-policy commands
   (or console steps) to quickstart S10 in `specs/005-staging-deployment/quickstart.md` and to
   the README "Staging" section, with the 5-minute period and one e-mail channel per member
 - [ ] T033 [US4] (owner) Create the uptime check and alert policy (quickstart S10)
@@ -272,7 +272,7 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
 
 **Independent test**: quickstart V8; gitleaks green.
 
-- [ ] T035 [US5] Write the README "Staging" subsection "Access": OS Login with
+- [x] T035 [US5] Write the README "Staging" subsection "Access": OS Login with
   `gcloud compute ssh`, which IAM roles a member needs, how to revoke, the `deploy` user is
   for CI only, how to create/deactivate/list accounts with
   `docker compose -f compose.yaml -f compose.prod.yaml exec api python -m
@@ -298,18 +298,18 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
 
 ## Phase 9: Polish & cross-cutting
 
-- [ ] T043 [P] Add a commented "Production (staging VM only)" section to `.env.example` with
+- [x] T043 [P] Add a commented "Production (staging VM only)" section to `.env.example` with
   `SITE_ADDRESS`, `CADDY_ADDRESS`, `IMAGE_REPOSITORY`, `IMAGE_TAG`, `BACKUP_BUCKET` and the
   note that `SESSION_COOKIE_SECURE=true` and `DUMMY_JOBS_ENABLED=false` are forced by the
   override (REQ-DP-071)
-- [ ] T044 [P] Add the new variables (research R11 table) to
+- [x] T044 [P] Add the new variables (research R11 table) to
   `specs/001-backend-foundation/contracts/configuration-and-logs.md`, including
   `TRUSTED_PROXY_ADDRESS` (frontend) and the GitHub Environment secrets and variables
-- [ ] T045 Write the README "Staging" section (REQ-DP-070): address, how users get an account,
+- [x] T045 Write the README "Staging" section (REQ-DP-070): address, how users get an account,
   deployed structure (`compose.yaml` + `deploy/compose.prod.yaml` + Caddy), how to deploy
   (merge or "Run workflow"), how to restore, how to reach the server, the trial end date
   (2027-03-03) and "never upgrade the trial"
-- [ ] T046 Update AGENTS.md "Repository layout" with `deploy/` and "Commands" with the deploy
+- [x] T046 Update AGENTS.md "Repository layout" with `deploy/` and "Commands" with the deploy
   and backup workflows
 - [ ] T047 Run the full backend CI locally where possible (`ruff`, `mypy`, `lint-imports`,
   `pytest --cov`, `shellcheck`), then open the pull request "feat(deploy): staging

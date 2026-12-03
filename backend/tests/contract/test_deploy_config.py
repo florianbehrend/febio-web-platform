@@ -58,9 +58,7 @@ def test_req_dp_011_trusted_addresses_chain(prod: dict[str, Any]) -> None:
     assert caddy in subnet
     assert caddy not in dynamic_range
     assert services["frontend"]["environment"]["TRUSTED_PROXY_ADDRESS"] == str(caddy)
-    assert services["api"]["environment"]["FORWARDED_ALLOW_IPS"] == _address(
-        services["frontend"]
-    )
+    assert services["api"]["environment"]["FORWARDED_ALLOW_IPS"] == _address(services["frontend"])
 
 
 def test_req_dp_020_all_compose_services_present(
@@ -115,13 +113,9 @@ def test_req_dp_060_vm_files_are_not_in_git() -> None:
     assert not (DEPLOY_DIR / ".env").exists()
 
 
-def test_req_dp_004_ci_variant_matches_production(
-    tmp_path: Path, prod: dict[str, Any]
-) -> None:
+def test_req_dp_004_ci_variant_matches_production(tmp_path: Path, prod: dict[str, Any]) -> None:
     ci = resolved_compose(tmp_path, override="compose.ci.yaml")
-    ci_published = {
-        name for name, service in ci["services"].items() if service.get("ports")
-    }
+    ci_published = {name for name, service in ci["services"].items() if service.get("ports")}
     assert ci_published == {"caddy"}
     assert _address(ci["services"]["caddy"]) == _address(prod["services"]["caddy"])
     assert (

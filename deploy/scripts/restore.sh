@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Restore a backup made by backup.sh (spec 005, research R9, REQ-DP-044).
+#
+#   ./scripts/restore.sh <timestamp>     from gs://$BACKUP_BUCKET/backups/<timestamp>/
+#   ./scripts/restore.sh --from DIR      from a local copy
+#
+# Run in /opt/febio (or the repository root with COMPOSE_FILE set) with the stack running,
+# for example on a fresh VM right after the first deployment. Replaces the database and the
+# uploaded files; api, worker and scheduler are stopped meanwhile and started again.
+set -euo pipefail
+
+log() { printf '[restore] %s\n' "$*"; }
+
+export COMPOSE_FILE="${COMPOSE_FILE:-compose.yaml:compose.prod.yaml}"
+usage="usage: restore.sh <timestamp> | --from DIR"
+work="$(mktemp -d)"
+stopped=false
+
+finish() {
+  status=$?
+  if [[ "$stopped" == true ]]; then
+    log "starting api, worker and scheduler"
+    docker compose up --detach --wait --no-deps api worker scheduler || status=1
+  fi
+  rm -rf "$work"
+  exit "$status"
+}
+trap finish EXIT
+
+if [[ "${1:-}" == "--from" ]]; then
+  source_dir="${2:?$usage}"
+elif [[ $# -eq 1 ]]; then
+  bucket="${BACKUP_BUCKET:-}"
+  if [[ -z "$bucket" && -f .env ]]; then
+    bucket="$(sed -n 's/^BACKUP_BUCKET=//p' .env | tail -n 1)"
+  fi
+  : "${bucket:?BACKUP_BUCKET is not set (environment or .env)}"
+  log "downloading gs://$bucket/backups/$1/"
+  gcloud storage cp "gs://$bucket/backups/$1/*" "$work/"
+  source_dir="$work"
+else
+  echo "$usage" >&2
+  exit 2
+fi
+
+for name in db.dump filedata.tar.gz; do
+  [[ -f "$source_dir/$name" ]] || { echo "[restore] missing $source_dir/$name" >&2; exit 2; }
+done
+
+log "stopping api, worker and scheduler"
+stopped=true
+docker compose stop api worker scheduler
+
+log "restoring the database"
+# shellcheck disable=SC2016 # expanded inside the db container
+docker compose exec -T db sh -c \
+  'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < "$source_dir/db.dump"
+
+log "restoring uploaded files"
+docker compose run --rm --no-deps -T --entrypoint sh api \
+  -c 'find /data -mindepth 1 -delete && tar xzf - -C /data' \
+  < "$source_dir/filedata.tar.gz"
+
+log "starting api, worker and scheduler"
+docker compose up --detach --wait --no-deps api worker scheduler
+stopped=false
+
+log "restored backup of commit $(cat "$source_dir/DEPLOYED_COMMIT" 2>/dev/null || echo unknown)"

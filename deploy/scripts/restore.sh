@@ -25,11 +25,14 @@ usage="usage: restore.sh <timestamp> | --from DIR"
 work="$(mktemp -d)"
 stopped=false
 
+# After a failed restore the database and files may be half replaced: leave api, worker and
+# scheduler stopped, so the platform never serves an inconsistent state; an operator restores
+# again or starts them by hand (REQ-DP-044, review of PR #32).
 finish() {
   status=$?
-  if [[ "$stopped" == true ]]; then
-    log "starting api, worker and scheduler"
-    docker compose up --detach --wait --no-deps api worker scheduler || status=1
+  if [[ "$stopped" == true && "$status" -ne 0 ]]; then
+    echo "[restore] FAILED: api, worker and scheduler stay stopped. Fix the cause and run" \
+      "restore.sh again, or start them with: docker compose up -d --wait" >&2
   fi
   rm -rf "$work"
   exit "$status"
@@ -70,6 +73,10 @@ log "restoring uploaded files"
 docker compose run --rm --no-deps -T --entrypoint sh api \
   -c 'find /data -mindepth 1 -delete && tar xzf - -C /data' \
   < "$source_dir/filedata.tar.gz"
+
+# A backup from an older version has an older schema: migrate before the application starts.
+log "applying migrations to the restored database"
+docker compose run --rm --no-deps migrate
 
 log "starting api, worker and scheduler"
 docker compose up --detach --wait --no-deps api worker scheduler

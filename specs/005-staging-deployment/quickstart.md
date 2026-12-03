@@ -54,8 +54,8 @@ domain), `<bucket>` (backup bucket name), `<owner>` (GitHub owner).
   matching `DATABASE_URL`, `SITE_ADDRESS=<domain>`, `IMAGE_REPOSITORY=ghcr.io/<owner>`,
   `BACKUP_BUCKET=<bucket>`.
 - **S9 GitHub**: Environment `staging` with secrets `STAGING_SSH_KEY` (the deploy user's
-  private key), `STAGING_SSH_KNOWN_HOSTS` (`ssh-keyscan <ip>`) and variables `STAGING_HOST`,
-  `STAGING_URL`; Billing: budgets for Packages and Actions at USD 0 with "stop usage".
+  private key) and `STAGING_SSH_KNOWN_HOSTS` (`ssh-keyscan <ip>`); repository variables
+  `STAGING_HOST` and `STAGING_URL` (set last: they switch the workflows on); Billing: budgets for Packages and Actions at USD 0 with "stop usage".
 - **S10 Monitoring**: an uptime check on `https://<domain>/api/v1/health` every 5 minutes and
   an alert policy with one e-mail notification channel per team member (REQ-DP-050, 051).
 

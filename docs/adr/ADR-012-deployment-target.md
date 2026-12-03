@@ -86,7 +86,7 @@ Further decisions taken with this ADR (2026-12-03):
 - **Domain**: a free domain from the GitHub Student Developer Pack (.tech or .me, free for one
   year), pointed at the VM's static IP address.
 - **Images**: built by CI and pushed to the GitHub Container Registry (GHCR) as private
-  packages, keeping the last three versions (see Required changes 3).
+  packages, keeping the last two versions (see Required changes 3).
 - **After the trial**: no move is planned; the instance ends with the trial. A backup and a
   tested restore still exist, so the team can move to a fallback host if needed.
 - **Licences**: Caddy (`caddy:2`) is Apache-2.0 licensed, so commercial use is allowed. The
@@ -216,7 +216,7 @@ Not implemented in this spike; listed so the follow-up issues can start:
    image is about 1.5 GB uncompressed (CAD kernel and VTK); its Python packages alone are about
    280 MB compressed (vtk 146 MB, cadquery-ocp 67 MB), so a pushed backend version is roughly
    400 MB and the frontend about 25 MB (estimates). The owner's account has GitHub Pro (2 GB).
-   Keep only the last three versions (for example with `actions/delete-package-versions`), and
+   Keep only the last two versions (for example with `actions/delete-package-versions`), and
    set the GitHub budget for Packages to USD 0 with "stop usage", so that exceeding the quota
    blocks pushes instead of charging a card.
 4. **Deploy job**: after the images are pushed, connect over SSH with a deploy key stored as a
@@ -251,7 +251,7 @@ The open questions of the spike were settled on 2026-12-03:
 2. **Region**: europe-west3 (Frankfurt).
 3. **VM size**: e2-standard-2 (2 vCPU, 8 GB), x86_64.
 4. **Domain**: a free GitHub Student Developer Pack domain (.tech or .me).
-5. **Images**: GHCR, private packages, last three versions kept, Packages budget USD 0.
+5. **Images**: GHCR, private packages, last two versions kept, Packages budget USD 0.
 6. **Environments**: one instance for staging and the v0.1.0 release (#24).
 7. **After the trial**: the instance ends with the trial; no follow-up host is planned.
 

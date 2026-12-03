@@ -14,7 +14,8 @@ on:
         required: false
         default: main
 
-# One deployment or backup at a time; a second run waits (REQ-DP-034).
+# One deployment at a time; a second run waits (REQ-DP-034). Backups have their own group;
+# deploy.sh and backup.sh exclude each other on the VM (flock).
 concurrency:
   group: deploy-staging
   cancel-in-progress: false

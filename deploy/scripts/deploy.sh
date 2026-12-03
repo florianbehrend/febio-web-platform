@@ -17,6 +17,10 @@ registry="ghcr.io"
 export COMPOSE_FILE="${COMPOSE_FILE:-compose.yaml:compose.prod.yaml}"
 export IMAGE_TAG="$tag"
 
+# Deployment, backup and restore never run at the same time on the VM (REQ-DP-034).
+exec 9>.deploy.lock
+flock 9
+
 logout_registry() { docker logout "$registry" >/dev/null 2>&1 || true; }
 trap logout_registry EXIT
 
@@ -30,6 +34,8 @@ log "starting the stack; migrations run first"
 docker compose up --detach --wait --remove-orphans
 
 printf '%s\n' "$commit" > DEPLOYED_COMMIT
+# backup.sh and restore.sh read the tag, so they use the images that are running.
+printf 'IMAGE_TAG=%s\n' "$tag" > DEPLOYED_TAG
 log "running $commit"
 
 log "removing images unused for 7 days"

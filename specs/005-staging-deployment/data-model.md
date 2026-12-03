@@ -24,7 +24,9 @@ deployment: what runs where, which version, and where the backups are.
 ├── Caddyfile               # copied from deploy/
 ├── scripts/                # deploy.sh, backup.sh, restore.sh from deploy/scripts/
 ├── .env                    # secrets and settings, created once by an operator
-└── DEPLOYED_COMMIT         # commit SHA of the running version
+├── DEPLOYED_COMMIT         # commit SHA of the running version
+├── DEPLOYED_TAG            # IMAGE_TAG=sha-<commit>, read by backup.sh and restore.sh
+└── .deploy.lock            # flock: deploy, backup and restore never overlap
 ```
 
 ### Volumes (Docker, on the VM's persistent disk)

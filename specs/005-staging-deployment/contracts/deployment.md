@@ -37,7 +37,9 @@ docker compose -f compose.yaml -f deploy/compose.prod.yaml config --format json
 ## Scripts (`deploy/scripts/`, run on the VM in `/opt/febio`)
 
 All scripts use `set -euo pipefail`, log one line per step, exit non-zero on failure and pass
-`shellcheck`.
+`shellcheck`. All three take the lock `.deploy.lock` (`flock`), so they never run at the same
+time. `deploy.sh` writes `DEPLOYED_TAG` (`IMAGE_TAG=sha-<commit>`); `backup.sh` and
+`restore.sh` read it, so they use the images that are running.
 
 | Script | Input | Effect | Exit code |
 | --- | --- | --- | --- |
@@ -64,9 +66,9 @@ All scripts use `set -euo pipefail`, log one line per step, exit non-zero on fai
 | Item | Value |
 | --- | --- |
 | Triggers | `schedule: '30 2 * * *'`; `workflow_dispatch` |
-| Concurrency | `group: deploy-staging` (shares the lock with deployments, so a backup never runs during a deployment) |
+| Concurrency | `group: backup-staging` (own group: GitHub keeps only one pending run per group). Backup and deployment exclude each other on the VM with `flock` on `/opt/febio/.deploy.lock` |
 | Permissions | `contents: read`, `issues: write` |
-| On failure | open the issue "Staging backup failed" (label `ops`) or comment on the open one |
+| On failure or cancellation | open the issue "Staging backup failed" (label `ops`) or comment on the open one |
 
 ## Configuration
 

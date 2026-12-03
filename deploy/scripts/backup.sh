@@ -13,6 +13,15 @@ set -euo pipefail
 log() { printf '[backup] %s\n' "$*"; }
 
 export COMPOSE_FILE="${COMPOSE_FILE:-compose.yaml:compose.prod.yaml}"
+# The image tag deploy.sh last started; without it compose.prod.yaml would fall back to
+# ":staging", which is not on the VM (review of PR #32).
+if [[ -z "${IMAGE_TAG:-}" && -f DEPLOYED_TAG ]]; then
+  export "$(cat DEPLOYED_TAG)"
+fi
+
+# Deployment, backup and restore never run at the same time on the VM (REQ-DP-034).
+exec 9>.deploy.lock
+flock 9
 target=""
 if [[ "${1:-}" == "--to" ]]; then
   target="${2:?usage: backup.sh [--to DIR]}"

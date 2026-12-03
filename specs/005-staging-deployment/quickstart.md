@@ -33,7 +33,8 @@ domain), `<bucket>` (backup bucket name), `<owner>` (GitHub owner).
   in the default network; OS Login allows keys only).
 - **S4 Docker on the VM**: install Docker Engine and the Compose plugin from Docker's apt
   repository; set `/etc/docker/daemon.json` to `{"log-driver": "local"}`; check
-  `docker compose version` ≥ 2.24.
+  `docker compose version` ≥ 2.24. Check `gcloud --version` (Google's Ubuntu images ship the
+  Cloud CLI; `backup.sh` and `restore.sh` use it with the VM's service account).
 - **S5 Domain**: in the Student Pack domain's DNS, an A record for `<domain>` → the static IP.
 - **S6 Backup bucket**:
 

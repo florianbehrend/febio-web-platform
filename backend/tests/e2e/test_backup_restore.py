@@ -74,9 +74,7 @@ def _signed_in_client(account: tuple[str, str]) -> httpx.Client:
 
 
 def _setup_with_preview(client: httpx.Client, step_file: Path) -> dict[str, Any]:
-    setup_id = client.post("/api/v1/setups", json={"name": "backup round trip"}).json()[
-        "setup_id"
-    ]
+    setup_id = client.post("/api/v1/setups", json={"name": "backup round trip"}).json()["setup_id"]
     with step_file.open("rb") as handle:
         response = client.post(
             f"/api/v1/setups/{setup_id}/geometry", files={"file": (step_file.name, handle)}

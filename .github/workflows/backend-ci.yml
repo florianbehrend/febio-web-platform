@@ -44,6 +44,11 @@ jobs:
               - '.gitignore'
               - 'specs/**/contracts/openapi.yaml'
               - '.github/workflows/backend-ci.yml'
+              # Staging deployment (spec 005): read by contract and e2e tests.
+              - 'deploy/**'
+              - 'frontend/Dockerfile'
+              - '.github/workflows/deploy-staging.yml'
+              - '.github/workflows/backup-staging.yml'
 
   lint:
     name: Lint, types, imports
@@ -65,6 +70,9 @@ jobs:
         run: uv run mypy
       - name: Module boundaries (import-linter)
         run: uv run lint-imports
+      - name: Deployment scripts (shellcheck, spec 005)
+        working-directory: .
+        run: shellcheck deploy/scripts/*.sh
       - name: OpenAPI drift (REQ-BF-003)
         run: |
           uv run python -m febio_platform.app.export_openapi > openapi.json
@@ -154,11 +162,35 @@ jobs:
           docker compose up -d --build
       - name: E2E tests
         run: uv run pytest -m e2e -p no:cacheprovider
+      - name: A failing migration keeps the running version (REQ-DP-033)
+        env:
+          E2E_DESTRUCTIVE: "1"
+        run: uv run pytest -m e2e -p no:cacheprovider tests/e2e/test_failed_migration.py
+      # The staging variant (spec 005): same stack behind Caddy, only Caddy published.
+      - name: Switch to the staging variant with Caddy
+        working-directory: .
+        run: |
+          docker compose down -v
+          COMPOSE_FILE=compose.yaml:deploy/compose.ci.yaml docker compose up -d --build --wait
+      - name: E2E tests through Caddy (REQ-DP-001, REQ-DP-004, REQ-DP-010, REQ-DP-011)
+        env:
+          COMPOSE_FILE: compose.yaml:deploy/compose.ci.yaml
+          E2E_BASE_URL: http://localhost:8080
+          E2E_CADDY_URL: http://localhost:8080
+        run: >-
+          uv run pytest -m e2e -p no:cacheprovider
+          tests/e2e/test_deploy_proxy.py tests/e2e/test_stack_geometry.py
+      - name: Backup and restore round trip (REQ-DP-041, REQ-DP-044)
+        env:
+          COMPOSE_FILE: compose.yaml:deploy/compose.ci.yaml
+          E2E_BASE_URL: http://localhost:8080
+          E2E_DESTRUCTIVE: "1"
+        run: uv run pytest -m e2e -p no:cacheprovider tests/e2e/test_backup_restore.py
       - name: Show logs on failure
         if: failure()
         working-directory: .
-        run: docker compose logs
+        run: docker compose -f compose.yaml -f deploy/compose.ci.yaml logs
       - name: Stop the stack
         if: always()
         working-directory: .
-        run: docker compose down -v
+        run: docker compose -f compose.yaml -f deploy/compose.ci.yaml down -v --remove-orphans

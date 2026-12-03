@@ -73,9 +73,8 @@ for the same paths, and ADR-009's same-origin proxy would no longer be the only 
 `FORWARDED_ALLOW_IPS` with both proxy addresses and Uvicorn parsing a two-entry header (Uvicorn
 would trust the left-most untrusted entry, which nginx currently overwrites anyway).
 
-**To verify in implementation**: that `nginxinc/nginx-unprivileged:1.30.6-alpine3.24` contains
-the real-IP module (`nginx -V` lists `--with-http_realip_module`); the e2e test of R8 fails if
-it does not.
+**Verified (2026-12-03)**: `nginxinc/nginx-unprivileged:1.30.6-alpine3.24` contains the real-IP
+module (`nginx -V` lists `--with-http_realip_module`).
 
 ## R4. Images: GHCR, private
 

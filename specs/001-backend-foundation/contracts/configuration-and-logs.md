@@ -31,6 +31,9 @@ The session and sign-in variables from spec 004 are validated too: all integers 
 | `SIGN_IN_MAX_FAILURES_PER_ADDRESS` | no   | `20`           | no     | api                        | Failures per client address in the window (REQ-AU-041) |
 | `SIGN_IN_FAILURE_WINDOW_SECONDS` | no     | `900` (15 min) | no     | api                        | Length of the sliding window (REQ-AU-043)           |
 | `FORWARDED_ALLOW_IPS`          | no       | `127.0.0.1`    | no     | api (read by Uvicorn)      | Proxies allowed to set `X-Forwarded-For` (spec 004 research R5); not set in `.env.example`; `compose.yaml` sets it to the frontend proxy, `PROXY_ADDRESS` (default `10.231.250.10`; never `*` while port 8000 is published) |
+| `STACK_SUBNET`                 | no (Compose only) | `10.231.250.0/24` | no | `compose.yaml` network   | Subnet of the Compose network (spec 004 research R5); change only if it is in use on the host |
+| `STACK_IP_RANGE`               | no (Compose only) | `10.231.250.128/25` | no | `compose.yaml` network | Range Docker assigns to containers without a fixed address; must not contain `PROXY_ADDRESS` |
+| `PROXY_ADDRESS`                | no (Compose only) | `10.231.250.10` | no | `frontend` (`ipv4_address`), `api` (`FORWARDED_ALLOW_IPS`) | Fixed address of the frontend proxy; inside `STACK_SUBNET`, outside `STACK_IP_RANGE` |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | yes (Compose only) | — | password: yes | `db` container | Initialise the local database |
 
 ## Log format

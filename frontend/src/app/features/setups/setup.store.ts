@@ -1,0 +1,175 @@
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { Observable, firstValueFrom } from 'rxjs';
+import { ApiClient } from '../../core/api/api-client';
+import type { ApiSchemas } from '../../core/api/api-client';
+import { FormErrors, isNotFound, toFormErrors } from '../../core/api/problem';
+
+export type SetupDetail = ApiSchemas['SetupDetail'];
+export type Part = ApiSchemas['PartView'];
+export type LoadState = 'loading' | 'loaded' | 'not-found' | 'error';
+
+/** How often the setup is read again while its geometry is being processed (REQ-SI-014). */
+export const POLL_INTERVAL_MS = 1000;
+
+/**
+ * State of the one setup that is open in the workspace (contracts/ui-screens.md).
+ * Provided by the workspace component, so it lives and ends with it.
+ */
+@Injectable()
+export class SetupStore {
+  private readonly api = inject(ApiClient);
+  private setupId: string | null = null;
+  private pollTimer: ReturnType<typeof setTimeout> | null = null;
+  private destroyed = false;
+
+  private readonly detail = signal<SetupDetail | null>(null);
+  private readonly state = signal<LoadState>('loading');
+  private readonly selected = signal<string | null>(null);
+  private readonly pending = signal(0);
+
+  readonly setup = this.detail.asReadonly();
+  readonly loadState = this.state.asReadonly();
+  readonly selectedPartId = this.selected.asReadonly();
+  readonly saving = computed(() => this.pending() > 0);
+  readonly parts = computed(() => this.detail()?.parts ?? []);
+  /** Inputs that refer to parts are offered only while there is a geometry (REQ-SI-027). */
+  readonly partsEnabled = computed(() => this.detail()?.geometry != null);
+  readonly processing = computed(() => this.detail()?.geometry_import?.status === 'processing');
+  /** The reason of a failed import, or null (REQ-SI-016). */
+  readonly importFailure = computed(() => {
+    const pendingImport = this.detail()?.geometry_import;
+    return pendingImport?.status === 'failed' ? (pendingImport.error_message ?? '') : null;
+  });
+  readonly selectedBodyId = computed(
+    () => this.parts().find((p) => p.part_id === this.selected())?.body_id ?? null,
+  );
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      this.stopPolling();
+    });
+  }
+
+  /** Open a setup; replaces whatever was open before. */
+  load(setupId: string): void {
+    this.stopPolling();
+    this.setupId = setupId;
+    this.detail.set(null);
+    this.selected.set(null);
+    this.state.set('loading');
+    this.read(false);
+  }
+
+  /** Read the open setup again. */
+  refresh(): void {
+    this.read(false);
+  }
+
+  select(partId: string): void {
+    this.selected.set(partId);
+  }
+
+  /** Select the part shown by a body of the preview; an unknown body clears the selection. */
+  selectBody(bodyId: string): void {
+    this.selected.set(this.parts().find((p) => p.body_id === bodyId)?.part_id ?? null);
+  }
+
+  clearSelection(): void {
+    this.selected.set(null);
+  }
+
+  renameSetup(name: string): Promise<FormErrors | null> {
+    return this.change(this.api.renameSetup(this.id(), name), (setup) => this.show(setup));
+  }
+
+  upload(file: File, replace: boolean): Promise<FormErrors | null> {
+    return this.change(this.api.uploadSetupGeometry(this.id(), file, replace), (setup) =>
+      this.show(setup),
+    );
+  }
+
+  renamePart(partId: string, name: string): Promise<FormErrors | null> {
+    return this.change(this.api.updatePart(this.id(), partId, { name }), (changed) =>
+      this.detail.update(
+        (setup) =>
+          setup && {
+            ...setup,
+            parts: setup.parts.map((p) => (p.part_id === changed.part_id ? changed : p)),
+          },
+      ),
+    );
+  }
+
+  private id(): string {
+    if (this.setupId === null) {
+      throw new Error('No setup is open.');
+    }
+    return this.setupId;
+  }
+
+  /** Run a change; resolves to null on success or to the messages to show. */
+  private async change<T>(
+    request: Observable<T>,
+    apply: (result: T) => void,
+  ): Promise<FormErrors | null> {
+    this.pending.update((n) => n + 1);
+    try {
+      apply(await firstValueFrom(request));
+      return null;
+    } catch (error) {
+      return toFormErrors(error);
+    } finally {
+      this.pending.update((n) => n - 1);
+    }
+  }
+
+  private read(polling: boolean): void {
+    const setupId = this.id();
+    this.api.getSetup(setupId).subscribe({
+      next: (setup) => {
+        if (setupId === this.setupId && !this.destroyed) {
+          this.show(setup);
+        }
+      },
+      error: (error: unknown) => {
+        if (setupId !== this.setupId || this.destroyed) {
+          return;
+        }
+        if (polling) {
+          // A failed poll leaves the screen as it is; the next one may succeed.
+          this.schedulePoll();
+        } else {
+          this.state.set(isNotFound(error) ? 'not-found' : 'error');
+        }
+      },
+    });
+  }
+
+  private show(setup: SetupDetail): void {
+    this.detail.set(setup);
+    this.state.set('loaded');
+    if (!setup.parts.some((p) => p.part_id === this.selected())) {
+      this.selected.set(null);
+    }
+    this.stopPolling();
+    if (setup.geometry_import?.status === 'processing') {
+      this.schedulePoll();
+    }
+  }
+
+  private schedulePoll(): void {
+    this.stopPolling();
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = null;
+      this.read(true);
+    }, POLL_INTERVAL_MS);
+  }
+
+  private stopPolling(): void {
+    if (this.pollTimer !== null) {
+      clearTimeout(this.pollTimer);
+      this.pollTimer = null;
+    }
+  }
+}

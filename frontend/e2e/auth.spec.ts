@@ -55,8 +55,8 @@ test.describe('US1: sign in before using the platform', () => {
     await stubSignIn(page, 'ok');
     await page.goto('/sign-in?returnUrl=%2F%2Fevil.example');
     await signIn(page);
-    await expect(page).toHaveURL('/');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Design foundation');
+    await expect(page).toHaveURL('/setups'); // the start page
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Setups');
   });
 
   test('REQ-AU-002: wrong credentials show the non-revealing message', async ({ page }) => {
@@ -147,9 +147,9 @@ test.describe('US3: stay signed in, sign out and change password', () => {
     await page.goto('/');
     for (let i = 0; i < 10; i++) {
       await page.reload();
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Design foundation');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Setups');
     }
-    await expect(page).toHaveURL('/');
+    await expect(page).toHaveURL('/setups');
   });
 
   test('REQ-AU-033: the toolbar shows the display name', async ({ page }) => {
@@ -168,8 +168,8 @@ test.describe('US3: stay signed in, sign out and change password', () => {
     await expect(page.getByRole('button', { name: 'Anna Example' })).toHaveCount(0);
     expect(state.signedIn).toBe(false);
 
-    await page.goto('/');
-    await expect(page).toHaveURL('/sign-in?returnUrl=%2F');
+    await page.goto('/setups');
+    await expect(page).toHaveURL('/sign-in?returnUrl=%2Fsetups');
   });
 
   test('REQ-AU-032: a 401 during use leads to sign-in and back to the same page', async ({

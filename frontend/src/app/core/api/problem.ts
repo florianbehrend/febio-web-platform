@@ -1,0 +1,63 @@
+import { HttpErrorResponse } from '@angular/common/http';
+
+/** Shown when a request fails for a reason the user cannot act on (contracts/ui-screens.md). */
+export const SAVE_FAILED_MESSAGE = 'Could not save. Try again.';
+
+/** An API error, split into messages for single form fields and one for the whole form. */
+export interface FormErrors {
+  /** Message per field, keyed by the field path without `body.` (`name`, `parameters.c10_mpa`). */
+  fieldErrors: Record<string, string>;
+  formError: string | null;
+}
+
+interface FieldError {
+  field: string;
+  message: string;
+}
+
+function isFieldError(value: unknown): value is FieldError {
+  const item = value as Partial<FieldError> | null;
+  return typeof item?.field === 'string' && typeof item.message === 'string';
+}
+
+/** `body.name` → `name`; a message for the body as a whole has no field. */
+function fieldPath(field: string): string {
+  const [location, ...rest] = field.split('.');
+  return ['body', 'query', 'path'].includes(location) ? rest.join('.') : field;
+}
+
+/**
+ * Turns a failed API call into messages for a form (REQ-SI-092).
+ *
+ * 422: each `errors[].field` message goes to its field; messages without a field go to the
+ * form. Other 4xx: the Problem `detail` is shown at the place of the action. Network errors
+ * and 5xx: one general sentence.
+ */
+export function toFormErrors(error: unknown): FormErrors {
+  const failed: FormErrors = { fieldErrors: {}, formError: SAVE_FAILED_MESSAGE };
+  if (!(error instanceof HttpErrorResponse) || error.status < 400 || error.status >= 500) {
+    return failed;
+  }
+  const body = (error.error ?? {}) as { detail?: unknown; errors?: unknown };
+  const detail = typeof body.detail === 'string' && body.detail ? body.detail : null;
+  const errors = Array.isArray(body.errors) ? body.errors.filter(isFieldError) : [];
+  if (error.status === 422 && errors.length > 0) {
+    const fieldErrors: Record<string, string> = {};
+    const unmatched: string[] = [];
+    for (const { field, message } of errors) {
+      const path = fieldPath(field);
+      if (!path) {
+        unmatched.push(message);
+      } else if (!(path in fieldErrors)) {
+        fieldErrors[path] = message;
+      }
+    }
+    return { fieldErrors, formError: unmatched.length > 0 ? unmatched.join(' ') : null };
+  }
+  return detail ? { fieldErrors: {}, formError: detail } : failed;
+}
+
+/** True for a 404 answer: the thing the user opened does not exist (any more). */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && error.status === 404;
+}

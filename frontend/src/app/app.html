@@ -1,7 +1,12 @@
 <mat-toolbar class="app-header">
   <a class="app-title" routerLink="/">FEBio Web Platform</a>
+  @if (auth.account()) {
+    <nav class="app-nav" aria-label="Main">
+      <a routerLink="/setups" routerLinkActive="current">Setups</a>
+      <a routerLink="/materials" routerLinkActive="current">Materials</a>
+    </nav>
+  }
   <span class="spacer"></span>
-  <!-- Temporary placement until navigation is specified. -->
   <app-account-menu />
   <app-theme-toggle />
 </mat-toolbar>

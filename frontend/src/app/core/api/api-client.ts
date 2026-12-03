@@ -50,15 +50,15 @@ export class ApiClient {
   }
 
   getSetup(setupId: string): Observable<ApiSchemas['SetupDetail']> {
-    return this.http.get<ApiSchemas['SetupDetail']>(`${SETUPS_PATH}/${setupId}`);
+    return this.http.get<ApiSchemas['SetupDetail']>(setupPath(setupId));
   }
 
   renameSetup(setupId: string, name: string): Observable<ApiSchemas['SetupDetail']> {
-    return this.http.patch<ApiSchemas['SetupDetail']>(`${SETUPS_PATH}/${setupId}`, { name });
+    return this.http.patch<ApiSchemas['SetupDetail']>(setupPath(setupId), { name });
   }
 
   deleteSetup(setupId: string): Observable<void> {
-    return this.http.delete<void>(`${SETUPS_PATH}/${setupId}`);
+    return this.http.delete<void>(setupPath(setupId));
   }
 
   /**
@@ -72,14 +72,14 @@ export class ApiClient {
   ): Observable<ApiSchemas['SetupDetail']> {
     const body = new FormData();
     body.append('file', file);
-    return this.http.post<ApiSchemas['SetupDetail']>(`${SETUPS_PATH}/${setupId}/geometry`, body, {
+    return this.http.post<ApiSchemas['SetupDetail']>(`${setupPath(setupId)}/geometry`, body, {
       params: replace ? { replace: 'true' } : {},
     });
   }
 
   /** `getGeometryPreview`: the display model as a binary glTF file (REQ-SI-024). */
   getGeometryPreview(geometryId: string): Observable<ArrayBuffer> {
-    return this.http.get(`/api/v1/geometries/${geometryId}/preview`, {
+    return this.http.get(`/api/v1/geometries/${encodeURIComponent(geometryId)}/preview`, {
       responseType: 'arraybuffer',
     });
   }
@@ -90,13 +90,21 @@ export class ApiClient {
     change: ApiSchemas['PartUpdate'],
   ): Observable<ApiSchemas['PartView']> {
     return this.http.patch<ApiSchemas['PartView']>(
-      `${SETUPS_PATH}/${setupId}/parts/${partId}`,
+      `${setupPath(setupId)}/parts/${encodeURIComponent(partId)}`,
       change,
     );
   }
 }
 
 const SETUPS_PATH = '/api/v1/setups';
+
+/**
+ * IDs can come from the page URL, which the router decodes, so they are encoded here:
+ * an ID like `../auth/session` must not reach another API path (REQ-SI-091).
+ */
+function setupPath(setupId: string): string {
+  return `${SETUPS_PATH}/${encodeURIComponent(setupId)}`;
+}
 
 /** Sign-in, current session and sign-out share one path; the method tells them apart. */
 export const SESSION_PATH = '/api/v1/auth/session';

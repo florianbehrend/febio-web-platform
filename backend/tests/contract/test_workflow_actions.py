@@ -21,6 +21,8 @@ NODE24_MAJORS = {
     "docker/setup-buildx-action": "v4",
     "docker/login-action": "v4",
     "docker/build-push-action": "v7",
+    # Exposes the Actions cache runtime to `docker compose` builds in the e2e job (issue #33).
+    "crazy-max/ghaction-github-runtime": "v4",
     # Composite action (no Node.js runtime of its own).
     "anthropics/claude-code-action": "v1",
 }

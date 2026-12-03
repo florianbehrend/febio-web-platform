@@ -14,6 +14,7 @@ from febio_platform import geometry, jobs
 from febio_platform.core.config import Settings, get_settings
 from febio_platform.core.db import session_scope
 from febio_platform.simulation_setup.internal import repository as repo
+from febio_platform.simulation_setup.internal import service
 from febio_platform.simulation_setup.internal.mesh_defaults import default_max_mesh_size
 from febio_platform.simulation_setup.internal.models import SetupPart
 from febio_platform.simulation_setup.internal.naming import initial_part_names
@@ -69,6 +70,7 @@ def _run(params: GeometryImportParams) -> dict[str, Any]:
 
     replaced: uuid.UUID | None = None
     discard_reason: str | None = None
+    max_wait_seconds = get_settings().geometry_import_max_wait_seconds
     with session_scope() as s:
         setup = repo.lock_setup(s, params.setup_id)
         if setup is None:
@@ -77,6 +79,12 @@ def _run(params: GeometryImportParams) -> dict[str, Any]:
             pass  # taken over by an earlier run of this job
         elif setup.pending_geometry_id != params.geometry_id:
             discard_reason = "superseded"
+        elif (service.utcnow() - view.uploaded_at).total_seconds() > max_wait_seconds:
+            # The designer has already been told that this import failed and that the
+            # previous geometry is kept (REQ-SI-029). The setup stays as it is, and keeps
+            # pointing at this geometry so that it goes on reporting the failure; the next
+            # upload removes the geometry.
+            discard_reason = "timed_out"
         else:
             replaced = setup.geometry_id
             # Parts of the old geometry go, with everything entered for them (REQ-SI-018).

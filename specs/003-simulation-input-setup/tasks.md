@@ -374,6 +374,10 @@ Changes made while implementing pull request 2 (2026-12-03):
 - T002: the provided models are not committed; the tests generate their files (research
   R17). File names in later tasks read: `assembly.step`, `assembly.iges`,
   `open_surfaces.igs`, `face_only.step`, `not_step_content.stp`, `parasolid.x_t`.
+- Open after pull request 2: the endpoints of spec 003 are not behind authentication. They
+  must not be deployed anywhere reachable before spec 004 (pull request #12) is merged; the
+  pull request that merges second registers the routers as protected routes. Until then an
+  upload costs up to 50 MB of storage and one import job per call.
 - T029: the contract test enables single operations, not whole tags, because
   `duplicateSetup` and `getSetupReadiness` carry the tag `setups` and belong to user story 5.
 

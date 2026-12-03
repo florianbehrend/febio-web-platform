@@ -262,6 +262,46 @@ def test_req_si_029_import_that_never_starts_fails_after_the_time_limit(
     assert reasons == ["geometry_deleted"]
 
 
+def test_req_si_029_job_that_runs_after_the_time_limit_keeps_the_previous_geometry(
+    api: TestClient,
+    fixture_file: Files,
+    run_jobs: RunJobs,
+    monkeypatch: pytest.MonkeyPatch,
+    log_capture: list[dict[str, object]],
+) -> None:
+    """The designer was told "failed, previous geometry kept"; a late job must not undo that."""
+    setup_id = _imported(api, fixture_file, run_jobs)
+    part = get_setup(api, setup_id)["parts"][0]
+    part_url = f"/api/v1/setups/{setup_id}/parts/{part['part_id']}"
+    assert api.patch(part_url, json={"name": "Renamed"}).status_code == 200
+    kept = get_setup(api, setup_id)
+
+    assert upload(api, setup_id, fixture_file("assembly.iges"), replace=True).status_code == 202
+    # The job waits in the queue for longer than GEOMETRY_IMPORT_MAX_WAIT_SECONDS.
+    later = datetime.now(UTC) + timedelta(seconds=601)
+    monkeypatch.setattr(service, "utcnow", lambda: later)
+    shown = get_setup(api, setup_id)
+    assert shown["geometry_import"]["status"] == "failed"
+
+    # The designer does not upload again, and only now a worker runs the job.
+    (job_id,) = run_jobs()
+    assert job_status(job_id) == "succeeded"
+    after = get_setup(api, setup_id)
+    assert after == shown  # still reported as failed, nothing else moved
+    assert after["geometry"] == kept["geometry"] and after["parts"] == kept["parts"]
+    assert after["parts"][0]["name"] == "Renamed"
+    reasons = [e["reason"] for e in log_capture if e.get("event") == "geometry_import_discarded"]
+    assert reasons == ["timed_out"]
+
+    # A new upload still works and removes the late geometry.
+    assert upload(api, setup_id, fixture_file("assembly.iges"), replace=True).status_code == 202
+    monkeypatch.setattr(service, "utcnow", lambda: datetime.now(UTC))
+    run_jobs()
+    done = get_setup(api, setup_id)
+    assert done["geometry"]["original_filename"] == "assembly.iges"
+    assert done["geometry_import"] is None and count(Geometry) == 1
+
+
 def test_req_si_029_superseded_import_discards_its_geometry(
     api: TestClient,
     storage_dir: Path,

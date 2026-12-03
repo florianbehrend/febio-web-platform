@@ -135,10 +135,13 @@ def delete_material(material_id: UUID) -> Response:
     summary="Create an editable copy of any material (REQ-SI-036)",
     status_code=201,
     response_model=MaterialView,
-    responses=problem_responses(404, 422),
+    responses=problem_responses(404, 409, 422),
 )
 def copy_material(material_id: UUID) -> MaterialView:
     try:
         return service.copy_material(material_id)
     except MaterialNotFound:
         _not_found(material_id)
+    except MaterialNameTaken as exc:
+        # Two copies made at the same time chose the same name; the index refused one.
+        _name_taken(exc)

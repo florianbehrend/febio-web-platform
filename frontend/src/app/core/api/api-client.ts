@@ -94,9 +94,64 @@ export class ApiClient {
       change,
     );
   }
+
+  /**
+   * `assignPartMaterial`: copies the library material's current values into the part. The
+   * material the part already came from updates the copy (REQ-SI-045, REQ-SI-049).
+   */
+  assignPartMaterial(
+    setupId: string,
+    partId: string,
+    materialId: string,
+  ): Observable<ApiSchemas['PartView']> {
+    return this.http.put<ApiSchemas['PartView']>(partMaterialPath(setupId, partId), {
+      material_id: materialId,
+    });
+  }
+
+  removePartMaterial(setupId: string, partId: string): Observable<ApiSchemas['PartView']> {
+    return this.http.delete<ApiSchemas['PartView']>(partMaterialPath(setupId, partId));
+  }
+
+  // ---- Material library (spec 003, user story 2) ----
+
+  /** `listMaterials`: predefined materials first, then by name (REQ-SI-030). */
+  listMaterials(): Observable<ApiSchemas['MaterialView'][]> {
+    return this.http.get<ApiSchemas['MaterialView'][]>(MATERIALS_PATH);
+  }
+
+  createMaterial(body: ApiSchemas['MaterialInput']): Observable<ApiSchemas['MaterialView']> {
+    return this.http.post<ApiSchemas['MaterialView']>(MATERIALS_PATH, body);
+  }
+
+  /** `updateMaterial`: replaces all values; parts that use the material keep their copy. */
+  updateMaterial(
+    materialId: string,
+    body: ApiSchemas['MaterialInput'],
+  ): Observable<ApiSchemas['MaterialView']> {
+    return this.http.put<ApiSchemas['MaterialView']>(materialPath(materialId), body);
+  }
+
+  deleteMaterial(materialId: string): Observable<void> {
+    return this.http.delete<void>(materialPath(materialId));
+  }
+
+  /** `copyMaterial`: an editable copy of any material, predefined ones included. */
+  copyMaterial(materialId: string): Observable<ApiSchemas['MaterialView']> {
+    return this.http.post<ApiSchemas['MaterialView']>(`${materialPath(materialId)}/copy`, null);
+  }
+
+  /** `estimateNeoHookeFromHardness`: fixed formula, nothing is stored (REQ-SI-041). */
+  estimateNeoHookeFromHardness(shoreA: number): Observable<ApiSchemas['HardnessEstimate']> {
+    return this.http.post<ApiSchemas['HardnessEstimate']>(
+      `${MATERIALS_PATH}/estimate-from-hardness`,
+      { shore_a: shoreA },
+    );
+  }
 }
 
 const SETUPS_PATH = '/api/v1/setups';
+const MATERIALS_PATH = '/api/v1/materials';
 
 /**
  * IDs can come from the page URL, which the router decodes, so they are encoded here:
@@ -104,6 +159,14 @@ const SETUPS_PATH = '/api/v1/setups';
  */
 function setupPath(setupId: string): string {
   return `${SETUPS_PATH}/${encodeURIComponent(setupId)}`;
+}
+
+function partMaterialPath(setupId: string, partId: string): string {
+  return `${setupPath(setupId)}/parts/${encodeURIComponent(partId)}/material`;
+}
+
+function materialPath(materialId: string): string {
+  return `${MATERIALS_PATH}/${encodeURIComponent(materialId)}`;
 }
 
 /** Sign-in, current session and sign-out share one path; the method tells them apart. */

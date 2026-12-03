@@ -1,0 +1,81 @@
+<section class="materials">
+  <h2>Materials</h2>
+  <p class="intro">
+    Choose a material for each part. The part keeps its own copy of the values.
+    <a routerLink="/materials">Open the material library</a>
+  </p>
+
+  @if (libraryFailed()) {
+    <p class="load-error" role="alert">
+      The material library could not be loaded.
+      <button mat-button type="button" (click)="loadLibrary()">Try again</button>
+    </p>
+  }
+
+  @for (part of store.parts(); track part.part_id) {
+    <article class="part" data-part [class.selected]="part.part_id === store.selectedPartId()">
+      <h3>{{ part.name }}</h3>
+
+      @if (part.material; as material) {
+        <p class="assigned">
+          <span class="material-name">{{ material.name }}</span>
+          <span class="model">{{ modelLabels[material.model] }}</span>
+          @if (material.estimated_from_shore_a; as hardness) {
+            <span class="label">{{ hardnessLabel(hardness) }}</span>
+          }
+        </p>
+        <app-material-values [material]="material" />
+
+        @if (material.library_state === 'changed') {
+          <p class="note">
+            <mat-icon aria-hidden="true">info</mat-icon>
+            <span>The library version has changed. This part still uses the values above.</span>
+            @if (material.source_material_id; as sourceId) {
+              <button mat-button type="button" (click)="assign(part, sourceId)">
+                Update to library version
+              </button>
+            }
+          </p>
+        } @else if (material.library_state === 'deleted') {
+          <p class="note">
+            <mat-icon aria-hidden="true">info</mat-icon>
+            <span>
+              This material was deleted from the library. The part keeps the values above.
+            </span>
+          </p>
+        }
+      } @else {
+        <p class="none">No material assigned</p>
+      }
+
+      <div class="choice">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <select
+            matNativeControl
+            #select
+            [attr.aria-label]="'Material for ' + part.name"
+            [disabled]="store.saving()"
+            (focus)="store.select(part.part_id)"
+            (change)="choose(part, select)"
+          >
+            <option value="" disabled [selected]="chosenId(part) === ''">Choose a material…</option>
+            @for (material of library(); track material.material_id) {
+              <option
+                [value]="material.material_id"
+                [selected]="material.material_id === chosenId(part)"
+              >
+                {{ material.name }}
+              </option>
+            }
+          </select>
+        </mat-form-field>
+        @if (part.material) {
+          <button mat-button type="button" [disabled]="store.saving()" (click)="remove(part)">
+            Remove material
+          </button>
+        }
+      </div>
+      <p class="error" role="alert">{{ errors()[part.part_id] }}</p>
+    </article>
+  }
+</section>

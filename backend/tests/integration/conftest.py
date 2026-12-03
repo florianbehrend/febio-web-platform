@@ -1,23 +1,45 @@
 """Fixtures for integration tests: real PostgreSQL and Valkey from DATABASE_URL / BROKER_URL."""
 
 import os
+import uuid
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import select, text
+from sqlalchemy import inspect, select, text
 
 from febio_platform import identity
 from febio_platform.app.main import create_app
+from febio_platform.core import config
 from febio_platform.core.db import get_engine, session_scope
 from febio_platform.identity.internal.models import Account
 from febio_platform.identity.internal.sessions import create_session
+from febio_platform.jobs.internal.models import Job
+from febio_platform.jobs.internal.tasks import run_job
 from tests.conftest import BACKEND_DIR, make_settings
 
 pytestmark = pytest.mark.integration
+
+#: Tables emptied after each test, children first. Tables of later migrations are skipped
+#: until they exist.
+TABLES = (
+    "contact",
+    "force",
+    "prescribed_movement",
+    "fixation",
+    "setup_part",
+    "setup",
+    "geometry_body",
+    "geometry",
+    "job",
+    "sign_in_failure",
+    "user_session",
+    "account",
+)
 
 #: Passwords used by integration tests. The redaction test searches all output for them.
 TEST_PASSWORD = "anna-integration-pw-2026"
@@ -52,10 +74,15 @@ def migrated_database() -> None:
 
 @pytest.fixture
 def clean_db(migrated_database: None) -> Iterator[None]:
-    """Empty all job and identity rows after each test."""
+    """Empty all tables after each test; predefined materials stay."""
     yield
+    existing = set(inspect(get_engine()).get_table_names())
+    tables = [table for table in TABLES if table in existing]
     with get_engine().begin() as conn:
-        conn.execute(text("TRUNCATE TABLE job, sign_in_failure, user_session, account"))
+        if tables:
+            conn.execute(text(f"TRUNCATE TABLE {', '.join(tables)} CASCADE"))
+        if "material" in existing:
+            conn.execute(text("DELETE FROM material WHERE predefined = false"))
 
 
 @pytest.fixture
@@ -88,3 +115,51 @@ def signed_in_client(make_account: MakeAccount) -> TestClient:
     client = TestClient(create_app(make_settings()))
     client.cookies.set("febio_session", open_session(), path="/api")
     return client
+
+
+@pytest.fixture
+def storage_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """An empty storage directory for this test (``STORAGE_DIR``)."""
+    directory = tmp_path / "storage"
+    directory.mkdir()
+    monkeypatch.setenv("STORAGE_DIR", str(directory))
+    config.get_settings.cache_clear()
+    return directory
+
+
+@pytest.fixture
+def fixture_file(geometry_fixtures: Path) -> Callable[[str], Path]:
+    """Path of a generated CAD test file (tests/fixtures/geometry/README.md)."""
+
+    def path(name: str) -> Path:
+        return geometry_fixtures / name
+
+    return path
+
+
+@pytest.fixture
+def api(storage_dir: Path, make_account: MakeAccount) -> TestClient:
+    """Signed-in API client on the real database with an empty storage directory.
+
+    The setup and geometry routes need a session (spec 004, REQ-AU-011).
+    """
+    make_account()
+    client = TestClient(create_app(make_settings()), raise_server_exceptions=False)
+    client.cookies.set("febio_session", open_session(), path="/api")
+    return client
+
+
+@pytest.fixture
+def run_jobs(api: TestClient) -> Callable[[], list[uuid.UUID]]:
+    """Run every queued job in this process, as a worker would; returns their IDs."""
+
+    def run() -> list[uuid.UUID]:
+        with session_scope() as s:
+            queued = list(
+                s.scalars(select(Job.id).where(Job.status == "queued").order_by(Job.created_at))
+            )
+        for job_id in queued:
+            run_job(str(job_id), worker_id="test-worker")
+        return queued
+
+    return run

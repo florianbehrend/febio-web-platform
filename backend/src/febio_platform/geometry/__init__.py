@@ -1,10 +1,62 @@
-"""Geometry: upload, validation and storage of component geometries (for example O-ring cross-
-sections).
+"""Geometry: uploaded CAD files, their solids and their 3D preview (spec 003).
 
-Planned public API (later feature): upload a geometry file, validate it, return a stored
-geometry reference.
+Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``):
 
-No behaviour in this feature (spec 001, REQ-BF-050): this package only reserves the module and
-its boundary. Public code goes in this package's `__init__.py`, `schemas.py` and `router.py`;
-everything else goes in `internal/`, which other modules must not import (ADR-006).
+- :func:`store_upload` checks an uploaded STEP or IGES file without parsing it and stores it;
+- :func:`process_geometry` reads it with the CAD kernel in a worker and writes the preview;
+- :func:`get_geometry`, :func:`open_preview`, :func:`attach_job`, :func:`delete_geometry`,
+  :func:`remove_orphan_files`;
+- ``GENERIC_IMPORT_ERROR``, the sentence shown when an import fails for an internal reason;
+- ``router`` serves ``GET /api/v1/geometries/{geometry_id}/preview``.
+
+Uploaded files are untrusted: they are never parsed in the API process, and storage paths are
+built only from server-generated IDs. The CAD kernel (``OCP``) is imported only in
+``internal/cad_kernel.py`` (ADR-007). Everything in ``internal/`` is private (ADR-006).
 """
+
+from febio_platform.geometry.internal.errors import (
+    ContentMismatch,
+    EmptyFile,
+    FileTooLarge,
+    GeometryError,
+    GeometryImportError,
+    GeometryInUse,
+    GeometryNotFound,
+    UnsupportedFormat,
+)
+from febio_platform.geometry.internal.service import (
+    GENERIC_IMPORT_ERROR,
+    attach_job,
+    delete_geometry,
+    get_geometry,
+    open_preview,
+    process_geometry,
+    remove_orphan_files,
+    store_upload,
+)
+from febio_platform.geometry.router import router
+from febio_platform.geometry.schemas import BodyView, GeometryFormat, GeometryStatus, GeometryView
+
+__all__ = [
+    "BodyView",
+    "ContentMismatch",
+    "EmptyFile",
+    "GENERIC_IMPORT_ERROR",
+    "FileTooLarge",
+    "GeometryError",
+    "GeometryFormat",
+    "GeometryImportError",
+    "GeometryInUse",
+    "GeometryNotFound",
+    "GeometryStatus",
+    "GeometryView",
+    "UnsupportedFormat",
+    "attach_job",
+    "delete_geometry",
+    "get_geometry",
+    "open_preview",
+    "process_geometry",
+    "remove_orphan_files",
+    "router",
+    "store_upload",
+]

@@ -12,8 +12,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from febio_platform import __version__, identity, jobs
+from febio_platform import __version__, geometry, identity, jobs, simulation_setup
 from febio_platform.app import health
+from febio_platform.core.body_limit import BodyLimit, BodyLimitMiddleware
 from febio_platform.core.config import Settings, load_settings_or_exit
 from febio_platform.core.db import wait_for_database
 from febio_platform.core.errors import install_error_handlers
@@ -26,6 +27,9 @@ from febio_platform.identity import (
     init_password_hashing,
     public_router,
 )
+
+#: Allowed size of a multipart request beyond the file itself.
+UPLOAD_ENVELOPE_BYTES = 1024 * 1024
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -47,7 +51,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="FEBio Web Platform API",
         version=__version__,
-        description="Health, authentication, job submission and job status.",
+        description=(
+            "Health, authentication, jobs, and simulation input setup: setups, geometry "
+            "upload and parts."
+        ),
         openapi_url="/api/v1/openapi.json",
         docs_url="/api/docs",
         redoc_url=None,
@@ -55,16 +62,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     install_error_handlers(app)
-    # Added first, so it runs inside RequestContextMiddleware and refusals are logged with a
-    # request ID (REQ-AU-014).
+    # Added before the request-context middleware, so they run inside it: their refusals
+    # (413, cross-site 403) carry the request ID and are logged like every other request
+    # (REQ-AU-014).
+    app.add_middleware(
+        BodyLimitMiddleware,
+        limits=[
+            BodyLimit(
+                method="POST",
+                path_pattern=simulation_setup.UPLOAD_PATH_PATTERN,
+                # Room for the multipart envelope around the file (research R4).
+                max_bytes=settings.max_upload_bytes + UPLOAD_ENVELOPE_BYTES,
+                detail=simulation_setup.upload_too_large_detail,
+                log_event="geometry_upload_rejected",
+            )
+        ],
+    )
     app.add_middleware(CrossSiteRequestMiddleware)
     app.add_middleware(RequestContextMiddleware)
     include_public(app, health.router)
     include_public(app, public_router)
     include_protected(app, identity.router)
     include_protected(app, jobs.router)
+    simulation_setup.register_job_types(settings)
+    include_protected(app, simulation_setup.router)
+    include_protected(app, geometry.router)
     if settings.dummy_jobs_enabled:
-        jobs.register_dummy_job_type()
+        jobs.register_dummy_job_type(settings)
         include_protected(app, jobs.dummy_router)
     assert_all_routes_protected(app)
     return app

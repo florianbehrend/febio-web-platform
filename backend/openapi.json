@@ -26,6 +26,20 @@
         "title": "AccountView",
         "type": "object"
       },
+      "Body_uploadSetupGeometry": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_uploadSetupGeometry",
+        "type": "object"
+      },
       "ChangePasswordRequest": {
         "additionalProperties": false,
         "description": "Body of ``POST /api/v1/auth/password`` (REQ-AU-028).",
@@ -95,6 +109,30 @@
         "title": "ComponentStatus",
         "type": "object"
       },
+      "Dimensions": {
+        "description": "Bounding-box size of a part in mm (REQ-SI-020).",
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "Dimensions",
+        "type": "object"
+      },
       "FieldError": {
         "description": "One invalid input field.",
         "properties": {
@@ -112,6 +150,170 @@
           "message"
         ],
         "title": "FieldError",
+        "type": "object"
+      },
+      "Finding": {
+        "description": "One thing that is missing or worth a second look.",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/FindingCode"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "part_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Id"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "step": {
+            "$ref": "#/components/schemas/Step"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "message",
+          "step"
+        ],
+        "title": "Finding",
+        "type": "object"
+      },
+      "FindingCode": {
+        "description": "Stable codes of readiness findings (data-model.md, \"Readiness report\").",
+        "enum": [
+          "geometry_missing",
+          "material_missing",
+          "fixation_missing",
+          "drive_missing",
+          "no_deformable_part",
+          "contacts_missing",
+          "part_unused",
+          "rubber_held_stiff",
+          "friction_high"
+        ],
+        "title": "FindingCode",
+        "type": "string"
+      },
+      "GeometryFormat": {
+        "description": "Supported CAD file formats (REQ-SI-010).",
+        "enum": [
+          "step",
+          "iges"
+        ],
+        "title": "GeometryFormat",
+        "type": "string"
+      },
+      "GeometryImport": {
+        "description": "The latest upload that has not been taken over (REQ-SI-014, REQ-SI-016, REQ-SI-029).",
+        "properties": {
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Readable reason when failed.",
+            "title": "Error Message"
+          },
+          "format": {
+            "$ref": "#/components/schemas/GeometryFormat"
+          },
+          "geometry_id": {
+            "format": "uuid",
+            "title": "Geometry Id",
+            "type": "string"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "original_filename": {
+            "title": "Original Filename",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ImportStatus"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "title": "Uploaded At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_id",
+          "original_filename",
+          "format",
+          "status",
+          "uploaded_at"
+        ],
+        "title": "GeometryImport",
+        "type": "object"
+      },
+      "GeometryInfo": {
+        "description": "The geometry the parts of a setup belong to (REQ-SI-019).",
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/GeometryFormat"
+          },
+          "geometry_id": {
+            "format": "uuid",
+            "title": "Geometry Id",
+            "type": "string"
+          },
+          "original_filename": {
+            "title": "Original Filename",
+            "type": "string"
+          },
+          "preview_url": {
+            "examples": [
+              "/api/v1/geometries/\u2026/preview"
+            ],
+            "title": "Preview Url",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "title": "Uploaded At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_id",
+          "original_filename",
+          "format",
+          "size_bytes",
+          "uploaded_at",
+          "preview_url"
+        ],
+        "title": "GeometryInfo",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -178,6 +380,15 @@
         ],
         "title": "HealthReport",
         "type": "object"
+      },
+      "ImportStatus": {
+        "description": "What the user sees of an upload that has not been taken over.",
+        "enum": [
+          "processing",
+          "failed"
+        ],
+        "title": "ImportStatus",
+        "type": "string"
       },
       "JobError": {
         "description": "Error of a failed job.",
@@ -309,6 +520,134 @@
         "title": "JobView",
         "type": "object"
       },
+      "PartUpdate": {
+        "additionalProperties": false,
+        "description": "Changes to a part. For now only the name (REQ-SI-022, REQ-SI-023).",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "O-Ring"
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "PartUpdate",
+        "type": "object"
+      },
+      "PartView": {
+        "description": "One part of a setup with everything entered for it.",
+        "properties": {
+          "body_id": {
+            "description": "Node name of this part in the preview file.",
+            "format": "uuid",
+            "title": "Body Id",
+            "type": "string"
+          },
+          "dimensions_mm": {
+            "$ref": "#/components/schemas/Dimensions"
+          },
+          "fixation": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixation"
+          },
+          "force": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Force"
+          },
+          "held_stiff": {
+            "default": false,
+            "description": "True while the part has a fixation or a movement (REQ-SI-057).",
+            "title": "Held Stiff",
+            "type": "boolean"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "max_mesh_size_mm": {
+            "title": "Max Mesh Size Mm",
+            "type": "number"
+          },
+          "movement": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Movement"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "part_id": {
+            "format": "uuid",
+            "title": "Part Id",
+            "type": "string"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "volume_mm3": {
+            "title": "Volume Mm3",
+            "type": "number"
+          }
+        },
+        "required": [
+          "part_id",
+          "body_id",
+          "name",
+          "dimensions_mm",
+          "volume_mm3",
+          "max_mesh_size_mm"
+        ],
+        "title": "PartView",
+        "type": "object"
+      },
       "Problem": {
         "description": "RFC 9457 Problem Details.",
         "properties": {
@@ -366,6 +705,28 @@
         "title": "Problem",
         "type": "object"
       },
+      "ReadinessReport": {
+        "description": "Whether the setup is ready for simulation, and if not, why (REQ-SI-080).",
+        "properties": {
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ready",
+          "findings"
+        ],
+        "title": "ReadinessReport",
+        "type": "object"
+      },
       "SessionView": {
         "description": "The current session (sign-in response and ``GET /api/v1/auth/session``).",
         "properties": {
@@ -394,6 +755,161 @@
         ],
         "title": "SessionView",
         "type": "object"
+      },
+      "SetupDetail": {
+        "description": "Everything about one setup; the single read the input screens use.",
+        "properties": {
+          "contacts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Contacts",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "geometry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeometryInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The geometry the parts belong to; null until a first import succeeds."
+          },
+          "geometry_import": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeometryImport"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest upload that has not been taken over (processing or failed); null otherwise. Inputs that refer to parts are offered only while `geometry` is not null (REQ-SI-027)."
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartView"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "readiness": {
+            "$ref": "#/components/schemas/ReadinessReport"
+          },
+          "setup_id": {
+            "format": "uuid",
+            "title": "Setup Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "setup_id",
+          "name",
+          "geometry",
+          "geometry_import",
+          "parts",
+          "readiness",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SetupDetail",
+        "type": "object"
+      },
+      "SetupNameInput": {
+        "additionalProperties": false,
+        "description": "Name of a setup: 1 to 100 characters after trimming (REQ-SI-003).",
+        "properties": {
+          "name": {
+            "examples": [
+              "O-ring seal, 4 mm mounting"
+            ],
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "SetupNameInput",
+        "type": "object"
+      },
+      "SetupSummary": {
+        "description": "One row of the setup list (REQ-SI-002).",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "geometry_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geometry Filename"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "part_count": {
+            "title": "Part Count",
+            "type": "integer"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "setup_id": {
+            "format": "uuid",
+            "title": "Setup Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "setup_id",
+          "name",
+          "ready",
+          "part_count",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SetupSummary",
+        "type": "object"
+      },
+      "Severity": {
+        "enum": [
+          "blocking",
+          "warning"
+        ],
+        "title": "Severity",
+        "type": "string"
       },
       "SignInRequest": {
         "additionalProperties": false,
@@ -424,6 +940,18 @@
         ],
         "title": "SignInRequest",
         "type": "object"
+      },
+      "Step": {
+        "description": "Input screen where a finding is fixed (REQ-SI-087).",
+        "enum": [
+          "geometry",
+          "materials",
+          "loads",
+          "interactions",
+          "mesh"
+        ],
+        "title": "Step",
+        "type": "string"
       },
       "ValidationError": {
         "properties": {
@@ -541,7 +1069,7 @@
     }
   },
   "info": {
-    "description": "Health, authentication, job submission and job status.",
+    "description": "Health, authentication, jobs, and simulation input setup: setups, geometry upload and parts.",
     "title": "FEBio Web Platform API",
     "version": "0.1.0"
   },
@@ -859,6 +1387,91 @@
         ]
       }
     },
+    "/api/v1/geometries/{geometry_id}/preview": {
+      "get": {
+        "description": "One mesh node per body; the node name is the body ID (`Part.body_id`). The file never changes, so the response is cacheable. Coordinates are the ones of the CAD file: millimetres, in the file's own axes (often Z up). glTF viewers assume metres and Y up, so a viewer must not rescale or rotate the model on its own.",
+        "operationId": "getGeometryPreview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "geometry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Geometry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "model/gltf-binary": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Preview."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "3D preview of a ready geometry as binary glTF (REQ-SI-024)",
+        "tags": [
+          "geometry"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "getHealth",
@@ -965,6 +1578,631 @@
         "summary": "Get a job's status, timestamps and result or error",
         "tags": [
           "jobs"
+        ]
+      }
+    },
+    "/api/v1/setups": {
+      "get": {
+        "operationId": "listSetups",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SetupSummary"
+                  },
+                  "title": "Response Listsetups",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "List all setups, newest change first (REQ-SI-002)",
+        "tags": [
+          "setups"
+        ]
+      },
+      "post": {
+        "operationId": "createSetup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupNameInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Create an empty setup (REQ-SI-001, REQ-SI-003)",
+        "tags": [
+          "setups"
+        ]
+      }
+    },
+    "/api/v1/setups/{setup_id}": {
+      "delete": {
+        "operationId": "deleteSetup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "setup_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Setup Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Delete a setup with its inputs and, if unused elsewhere, its geometry (REQ-SI-004)",
+        "tags": [
+          "setups"
+        ]
+      },
+      "get": {
+        "description": "The single read the input screens use; polled once per second while `geometry_import.status` is `processing` (REQ-SI-014, REQ-SI-086).",
+        "operationId": "getSetup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "setup_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Setup Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Everything about one setup, including parts, import state and readiness",
+        "tags": [
+          "setups"
+        ]
+      },
+      "patch": {
+        "operationId": "renameSetup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "setup_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Setup Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupNameInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Rename a setup (REQ-SI-002, REQ-SI-003)",
+        "tags": [
+          "setups"
+        ]
+      }
+    },
+    "/api/v1/setups/{setup_id}/geometry": {
+      "post": {
+        "description": "Validates extension, size and file signature, stores the file and queues the import. Answers without waiting for the import. If the setup already has a geometry, `replace=true` is required; the old geometry and inputs stay until the new one is ready.",
+        "operationId": "uploadSetupGeometry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "setup_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Setup Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "replace",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Replace",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_uploadSetupGeometry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDetail"
+                }
+              }
+            },
+            "description": "File accepted; import queued."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Upload a STEP or IGES file for a setup (REQ-SI-010 to REQ-SI-018)",
+        "tags": [
+          "geometry"
+        ]
+      }
+    },
+    "/api/v1/setups/{setup_id}/parts/{part_id}": {
+      "patch": {
+        "operationId": "updatePart",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "setup_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Setup Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Part Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Rename a part (REQ-SI-022, REQ-SI-023)",
+        "tags": [
+          "parts"
         ]
       }
     }

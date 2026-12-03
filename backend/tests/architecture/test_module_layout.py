@@ -15,6 +15,7 @@ MODULES = [
     "simulation_setup",
     "results",
     "identity",
+    "materials",
 ]
 SRC = BACKEND_DIR / "src" / "febio_platform"
 

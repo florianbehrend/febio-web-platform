@@ -4,7 +4,7 @@
 
 **Input**: Feature specification from `specs/003-simulation-input-setup/spec.md`
 
-**Status**: Draft. Awaiting human approval of the spec and of this plan (Principle III).
+**Status**: Approved (2026-12-03, pull request #11)
 
 ## Summary
 
@@ -129,11 +129,11 @@ backend/
 ├── pyproject.toml                  # + cadquery-ocp, python-multipart; layers + OCP contracts; mypy override OCP.*
 ├── openapi.json                    # regenerated
 ├── migrations/versions/
-│   ├── 0002_geometry.py
-│   ├── 0003_setup.py               # setup, setup_part
-│   ├── 0004_material.py            # table + seeded Steel, Rubber 50 Shore A
-│   ├── 0005_loads.py               # fixation, prescribed_movement, force
-│   └── 0006_contact.py
+│   ├── 0003_geometry.py
+│   ├── 0004_setup.py               # setup, setup_part
+│   ├── 0005_material.py            # table + seeded Steel, Rubber 50 Shore A
+│   ├── 0006_loads.py               # fixation, prescribed_movement, force
+│   └── 0007_contact.py
 ├── src/febio_platform/
 │   ├── app/main.py, app/worker.py  # include routers; simulation_setup.register_job_types()
 │   ├── core/config.py              # new settings
@@ -313,7 +313,7 @@ Rules for the sequence:
 - Pull request 2 carries the technical risks (kernel wheel in Docker, the changed layers
   contract). If one of them fails, the plan is revised before any screen is built.
 - Each pull request adds at most the migrations of its stories, as one chain
-  (`0002_geometry` … `0006_contact`).
+  (`0003_geometry` … `0007_contact`).
 - Each pull request lists its REQ-IDs, needs green CI and one human approval, and is
   reviewed by the reviewer agent. Frontend gates (`npm run check`, `npm run e2e`) are run
   locally and their output pasted in, until a frontend CI workflow exists.
@@ -340,4 +340,5 @@ Rules for the sequence:
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
 | Implementation before recorded human approval is not allowed, and the spec is still "Draft" | Planning was started by the spec's author to prepare the review | Not a justified exception: this row is a reminder that approval of spec and plan is required before `/speckit-implement` |
+| Principle II, pull request 2: the integration tests of user story 1 (`backend/tests/integration/test_setups_api.py`, `test_geometry_upload.py`, `test_geometry_import.py`, `test_parts_api.py`) were written after the code they cover | The unit, contract and architecture tests were written first and seen failing. The integration tests need the database models, migrations and the CAD kernel wrapper to exist before they can run at all, and these were written in one pass with the service code | Not a justified exception for later work: from pull request 3 on, integration tests are written and seen failing before the implementation. The review fix for REQ-SI-029 in pull request 2 already follows this. A human reviewer accepts or rejects this deviation in the review of pull request 2 |
 | No frontend CI gate (inherited from spec 002) | This feature adds substantial frontend code before the workflow exists | Adding the workflow here would widen an already large feature; local `npm run check` output in the PR is the interim evidence |

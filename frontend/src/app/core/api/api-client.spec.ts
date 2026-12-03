@@ -35,4 +35,55 @@ describe('ApiClient (ADR-009)', () => {
     });
     expect(status).toBe('ok');
   });
+
+  describe('setups, geometry and parts (spec 003, REQ-SI-091)', () => {
+    const ID = '3f0c1b0e-0000-4000-8000-000000000001';
+    const PART = '3f0c1b0e-0000-4000-8000-000000000002';
+
+    it('uses the documented paths and methods', () => {
+      api.listSetups().subscribe();
+      expect(http.expectOne('/api/v1/setups').request.method).toBe('GET');
+
+      api.createSetup('Seal').subscribe();
+      const create = http.expectOne('/api/v1/setups');
+      expect([create.request.method, create.request.body]).toEqual(['POST', { name: 'Seal' }]);
+
+      api.getSetup(ID).subscribe();
+      expect(http.expectOne(`/api/v1/setups/${ID}`).request.method).toBe('GET');
+
+      api.renameSetup(ID, 'New').subscribe();
+      const rename = http.expectOne(`/api/v1/setups/${ID}`);
+      expect([rename.request.method, rename.request.body]).toEqual(['PATCH', { name: 'New' }]);
+
+      api.deleteSetup(ID).subscribe();
+      expect(http.expectOne(`/api/v1/setups/${ID}`).request.method).toBe('DELETE');
+
+      api.updatePart(ID, PART, { name: 'O-Ring' }).subscribe();
+      const part = http.expectOne(`/api/v1/setups/${ID}/parts/${PART}`);
+      expect([part.request.method, part.request.body]).toEqual(['PATCH', { name: 'O-Ring' }]);
+    });
+
+    it('downloads the preview as binary data (REQ-SI-024)', () => {
+      api.getGeometryPreview('geo-1').subscribe();
+      const request = http.expectOne('/api/v1/geometries/geo-1/preview');
+      expect([request.request.method, request.request.responseType]).toEqual([
+        'GET',
+        'arraybuffer',
+      ]);
+    });
+
+    it('uploads the file as multipart and sends replace only when asked (REQ-SI-018)', () => {
+      const file = new File(['ISO-10303-21;'], 'seal.step');
+
+      api.uploadSetupGeometry(ID, file, false).subscribe();
+      const first = http.expectOne(`/api/v1/setups/${ID}/geometry`);
+      expect(first.request.method).toBe('POST');
+      expect((first.request.body as FormData).get('file')).toBe(file);
+      expect(first.request.params.keys()).toEqual([]);
+
+      api.uploadSetupGeometry(ID, file, true).subscribe();
+      const second = http.expectOne(`/api/v1/setups/${ID}/geometry?replace=true`);
+      expect(second.request.params.get('replace')).toBe('true');
+    });
+  });
 });

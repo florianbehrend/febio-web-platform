@@ -38,7 +38,65 @@ export class ApiClient {
   changePassword(body: ApiSchemas['ChangePasswordRequest']): Observable<void> {
     return this.http.post<void>('/api/v1/auth/password', body);
   }
+
+  // ---- Setups, geometry and parts (spec 003) ----
+
+  listSetups(): Observable<ApiSchemas['SetupSummary'][]> {
+    return this.http.get<ApiSchemas['SetupSummary'][]>(SETUPS_PATH);
+  }
+
+  createSetup(name: string): Observable<ApiSchemas['SetupDetail']> {
+    return this.http.post<ApiSchemas['SetupDetail']>(SETUPS_PATH, { name });
+  }
+
+  getSetup(setupId: string): Observable<ApiSchemas['SetupDetail']> {
+    return this.http.get<ApiSchemas['SetupDetail']>(`${SETUPS_PATH}/${setupId}`);
+  }
+
+  renameSetup(setupId: string, name: string): Observable<ApiSchemas['SetupDetail']> {
+    return this.http.patch<ApiSchemas['SetupDetail']>(`${SETUPS_PATH}/${setupId}`, { name });
+  }
+
+  deleteSetup(setupId: string): Observable<void> {
+    return this.http.delete<void>(`${SETUPS_PATH}/${setupId}`);
+  }
+
+  /**
+   * `uploadSetupGeometry`: 202 with the setup in state "processing". `replace` confirms that
+   * an existing geometry and everything entered for its parts may be discarded (REQ-SI-018).
+   */
+  uploadSetupGeometry(
+    setupId: string,
+    file: File,
+    replace: boolean,
+  ): Observable<ApiSchemas['SetupDetail']> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<ApiSchemas['SetupDetail']>(`${SETUPS_PATH}/${setupId}/geometry`, body, {
+      params: replace ? { replace: 'true' } : {},
+    });
+  }
+
+  /** `getGeometryPreview`: the display model as a binary glTF file (REQ-SI-024). */
+  getGeometryPreview(geometryId: string): Observable<ArrayBuffer> {
+    return this.http.get(`/api/v1/geometries/${geometryId}/preview`, {
+      responseType: 'arraybuffer',
+    });
+  }
+
+  updatePart(
+    setupId: string,
+    partId: string,
+    change: ApiSchemas['PartUpdate'],
+  ): Observable<ApiSchemas['PartView']> {
+    return this.http.patch<ApiSchemas['PartView']>(
+      `${SETUPS_PATH}/${setupId}/parts/${partId}`,
+      change,
+    );
+  }
 }
+
+const SETUPS_PATH = '/api/v1/setups';
 
 /** Sign-in, current session and sign-out share one path; the method tells them apart. */
 export const SESSION_PATH = '/api/v1/auth/session';

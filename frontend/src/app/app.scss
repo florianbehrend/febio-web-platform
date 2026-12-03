@@ -8,7 +8,10 @@
   position: sticky;
   top: 0;
   z-index: var(--app-z-sticky);
-  gap: var(--app-space-4);
+  flex-wrap: wrap; // on a narrow screen the controls move to a second row
+  height: auto;
+  min-height: var(--app-layout-header-height);
+  gap: var(--app-space-1) var(--app-space-4);
   background-color: var(--mat-sys-surface-container);
   color: var(--mat-sys-on-surface);
 }
@@ -17,6 +20,24 @@
   color: inherit;
   font: var(--mat-sys-title-large);
   text-decoration: none;
+}
+
+.app-nav {
+  display: flex;
+  gap: var(--app-space-1);
+
+  a {
+    padding: var(--app-space-2) var(--app-space-3);
+    border-radius: var(--mat-sys-corner-full);
+    color: var(--mat-sys-on-surface);
+    font: var(--mat-sys-label-large);
+    text-decoration: none;
+  }
+
+  a.current {
+    background-color: var(--mat-sys-secondary-container);
+    color: var(--mat-sys-on-secondary-container);
+  }
 }
 
 .spacer {

@@ -10,19 +10,19 @@ Angular 22 + Angular Material single-page app. Spec: [`specs/002-frontend-founda
 
 ## Commands
 
-| Command                           | What it does                                                                                          |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `npm ci`                          | Install dependencies                                                                                  |
-| `npm start`                       | Dev server on http://localhost:4200                                                                   |
-| `npm run build`                   | Production build to `dist/frontend/browser`                                                           |
-| `npm run lint`                    | ESLint (TypeScript + templates, incl. accessibility rules)                                            |
-| `npm run lint:styles`             | Stylelint, plus a self-test proving literal colours are rejected                                      |
-| `npm run format` / `format:check` | Prettier                                                                                              |
-| `npm run typecheck`               | TypeScript, app + specs                                                                               |
-| `npm test`                        | Unit tests (Vitest), watch mode                                                                       |
-| `npm run test:ci`                 | Unit tests once with coverage; **fails below 70 %**                                                   |
-| `npm run e2e`                     | Playwright against the production build: theme behaviour, deep links, axe WCAG 2.1 AA in light + dark |
-| `npm run check`                   | lint + lint:styles + format:check + typecheck + test:ci (the CI gate)                                 |
+| Command                           | What it does                                                                                                                                                       |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm ci`                          | Install dependencies                                                                                                                                               |
+| `npm start`                       | Dev server on http://localhost:4200                                                                                                                                |
+| `npm run build`                   | Production build to `dist/frontend/browser`                                                                                                                        |
+| `npm run lint`                    | ESLint (TypeScript + templates, incl. accessibility rules)                                                                                                         |
+| `npm run lint:styles`             | Stylelint, plus a self-test proving literal colours are rejected                                                                                                   |
+| `npm run format` / `format:check` | Prettier                                                                                                                                                           |
+| `npm run typecheck`               | TypeScript, app + specs                                                                                                                                            |
+| `npm test`                        | Unit tests (Vitest), watch mode                                                                                                                                    |
+| `npm run test:ci`                 | Unit tests once with coverage; **fails below 70 %**                                                                                                                |
+| `npm run e2e`                     | Playwright against the production build, API answered in the tests: theme, deep links, sign-in, setup screens with the 3D preview, axe WCAG 2.1 AA in light + dark |
+| `npm run check`                   | lint + lint:styles + format:check + typecheck + test:ci (the CI gate)                                                                                              |
 
 ### Docker
 
@@ -70,6 +70,7 @@ The full contract is [`contracts/design-tokens.md`](../specs/002-frontend-founda
 src/
 ├── styles/            # _theme (colours, type), _tokens (spacing, layout), _typography, _base
 ├── app/core/theme/    # theme service + toggle
-└── app/pages/         # routed views (theme-demo is TEMPORARY, not-found)
+├── app/pages/         # routed views (sign-in, change-password, not-found; theme-demo is TEMPORARY at /theme-demo)
+└── app/features/      # setups (list, workspace, steps, 3D preview), materials (placeholder)
 e2e/                   # Playwright + axe tests
 ```

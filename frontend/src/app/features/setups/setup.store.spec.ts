@@ -1,0 +1,197 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { SetupStore } from './setup.store';
+import {
+  PARTS,
+  SETUP_ID,
+  emptySetup,
+  pendingImport,
+  processingSetup,
+  readySetup,
+} from './testing/setup-fixtures';
+
+const URL = `/api/v1/setups/${SETUP_ID}`;
+
+describe('SetupStore', () => {
+  let store: SetupStore;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), SetupStore],
+    });
+    store = TestBed.inject(SetupStore);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.verify();
+    vi.useRealTimers();
+  });
+
+  it('loading a setup fills setup() and the load state', () => {
+    expect(store.loadState()).toBe('loading');
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(readySetup());
+    expect(store.loadState()).toBe('loaded');
+    expect(store.setup()?.name).toBe('O-ring seal');
+    expect(store.parts()).toEqual(PARTS);
+  });
+
+  it('reports an unknown setup as not found and other failures as an error', () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush({}, { status: 404, statusText: 'Not Found' });
+    expect(store.loadState()).toBe('not-found');
+
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush({}, { status: 503, statusText: 'Service Unavailable' });
+    expect(store.loadState()).toBe('error');
+  });
+
+  it('REQ-SI-027: parts are enabled only while the setup has a geometry', () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(emptySetup());
+    expect(store.partsEnabled()).toBe(false);
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(readySetup());
+    expect(store.partsEnabled()).toBe(true);
+  });
+
+  it('REQ-SI-014: polls once per second while the import is processing', () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(processingSetup());
+    expect(store.processing()).toBe(true);
+
+    vi.advanceTimersByTime(999);
+    http.expectNone(URL);
+    vi.advanceTimersByTime(1);
+    http.expectOne(URL).flush(processingSetup());
+    vi.advanceTimersByTime(1000);
+    http.expectOne(URL).flush(readySetup());
+
+    expect(store.processing()).toBe(false);
+    expect(store.parts().length).toBe(3);
+    vi.advanceTimersByTime(5000);
+    http.expectNone(URL); // polling stopped
+  });
+
+  it('REQ-SI-016: stops polling when the import has failed', () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(processingSetup());
+    vi.advanceTimersByTime(1000);
+    http.expectOne(URL).flush(
+      emptySetup({
+        geometry_import: pendingImport('failed', 'The file contains no solid parts.'),
+      }),
+    );
+    expect(store.importFailure()).toBe('The file contains no solid parts.');
+    vi.advanceTimersByTime(5000);
+    http.expectNone(URL);
+  });
+
+  it('keeps polling after a failed poll and stops when the store is destroyed', () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(processingSetup());
+    vi.advanceTimersByTime(1000);
+    http.expectOne(URL).flush({}, { status: 503, statusText: 'Service Unavailable' });
+    expect(store.loadState()).toBe('loaded'); // the screen stays as it is
+    vi.advanceTimersByTime(1000);
+    http.expectOne(URL).flush(processingSetup());
+
+    TestBed.resetTestingModule();
+    vi.advanceTimersByTime(5000);
+    http.expectNone(URL);
+  });
+
+  it('REQ-SI-025: selection by part and by preview body, and clearing', () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(readySetup());
+    expect(store.selectedPartId()).toBeNull();
+
+    store.select(PARTS[1].part_id);
+    expect(store.selectedBodyId()).toBe(PARTS[1].body_id);
+    store.selectBody(PARTS[2].body_id);
+    expect(store.selectedPartId()).toBe(PARTS[2].part_id);
+    store.selectBody('unknown-body');
+    expect(store.selectedPartId()).toBeNull();
+    store.select(PARTS[0].part_id);
+    store.clearSelection();
+    expect(store.selectedPartId()).toBeNull();
+  });
+
+  it('drops a selection whose part no longer exists after a reload', () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(readySetup());
+    store.select(PARTS[0].part_id);
+    store.refresh();
+    http.expectOne(URL).flush(emptySetup());
+    expect(store.selectedPartId()).toBeNull();
+  });
+
+  it('REQ-SI-018: upload sends the file, shows the answer and starts polling', async () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(readySetup());
+    const file = new File(['ISO-10303-21;'], 'seal.step');
+
+    const done = store.upload(file, true);
+    expect(store.saving()).toBe(true);
+    const request = http.expectOne(`${URL}/geometry?replace=true`);
+    request.flush(readySetup({ geometry_import: pendingImport('processing') }));
+    expect(await done).toBeNull();
+    expect(store.saving()).toBe(false);
+    expect(store.processing()).toBe(true);
+    vi.advanceTimersByTime(1000);
+    http.expectOne(URL).flush(readySetup());
+  });
+
+  it('REQ-SI-011: a refused upload returns the reason and changes nothing', async () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(emptySetup());
+    const done = store.upload(new File(['x'], 'model.x_t'), false);
+    http
+      .expectOne(`${URL}/geometry`)
+      .flush(
+        { status: 415, detail: 'Parasolid files are not supported.' },
+        { status: 415, statusText: 'Unsupported Media Type' },
+      );
+    expect(await done).toEqual({
+      fieldErrors: {},
+      formError: 'Parasolid files are not supported.',
+    });
+    expect(store.setup()?.geometry_import).toBeNull();
+  });
+
+  it('REQ-SI-022, REQ-SI-023: renaming a part updates the list or returns the field error', async () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(readySetup());
+    const partUrl = `${URL}/parts/${PARTS[2].part_id}`;
+
+    const renamed = store.renamePart(PARTS[2].part_id, 'O-Ring');
+    http.expectOne(partUrl).flush({ ...PARTS[2], name: 'O-Ring' });
+    expect(await renamed).toBeNull();
+    expect(store.parts().map((p) => p.name)).toEqual(['Assembly', 'Assembly.2', 'O-Ring']);
+
+    const refused = store.renamePart(PARTS[2].part_id, 'Assembly');
+    http
+      .expectOne(partUrl)
+      .flush(
+        { status: 422, errors: [{ field: 'body.name', message: 'Another part has this name.' }] },
+        { status: 422, statusText: 'Unprocessable Content' },
+      );
+    expect((await refused)?.fieldErrors).toEqual({ name: 'Another part has this name.' });
+    expect(store.parts()[2].name).toBe('O-Ring');
+  });
+
+  it('REQ-SI-002: renaming the setup updates its name', async () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(readySetup());
+    const renamed = store.renameSetup('Seal v2');
+    const request = http.expectOne(URL);
+    expect(request.request.method).toBe('PATCH');
+    request.flush(readySetup({ name: 'Seal v2' }));
+    expect(await renamed).toBeNull();
+    expect(store.setup()?.name).toBe('Seal v2');
+  });
+});

@@ -256,6 +256,34 @@ describe('InteractionsStep', () => {
     http.expectNone(`${CONTACTS_URL}/${first.contact_id}`);
   });
 
+  it('REQ-SI-094: a friction changed while another save is running is saved after it', async () => {
+    const first = contact(1, HOUSING, RING, 0.05);
+    const second = contact(2, SEATING, RING, 0.05);
+    await open(first, second);
+    await set('friction', '0.01', rows()[0]);
+    control('friction', rows()[0]).dispatchEvent(new Event('blur'));
+    const one = await sent(`${CONTACTS_URL}/${first.contact_id}`);
+
+    await set('friction', '0.02', rows()[1]);
+    control('friction', rows()[1]).dispatchEvent(new Event('blur'));
+    http.expectNone(`${CONTACTS_URL}/${second.contact_id}`);
+
+    one.flush({ ...first, friction_coefficient: 0.01 });
+    const two = await sent(`${CONTACTS_URL}/${second.contact_id}`);
+    expect(two.request.body).toEqual({ friction_coefficient: 0.02 });
+    const after = [
+      { ...first, friction_coefficient: 0.01 },
+      { ...second, friction_coefficient: 0.02 },
+    ];
+    two.flush(after[1]);
+    await settle();
+    for (const read of http.match(URL)) {
+      read.flush(readySetup({ contacts: after }));
+    }
+    await settle();
+    expect(control('friction', rows()[1]).value).toBe('0.02');
+  });
+
   it('REQ-SI-063: a contact can be deleted', async () => {
     const first = contact(1, HOUSING, RING, 0.05);
     const second = contact(2, SEATING, RING, 0.01);

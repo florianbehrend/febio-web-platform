@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   input,
   linkedSignal,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -113,7 +115,7 @@ export class VectorInput {
   readonly value = input<Vector | null>(null);
   /** Why the server refused the last entry. */
   readonly error = input('');
-  /** True while a change is being saved: nothing is sent twice. */
+  /** True while a change of the setup is being saved; an entry made then is saved after it. */
   readonly busy = input(false);
 
   readonly save = output<Vector>();
@@ -132,6 +134,18 @@ export class VectorInput {
     const stored = this.stored();
     return stored ? describeVector(stored, this.unit()) : `No ${this.label().toLowerCase()}`;
   });
+
+  /** Focus left the group, or Enter was pressed, while another save was running. */
+  private waiting = false;
+
+  constructor() {
+    effect(() => {
+      if (!this.busy() && this.waiting) {
+        this.waiting = false;
+        untracked(() => this.commit());
+      }
+    });
+  }
 
   protected set(field: 'axis' | 'amount' | Component3, event: Event): void {
     const value = (event.target as HTMLInputElement | HTMLSelectElement).value;
@@ -169,6 +183,8 @@ export class VectorInput {
 
   protected commit(): void {
     if (this.busy()) {
+      // Not dropped: checked and saved as soon as the running save has ended (REQ-SI-094).
+      this.waiting = true;
       return;
     }
     const parsed = this.parse();

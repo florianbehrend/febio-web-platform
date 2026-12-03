@@ -62,10 +62,8 @@ export class LoadsStep {
         : await this.store.removeFixation(part.part_id);
     this.show(part, 'fixation', errors);
     if (errors) {
-      // After a refusal the checkbox shows what the part really has. The native input is
-      // set as well: the browser checked it, and change detection may not have seen that.
+      // After a refusal the checkbox shows what the part really has.
       change.source.checked = current[direction];
-      change.source._inputElement.nativeElement.checked = current[direction];
     }
   }
 

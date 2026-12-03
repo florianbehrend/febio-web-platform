@@ -20,6 +20,11 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
+def _finite(*columns: str) -> str:
+    """A check that refuses NaN and infinity: PostgreSQL sorts NaN above infinity."""
+    return " AND ".join(f"{c} > '-Infinity' AND {c} < 'Infinity'" for c in columns)
+
+
 def upgrade() -> None:
     op.create_table(
         "fixation",
@@ -42,6 +47,9 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "dx_mm <> 0 OR dy_mm <> 0 OR dz_mm <> 0", name="ck_prescribed_movement_not_zero"
         ),
+        sa.CheckConstraint(
+            _finite("dx_mm", "dy_mm", "dz_mm"), name="ck_prescribed_movement_finite"
+        ),
         sa.ForeignKeyConstraint(
             ["part_id"], ["setup_part.id"], name="fk_prescribed_movement_part", ondelete="CASCADE"
         ),
@@ -54,6 +62,7 @@ def upgrade() -> None:
         sa.Column("fy_n", sa.Float(), nullable=False),
         sa.Column("fz_n", sa.Float(), nullable=False),
         sa.CheckConstraint("fx_n <> 0 OR fy_n <> 0 OR fz_n <> 0", name="ck_force_not_zero"),
+        sa.CheckConstraint(_finite("fx_n", "fy_n", "fz_n"), name="ck_force_finite"),
         sa.ForeignKeyConstraint(
             ["part_id"], ["setup_part.id"], name="fk_force_part", ondelete="CASCADE"
         ),

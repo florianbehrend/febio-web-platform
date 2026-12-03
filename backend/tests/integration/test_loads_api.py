@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from febio_platform.core.db import session_scope
 from febio_platform.simulation_setup.internal.models import Fixation, Force, PrescribedMovement
@@ -267,3 +268,16 @@ def test_req_si_055_changes_are_logged(
         ("movement_removed", target),
         ("force_removed", target),
     ]
+
+
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
+def test_req_si_053_the_database_refuses_values_that_are_not_finite(
+    api: TestClient, setup_id: str, value: str
+) -> None:
+    target = uuid.UUID(part_ids(api, setup_id)[0])
+    for row in (
+        PrescribedMovement(part_id=target, dx_mm=float(value), dy_mm=1.0, dz_mm=0.0),
+        Force(part_id=target, fx_n=1.0, fy_n=0.0, fz_n=float(value)),
+    ):
+        with pytest.raises(IntegrityError, match="finite"), session_scope() as s:
+            s.add(row)

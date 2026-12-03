@@ -89,6 +89,11 @@ class SetupPart(Base):
     )
 
 
+def _finite(*columns: str) -> str:
+    """A check that refuses NaN and infinity: PostgreSQL sorts NaN above infinity."""
+    return " AND ".join(f"{c} > '-Infinity' AND {c} < 'Infinity'" for c in columns)
+
+
 def _part_key(constraint_name: str) -> Mapped[uuid.UUID]:
     """Primary key that is also the part: at most one row per part (REQ-SI-059)."""
     return mapped_column(
@@ -125,6 +130,7 @@ class PrescribedMovement(Base):
         CheckConstraint(
             "dx_mm <> 0 OR dy_mm <> 0 OR dz_mm <> 0", name="ck_prescribed_movement_not_zero"
         ),
+        CheckConstraint(_finite("dx_mm", "dy_mm", "dz_mm"), name="ck_prescribed_movement_finite"),
     )
 
 
@@ -140,6 +146,7 @@ class Force(Base):
 
     __table_args__ = (
         CheckConstraint("fx_n <> 0 OR fy_n <> 0 OR fz_n <> 0", name="ck_force_not_zero"),
+        CheckConstraint(_finite("fx_n", "fy_n", "fz_n"), name="ck_force_finite"),
     )
 
 
@@ -169,6 +176,7 @@ class Contact(Base):
         # With the order fixed, the unique constraint covers a pair in either order.
         CheckConstraint("part_a_id < part_b_id", name="ck_contact_part_order"),
         CheckConstraint("friction_coefficient >= 0", name="ck_contact_friction_not_negative"),
+        CheckConstraint(_finite("friction_coefficient"), name="ck_contact_friction_finite"),
         UniqueConstraint("setup_id", "part_a_id", "part_b_id", name="uq_contact_pair"),
         Index("ix_contact_part_b_id", "part_b_id"),
     )

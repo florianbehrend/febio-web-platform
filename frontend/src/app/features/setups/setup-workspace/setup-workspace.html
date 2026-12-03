@@ -76,6 +76,7 @@
                     #row
                     role="option"
                     [attr.aria-selected]="part.part_id === store.selectedPartId()"
+                    [attr.aria-describedby]="part.held_stiff ? 'held-stiff-explanation' : null"
                     [attr.tabindex]="part.part_id === tabStop() ? 0 : -1"
                     (click)="store.select(part.part_id)"
                     (keydown)="rowKey($event, index)"
@@ -94,6 +95,8 @@
                   </li>
                 }
               </ul>
+              <!-- What "held stiff" means, as the description of the rows that show it. -->
+              <p id="held-stiff-explanation" hidden>{{ heldStiffExplanation }}</p>
             } @else {
               <p class="hint">
                 The parts of the geometry are listed here once a file has been processed.

@@ -24,6 +24,7 @@
               autocomplete="off"
               [attr.aria-label]="'Friction between ' + row.names[0] + ' and ' + row.names[1]"
               [attr.aria-invalid]="rowErrors()[row.contact.contact_id] ? 'true' : null"
+              [aria-describedby]="'contact-error-' + row.contact.contact_id"
               [value]="row.contact.friction_coefficient"
               (blur)="saveFriction(row.contact, friction)"
               (keydown.enter)="saveFriction(row.contact, friction)"
@@ -44,7 +45,9 @@
               <span>{{ warning }}</span>
             </p>
           }
-          <p class="error" role="alert">{{ rowErrors()[row.contact.contact_id] }}</p>
+          <p class="error" role="alert" [id]="'contact-error-' + row.contact.contact_id">
+            {{ rowErrors()[row.contact.contact_id] }}
+          </p>
         </li>
       }
     </ul>
@@ -55,6 +58,9 @@
       <button mat-flat-button type="button" [disabled]="!canAdd()" (click)="start()">
         Add contact
       </button>
+      @if (tooFewParts()) {
+        <p class="hint">A contact needs two parts.</p>
+      }
     </div>
   }
 
@@ -64,7 +70,12 @@
       <div class="fields">
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>First part</mat-label>
-          <select matNativeControl name="part_a_id" (change)="chooseA($event)">
+          <select
+            matNativeControl
+            name="part_a_id"
+            aria-describedby="new-contact-error"
+            (change)="chooseA($event)"
+          >
             <option value="" [selected]="partA() === ''">Choose a part…</option>
             @for (part of firstOptions(); track part.part_id) {
               <option [value]="part.part_id" [selected]="part.part_id === partA()">
@@ -78,6 +89,7 @@
           <select
             matNativeControl
             name="part_b_id"
+            aria-describedby="new-contact-error"
             [disabled]="partA() === ''"
             (change)="chooseB($event)"
           >
@@ -94,6 +106,7 @@
           <input
             matInput
             name="friction_coefficient"
+            aria-describedby="new-contact-error"
             inputmode="decimal"
             autocomplete="off"
             placeholder="0.05"
@@ -109,7 +122,7 @@
           <span>{{ highNote }}</span>
         </p>
       }
-      <p class="error" role="alert">
+      <p class="error" role="alert" id="new-contact-error">
         {{ formErrors()['form'] }} {{ formErrors()['friction_coefficient'] }}
       </p>
       <div class="actions">

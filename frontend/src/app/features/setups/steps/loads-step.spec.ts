@@ -114,6 +114,14 @@ describe('LoadsStep', () => {
     await settle();
   }
 
+  /** The text of the elements that describe a control. */
+  function described(node: Element): string {
+    return (node.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => text(document.getElementById(id) ?? document.createElement('i')))
+      .join(' ');
+  }
+
   function error(index: number, kind: Kind): string {
     return text(group(index, kind).querySelector('[role="alert"]') as Element);
   }
@@ -243,6 +251,9 @@ describe('LoadsStep', () => {
     );
     await settle();
     expect(error(0, 'movement')).toBe(detail);
+    // REQ-SI-095: the reason is the description of the fields it is about.
+    expect(described(field(0, 'movement', 'amount'))).toContain(detail);
+    expect(described(field(0, 'movement', 'axis'))).toContain(detail);
     expect(error(1, 'movement')).toBe('');
     expect(field(0, 'movement', 'amount').value).toBe('4');
   });
@@ -258,6 +269,7 @@ describe('LoadsStep', () => {
     );
     await settle();
     expect(error(0, 'fixation')).toBe(detail);
+    expect(described(checkbox(0, 'y'))).toContain(detail);
     expect(checkbox(0, 'y').checked).toBe(false);
   });
 

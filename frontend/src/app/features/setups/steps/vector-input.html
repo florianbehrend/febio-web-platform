@@ -20,7 +20,12 @@
     @if (fields().mode === 'axis') {
       <mat-form-field appearance="outline" subscriptSizing="dynamic" class="axis">
         <mat-label>Axis</mat-label>
-        <select matNativeControl name="axis" (change)="set('axis', $event)">
+        <select
+          matNativeControl
+          name="axis"
+          [aria-describedby]="errorId"
+          (change)="set('axis', $event)"
+        >
           @for (axis of axes; track axis.value) {
             <option [value]="axis.value" [selected]="axis.value === fields().axis">
               {{ axis.label }}
@@ -34,6 +39,7 @@
           matInput
           name="amount"
           inputmode="decimal"
+          [aria-describedby]="errorId"
           autocomplete="off"
           [value]="fields().amount"
           [attr.aria-invalid]="localError() || error() ? 'true' : null"
@@ -49,6 +55,7 @@
             matInput
             [name]="component"
             inputmode="decimal"
+            [aria-describedby]="errorId"
             autocomplete="off"
             [value]="fields()[component]"
             [attr.aria-invalid]="localError() || error() ? 'true' : null"
@@ -69,4 +76,4 @@
     }
   </p>
 </fieldset>
-<p class="error" role="alert">{{ localError() || error() }}</p>
+<p class="error" role="alert" [id]="errorId">{{ localError() || error() }}</p>

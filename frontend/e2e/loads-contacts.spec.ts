@@ -75,6 +75,10 @@ test.describe('US3 and US4: loads and contacts', () => {
     await expect(chip).toHaveAccessibleDescription(/keeps its shape during the simulation/);
     const listed = page.getByRole('listbox', { name: 'Parts' }).getByRole('option');
     await expect(listed.nth(0)).toContainText('held stiff');
+    await expect(listed.nth(0)).toHaveAccessibleDescription(
+      /keeps its shape during the simulation/,
+    );
+    await expect(listed.nth(2)).toHaveAccessibleDescription('');
     await expect(listed.nth(1)).toContainText('held stiff');
     await expect(listed.nth(2)).not.toContainText('held stiff');
 

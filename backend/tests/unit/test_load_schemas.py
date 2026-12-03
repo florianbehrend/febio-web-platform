@@ -7,10 +7,15 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, ValidationError
 
+from febio_platform.simulation_setup.internal import models as orm
+from febio_platform.simulation_setup.internal import service
 from febio_platform.simulation_setup.internal.loads import (
     FRICTION_HIGH_WARNING,
     conflicting_directions,
     contact_warnings,
+    fixation_refused,
+    movement_refused,
+    ordered_pair,
 )
 from febio_platform.simulation_setup.schemas import (
     ContactInput,
@@ -152,3 +157,53 @@ def test_req_si_062_friction_above_1_gives_a_warning() -> None:
     assert contact_warnings(1.0) == []
     assert contact_warnings(1.5) == [FRICTION_HIGH_WARNING]
     assert "unusually high" in FRICTION_HIGH_WARNING
+
+
+def test_req_si_054_the_refusal_names_the_directions() -> None:
+    assert movement_refused(["y"]) == (
+        "The part is fixed in y. It cannot have a prescribed movement in that direction."
+    )
+    assert fixation_refused(["x", "z"]) == (
+        "The part has a prescribed movement in x and z. It cannot be fixed in those directions."
+    )
+    assert "x, y and z" in fixation_refused(["x", "y", "z"])
+
+
+def test_req_si_061_a_pair_is_the_same_in_either_order() -> None:
+    low, high = sorted((A, B))
+    assert ordered_pair(A, B) == ordered_pair(B, A) == (low, high)
+
+
+def test_req_si_056_stored_rows_become_the_views_of_a_part() -> None:
+    assert service._fixation_view(None) is None
+    assert service._movement_view(None) is None
+    assert service._force_view(None) is None
+    assert service._fixation_view(orm.Fixation(fix_x=True, fix_y=False, fix_z=True)) == Fixation(
+        x=True, y=False, z=True
+    )
+    assert service._movement_view(
+        orm.PrescribedMovement(dx_mm=0.0, dy_mm=-4.0, dz_mm=0.0)
+    ) == Movement(dx_mm=0, dy_mm=-4.0, dz_mm=0)
+    assert service._force_view(orm.Force(fx_n=1.0, fy_n=0.0, fz_n=-2.5)) == Force(
+        fx_n=1, fy_n=0, fz_n=-2.5
+    )
+
+
+def test_req_si_062_064_a_stored_contact_becomes_its_view_with_warnings() -> None:
+    contact_id = uuid.uuid4()
+    row = orm.Contact(id=contact_id, setup_id=uuid.uuid4(), part_a_id=A, part_b_id=B)
+    row.friction_coefficient = 1.5
+    view = service._contact_view(row)
+    assert (view.contact_id, view.part_a_id, view.part_b_id) == (contact_id, A, B)
+    assert view.warnings == [FRICTION_HIGH_WARNING]
+    row.friction_coefficient = 0.05
+    assert service._contact_view(row).warnings == []
+
+
+def test_req_si_056_a_setup_without_geometry_lists_no_parts_and_no_contacts() -> None:
+    from datetime import UTC, datetime
+
+    now = datetime.now(UTC)
+    setup = orm.Setup(id=uuid.uuid4(), name="Seal", created_at=now, updated_at=now)
+    detail = service._detail(setup, service._Inputs())
+    assert (detail.parts, detail.contacts) == ([], [])

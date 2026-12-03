@@ -56,15 +56,24 @@ export class InteractionsStep {
 
   constructor() {
     effect(() => {
-      if (!this.store.saving() && this.waiting.size > 0) {
-        const [[contactId, input]] = this.waiting;
-        this.waiting.delete(contactId);
-        const contact = untracked(this.store.contacts).find((c) => c.contact_id === contactId);
-        if (contact) {
-          untracked(() => void this.saveFriction(contact, input));
-        }
+      if (!this.store.saving()) {
+        untracked(() => this.saveWaiting());
       }
     });
+  }
+
+  /** Save what was left during a save: row by row, until one of them starts a save. */
+  private saveWaiting(): void {
+    for (const [contactId, input] of [...this.waiting]) {
+      if (this.store.saving()) {
+        return; // the rest follows when this save has ended
+      }
+      this.waiting.delete(contactId);
+      const contact = this.store.contacts().find((c) => c.contact_id === contactId);
+      if (contact) {
+        void this.saveFriction(contact, input);
+      }
+    }
   }
 
   protected readonly rows = computed<Row[]>(() => {
@@ -95,6 +104,7 @@ export class InteractionsStep {
     this.store.parts().filter((p) => this.free(p.part_id).length > 0),
   );
   protected readonly secondOptions = computed(() => (this.partA() ? this.free(this.partA()) : []));
+  protected readonly tooFewParts = computed(() => this.store.parts().length < 2);
   protected readonly canAdd = computed(() => this.firstOptions().length > 0);
   protected readonly frictionIsHigh = computed(() => parseNumber(this.friction()) > 1);
 
@@ -167,12 +177,13 @@ export class InteractionsStep {
       return;
     }
     this.setRowError(contact.contact_id, '');
+    if (value === contact.friction_coefficient) {
+      this.waiting.delete(contact.contact_id);
+      return;
+    }
     if (this.store.saving()) {
       // Not dropped: saved as soon as the running save has ended.
       this.waiting.set(contact.contact_id, input);
-      return;
-    }
-    if (value === contact.friction_coefficient) {
       return;
     }
     this.showRow(contact, await this.store.updateContact(contact.contact_id, value));

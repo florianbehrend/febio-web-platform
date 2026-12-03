@@ -31,6 +31,11 @@ def upgrade() -> None:
         sa.CheckConstraint("part_a_id <> part_b_id", name="ck_contact_two_parts"),
         sa.CheckConstraint("part_a_id < part_b_id", name="ck_contact_part_order"),
         sa.CheckConstraint("friction_coefficient >= 0", name="ck_contact_friction_not_negative"),
+        # PostgreSQL sorts NaN above infinity, so this refuses both.
+        sa.CheckConstraint(
+            "friction_coefficient > '-Infinity' AND friction_coefficient < 'Infinity'",
+            name="ck_contact_friction_finite",
+        ),
         sa.ForeignKeyConstraint(
             ["setup_id"], ["setup.id"], name="fk_contact_setup", ondelete="CASCADE"
         ),

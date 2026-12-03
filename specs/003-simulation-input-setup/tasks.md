@@ -483,3 +483,10 @@ green CI and one human approval, and is reviewed by the reviewer agent.
   - T077: the form offers as first part only parts that still have a free partner; when
     every pair has a contact, "Add contact" is disabled and says why. A contact is deleted
     without a confirmation.
+  - T069, T075 (review of pull request 30): the three tables also refuse NaN and infinity
+    by a check constraint (`ck_prescribed_movement_finite`, `ck_force_finite`,
+    `ck_contact_friction_finite`), as data-model.md says "finite".
+  - T071, T077 (review of pull request 30): an error text is the `aria-describedby` of the
+    fields it is about, and a row of the part list that shows "held stiff" has the
+    explanation as its description (REQ-SI-057, REQ-SI-095). With fewer than two parts the
+    empty state of the Interactions step says "A contact needs two parts."

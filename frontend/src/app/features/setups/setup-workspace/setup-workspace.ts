@@ -20,7 +20,7 @@ import { ModelViewer } from '../model-viewer/model-viewer';
 import { SetupStore } from '../setup.store';
 import { SETUP_STEPS, isSetupStep } from '../steps';
 import { GeometryStep } from '../steps/geometry-step';
-import { HeldStiffChip } from '../steps/held-stiff-chip';
+import { HELD_STIFF_EXPLANATION, HeldStiffChip } from '../steps/held-stiff-chip';
 import { InteractionsStep } from '../steps/interactions-step';
 import { LoadsStep } from '../steps/loads-step';
 import { MaterialsStep } from '../steps/materials-step';
@@ -61,6 +61,7 @@ export class SetupWorkspace {
   private readonly rows = viewChildren<ElementRef<HTMLElement>>('row');
 
   protected readonly steps = SETUP_STEPS;
+  protected readonly heldStiffExplanation = HELD_STIFF_EXPLANATION;
   protected readonly setupId = computed(() => this.params().get('setupId') ?? '');
   protected readonly step = computed(() => {
     const step = this.params().get('step') ?? undefined;

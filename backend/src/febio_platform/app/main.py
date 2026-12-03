@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from febio_platform import __version__, geometry, identity, jobs, simulation_setup
+from febio_platform import __version__, geometry, identity, jobs, materials, simulation_setup
 from febio_platform.app import health
 from febio_platform.core.body_limit import BodyLimit, BodyLimitMiddleware
 from febio_platform.core.config import Settings, load_settings_or_exit
@@ -54,7 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=__version__,
         description=(
             "Health, authentication, jobs, and simulation input setup: setups, geometry "
-            "upload and parts."
+            "upload, parts and the material library."
         ),
         openapi_url="/api/v1/openapi.json",
         docs_url="/api/docs",
@@ -92,6 +92,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     simulation_setup.register_job_types(settings)
     include_protected(app, simulation_setup.router)
     include_protected(app, geometry.router)
+    include_protected(app, materials.router)
     if settings.dummy_jobs_enabled:
         jobs.register_dummy_job_type(settings)
         include_protected(app, jobs.dummy_router)

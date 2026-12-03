@@ -15,12 +15,14 @@ from febio_platform.core.config import get_settings
 from febio_platform.core.errors import ProblemError, problem_responses
 from febio_platform.simulation_setup.internal import service
 from febio_platform.simulation_setup.internal.errors import (
+    MaterialUnknown,
     PartNameTaken,
     PartNotFound,
     SetupNotFound,
     UploadConflict,
 )
 from febio_platform.simulation_setup.schemas import (
+    MaterialAssignmentInput,
     PartUpdate,
     PartView,
     SetupDetail,
@@ -36,6 +38,10 @@ UPLOAD_PATH_PATTERN = r"^/api/v1/setups/(?P<setup_id>[^/]+)/geometry$"
 
 def _setup_not_found(setup_id: UUID) -> NoReturn:
     raise ProblemError(404, "Not Found", f"Setup {setup_id} does not exist.") from None
+
+
+def _part_not_found(setup_id: UUID, part_id: UUID) -> NoReturn:
+    raise ProblemError(404, "Not Found", f"Setup {setup_id} has no part {part_id}.") from None
 
 
 def _megabytes(size_bytes: int) -> str:
@@ -175,8 +181,56 @@ def update_part(setup_id: UUID, part_id: UUID, change: PartUpdate) -> PartView:
     except SetupNotFound:
         _setup_not_found(setup_id)
     except PartNotFound:
-        raise ProblemError(404, "Not Found", f"Setup {setup_id} has no part {part_id}.") from None
+        _part_not_found(setup_id, part_id)
     except PartNameTaken as exc:
         raise RequestValidationError(
             [{"loc": ("body", "name"), "msg": str(exc), "type": "value_error"}]
         ) from None
+
+
+@router.put(
+    "/{setup_id}/parts/{part_id}/material",
+    operation_id="assignPartMaterial",
+    tags=["parts"],
+    summary="Assign a library material; stores a copy of its values (REQ-SI-045, REQ-SI-048)",
+    description=(
+        "Sending the ID of the material the part already came from updates the copy to the "
+        "current library values (REQ-SI-049)."
+    ),
+    response_model=PartView,
+    responses=problem_responses(404, 422),
+)
+def assign_part_material(setup_id: UUID, part_id: UUID, data: MaterialAssignmentInput) -> PartView:
+    try:
+        return service.assign_material(setup_id, part_id, data.material_id)
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+    except PartNotFound:
+        _part_not_found(setup_id, part_id)
+    except MaterialUnknown:
+        raise RequestValidationError(
+            [
+                {
+                    "loc": ("body", "material_id"),
+                    "msg": "This material is not in the library. Choose another one.",
+                    "type": "value_error",
+                }
+            ]
+        ) from None
+
+
+@router.delete(
+    "/{setup_id}/parts/{part_id}/material",
+    operation_id="removePartMaterial",
+    tags=["parts"],
+    summary="Remove the material from a part (REQ-SI-046)",
+    response_model=PartView,
+    responses=problem_responses(404, 422),
+)
+def remove_part_material(setup_id: UUID, part_id: UUID) -> PartView:
+    try:
+        return service.remove_material(setup_id, part_id)
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+    except PartNotFound:
+        _part_not_found(setup_id, part_id)

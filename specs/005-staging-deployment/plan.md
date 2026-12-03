@@ -4,7 +4,7 @@
 
 **Input**: Feature specification from `specs/005-staging-deployment/spec.md`
 
-**Status**: Draft
+**Status**: Approved (2026-12-03)
 
 ## Summary
 
@@ -162,7 +162,7 @@ merge to main / manual dispatch
        │    login (job token) → pull → up -d --wait (migrate first) → logout
        │    → DEPLOYED_COMMIT → prune images
        ├─ smoke: HTTPS health, HTTP→HTTPS redirect, internal ports closed
-       └─ keep 3 newest package versions
+       └─ keep 2 newest package versions
 ```
 
 ### Backups

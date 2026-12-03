@@ -101,6 +101,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      - name: System library of the CAD kernel (ADR-007)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1
       - name: Install dependencies
         run: uv sync --locked
       - name: Migrations apply and match the models (ADR-003)
@@ -133,6 +135,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      # The backend image (CAD kernel and VTK, ADR-007), the frontend image and the test
+      # dependencies together fill the runner's disk ("No space left on device"). Remove
+      # preinstalled toolchains this job does not use.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+      - name: System library of the CAD kernel (ADR-007)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1
       - name: Install test dependencies
         run: uv sync --locked
       - name: Start the stack

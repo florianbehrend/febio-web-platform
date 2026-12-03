@@ -22,3 +22,6 @@ htmlcov/
 Thumbs.db
 *.swp
 .idea/
+
+# Provided CAD models are not committed (backend/tests/fixtures/geometry/README.md)
+backend/tests/fixtures/geometry/reference/

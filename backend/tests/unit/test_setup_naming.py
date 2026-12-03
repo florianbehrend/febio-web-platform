@@ -1,0 +1,39 @@
+"""US1 initial part names (REQ-SI-020, REQ-SI-021, REQ-SI-023)."""
+
+import pytest
+
+from febio_platform.simulation_setup.internal.naming import initial_part_names, normalise_name
+
+
+def test_req_si_021_initial_names_are_distinct() -> None:
+    names = initial_part_names(["Assembly", "Assembly", None, ""])
+    assert names == ["Assembly", "Assembly (2)", "Part 3", "Part 4"]
+
+
+def test_req_si_021_names_differ_ignoring_letter_case() -> None:
+    names = initial_part_names(["Ring", "ring", "RING", "ring (2)"])
+    assert len({name.lower() for name in names}) == 4
+    assert names[0] == "Ring"
+
+
+def test_req_si_021_names_from_the_provided_assembly() -> None:
+    assert initial_part_names(["Assembly", "Assembly.2", "Assembly.3"]) == [
+        "Assembly",
+        "Assembly.2",
+        "Assembly.3",
+    ]
+
+
+def test_req_si_021_long_and_untidy_source_names_fit_the_rules() -> None:
+    names = initial_part_names(["  padded  ", "x" * 150, "x" * 150])
+    assert names[0] == "padded"
+    assert all(1 <= len(name) <= 100 for name in names)
+    assert names[1] != names[2]
+
+
+def test_req_si_023_normalise_name_trims_and_checks_length() -> None:
+    assert normalise_name("  O-Ring ") == "O-Ring"
+    assert normalise_name("x" * 100) == "x" * 100
+    for bad in ("", "   ", "x" * 101):
+        with pytest.raises(ValueError):
+            normalise_name(bad)

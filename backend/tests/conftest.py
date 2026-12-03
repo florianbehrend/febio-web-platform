@@ -131,3 +131,23 @@ def log_capture() -> Iterator[list[dict[str, object]]]:
     """Capture structlog entries as dicts."""
     with structlog.testing.capture_logs() as entries:
         yield entries
+
+
+#: The models Freudenberg provided, if a developer has copied them here (not committed).
+REFERENCE_MODELS_DIR = BACKEND_DIR / "tests" / "fixtures" / "geometry" / "reference"
+
+
+@pytest.fixture(scope="session")
+def geometry_fixtures(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Directory with the generated CAD test files (spec 003, research R17)."""
+    from tests.fixtures.geometry.generate import generate
+
+    return generate(tmp_path_factory.mktemp("geometry-fixtures"))
+
+
+def reference_model(name: str) -> Path:
+    """Path of a provided model; skips the test when the file is not available locally."""
+    path = REFERENCE_MODELS_DIR / name
+    if not path.is_file():
+        pytest.skip(f"provided model {name} is not available (tests/fixtures/geometry/README.md)")
+    return path

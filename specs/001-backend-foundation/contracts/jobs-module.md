@@ -10,7 +10,8 @@ through this interface. Celery is an internal detail and is never imported outsi
 
 | Name                 | Kind      | Purpose                                                                        |
 | -------------------- | --------- | ------------------------------------------------------------------------------ |
-| `register_job_type`  | function  | Register a job type: `name`, `params_model`, `handler`, `max_runtime_seconds`. |
+| `register_job_type`  | function  | Register a job type: `name`, `params_model`, `handler`, `max_runtime_seconds`. Optional keyword `settings` supplies the runtime limits instead of the environment (added by spec 003). |
+| `is_job_type_registered` | function | True if a job type with this name is registered; lets an owning module register once (added by spec 003). |
 | `submit_job`         | function  | Validate params, create a `queued` job, publish it; returns `JobView`.         |
 | `get_job`            | function  | Return `JobView` or raise `JobNotFound`.                                       |
 | `JobView`            | model     | Read-only job representation (same fields as the API `Job` schema).            |

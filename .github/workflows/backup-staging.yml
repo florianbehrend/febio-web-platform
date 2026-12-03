@@ -9,9 +9,10 @@ on:
     - cron: '30 2 * * *' # 02:30 UTC
   workflow_dispatch:
 
-# Never at the same time as a deployment (REQ-DP-034).
+# Own group: GitHub keeps only one pending run per group, so sharing the deployment's group
+# could cancel a queued backup. backup.sh and deploy.sh exclude each other on the VM (flock).
 concurrency:
-  group: deploy-staging
+  group: backup-staging
   cancel-in-progress: false
 
 permissions:
@@ -43,13 +44,13 @@ jobs:
         run: ssh "deploy@$HOST" 'cd /opt/febio && ./scripts/backup.sh'
 
       - name: Tell the team
-        if: failure()
+        if: failure() || cancelled()
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="Staging backup failed"
-          body="The nightly backup of the staging instance failed: $RUN_URL"
+          body="The nightly backup of the staging instance failed or was cancelled: $RUN_URL"
           existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --label ops --state open \
             --search "\"$title\" in:title" --json number --jq '.[0].number // empty')"
           if [[ -n "$existing" ]]; then

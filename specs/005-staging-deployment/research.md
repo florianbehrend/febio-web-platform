@@ -200,6 +200,14 @@ startable by hand, runs `deploy/scripts/backup.sh` on the VM over SSH:
    `gs://<BACKUP_BUCKET>/backups/<UTC timestamp>/` with `gcloud storage cp`, using the VM's
    service account, which has `roles/storage.objectAdmin` on that bucket only.
 
+`deploy.sh` records the running tag in `DEPLOYED_TAG`; `backup.sh` and `restore.sh` read it, so
+`run` and the restart use the images that are on the VM (without it, `compose.prod.yaml` would
+fall back to `:staging`, which is never pulled; review of PR #32). The backup workflow has its
+own concurrency group (`backup-staging`): GitHub keeps only one pending run per group, so a
+shared group could cancel a queued backup. Instead, `deploy.sh`, `backup.sh` and `restore.sh`
+exclude each other on the VM with `flock` on `.deploy.lock`, and the failure issue is also
+opened when a backup run is cancelled.
+
 The bucket (europe-west3) has a lifecycle rule that deletes objects older than 7 days
 (REQ-DP-042). If the workflow fails, a step opens (or comments on) a GitHub issue labelled
 `ops` titled "Staging backup failed", so every repository watcher is notified (REQ-DP-043).

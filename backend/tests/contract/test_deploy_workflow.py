@@ -45,9 +45,10 @@ def test_req_dp_030_triggers(deploy: dict[str, Any]) -> None:
 def test_req_dp_034_deploy_workflow_concurrency(
     deploy: dict[str, Any], backup: dict[str, Any]
 ) -> None:
-    for workflow in (deploy, backup):
-        assert workflow["concurrency"]["group"] == "deploy-staging"
-        assert workflow["concurrency"]["cancel-in-progress"] is False
+    # Separate groups: GitHub keeps one pending run per group, so a shared group could cancel
+    # a queued backup. Deployment and backup exclude each other on the VM instead (flock).
+    assert deploy["concurrency"] == {"group": "deploy-staging", "cancel-in-progress": False}
+    assert backup["concurrency"] == {"group": "backup-staging", "cancel-in-progress": False}
 
 
 def test_req_dp_036_smoke_step(deploy: dict[str, Any]) -> None:
@@ -96,7 +97,7 @@ def test_req_dp_041_backup_schedule(backup: dict[str, Any]) -> None:
 
 
 def test_req_dp_043_backup_failure_opens_issue(backup: dict[str, Any]) -> None:
-    on_failure = [step for step in _steps(backup) if step.get("if") == "failure()"]
+    on_failure = [step for step in _steps(backup) if step.get("if") == "failure() || cancelled()"]
     assert on_failure
     script = on_failure[0]["run"]
     assert "gh issue" in script

@@ -450,10 +450,12 @@ green CI and one human approval, and is reviewed by the reviewer agent.
     Material form field (`matNativeControl`).
   - T064: a part's material is removed with the button "Remove material", not with an
     entry of the select.
-  - Open point, T033: the Playwright test "REQ-SI-024 to 026: the preview shows the model,
-    the selection and the axes" (`frontend/e2e/setup-geometry.spec.ts`) failed in 2 of about
-    10 full local runs while pull request 4 was built (an `toHaveAttribute` check on the
-    viewer) and passes when run alone. The cause is not known yet; CI retries once.
+  - T033, resolved (#28, pull request #29): the Playwright test "REQ-SI-024 to 026: the
+    preview shows the model, the selection and the axes" (`frontend/e2e/setup-geometry.spec.ts`)
+    failed in about 1 of 10 full local runs. Cause: the click loop read `data-selected-body`
+    right after the click, but the attribute changes only with the next change detection;
+    a hit could read as empty, the next click could miss and clear the selection. The test
+    now waits up to 2 s per point for a selection and runs with `test.slow()`.
   - T065: the rules that need no database (`conflicting_directions`, the refusal sentences,
     `contact_warnings`) are in `simulation_setup/internal/loads.py` and are unit tested in
     the same file as the schemas.

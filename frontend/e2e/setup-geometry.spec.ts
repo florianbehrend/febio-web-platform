@@ -76,6 +76,10 @@ test.describe('US1: upload a geometry and name its parts', () => {
   test('REQ-SI-024 to 026: the preview shows the model, the selection and the axes', async ({
     page,
   }) => {
+    // The model may take up to 20 s to load and the click loop up to 7 × 2 s when every point
+    // misses; with three times the default timeout a miss ends at `expect(picked)`, not in a
+    // timeout (#28).
+    test.slow();
     await stubSetupApi(page, {
       exists: true,
       name: 'O-ring seal',
@@ -107,8 +111,11 @@ test.describe('US1: upload a geometry and name its parts', () => {
     await page.keyboard.press('Enter');
     await expect(viewer(page)).toHaveAttribute('data-selected-body', BODY_IDS[1]);
     await page.keyboard.press('Escape');
+    await expect(viewer(page)).toHaveAttribute('data-selected-body', '');
 
-    // … and a click on the model in the preview selects a row.
+    // … and a click on the model in the preview selects a row. The selection reaches the
+    // attribute after the next change detection, not with the click itself, so each point
+    // waits for it; reading it at once failed on a busy machine (#28).
     const box = (await canvas.boundingBox())!;
     let picked = false;
     for (const [fx, fy] of [
@@ -121,8 +128,11 @@ test.describe('US1: upload a geometry and name its parts', () => {
       [0.7, 0.55],
     ]) {
       await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
-      if ((await viewer(page).getAttribute('data-selected-body')) !== '') {
-        picked = true;
+      picked = await expect(viewer(page))
+        .not.toHaveAttribute('data-selected-body', '', { timeout: 2_000 })
+        .then(() => true)
+        .catch(() => false);
+      if (picked) {
         break;
       }
     }

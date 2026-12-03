@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-03
 decision-makers: FEBio Web Platform team (5 members)
 consulted: Claude Code (drafting agent, spike for issue #22)
@@ -75,11 +75,23 @@ Exoscale, STACKIT) has a student programme.
 ## Decision Outcome
 
 Chosen option: **A. One VM + Docker Compose + Caddy**, hosted on **A5. a Google Cloud Free
-Trial VM** (x86_64, for example e2-standard-2 with 2 vCPU and 8 GB in europe-west3,
-Frankfurt) from one team member's trial. **Follow-up and fallback: A1. an Azure for Students
-VM** (x86_64) in a team member's subscription, needed if the deployment must run longer than
-the 90-day trial or the trial is not available. **Further fallbacks**: A2. a VM from the
-supervising chair, then A3. a team member's own x86_64 computer behind Tailscale Funnel.
+Trial VM** (x86_64, e2-standard-2 with 2 vCPU and 8 GB in europe-west3, Frankfurt) from one
+team member's trial. The instance ends with the trial (2027-03-03 at the latest), after the
+final presentation. **Fallbacks**, only if the trial becomes unusable before then: A1. an
+Azure for Students VM (x86_64) in a team member's subscription, A2. a VM from the supervising
+chair, or A3. a team member's own x86_64 computer behind Tailscale Funnel.
+
+Further decisions taken with this ADR (2026-12-03):
+
+- **Domain**: a free domain from the GitHub Student Developer Pack (.tech or .me, free for one
+  year), pointed at the VM's static IP address.
+- **Images**: built by CI and pushed to the GitHub Container Registry (GHCR) as private
+  packages, keeping the last three versions (see Required changes 3).
+- **After the trial**: no move is planned; the instance ends with the trial. A backup and a
+  tested restore still exist, so the team can move to a fallback host if needed.
+- **Licences**: Caddy (`caddy:2`) is Apache-2.0 licensed, so commercial use is allowed. The
+  fallback tunnels (Tailscale Funnel, Cloudflare Tunnel) are hosted services used under their
+  providers' terms, not code dependencies.
 
 Two hard requirements decide the host: it must be **free for the students** (a payment card
 for verification is acceptable, but it must never be charged), and it must have **no
@@ -123,7 +135,7 @@ small and work with the skyline solver, and someone accepts the card check.
 
 Change the host, keeping the same Compose setup, if:
 
-- the trial ends before the project does (2027-03-03 at the latest):
+- the trial becomes unusable before the final presentation (credit used up, account closed):
   restore the backup into an Azure for Students VM (A1);
 - the Azure for Students subscription does not allow a European region or a 2-vCPU VM
   (student subscriptions reportedly have a per-user region list and a small vCPU quota;
@@ -148,8 +160,12 @@ application changes.
   `docker compose up -d` after pulling new images is the migration-on-release step.
 - Good, because Caddy obtains and renews Let's Encrypt certificates on its own, so the
   session cookie gets HTTPS on one origin with a few lines of configuration.
-- Good, because long FEBio jobs run in the Celery worker on dedicated cores, without the
-  request or replica timeouts of PaaS platforms.
+- Good, because long FEBio jobs run in the Celery worker without the request or replica
+  timeouts of PaaS platforms.
+- Bad, because the worker shares the VM's 2 vCPUs with PostgreSQL, Valkey, the API, the
+  scheduler and the proxies; nothing reserves cores for it. A long FEBio job can slow down
+  requests. When FEBio runs (#21), limit the worker's CPU (Compose `cpus`) or choose a larger
+  VM.
 - Good, because x86_64 avoids any architecture work: one image per service, built on the
   standard GitHub runners, and FEBio can later use its official Linux build with Pardiso.
 - Bad, because one VM is a single point of failure, and the team operates it: OS updates,
@@ -176,7 +192,11 @@ Not implemented in this spike; listed so the follow-up issues can start:
    - a `caddy` service (image `caddy:2`) that publishes 80 and 443, with a fixed address in
      `STACK_SUBNET` outside `STACK_IP_RANGE`, a `Caddyfile` with
      `reverse_proxy frontend:8080`, and volumes for its certificates (`caddy_data`);
-   - no published ports on `api` (8000) and `frontend` (4200): only Caddy is reachable;
+   - no published ports on `api` (8000) and `frontend` (4200): only Caddy is reachable. An
+     override cannot drop ports by leaving them out, because Compose merges `ports` from all
+     files; use `ports: !reset []` on both services (Compose 2.24 or later) and check with
+     `docker compose -f compose.yaml -f compose.prod.yaml config` (checked in this spike: 2
+     published ports without the reset, 0 with it);
    - `SESSION_COOKIE_SECURE=true`, `DUMMY_JOBS_ENABLED=false`, real secrets from a `.env`
      on the VM that is not in the repository.
 2. **Client address behind two proxies**: nginx now replaces `X-Forwarded-For` with its own
@@ -186,25 +206,31 @@ Not implemented in this spike; listed so the follow-up issues can start:
    `FORWARDED_ALLOW_IPS` stays as it is. Pass `X-Forwarded-Proto` from Caddy through. Extend
    the existing e2e test for the logged `client_address` to cover this path. This is a
    behaviour change of spec 004 research R5 and needs the spec updated in the same PR.
-3. **Images**: a workflow on release tags `v*` that builds the backend and frontend images
-   for `linux/amd64` and pushes them to GHCR (`ghcr.io/<owner>/febio-backend`,
-   `…/febio-frontend`) with the version tag and the commit SHA. Only if the team moves to an
+3. **Images**: a workflow that builds the backend and frontend images for `linux/amd64` and
+   pushes them to GHCR as private packages (`ghcr.io/<owner>/febio-backend`, `…/febio-frontend`)
+   with the commit SHA (and the version tag for releases, #24). Only if the team moves to an
    arm64 host (A4) add `linux/arm64`, preferably on a native `ubuntu-24.04-arm` runner rather
-   than QEMU emulation (slow for the Angular and Python builds). Mind the
-   quotas: the repository is private, so GitHub Packages storage counts against the owner's
-   plan (500 MB on GitHub Free, 2 GB on GitHub Pro) and Actions minutes against the included
-   compute usage. The backend image is about 1.5 GB uncompressed (CAD kernel and VTK), so keep
-   only the last few versions, make the packages public, or build on the VM instead (see the
-   open questions).
+   than QEMU emulation (slow for the Angular and Python builds). Mind the quotas: the repository
+   is private, so GitHub Packages storage counts against the owner's plan (500 MB on GitHub
+   Free, 2 GB on GitHub Pro) and Actions minutes against the included compute usage. The backend
+   image is about 1.5 GB uncompressed (CAD kernel and VTK); its Python packages alone are about
+   280 MB compressed (vtk 146 MB, cadquery-ocp 67 MB), so a pushed backend version is roughly
+   400 MB and the frontend about 25 MB (estimates). The owner's account has GitHub Pro (2 GB).
+   Keep only the last three versions (for example with `actions/delete-package-versions`), and
+   set the GitHub budget for Packages to USD 0 with "stop usage", so that exceeding the quota
+   blocks pushes instead of charging a card.
 4. **Deploy job**: after the images are pushed, connect over SSH with a deploy key stored as a
    secret of a GitHub Environment (`staging`) and run
    `docker compose -f compose.yaml -f compose.prod.yaml pull && … up -d --wait`. The
    `migrate` service applies migrations before the application starts; a failed migration
    leaves the old containers stopped and fails the job.
-5. **Backups**: a nightly `pg_dump` and a `tar` of the `filedata` volume on the VM, kept for
-   7 days and copied off the VM (for example to a Cloud Storage bucket in the same Google Cloud
-   project, or to a team member's machine). The same backup is the way to move to the next
-   subscription or host, so document and test one restore before the mid-term.
+5. **Backups**: a nightly backup of PostgreSQL (`pg_dump`) and of the `filedata` volume (`tar`),
+   kept for 7 days and copied off the VM (for example to a Cloud Storage bucket in the same
+   Google Cloud project, or to a team member's machine). Uploads and imports change the database
+   and the files in separate steps (including preview renames), so a dump and an archive taken
+   while the app writes can disagree. Take both while `api`, `worker` and `scheduler` are
+   stopped (a pause of about a minute at night), then start them again; the database and broker
+   keep running. Document and test one restore before the mid-term.
 6. **Monitoring**: a scheduled GitHub Actions workflow (or a free uptime service) that calls
    `GET /api/v1/health` over HTTPS and fails visibly; `docker compose logs` keeps the JSON
    logs (ADR-004), with log rotation configured in the Docker daemon.
@@ -214,30 +240,20 @@ Not implemented in this spike; listed so the follow-up issues can start:
    (for example `CADDY_ADDRESS`, `SITE_ADDRESS`) in `Settings` only if the backend reads them,
    otherwise in `.env.example` and `contracts/configuration-and-logs.md`.
 
-### Open Questions (team decisions)
+### Decided Questions
 
-1. **Who hosts?** Settled: a team member started the Google Cloud Free Trial on 2026-12-03,
-   so it ends on 2027-03-03 at the latest (earlier if the USD 300 are used up). It must never
-   be upgraded to a paid account. Open: who activates Azure for Students if the deployment
-   must run past that date (nobody is assigned yet).
-2. **Region and quota**: Google: europe-west3 (Frankfurt) or europe-west4 (Netherlands).
-   Azure (later): before anything is built, the owner checks the subscription's allowed
-   regions (Policy, "Allowed locations") and the vCPU quota (Usage + quotas); prefer Germany
-   West Central or West Europe.
-3. **VM size and budget**: e2-standard-2 (2 vCPU, 8 GB) on Google; check the real price in
-   the console and set budget alerts below USD 300 so the credit lasts until 2027-03-03. On
-   Azure later, a B2s (4 GiB) unless FEBio needs more.
-4. **Chair VM**: ask the supervisors whether the chair has an LRZ Compute Cloud project or can
-   request a TUM ITO VM (individual students cannot apply); if so, prefer it.
-5. **Domain name**: a free student domain from the GitHub Student Developer Pack (.me via
-   Namecheap, .tech, or Name.com, each free for one year), a free DuckDNS subdomain (on the
-   Public Suffix List, so it has its own Let's Encrypt rate limit), or a TUM/chair subdomain.
-   IP-based names such as sslip.io share one Let's Encrypt rate limit with all their users.
-6. **Registry**: GHCR with retention or public packages, versus building the images on the VM
-   from a release tag (no registry quota, but a slower deploy and no published images for
-   #24).
-7. **One or two environments**: one VM for staging and the v0.1.0 "release" is enough for the
-   course; a second environment would need a second VM.
+The open questions of the spike were settled on 2026-12-03:
+
+1. **Who hosts**: a team member's Google Cloud Free Trial, started 2026-12-03, ending
+   2027-03-03 at the latest. Never upgrade it to a paid account; set budget alerts (for
+   example at USD 150 and 250). Team members get access through IAM roles in the project and
+   their own SSH keys.
+2. **Region**: europe-west3 (Frankfurt).
+3. **VM size**: e2-standard-2 (2 vCPU, 8 GB), x86_64.
+4. **Domain**: a free GitHub Student Developer Pack domain (.tech or .me).
+5. **Images**: GHCR, private packages, last three versions kept, Packages budget USD 0.
+6. **Environments**: one instance for staging and the v0.1.0 release (#24).
+7. **After the trial**: the instance ends with the trial; no follow-up host is planned.
 
 ### Confirmation
 

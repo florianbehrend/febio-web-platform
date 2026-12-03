@@ -307,7 +307,7 @@ accounts through the public functions, so US4's CLI can still come later.
 |---|---|
 | Spec 003 and this feature both add Alembic revision `0002` and touch `app/main.py`, `compose.yaml` and the frontend API layer | Whoever merges second re-points `down_revision` and rebases; `alembic check` and CI catch mistakes. Coordinate with the spec 003 owner before the tasks phase |
 | Existing tests and e2e tests start failing with 401 | The foundation phase adds `authenticated_client` and the e2e sign-in fixture before protection is switched on |
-| Behind the nginx proxy, all users share one client address | `--proxy-headers`; Compose pins the proxy to `172.31.250.10` and sets `FORWARDED_ALLOW_IPS` to exactly that address; nginx overwrites `X-Forwarded-For`; e2e test `tests/e2e/test_client_address.py` (research R5) |
+| Behind the nginx proxy, all users share one client address | `--proxy-headers`; Compose pins the proxy to `PROXY_ADDRESS` (default `10.231.250.10`) and sets `FORWARDED_ALLOW_IPS` to exactly that address; nginx overwrites `X-Forwarded-For`; e2e test `tests/e2e/test_client_address.py` (research R5) |
 | `SESSION_COOKIE_SECURE=false` leaks into a deployment | Default is `true`; only `.env.example` sets `false`, with a comment; the startup log shows the value |
 | Argon2's 64 MiB per verification under a sign-in flood | Rate limits refuse before verification; tens of users |
 | Timing test (SC-003) is flaky on shared CI runners | Compare medians of 50 attempts each, with a 20 % tolerance; integration marker only |

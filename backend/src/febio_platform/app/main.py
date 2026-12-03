@@ -21,6 +21,7 @@ from febio_platform.core.errors import install_error_handlers
 from febio_platform.core.logging import RequestContextMiddleware, configure_logging, log_startup
 from febio_platform.identity import (
     CrossSiteRequestMiddleware,
+    SessionBeforeBodyMiddleware,
     assert_all_routes_protected,
     include_protected,
     include_public,
@@ -77,6 +78,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 log_event="geometry_upload_rejected",
             )
         ],
+    )
+    # An upload without a valid session is refused before its body is read (REQ-AU-010).
+    app.add_middleware(
+        SessionBeforeBodyMiddleware, routes=[("POST", simulation_setup.UPLOAD_PATH_PATTERN)]
     )
     app.add_middleware(CrossSiteRequestMiddleware)
     app.add_middleware(RequestContextMiddleware)

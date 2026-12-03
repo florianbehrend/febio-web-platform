@@ -75,6 +75,6 @@ src/
 ├── styles/            # _theme (colours, type), _tokens (spacing, layout), _typography, _base
 ├── app/core/theme/    # theme service + toggle
 ├── app/pages/         # routed views (sign-in, change-password, not-found; theme-demo is TEMPORARY at /theme-demo)
-└── app/features/      # setups (list, workspace, steps, 3D preview), materials (placeholder)
+└── app/features/      # setups (list, workspace, steps, 3D preview), materials (library, dialog)
 e2e/                   # Playwright + axe tests
 ```

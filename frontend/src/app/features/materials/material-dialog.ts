@@ -1,0 +1,380 @@
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  AbstractControl,
+  FormControl,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  ValidatorFn,
+} from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { firstValueFrom } from 'rxjs';
+import { ApiClient } from '../../core/api/api-client';
+import type { ApiSchemas } from '../../core/api/api-client';
+import { toFormErrors } from '../../core/api/problem';
+import {
+  DENSITY_UNIT,
+  MAX_SHORE_A,
+  MIN_SHORE_A,
+  MODELS,
+  MODEL_LABELS,
+  Material,
+  MaterialModel,
+  PARAMETER_FIELDS,
+  ParameterKey,
+} from './material-format';
+
+export interface MaterialDialogData {
+  /** The material to edit, or null to create one. */
+  material: Material | null;
+}
+
+export const MAX_NAME_LENGTH = 100;
+const ABOVE_ZERO = 'Enter a number above 0.';
+const SHORE_A_RANGE = `Enter a Shore A hardness from ${MIN_SHORE_A} to ${MAX_SHORE_A}.`;
+
+/**
+ * A number within limits; the error carries the sentence to show. These checks repeat what
+ * the API enforces (contracts/ui-screens.md); the API stays the authority.
+ */
+function numberCheck(valid: (value: number) => boolean, message: string): ValidatorFn {
+  return (control: AbstractControl<number | null>) => {
+    const value = control.value;
+    return typeof value === 'number' && Number.isFinite(value) && valid(value) ? null : { message };
+  };
+}
+
+const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
+
+/**
+ * Create or edit a material (REQ-SI-033 to REQ-SI-036, REQ-SI-041 to REQ-SI-043).
+ * Closes with `true` once the material was saved.
+ */
+@Component({
+  selector: 'app-material-dialog',
+  imports: [
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatCheckboxModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <h2 mat-dialog-title>{{ data.material ? 'Edit material' : 'New material' }}</h2>
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <mat-dialog-content class="fields">
+        <mat-form-field appearance="outline" hideRequiredMarker>
+          <mat-label>Name</mat-label>
+          <input
+            matInput
+            name="name"
+            formControlName="name"
+            [maxlength]="maxLength"
+            cdkFocusInitial
+            required
+          />
+          <mat-error>{{ message(form.controls.name) }}</mat-error>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Model</mat-label>
+          <select matNativeControl name="model" formControlName="model">
+            @for (model of models; track model) {
+              <option [value]="model">{{ modelLabels[model] }}</option>
+            }
+          </select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" hideRequiredMarker>
+          <mat-label>Density</mat-label>
+          <input
+            matInput
+            type="number"
+            step="any"
+            name="density_kg_m3"
+            formControlName="density_kg_m3"
+            required
+          />
+          <span matTextSuffix>{{ densityUnit }}</span>
+          <mat-error>{{ message(form.controls.density_kg_m3) }}</mat-error>
+        </mat-form-field>
+
+        @if (form.controls.model.value === 'neo_hooke') {
+          <mat-checkbox formControlName="from_hardness">From Shore A hardness</mat-checkbox>
+          @if (form.controls.from_hardness.value) {
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>Hardness</mat-label>
+              <input
+                matInput
+                type="number"
+                step="any"
+                name="shore_a"
+                formControlName="shore_a"
+                required
+              />
+              <span matTextSuffix>Shore A</span>
+              <mat-hint
+                >{{ minShoreA }} to {{ maxShoreA }}. Fills in C10 and the bulk modulus.</mat-hint
+              >
+              <mat-error>{{ message(form.controls.shore_a) }}</mat-error>
+            </mat-form-field>
+          }
+        }
+
+        <ng-container formGroupName="parameters">
+          @for (field of fields[form.controls.model.value]; track field.key) {
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>{{ field.label }}</mat-label>
+              <input
+                matInput
+                type="number"
+                step="any"
+                [name]="field.key"
+                [formControlName]="field.key"
+                required
+              />
+              @if (field.unit) {
+                <span matTextSuffix>{{ field.unit }}</span>
+              }
+              <mat-error>{{ message(form.controls.parameters.controls[field.key]) }}</mat-error>
+            </mat-form-field>
+          }
+        </ng-container>
+
+        <p class="message" role="alert">{{ formMessage() }}</p>
+      </mat-dialog-content>
+      <mat-dialog-actions align="end">
+        <button mat-button type="button" mat-dialog-close>Cancel</button>
+        <button mat-flat-button type="submit" [disabled]="busy()">Save</button>
+      </mat-dialog-actions>
+    </form>
+  `,
+  styles: `
+    .fields {
+      display: flex;
+      flex-direction: column;
+      gap: var(--app-space-2);
+      min-width: min(400px, 72vw);
+      padding-top: var(--app-space-2);
+    }
+
+    /* The unit sits where the browser's stepper arrows would be. */
+    input[type='number'] {
+      appearance: textfield;
+    }
+
+    input[type='number']::-webkit-inner-spin-button {
+      appearance: none;
+    }
+
+    .message {
+      min-height: 1lh;
+      margin: 0;
+      color: var(--mat-sys-error);
+      font: var(--mat-sys-body-medium);
+    }
+  `,
+})
+export class MaterialDialog {
+  protected readonly data = inject<MaterialDialogData>(MAT_DIALOG_DATA);
+  private readonly ref = inject<MatDialogRef<MaterialDialog, boolean>>(MatDialogRef);
+  private readonly api = inject(ApiClient);
+  private readonly changes = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly maxLength = MAX_NAME_LENGTH;
+  protected readonly models = MODELS;
+  protected readonly modelLabels = MODEL_LABELS;
+  protected readonly fields = PARAMETER_FIELDS;
+  protected readonly densityUnit = DENSITY_UNIT;
+  protected readonly minShoreA = MIN_SHORE_A;
+  protected readonly maxShoreA = MAX_SHORE_A;
+  protected readonly busy = signal(false);
+  protected readonly formMessage = signal('');
+
+  /** The hardness the coefficients in the form were last estimated from. */
+  private estimatedFrom: number | null;
+  private estimateCalls = 0;
+
+  protected readonly form = this.buildForm();
+
+  constructor() {
+    const { model, from_hardness: fromHardness, shore_a: shoreA } = this.form.controls;
+    this.estimatedFrom = this.data.material?.estimated_from_shore_a ?? null;
+    this.enableFields();
+    const untilClosed = takeUntilDestroyed(this.destroyRef);
+    model.valueChanges.pipe(untilClosed).subscribe(() => this.enableFields());
+    fromHardness.valueChanges.pipe(untilClosed).subscribe(() => {
+      this.enableFields();
+      void this.estimate();
+    });
+    shoreA.valueChanges.pipe(untilClosed).subscribe(() => {
+      shoreA.markAsTouched(); // the range is stated at once, not only after leaving the field
+      void this.estimate();
+    });
+  }
+
+  private buildForm() {
+    const fb = inject(NonNullableFormBuilder);
+    const material = this.data.material;
+    const stored = (material?.parameters ?? {}) as Partial<Record<ParameterKey, number>>;
+    const number = (value: number | null | undefined, check: ValidatorFn) =>
+      fb.control<number | null>(value ?? null, check);
+    return fb.group({
+      name: [
+        material?.name ?? '',
+        (c: AbstractControl<string>) => (c.value.trim() ? null : { message: 'Enter a name.' }),
+      ],
+      model: fb.control<MaterialModel>(material?.model ?? 'linear_elastic'),
+      density_kg_m3: number(material?.density_kg_m3, positive),
+      from_hardness: material?.estimated_from_shore_a != null,
+      shore_a: number(
+        material?.estimated_from_shore_a,
+        numberCheck((v) => v >= MIN_SHORE_A && v <= MAX_SHORE_A, SHORE_A_RANGE),
+      ),
+      parameters: fb.group({
+        youngs_modulus_mpa: number(stored.youngs_modulus_mpa, positive),
+        poissons_ratio: number(
+          stored.poissons_ratio,
+          numberCheck((v) => v >= 0 && v < 0.5, 'Enter a number from 0 to below 0.5.'),
+        ),
+        c10_mpa: number(stored.c10_mpa, positive),
+        c01_mpa: number(
+          stored.c01_mpa,
+          numberCheck((v) => v >= 0, 'Enter a number of 0 or above.'),
+        ),
+        bulk_modulus_mpa: number(stored.bulk_modulus_mpa, positive),
+      }),
+    });
+  }
+
+  /** The sentence under a field: what the server said, or the client-side check. */
+  protected message(control: AbstractControl): string {
+    const errors = control.errors ?? {};
+    return String(errors['server'] ?? errors['message'] ?? '');
+  }
+
+  /** Only the fields of the chosen model take part in checking and saving (REQ-SI-033). */
+  private enableFields(): void {
+    const { model, from_hardness: fromHardness, shore_a: shoreA, parameters } = this.form.controls;
+    const used = new Set<string>(PARAMETER_FIELDS[model.value].map((field) => field.key));
+    for (const [key, control] of Object.entries(parameters.controls)) {
+      this.setEnabled(control, used.has(key));
+    }
+    this.setEnabled(shoreA, model.value === 'neo_hooke' && fromHardness.value);
+  }
+
+  private setEnabled(control: AbstractControl, enabled: boolean): void {
+    if (enabled !== control.enabled) {
+      if (enabled) {
+        control.enable({ emitEvent: false });
+      } else {
+        control.disable({ emitEvent: false });
+      }
+    }
+  }
+
+  /** Fill C10 and the bulk modulus from a valid hardness (REQ-SI-041, REQ-SI-042). */
+  private async estimate(): Promise<void> {
+    const shoreA = this.form.controls.shore_a;
+    const hardness = shoreA.value;
+    if (shoreA.disabled || shoreA.invalid || hardness === null || hardness === this.estimatedFrom) {
+      return;
+    }
+    const call = ++this.estimateCalls;
+    try {
+      const estimate = await firstValueFrom(this.api.estimateNeoHookeFromHardness(hardness));
+      if (call !== this.estimateCalls || shoreA.value !== hardness) {
+        return; // another hardness was entered in the meantime
+      }
+      this.estimatedFrom = hardness;
+      this.form.controls.parameters.patchValue({
+        c10_mpa: estimate.c10_mpa,
+        bulk_modulus_mpa: estimate.bulk_modulus_mpa,
+      });
+    } catch (error) {
+      if (call === this.estimateCalls) {
+        const errors = toFormErrors(error);
+        this.showServerError(shoreA, errors.fieldErrors['shore_a'] ?? errors.formError ?? '');
+      }
+    }
+    this.changes.markForCheck();
+  }
+
+  protected async submit(): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+    this.busy.set(true);
+    this.formMessage.set('');
+    const value = this.form.getRawValue();
+    const fromHardness = this.form.controls.shore_a.enabled;
+    const body = {
+      name: value.name.trim(),
+      model: value.model,
+      density_kg_m3: value.density_kg_m3,
+      // Disabled controls are left out: only the parameters of the model are sent.
+      parameters: this.form.controls.parameters.value,
+      estimated_from_shore_a: fromHardness ? value.shore_a : null,
+    } as ApiSchemas['MaterialInput'];
+    const material = this.data.material;
+    try {
+      await firstValueFrom(
+        material
+          ? this.api.updateMaterial(material.material_id, body)
+          : this.api.createMaterial(body),
+      );
+      this.ref.close(true);
+    } catch (error) {
+      this.showErrors(toFormErrors(error));
+    }
+    this.busy.set(false);
+    this.changes.markForCheck();
+  }
+
+  /** Each server message goes under its field; the rest is shown for the form (REQ-SI-092). */
+  private showErrors(errors: ReturnType<typeof toFormErrors>): void {
+    const unmatched = errors.formError ? [errors.formError] : [];
+    for (const [path, message] of Object.entries(errors.fieldErrors)) {
+      const control = this.controlAt(path);
+      if (control?.enabled) {
+        this.showServerError(control, message);
+      } else {
+        unmatched.push(message);
+      }
+    }
+    this.formMessage.set(unmatched.join(' '));
+  }
+
+  private controlAt(path: string): AbstractControl | null {
+    if (path === 'estimated_from_shore_a') {
+      return this.form.controls.shore_a;
+    }
+    const control = this.form.get(path);
+    return control instanceof FormControl ? control : null;
+  }
+
+  private showServerError(control: AbstractControl, message: string): void {
+    if (message) {
+      control.setErrors({ server: message });
+      control.markAsTouched();
+    }
+  }
+}

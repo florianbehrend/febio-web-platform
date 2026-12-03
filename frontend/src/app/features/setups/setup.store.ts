@@ -91,13 +91,34 @@ export class SetupStore {
 
   renamePart(partId: string, name: string): Promise<FormErrors | null> {
     return this.change(this.api.updatePart(this.id(), partId, { name }), (changed) =>
-      this.detail.update(
-        (setup) =>
-          setup && {
-            ...setup,
-            parts: setup.parts.map((p) => (p.part_id === changed.part_id ? changed : p)),
-          },
-      ),
+      this.replacePart(changed),
+    );
+  }
+
+  /** Assign a library material; the same material again takes its current values. */
+  assignMaterial(partId: string, materialId: string): Promise<FormErrors | null> {
+    return this.changePart(this.api.assignPartMaterial(this.id(), partId, materialId));
+  }
+
+  removeMaterial(partId: string): Promise<FormErrors | null> {
+    return this.changePart(this.api.removePartMaterial(this.id(), partId));
+  }
+
+  /** Show the changed part at once, then read the setup again: its readiness may differ. */
+  private changePart(request: Observable<Part>): Promise<FormErrors | null> {
+    return this.change(request, (changed) => {
+      this.replacePart(changed);
+      this.refresh();
+    });
+  }
+
+  private replacePart(changed: Part): void {
+    this.detail.update(
+      (setup) =>
+        setup && {
+          ...setup,
+          parts: setup.parts.map((p) => (p.part_id === changed.part_id ? changed : p)),
+        },
     );
   }
 

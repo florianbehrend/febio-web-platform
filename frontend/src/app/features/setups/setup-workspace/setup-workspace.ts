@@ -20,6 +20,7 @@ import { ModelViewer } from '../model-viewer/model-viewer';
 import { SetupStore } from '../setup.store';
 import { SETUP_STEPS, isSetupStep } from '../steps';
 import { GeometryStep } from '../steps/geometry-step';
+import { MaterialsStep } from '../steps/materials-step';
 import { StepPlaceholder } from '../steps/step-placeholder';
 
 /**
@@ -36,6 +37,7 @@ import { StepPlaceholder } from '../steps/step-placeholder';
     MatIconModule,
     MatProgressBarModule,
     GeometryStep,
+    MaterialsStep,
     ModelViewer,
     NotFound,
     StepPlaceholder,

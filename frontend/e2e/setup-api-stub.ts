@@ -20,6 +20,88 @@ const DIMENSIONS = [
   { x: 17.9, y: 1.5, z: 17.9 },
 ];
 
+interface Material {
+  material_id: string;
+  name: string;
+  model: string;
+  density_kg_m3: number;
+  parameters: Record<string, number>;
+  predefined: boolean;
+  estimated_from_shore_a: number | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** The copy a part holds, with the library version it was taken from. */
+interface Assigned {
+  copy: Pick<
+    Material,
+    'name' | 'model' | 'density_kg_m3' | 'parameters' | 'estimated_from_shore_a'
+  >;
+  sourceId: string;
+  sourceVersion: number;
+}
+
+export const STEEL_ID = '00000000-0000-4000-8000-000000000001';
+const RUBBER_ID = '00000000-0000-4000-8000-000000000002';
+const CREATED = '2026-12-03T09:00:00Z';
+
+function predefinedMaterials(): Material[] {
+  return [
+    {
+      material_id: RUBBER_ID,
+      name: 'Rubber 50 Shore A',
+      model: 'neo_hooke',
+      density_kg_m3: 1400,
+      parameters: { c10_mpa: 0.409, bulk_modulus_mpa: 81.6 },
+      predefined: true,
+      estimated_from_shore_a: 50,
+      version: 1,
+      created_at: CREATED,
+      updated_at: CREATED,
+    },
+    {
+      material_id: STEEL_ID,
+      name: 'Steel',
+      model: 'linear_elastic',
+      density_kg_m3: 7850,
+      parameters: { youngs_modulus_mpa: 210000, poissons_ratio: 0.3 },
+      predefined: true,
+      estimated_from_shore_a: null,
+      version: 1,
+      created_at: CREATED,
+      updated_at: CREATED,
+    },
+  ];
+}
+
+/** The hardness estimate of the backend (research R12), to three significant digits. */
+function estimate(shoreA: number) {
+  const round = (value: number) => Number(value.toPrecision(3));
+  const youngs = (0.0981 * (56 + 7.62336 * shoreA)) / (0.137505 * (254 - 2.54 * shoreA));
+  const shear = youngs / 3;
+  return {
+    shore_a: shoreA,
+    youngs_modulus_mpa: round(youngs),
+    c10_mpa: round(shear / 2),
+    bulk_modulus_mpa: round((2 * shear * 1.495) / (3 * (1 - 2 * 0.495))),
+  };
+}
+
+function validationProblem(field: string, message: string) {
+  return {
+    status: 422,
+    contentType: 'application/problem+json',
+    body: JSON.stringify({
+      type: 'about:blank',
+      title: 'Unprocessable Content',
+      status: 422,
+      errors: [{ field, message }],
+    }),
+  };
+}
+
 interface Part {
   part_id: string;
   body_id: string;
@@ -29,6 +111,7 @@ interface Part {
   volume_mm3: number;
   max_mesh_size_mm: number;
   held_stiff: boolean;
+  assigned?: Assigned;
 }
 
 interface State {
@@ -42,6 +125,7 @@ interface State {
   filename: string;
   parts: Part[];
   uploads: { filename: string; replace: boolean }[];
+  materials: Material[];
 }
 
 function newParts(): Part[] {
@@ -55,6 +139,28 @@ function newParts(): Part[] {
     max_mesh_size_mm: 0.4,
     held_stiff: false,
   }));
+}
+
+/** A part as the API shows it: its copy with the state against the library (REQ-SI-039). */
+function partView(state: State, part: Part) {
+  const { assigned, ...rest } = part;
+  if (!assigned) {
+    return { ...rest, material: null };
+  }
+  const source = state.materials.find((m) => m.material_id === assigned.sourceId);
+  const libraryState = !source
+    ? 'deleted'
+    : source.version > assigned.sourceVersion
+      ? 'changed'
+      : 'current';
+  return {
+    ...rest,
+    material: {
+      ...assigned.copy,
+      source_material_id: assigned.sourceId,
+      library_state: libraryState,
+    },
+  };
 }
 
 function detail(state: State) {
@@ -84,7 +190,7 @@ function detail(state: State) {
             job_id: null,
           }
         : null,
-    parts: state.hasGeometry ? state.parts : [],
+    parts: state.hasGeometry ? state.parts.map((part) => partView(state, part)) : [],
     contacts: [],
     readiness: state.hasGeometry
       ? { ready: true, findings: [] }
@@ -141,6 +247,7 @@ export async function stubSetupApi(
     filename: '',
     parts: newParts(),
     uploads: [],
+    materials: predefinedMaterials(),
     ...initial,
   };
 
@@ -237,7 +344,124 @@ export async function stubSetupApi(
       });
     }
     part.name = name;
-    return route.fulfill({ json: part });
+    return route.fulfill({ json: partView(state, part) });
+  });
+
+  await page.route(`**/api/v1/setups/${SETUP_ID}/parts/*/material`, (route) => {
+    const partId = route.request().url().split('/').at(-2);
+    const part = state.parts.find((p) => p.part_id === partId);
+    if (!part) {
+      return route.fulfill(problem(404, 'Not Found', 'The part does not exist.'));
+    }
+    if (route.request().method() === 'DELETE') {
+      delete part.assigned;
+      return route.fulfill({ json: partView(state, part) });
+    }
+    const materialId = String(route.request().postDataJSON().material_id);
+    const material = state.materials.find((m) => m.material_id === materialId);
+    if (!material) {
+      return route.fulfill(
+        validationProblem('body.material_id', 'This material is not in the library.'),
+      );
+    }
+    part.assigned = {
+      copy: {
+        name: material.name,
+        model: material.model,
+        density_kg_m3: material.density_kg_m3,
+        parameters: { ...material.parameters },
+        estimated_from_shore_a: material.estimated_from_shore_a,
+      },
+      sourceId: material.material_id,
+      sourceVersion: material.version,
+    };
+    return route.fulfill({ json: partView(state, part) });
+  });
+
+  // ---- Material library: predefined first, then by name ----
+
+  const nameTaken = (name: string, except?: Material) =>
+    state.materials.some((m) => m !== except && m.name.toLowerCase() === name.toLowerCase());
+  const sorted = () =>
+    [...state.materials].sort(
+      (a, b) =>
+        Number(b.predefined) - Number(a.predefined) ||
+        a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
+    );
+  let created = 0;
+
+  await page.route('**/api/v1/materials', (route) => {
+    if (route.request().method() !== 'POST') {
+      return route.fulfill({ json: sorted() });
+    }
+    const body = route.request().postDataJSON();
+    if (nameTaken(body.name)) {
+      return route.fulfill(problem(409, 'Conflict', 'Another material already has this name.'));
+    }
+    created += 1;
+    const material: Material = {
+      ...body,
+      material_id: `cccccccc-0000-4000-8000-00000000000${created}`,
+      predefined: false,
+      version: 1,
+      created_at: CREATED,
+      updated_at: CREATED,
+    };
+    state.materials.push(material);
+    return route.fulfill({ status: 201, json: material });
+  });
+
+  await page.route('**/api/v1/materials/*', (route) => {
+    const materialId = route.request().url().split('/').pop();
+    const material = state.materials.find((m) => m.material_id === materialId);
+    const method = route.request().method();
+    if (!material) {
+      return route.fulfill(problem(404, 'Not Found', 'The material does not exist.'));
+    }
+    if (method !== 'GET' && material.predefined) {
+      return route.fulfill(
+        problem(403, 'Forbidden', 'Predefined materials cannot be changed or deleted.'),
+      );
+    }
+    if (method === 'DELETE') {
+      state.materials = state.materials.filter((m) => m !== material);
+      return route.fulfill({ status: 204 });
+    }
+    if (method === 'PUT') {
+      const body = route.request().postDataJSON();
+      if (nameTaken(body.name, material)) {
+        return route.fulfill(problem(409, 'Conflict', 'Another material already has this name.'));
+      }
+      Object.assign(material, body, { version: material.version + 1 });
+    }
+    return route.fulfill({ json: material });
+  });
+
+  await page.route('**/api/v1/materials/*/copy', (route) => {
+    const source = state.materials.find(
+      (m) => m.material_id === route.request().url().split('/').at(-2),
+    );
+    if (!source) {
+      return route.fulfill(problem(404, 'Not Found', 'The material does not exist.'));
+    }
+    created += 1;
+    const copy: Material = {
+      ...source,
+      material_id: `cccccccc-0000-4000-8000-00000000000${created}`,
+      name: `${source.name} copy`,
+      predefined: false,
+      version: 1,
+    };
+    state.materials.push(copy);
+    return route.fulfill({ status: 201, json: copy });
+  });
+
+  // Registered after "materials/*", so the fixed path is not read as an ID.
+  await page.route('**/api/v1/materials/estimate-from-hardness', (route) => {
+    const shoreA = Number(route.request().postDataJSON().shore_a);
+    return shoreA >= 30 && shoreA <= 90
+      ? route.fulfill({ json: estimate(shoreA) })
+      : route.fulfill(validationProblem('body.shore_a', 'Enter a Shore A hardness from 30 to 90.'));
   });
 
   return { state };

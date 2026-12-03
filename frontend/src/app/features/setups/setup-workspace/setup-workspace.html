@@ -57,6 +57,8 @@
         <div class="panel">
           @if (step() === 'geometry') {
             <app-geometry-step />
+          } @else if (step() === 'materials') {
+            <app-materials-step />
           } @else {
             <app-step-placeholder [title]="stepLabel()" />
           }

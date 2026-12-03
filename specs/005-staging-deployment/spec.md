@@ -83,8 +83,8 @@ fails and names the failure.
 Setups, materials, accounts and uploaded geometry files stay after the stack or the whole
 server restarts. Every night a backup of the database and the uploaded files is taken, kept
 for 7 days and stored outside the server. An operator can restore a backup onto a fresh
-server; this is how the platform moves to the follow-up host before the free trial ends on
-2027-03-03.
+server, for example if the server breaks or the free trial becomes unusable before the final
+presentation.
 
 **Why this priority**: Losing the demo data the night before a presentation, or at the end of
 the trial, would undo the team's work. A tested restore is the only proof that the backups
@@ -236,7 +236,7 @@ creates a user account with the account command; the repository's secret scan fi
 - **REQ-DP-040**: The staging instance shall keep the database and the uploaded files on
   storage that survives a restart of the containers and of the server.
 - **REQ-DP-041**: Once per day, the staging instance shall create a backup of the database and
-  the uploaded files and store it outside the server.
+  the uploaded files that reflect the same point in time, and store it outside the server.
 - **REQ-DP-042**: The system shall keep the daily backups of the last 7 days and remove older
   ones.
 - **REQ-DP-043**: If a daily backup fails, then the team shall be notified the same day.
@@ -304,15 +304,17 @@ creates a user account with the account command; the repository's secret scan fi
 
 ## Assumptions
 
-- The host is a single x86_64 VM in a Google Cloud Free Trial (ADR-012), started on 2026-12-03
-  and ending on 2027-03-03 at the latest. Moving to the follow-up host (Azure for Students) is
-  done with the backup and restore of User Story 3 and is not a separate feature.
+- The host is a single x86_64 VM (2 vCPU, 8 GB) in europe-west3 (Frankfurt) in a Google Cloud
+  Free Trial (ADR-012), started on 2026-12-03 and ending on 2027-03-03 at the latest. The
+  instance ends with the trial; no follow-up host is planned. Should the trial become unusable
+  earlier, the backup and restore of User Story 3 move the platform to a fallback host.
 - One environment ("staging") is enough for the course; the v0.1.0 release (#24) is deployed
   to the same instance. Release tags, the changelog and published images are part of #24.
-- The staging address is a host name the team controls (for example a free student domain or a
-  free dynamic-DNS name); which one is decided in the plan.
-- Whether CI builds the images and pushes them to a registry, or the server builds them from
-  the deployed commit, is decided in the plan (ADR-012, open question 6).
+- The staging address is a free domain from the GitHub Student Developer Pack (.tech or .me),
+  owned by a team member (ADR-012).
+- CI builds the images and stores them as private packages in the repository's container
+  registry, keeping the last three versions; exceeding the registry quota must block, not
+  charge (ADR-012).
 - The instance is open to the internet; the platform's sign-in (spec 004) is the access
   control. There is no extra network restriction for users.
 - "The team is notified" means a notification that reaches every team member without them

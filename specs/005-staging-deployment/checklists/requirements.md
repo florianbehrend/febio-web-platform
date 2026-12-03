@@ -34,6 +34,4 @@
 - The deployment target itself (VM, Docker Compose, reverse proxy, Google Cloud Free Trial) is
   decided in ADR-012 and only referenced in the Input and Assumptions; requirements describe
   behaviour of the deployed system. Tool names (Caddy, nginx, GHCR) are left to the plan.
-- No open clarification markers. Three defaults that the team may want to revisit before
-  `/speckit-plan`: deploy on every merge to main (REQ-DP-030), health check every 15 minutes
-  (REQ-DP-050), backups kept 7 days (REQ-DP-042).
+- No open clarification markers. Host, region, domain, image registry and "ends with the trial" were decided with ADR-012 on 2026-12-03. Defaults the team may revisit before `/speckit-plan`: deploy on every merge to main (REQ-DP-030), health check every 15 minutes (REQ-DP-050), backups kept 7 days (REQ-DP-042).

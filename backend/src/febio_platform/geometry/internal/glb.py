@@ -72,7 +72,8 @@ def write_glb(meshes: Sequence[GlbMesh], out: Path) -> None:
                 "componentType": _FLOAT,
                 "count": vertex_count,
                 "type": "VEC3",
-                # glTF requires min and max of POSITION; rounded outwards to float32.
+                # glTF requires min and max of POSITION. They are converted to float32 exactly as
+                # the stored values are, so they match the data in the file.
                 "min": [struct.unpack("<f", struct.pack("<f", v))[0] for v in low],
                 "max": [struct.unpack("<f", struct.pack("<f", v))[0] for v in high],
             }

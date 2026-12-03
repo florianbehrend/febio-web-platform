@@ -26,6 +26,15 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Shell
 
+from febio_platform.geometry.internal.errors import (
+    DegeneratePartError,
+    KernelError,
+    NoDisplayMeshError,
+    NoSolidsError,
+    OpenSurfacesError,
+    UnreadableFileError,
+)
+from febio_platform.geometry.internal.validation import FORMAT_LABELS
 from febio_platform.geometry.schemas import GeometryFormat
 
 #: Gaps up to this size between surfaces are closed when sewing (research R2).
@@ -39,57 +48,6 @@ MIN_VOLUME_MM3 = 1e-9
 Vector = tuple[float, float, float]
 #: A kernel shape. The bindings have no type stubs (ADR-007), so shapes are untyped here.
 Shape = Any
-
-_FORMAT_LABELS = {GeometryFormat.STEP: "STEP", GeometryFormat.IGES: "IGES"}
-
-
-class KernelError(Exception):
-    """The file cannot be imported. The message is readable; ``reason`` is a log code."""
-
-    reason = "internal"
-
-
-class UnreadableFileError(KernelError):
-    """The kernel could not read the file at all (REQ-SI-016)."""
-
-    reason = "unreadable"
-
-    def __init__(self, fmt: GeometryFormat) -> None:
-        super().__init__(
-            f"The file could not be read as a {_FORMAT_LABELS[fmt]} file. "
-            "Export the model again from your CAD program and upload it."
-        )
-
-
-class NoSolidsError(KernelError):
-    """The file holds no solid body (REQ-SI-016)."""
-
-    reason = "no_solids"
-
-    def __init__(self) -> None:
-        super().__init__(
-            "The file contains no solid parts. Export the model as solid bodies, "
-            "not as single surfaces, and upload it again."
-        )
-
-
-class OpenSurfacesError(KernelError):
-    """Some surfaces belong to no closed part, so a part would be lost (REQ-SI-028)."""
-
-    reason = "open_surfaces"
-
-    def __init__(self) -> None:
-        super().__init__(
-            "The file contains surfaces that do not form a closed part. Export the model "
-            "as solid bodies, preferably as a STEP file, and upload it again."
-        )
-
-
-class NoDisplayMeshError(KernelError):
-    """A part could not be triangulated for the preview."""
-
-    def __init__(self) -> None:
-        super().__init__("A part of the model could not be prepared for display.")
 
 
 @dataclass(frozen=True)
@@ -143,30 +101,40 @@ def _step_name(reader: STEPControl_Reader, solid: Shape) -> str | None:
     return name or None
 
 
-def _sew_into_solids(shape: Shape) -> list[Shape]:
-    """Sew loose surfaces; every closed shell becomes one solid (research R2)."""
+def _sub_shapes_outside(shape: Shape, kind: Shape, container: Shape) -> list[Shape]:
+    """Sub-shapes of ``kind`` that are not inside any sub-shape of kind ``container``."""
+    explorer = TopExp_Explorer(shape, kind, container)
+    found = []
+    while explorer.More():
+        found.append(explorer.Current())
+        explorer.Next()
+    return found
+
+
+def _sew_into_solids(faces: list[Shape]) -> list[Shape]:
+    """Sew loose surfaces; every closed shell becomes one solid (research R2).
+
+    Raises :class:`OpenSurfacesError` if a surface is left that belongs to no closed shell:
+    the designer would lose a part without noticing (REQ-SI-028).
+    """
     sewing = BRepBuilderAPI_Sewing(SEWING_TOLERANCE_MM)
-    sewing.Add(shape)
+    for face in faces:
+        sewing.Add(face)
     sewing.Perform()
     sewn = sewing.SewedShape()
     if sewn.IsNull():
-        raise NoSolidsError
+        raise OpenSurfacesError
     shells = _sub_shapes(sewn, TopAbs_SHELL)
     closed = [TopoDS.Shell(shell) for shell in shells if shell.Closed()]
-    faces_in_shells = [face for shell in shells for face in _sub_shapes(shell, TopAbs_FACE)]
     open_surfaces = len(closed) < len(shells)
-    for face in _sub_shapes(sewn, TopAbs_FACE):
-        if any(face.IsSame(other) for other in faces_in_shells):
-            continue
+    for face in _sub_shapes_outside(sewn, TopAbs_FACE, TopAbs_SHELL):
         # A face outside every shell can still enclose a volume on its own (sphere, torus).
         shell = _single_face_shell(face)
         if shell is None:
             open_surfaces = True
         else:
             closed.append(shell)
-    if not closed:
-        raise NoSolidsError
-    if open_surfaces:
+    if open_surfaces or not closed:
         raise OpenSurfacesError
     return [BRepBuilderAPI_MakeSolid(shell).Solid() for shell in closed]
 
@@ -187,7 +155,7 @@ def _outward(solid: Shape) -> tuple[Shape, float]:
         solid = solid.Reversed()
         volume = -volume
     if volume < MIN_VOLUME_MM3:
-        raise NoSolidsError
+        raise DegeneratePartError
     return solid, volume
 
 
@@ -204,8 +172,10 @@ def _triangulate(
         if triangulation is None:
             continue
         transformation = location.Transformation()
-        # A reversed face, or a mirrored placement, turns the triangles' front side around.
-        flip = (face.Orientation() == TopAbs_REVERSED) != transformation.IsNegative()
+        # A reversed face turns the triangles' front side around. A mirrored placement needs
+        # no extra turn here: the kernel counts a mirrored solid as inside-out (negative
+        # volume), and ``_outward`` has already reversed it.
+        flip = face.Orientation() == TopAbs_REVERSED
         first = len(positions) // 3
         for node in range(1, triangulation.NbNodes() + 1):
             point = triangulation.Node(node).Transformed(transformation)
@@ -256,26 +226,32 @@ def read_bodies(path: Path, fmt: GeometryFormat) -> list[KernelBody]:
     reader = STEPControl_Reader() if fmt is GeometryFormat.STEP else IGESControl_Reader()
     try:
         if reader.ReadFile(str(path)) != IFSelect_RetDone:
-            raise UnreadableFileError(fmt)
+            raise UnreadableFileError(FORMAT_LABELS[fmt])
         reader.TransferRoots()
         shape = reader.OneShape()
     except KernelError:
         raise
     except Exception as exc:
-        raise UnreadableFileError(fmt) from exc
+        raise UnreadableFileError(FORMAT_LABELS[fmt]) from exc
     if shape.IsNull():
         raise NoSolidsError
 
     solids = _sub_shapes(shape, TopAbs_SOLID)
     names: list[str | None]
-    if solids:
-        if isinstance(reader, STEPControl_Reader):
-            names = [_step_name(reader, solid) for solid in solids]
-        else:
-            names = [None] * len(solids)
+    if isinstance(reader, STEPControl_Reader):
+        names = [_step_name(reader, solid) for solid in solids]
     else:
-        solids = _sew_into_solids(shape)
         names = [None] * len(solids)
+    # Surfaces that belong to no solid are a part given as surfaces only (usual in IGES).
+    # They are sewn into solids; if they do not close, the whole file fails (REQ-SI-028),
+    # also when the file holds solids besides them.
+    loose_faces = _sub_shapes_outside(shape, TopAbs_FACE, TopAbs_SOLID)
+    if loose_faces:
+        sewn_solids = _sew_into_solids(loose_faces)
+        solids += sewn_solids
+        names += [None] * len(sewn_solids)
+    if not solids:
+        raise NoSolidsError
 
     model_low, model_high = _bounding_box(shape)
     linear_deflection = max(math.dist(model_low, model_high) * LINEAR_DEFLECTION_SHARE, 1e-4)

@@ -25,6 +25,7 @@ from febio_platform.geometry.internal.errors import (
     GeometryImportError,
     GeometryInUse,
     GeometryNotFound,
+    KernelError,
     UnsupportedFormat,
 )
 from febio_platform.geometry.internal.models import Geometry, GeometryBody
@@ -38,7 +39,9 @@ from febio_platform.geometry.schemas import BodyView, GeometryFormat, GeometrySt
 
 log = structlog.get_logger(__name__)
 
-GENERIC_IMPORT_ERROR = "The file could not be processed."
+#: Shown when an import fails for a reason the designer cannot act on. The only place
+#: this sentence is written; ``simulation_setup`` uses it through the public surface.
+GENERIC_IMPORT_ERROR = "The file could not be processed. Upload the file again."
 #: SQLSTATE of a refused delete: foreign_key_violation and restrict_violation.
 _STILL_REFERENCED = {"23503", "23001"}
 _LOGGED_FILENAME_LENGTH = 100
@@ -221,7 +224,7 @@ def process_geometry(geometry_id: uuid.UUID) -> GeometryView | None:
             ],
             storage.preview_tmp_path(geometry_id),
         )
-    except cad_kernel.KernelError as exc:
+    except KernelError as exc:
         if not _fail(geometry_id, str(exc)):
             storage.delete(geometry_id)
             return None

@@ -173,10 +173,21 @@ def test_req_si_016_028_failed_import_keeps_the_previous_geometry(
 def test_req_si_016_file_without_solids_fails_with_a_readable_reason(
     api: TestClient, fixture_file: Files, run_jobs: RunJobs
 ) -> None:
-    setup = get_setup(api, _imported(api, fixture_file, run_jobs, "face_only.step"))
+    setup = get_setup(api, _imported(api, fixture_file, run_jobs, "wire_only.step"))
     assert setup["geometry"] is None and setup["parts"] == []
     assert setup["geometry_import"]["status"] == "failed"
     assert "no solid parts" in setup["geometry_import"]["error_message"]
+
+
+def test_req_si_028_open_surfaces_beside_solids_fail_the_whole_import(
+    api: TestClient, fixture_file: Files, run_jobs: RunJobs
+) -> None:
+    """Two solids and a third part that does not close: no part is stored, nothing is lost."""
+    setup = get_setup(api, _imported(api, fixture_file, run_jobs, "solids_and_open_surfaces.step"))
+    assert setup["geometry"] is None and setup["parts"] == []
+    assert setup["geometry_import"]["status"] == "failed"
+    assert "do not form a closed part" in setup["geometry_import"]["error_message"]
+    assert count(GeometryBody) == 0
 
 
 def test_req_si_016_lost_worker_is_reported_as_failed(api: TestClient, fixture_file: Files) -> None:

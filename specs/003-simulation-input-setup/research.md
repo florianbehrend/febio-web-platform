@@ -64,10 +64,26 @@ the task that implements them.
 
 ## R2. What counts as a part, and the IGES files
 
-- **Decision**: A part is one **solid** in the file. For files without solids (IGES), all
-  faces are sewn (tolerance 0.01 mm); each **closed** shell becomes one solid, with its
-  orientation corrected so that its volume is positive. If any face is left over that is
-  not part of a closed shell, the whole import fails (REQ-SI-028).
+- **Decision**: A part is one **solid** in the file. Faces that belong to no solid (all
+  faces of an IGES file, but also loose surfaces beside solids in a STEP file) are sewn
+  (tolerance 0.01 mm); each **closed** shell becomes one solid, with its orientation
+  corrected so that its volume is positive. If any face is left over that is not part of a
+  closed shell, the whole import fails with the "open surfaces" message (REQ-SI-028), also
+  when the file holds solids besides it and also when no surface closes at all. "No solid
+  parts" (REQ-SI-016) is reported only for a file without any surface. A solid without
+  volume fails the import with its own message.
+- **Part names (checked 2026-12-03 on the provided STEP files)**: the only names that
+  differ per part are those of the solids (`MANIFOLD_SOLID_BREP`: `Assembly`, `Assembly.2`,
+  `Assembly.3`). The files hold a single `PRODUCT` (`Assembly`, in the v1 file `Part1`) for
+  all three solids, so reading product names (XCAF) would give every part the same name.
+  The solid names are therefore kept as the initial part names (REQ-SI-020); the designer
+  renames them. Files exported as one product per part are not available to test with.
+- **Mirrored placement**: the kernel counts a solid placed by a mirroring transformation as
+  inside-out (negative volume). It is reversed like a sewn inside-out shell; the
+  triangulation then needs no further correction (tested with a mirrored box).
+- **Known limitation**: a hollow part given as surfaces only (outer skin and a separate
+  inner cavity skin) is imported as two parts, and the outer part's volume includes the
+  cavity. Solids with cavities in STEP files are not affected. Not handled in this feature.
 - **Rationale**: Measured above. Sewing `CAD_oring_assembly.iges` gives the same three parts
   as the STEP file (volumes within 0.3 %), but one comes out inside-out (volume −581 mm³), so
   orientation must be fixed. In `3D-Model-circular.igs` one part's surfaces do not close;

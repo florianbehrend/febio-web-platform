@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeTorus
 from OCP.gp import gp_Ax2, gp_Dir, gp_Pln, gp_Pnt
 from OCP.IFSelect import IFSelect_RetDone
@@ -27,6 +27,10 @@ STEP_NAME = "assembly.step"
 IGES_NAME = "assembly.iges"
 OPEN_IGES_NAME = "open_surfaces.igs"
 FACE_ONLY_STEP_NAME = "face_only.step"
+WIRE_ONLY_STEP_NAME = "wire_only.step"
+SINGLE_OPEN_IGES_NAME = "single_part_open.igs"
+SOLIDS_AND_OPEN_STEP_NAME = "solids_and_open_surfaces.step"
+SOLIDS_AND_CLOSED_STEP_NAME = "solids_and_closed_surfaces.step"
 NOT_STEP_NAME = "not_step_content.stp"
 PARASOLID_NAME = "parasolid.x_t"
 
@@ -122,8 +126,20 @@ def generate(directory: Path) -> Path:
     # The first ring loses one face, so its surfaces no longer close (REQ-SI-028).
     _write_iges_faces(all_faces[1:], directory / OPEN_IGES_NAME)
 
+    # A single part whose surfaces do not close: nothing in the file is a closed part.
+    _write_iges_faces(_faces(solids[0])[1:], directory / SINGLE_OPEN_IGES_NAME)
+    # Two solids, and a third part that is given only as surfaces: once with a face missing
+    # (the file must fail as a whole), once complete (it is a third part).
+    # The surfaces come from a separate copy of the third part: the writer skips a face that
+    # it has already written as part of a solid.
+    third_ring = _ring(2.0, 4.0, 1.0, 20.0)
+    _write_step([*solids[:2], *_faces(third_ring)[1:]], directory / SOLIDS_AND_OPEN_STEP_NAME)
+    _write_step([*solids[:2], *_faces(solids[2])], directory / SOLIDS_AND_CLOSED_STEP_NAME)
+
     plane_face = BRepBuilderAPI_MakeFace(gp_Pln(), -5.0, 5.0, -5.0, 5.0).Face()
     _write_step([plane_face], directory / FACE_ONLY_STEP_NAME)
+    edge = BRepBuilderAPI_MakeEdge(gp_Pnt(0.0, 0.0, 0.0), gp_Pnt(10.0, 0.0, 0.0)).Edge()
+    _write_step([edge], directory / WIRE_ONLY_STEP_NAME)
 
     (directory / NOT_STEP_NAME).write_text(
         "This file has a STEP extension but is not a STEP file.\n" * 12

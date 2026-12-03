@@ -50,6 +50,7 @@ discriminated check), so the same rules apply to the API and to internal callers
 
 | Name | Signature | Behaviour |
 |------|-----------|-----------|
+| `GENERIC_IMPORT_ERROR` | `str` | The sentence shown when an import fails for a reason the designer cannot act on. The single source of this text; `simulation_setup` uses it for failed jobs as well. |
 | `store_upload` | `(filename: str, stream: BinaryIO, *, session: Session \| None = None) -> GeometryView` | Checks extension, size (exact cap `MAX_UPLOAD_BYTES`) and signature while copying to storage; creates the row with status `processing`. The request body itself is capped earlier, see "Rules". Raises `UnsupportedFormat`, `ContentMismatch`, `FileTooLarge`, `EmptyFile`. Never parses CAD content. With `session`, the row joins the caller's transaction (the upload does this, so the row and `setup.pending_geometry_id` are committed together); if that transaction fails, the caller removes the file with `delete_geometry`. |
 | `process_geometry` | `(geometry_id: UUID) -> GeometryView \| None` | Runs in a worker. Reads the file with the kernel and writes `preview.glb.tmp` without a lock; then locks the row, renames the preview, stores the bodies and sets `ready` in one transaction. Returns `None` and removes the folder if the row was deleted meanwhile. On failure sets `failed` with a readable message and raises `GeometryImportError`. Safe to call again on a `ready` geometry (returns it unchanged). |
 | `attach_job` | `(geometry_id: UUID, job_id: UUID) -> None` | Records the import job. |

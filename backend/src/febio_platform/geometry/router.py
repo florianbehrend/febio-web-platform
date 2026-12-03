@@ -22,7 +22,9 @@ PREVIEW_CACHE_CONTROL = "private, max-age=31536000, immutable"
     summary="3D preview of a ready geometry as binary glTF (REQ-SI-024)",
     description=(
         "One mesh node per body; the node name is the body ID (`Part.body_id`). The file "
-        "never changes, so the response is cacheable."
+        "never changes, so the response is cacheable. Coordinates are the ones of the CAD "
+        "file: millimetres, in the file's own axes (often Z up). glTF viewers assume "
+        "metres and Y up, so a viewer must not rescale or rotate the model on its own."
     ),
     response_class=FileResponse,
     responses={

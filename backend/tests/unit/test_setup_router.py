@@ -15,7 +15,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from febio_platform import geometry, jobs, simulation_setup
-from febio_platform.geometry.internal import service as geometry_service
 from febio_platform.simulation_setup.internal import service
 from febio_platform.simulation_setup.internal.errors import (
     PartNameTaken,
@@ -254,7 +253,6 @@ def test_req_si_024_preview_endpoint(
     response = client.get(f"/api/v1/geometries/{uuid.uuid4()}/preview")
     assert response.status_code == 404
     assert response.headers["content-type"].startswith(PROBLEM)
-    assert geometry_service.GENERIC_IMPORT_ERROR == "The file could not be processed."
 
 
 def test_req_si_015_job_type_is_registered_once(client: TestClient) -> None:

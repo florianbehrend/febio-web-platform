@@ -217,7 +217,9 @@ paths:
       description: >
         One mesh node per body; the node name is the body ID (`Part.body_id`). The file never
         changes, so the response is cacheable (`Cache-Control: private, max-age=31536000,
-        immutable`).
+        immutable`). Coordinates are the ones of the CAD file: millimetres, in the file's own
+        axes (often Z up). glTF viewers assume metres and Y up, so a viewer must not rescale
+        or rotate the model on its own (REQ-SI-026 shows the file's axes).
       parameters:
         - name: geometry_id
           in: path

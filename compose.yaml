@@ -17,12 +17,18 @@ x-backend: &backend
     - filedata:/data
   restart: unless-stopped
 
-# A fixed subnet, so that the frontend proxy has a known address that the API can trust.
+# A fixed subnet, so that the frontend proxy has a known address that the API can trust
+# (spec 004 research R5). 10.231.250.0/24 is outside Docker's default address pools
+# (172.17-31.x.x, 192.168.x.x), so it does not collide with networks Docker creates for other
+# projects. Containers without a fixed address get one from STACK_IP_RANGE only, so no other
+# container can take PROXY_ADDRESS. If the subnet is used on your machine (for example by a
+# VPN), set all three variables in .env.
 networks:
   default:
     ipam:
       config:
-        - subnet: 172.31.250.0/24
+        - subnet: ${STACK_SUBNET:-10.231.250.0/24}
+          ip_range: ${STACK_IP_RANGE:-10.231.250.128/25}
 
 services:
   db:
@@ -61,7 +67,7 @@ services:
       # Uvicorn takes the client address from X-Forwarded-For only for requests from the
       # frontend proxy (research R5, REQ-AU-041). Never "*": port 8000 is published, and
       # direct callers could then choose their own address and evade the per-address limit.
-      FORWARDED_ALLOW_IPS: 172.31.250.10
+      FORWARDED_ALLOW_IPS: ${PROXY_ADDRESS:-10.231.250.10}
     ports:
       - "8000:8000"
     depends_on:
@@ -109,8 +115,9 @@ services:
       API_UPSTREAM: http://api:8000
     networks:
       default:
-        # Trusted by the api service's FORWARDED_ALLOW_IPS; change both together.
-        ipv4_address: 172.31.250.10
+        # Trusted by the api service's FORWARDED_ALLOW_IPS. Inside STACK_SUBNET, outside
+        # STACK_IP_RANGE.
+        ipv4_address: ${PROXY_ADDRESS:-10.231.250.10}
     depends_on:
       - api
     restart: unless-stopped

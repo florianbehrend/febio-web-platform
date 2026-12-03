@@ -20,7 +20,7 @@ secret to the configuration (research R1).
 | `SIGN_IN_MAX_FAILURES_PER_NAME` | no | `5` | `5` | api | Failures per sign-in name in the window before attempts are refused (REQ-AU-040) |
 | `SIGN_IN_MAX_FAILURES_PER_ADDRESS` | no | `20` | `20` | api | Failures per client address in the window (REQ-AU-041) |
 | `SIGN_IN_FAILURE_WINDOW_SECONDS` | no | `900` (15 min) | `900` | api | Length of the sliding window (REQ-AU-043) |
-| `FORWARDED_ALLOW_IPS` | no | `127.0.0.1` | not set (set in `compose.yaml` to the frontend proxy, `172.31.250.10`) | api (read by Uvicorn) | Proxies allowed to set `X-Forwarded-For`; never `*` while port 8000 is published; see research R5 |
+| `FORWARDED_ALLOW_IPS` | no | `127.0.0.1` | not set (set in `compose.yaml` to the frontend proxy, `PROXY_ADDRESS`, default `10.231.250.10`) | api (read by Uvicorn) | Proxies allowed to set `X-Forwarded-For`; never `*` while port 8000 is published; see research R5 |
 
 Validation (startup error naming the variable, REQ-BF-063): all integers ≥ 1, and
 `SESSION_MAX_LIFETIME_SECONDS ≥ SESSION_IDLE_TIMEOUT_SECONDS`.

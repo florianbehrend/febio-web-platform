@@ -157,9 +157,12 @@ is a slowdown, not a lockout (spec assumptions).
 `X-Forwarded-For`. While the API is reached directly (port 8000), the address is the real
 client. Behind the nginx frontend proxy, `FORWARDED_ALLOW_IPS` must name the proxy; otherwise
 every user shares the proxy's address and the per-address limit (20) applies to all of them
-together. Compose therefore gives the default network the fixed subnet `172.31.250.0/24`,
-pins the `frontend` service to `172.31.250.10` and sets `FORWARDED_ALLOW_IPS=172.31.250.10`
-for `api`. nginx replaces `X-Forwarded-For` with its own `$remote_addr`, so a browser cannot
+together. Compose therefore gives the default network a fixed subnet (`STACK_SUBNET`, default
+`10.231.250.0/24`, outside Docker's default address pools so it does not collide with networks
+of other projects), pins the `frontend` service to `PROXY_ADDRESS` (default `10.231.250.10`)
+and sets `FORWARDED_ALLOW_IPS` to the same address for `api`. Other containers get addresses
+only from `STACK_IP_RANGE` (default `10.231.250.128/25`), so none of them can take the proxy's
+address. All three can be changed in `.env`. nginx replaces `X-Forwarded-For` with its own `$remote_addr`, so a browser cannot
 choose its address. `*` is not used: port 8000 is published, and direct callers could then
 send their own `X-Forwarded-For` and evade the per-address limit. An e2e test signs in through
 the proxy and checks the logged `client_address`.

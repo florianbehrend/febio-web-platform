@@ -6,6 +6,7 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
 - :func:`process_geometry` reads it with the CAD kernel in a worker and writes the preview;
 - :func:`get_geometry`, :func:`open_preview`, :func:`attach_job`, :func:`delete_geometry`,
   :func:`remove_orphan_files`;
+- ``GENERIC_IMPORT_ERROR``, the sentence shown when an import fails for an internal reason;
 - ``router`` serves ``GET /api/v1/geometries/{geometry_id}/preview``.
 
 Uploaded files are untrusted: they are never parsed in the API process, and storage paths are
@@ -24,6 +25,7 @@ from febio_platform.geometry.internal.errors import (
     UnsupportedFormat,
 )
 from febio_platform.geometry.internal.service import (
+    GENERIC_IMPORT_ERROR,
     attach_job,
     delete_geometry,
     get_geometry,
@@ -39,6 +41,7 @@ __all__ = [
     "BodyView",
     "ContentMismatch",
     "EmptyFile",
+    "GENERIC_IMPORT_ERROR",
     "FileTooLarge",
     "GeometryError",
     "GeometryFormat",

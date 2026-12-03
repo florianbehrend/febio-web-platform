@@ -7,11 +7,12 @@ never starts or a worker that stops cannot leave a setup in "processing" for eve
 
 from datetime import datetime
 
-from febio_platform.geometry import GeometryStatus, GeometryView
+from febio_platform.geometry import GENERIC_IMPORT_ERROR, GeometryStatus, GeometryView
 from febio_platform.jobs import JobErrorCode, JobStatus, JobView
 from febio_platform.simulation_setup.schemas import ImportStatus
 
-GENERIC_MESSAGE = "The file could not be processed. Upload the file again."
+#: One wording for every failure the designer cannot act on; the text lives in geometry.
+GENERIC_MESSAGE = GENERIC_IMPORT_ERROR
 TIMEOUT_MESSAGE = "Processing did not finish in time. Upload the file again."
 WORKER_LOST_MESSAGE = "Processing stopped unexpectedly. Upload the file again."
 JOB_TIMEOUT_MESSAGE = (

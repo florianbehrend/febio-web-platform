@@ -9,12 +9,13 @@ from pathlib import Path
 
 import pytest
 
-from febio_platform.geometry.internal.cad_kernel import (
-    KernelBody,
+from febio_platform.geometry.internal import cad_kernel
+from febio_platform.geometry.internal.cad_kernel import KernelBody, read_bodies
+from febio_platform.geometry.internal.errors import (
+    DegeneratePartError,
     NoSolidsError,
     OpenSurfacesError,
     UnreadableFileError,
-    read_bodies,
 )
 from febio_platform.geometry.schemas import GeometryFormat
 from tests.conftest import reference_model
@@ -103,19 +104,82 @@ def test_req_si_016_content_that_is_not_cad_is_unreadable(geometry_fixtures: Pat
     assert exc.value.reason == "unreadable"
 
 
-def test_req_si_016_truncated_step_is_refused(geometry_fixtures: Path, tmp_path: Path) -> None:
+def test_req_si_016_truncated_step_is_unreadable(geometry_fixtures: Path, tmp_path: Path) -> None:
     data = (geometry_fixtures / "assembly.step").read_bytes()
     broken = tmp_path / "source"
     broken.write_bytes(data[: len(data) // 3])
-    with pytest.raises((UnreadableFileError, NoSolidsError, OpenSurfacesError)):
+    with pytest.raises(UnreadableFileError):
         read_bodies(broken, GeometryFormat.STEP)
 
 
-def test_req_si_016_file_without_a_solid_has_no_parts(geometry_fixtures: Path) -> None:
+def test_req_si_016_file_without_any_surface_has_no_parts(geometry_fixtures: Path) -> None:
     with pytest.raises(NoSolidsError) as exc:
-        read_bodies(geometry_fixtures / "face_only.step", GeometryFormat.STEP)
+        read_bodies(geometry_fixtures / "wire_only.step", GeometryFormat.STEP)
     assert "solid" in str(exc.value)
     assert exc.value.reason == "no_solids"
+
+
+@pytest.mark.parametrize(
+    ("filename", "fmt"),
+    [
+        # A single flat face.
+        ("face_only.step", GeometryFormat.STEP),
+        # One part with a face missing: no closed part at all in the file.
+        ("single_part_open.igs", GeometryFormat.IGES),
+        # Two solids and a third part whose surfaces do not close: no part may be lost.
+        ("solids_and_open_surfaces.step", GeometryFormat.STEP),
+    ],
+)
+def test_req_si_028_surfaces_outside_a_closed_part_fail_the_whole_import(
+    geometry_fixtures: Path, filename: str, fmt: GeometryFormat
+) -> None:
+    with pytest.raises(OpenSurfacesError) as exc:
+        read_bodies(geometry_fixtures / filename, fmt)
+    assert "do not form a closed part" in str(exc.value)
+    assert exc.value.reason == "open_surfaces"
+
+
+def test_req_si_028_closed_surfaces_next_to_solids_become_a_part(geometry_fixtures: Path) -> None:
+    bodies = read_bodies(geometry_fixtures / "solids_and_closed_surfaces.step", GeometryFormat.STEP)
+    assert len(bodies) == 3
+    assert sorted(round(b.volume_mm3, 0) for b in bodies) == sorted(
+        round(e.volume_mm3, 0) for e in EXPECTED_BODIES
+    )
+    _assert_displayable(bodies)
+    assert all(_outward_volume(body) > 0 for body in bodies)
+
+
+def test_req_si_016_part_without_volume_is_named_as_such(
+    geometry_fixtures: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cad_kernel, "_volume", lambda shape: 0.0)
+    with pytest.raises(DegeneratePartError) as exc:
+        read_bodies(geometry_fixtures / "assembly.step", GeometryFormat.STEP)
+    assert "no volume" in str(exc.value)
+    assert "no solid parts" not in str(exc.value)
+    assert exc.value.reason == "degenerate_part"
+
+
+def test_req_si_024_mirrored_placement_keeps_triangles_facing_outwards() -> None:
+    """A part placed by a mirroring transformation must not come out inside-out."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
+    from OCP.TopLoc import TopLoc_Location
+
+    mirror = gp_Trsf()
+    mirror.SetMirror(gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0)))
+    assert mirror.IsNegative()
+    box = BRepPrimAPI_MakeBox(gp_Pnt(1.0, 0.0, 0.0), 2.0, 3.0, 4.0).Shape()
+    mirrored = box.Moved(TopLoc_Location(mirror), False)
+
+    solid, volume = cad_kernel._outward(mirrored)
+    positions, normals, indices = cad_kernel._triangulate(solid, 0.01)
+    body = KernelBody(None, (-3.0, 0.0, 0.0), (-1.0, 3.0, 4.0), volume, positions, normals, indices)
+    assert volume == pytest.approx(24.0)
+    assert min(positions[0::3]) == pytest.approx(-3.0) and max(positions[0::3]) == pytest.approx(
+        -1.0
+    )
+    assert _outward_volume(body) == pytest.approx(24.0, rel=1e-6)
 
 
 # --------------------------------------------------------------- provided models (SC-002)

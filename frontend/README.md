@@ -46,6 +46,10 @@ The app is served by unprivileged nginx on port 8080. Every app URL falls back t
 
 Run `npm run check` and `npm run e2e` locally before pushing to catch the same failures.
 
+### Bundle budget
+
+The production build warns when the initial bundle (everything loaded before the first page) exceeds 650 kB and fails above 1 MB (`budgets` in `angular.json`). Most of the initial bundle is Angular, Angular Material and the CDK, which the app shell needs; it was about 580 kB raw (135 kB transferred) in spec 003. Large libraries such as three.js belong in a lazy route, not in the initial bundle. If the warning appears, first check whether such a library was pulled into the initial bundle (`ng build --stats-json`) before raising the budget.
+
 ## Styling rules (keep the look unified)
 
 The full contract is [`contracts/design-tokens.md`](../specs/002-frontend-foundation/contracts/design-tokens.md). In short:

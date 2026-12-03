@@ -118,13 +118,12 @@ a private repository and cannot be made private again).
   out, writes the commit to `/opt/febio/DEPLOYED_COMMIT` (REQ-DP-035) and removes dangling and
   more than 7-day-old unused images (REQ-DP-052).
 
-**Migrations**: `migrate` runs before `api`, `worker` and `scheduler` start
-(`service_completed_successfully`, REQ-BF-022). If it fails, `up` exits non-zero ("dependency
-failed to start"; seen in the ADR-012 spike) and the job fails (REQ-DP-033). Alembic runs the
-upgrade in one PostgreSQL transaction, so a failed migration leaves the schema as it was; the
-containers of the old version are not replaced, because Compose recreates dependants only
-after their dependency succeeded. The e2e test of R8 checks this with a deliberately failing
-migration.
+**Migrations**: `deploy.sh` first runs `docker compose run --rm --no-deps migrate` with the new
+image, and only if that succeeds starts the new version with `up -d --wait`. CI showed that a
+plain `up` removes the running `api` before a failing `migrate` has finished, so the instance
+would be down after a failed migration. Alembic runs the upgrade in one PostgreSQL transaction,
+so a failed migration leaves the schema as it was, and the running version keeps serving
+(REQ-DP-032, REQ-DP-033). `test_failed_migration.py` checks exactly this step.
 
 **Alternatives considered**: `workflow_run` after both CI workflows (two workflows to wait
 for, and it runs for every branch); a pull-based agent on the VM (Watchtower: polls a

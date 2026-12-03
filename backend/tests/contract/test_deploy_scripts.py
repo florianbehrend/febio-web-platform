@@ -43,3 +43,12 @@ def test_req_dp_044_failed_restore_leaves_the_application_stopped() -> None:
     finish = _text("restore.sh").split("finish() {", 1)[1].split("\n}", 1)[0]
     commands = [line.strip() for line in finish.splitlines()]
     assert not any(line.startswith("docker compose") for line in commands)
+
+
+def test_req_dp_033_deploy_migrates_before_replacing_the_running_version() -> None:
+    # `up` alone removes the running api before a failing migrate finishes (seen in CI), so
+    # deploy.sh migrates on its own first (REQ-DP-032, REQ-DP-033).
+    script = _text("deploy.sh")
+    migrate = script.index("docker compose run --rm --no-deps migrate")
+    start = script.index("docker compose up --detach --wait --remove-orphans")
+    assert migrate < start

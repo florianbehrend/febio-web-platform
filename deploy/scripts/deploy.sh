@@ -4,9 +4,11 @@
 #   printf '%s' "$REGISTRY_TOKEN" | GHCR_USER=<user> ./scripts/deploy.sh <image-tag> [<commit>]
 #
 # Run in /opt/febio, next to compose.yaml, compose.prod.yaml and .env. Reads a short-lived
-# registry token from stdin; no registry credential stays on the VM. Migrations run before
-# api, worker and scheduler start (compose.yaml: migrate); if they fail, `up` fails and so
-# does this script (REQ-DP-032, REQ-DP-033).
+# registry token from stdin; no registry credential stays on the VM. Migrations run on their
+# own first, with the new image; only if they succeed is the stack started with the new
+# version. A plain `up` would already have removed the running api before a failing migrate
+# (seen in CI), so a failed migration now leaves the running version untouched
+# (REQ-DP-032, REQ-DP-033).
 set -euo pipefail
 
 log() { printf '[deploy] %s\n' "$*"; }
@@ -30,7 +32,10 @@ docker login "$registry" --username "${GHCR_USER:?set GHCR_USER}" --password-std
 log "pulling images for $tag"
 docker compose pull --quiet
 
-log "starting the stack; migrations run first"
+log "applying migrations with the new image"
+docker compose run --rm --no-deps migrate
+
+log "starting the new version"
 docker compose up --detach --wait --remove-orphans
 
 printf '%s\n' "$commit" > DEPLOYED_COMMIT

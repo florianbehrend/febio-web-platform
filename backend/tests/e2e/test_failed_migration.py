@@ -1,10 +1,11 @@
 """A failing migration stops a deployment and leaves the running version alone.
 
-Spec 005, REQ-DP-032, REQ-DP-033, research R5. Destructive (rebuilds the backend image with a
-temporary failing revision); runs only with ``E2E_DESTRUCTIVE=1``, against the base stack.
+Spec 005, REQ-DP-032, REQ-DP-033, research R5. Exercises the migration step of
+``deploy/scripts/deploy.sh`` (``docker compose run --rm --no-deps migrate`` with the new image,
+before ``up``). Destructive (rebuilds the migrate image with a temporary failing revision);
+runs only with ``E2E_DESTRUCTIVE=1``, against the base stack.
 """
 
-import json
 import os
 import subprocess
 
@@ -41,12 +42,6 @@ def _container_id(service: str) -> str:
     return _compose("ps", "-q", service).stdout.strip()
 
 
-def _migrate_exit_code() -> int:
-    output = _compose("ps", "-a", "--format", "json", "migrate").stdout
-    entries = [json.loads(line) for line in output.splitlines() if line.strip()]
-    return int(entries[0]["ExitCode"])
-
-
 def test_req_dp_033_failed_migration_fails_the_deployment_and_keeps_the_old_api() -> None:
     head = ScriptDirectory.from_config(Config(str(BACKEND_DIR / "alembic.ini"))).get_current_head()
     api_before = _container_id("api")
@@ -64,9 +59,9 @@ def test_req_dp_033_failed_migration_fails_the_deployment_and_keeps_the_old_api(
         "    pass\n"
     )
     try:
-        deployment = _compose("up", "-d", "--build", "--wait", check=False)
-        assert deployment.returncode != 0, deployment.stdout + deployment.stderr
-        assert _migrate_exit_code() != 0
+        _compose("build", "migrate")
+        migration = _compose("run", "--rm", "--no-deps", "migrate", check=False)
+        assert migration.returncode != 0, migration.stdout + migration.stderr
         assert _container_id("api") == api_before
         assert httpx.get(f"{BASE_URL}/api/v1/health", timeout=10).status_code == 200
     finally:

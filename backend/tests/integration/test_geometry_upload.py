@@ -245,3 +245,30 @@ def test_req_si_014_upload_to_an_unknown_setup(
     response = upload(api, str(uuid.uuid4()), fixture_file("assembly.step"))
     assert response.status_code == 404
     _nothing_stored(storage_dir)
+
+
+def test_req_au_010_upload_with_an_unknown_or_ended_session_is_refused_unread(
+    api: TestClient, storage_dir: Path
+) -> None:
+    """The session is checked in the database before the body is read (10 MB sent here)."""
+    from tests.asgi_upload import post_large_upload
+
+    status, problem, read = post_large_upload([(b"cookie", b"febio_session=not-a-session")])
+    assert (status, problem["title"], read) == (401, "Not authenticated", 0)
+
+    secret = api.cookies.get("febio_session")
+    assert secret
+    assert api.delete("/api/v1/auth/session").status_code == 204  # sign out: the session ends
+    status, problem, read = post_large_upload([(b"cookie", f"febio_session={secret}".encode())])
+    assert (status, problem["title"], read) == (401, "Not authenticated", 0)
+    _nothing_stored(storage_dir)
+
+
+def test_req_au_010_upload_with_a_valid_session_is_read(api: TestClient) -> None:
+    from tests.asgi_upload import post_large_upload
+
+    secret = api.cookies.get("febio_session")
+    headers = [(b"cookie", f"febio_session={secret}".encode()), (b"origin", b"http://testserver")]
+    status, problem, read = post_large_upload(headers)
+    assert status == 404 and "does not exist" in problem["detail"]  # the setup is unknown
+    assert read > 10 * 1024 * 1024

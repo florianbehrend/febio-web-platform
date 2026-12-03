@@ -18,6 +18,7 @@ from febio_platform.identity.internal.accounts import (
     reactivate_account,
     set_password,
 )
+from febio_platform.identity.internal.body_guard import SessionBeforeBodyMiddleware
 from febio_platform.identity.internal.csrf import CrossSiteRequestMiddleware
 from febio_platform.identity.internal.dependencies import current_account, require_session
 from febio_platform.identity.internal.errors import (
@@ -50,6 +51,7 @@ __all__ = [
     "AccountView",
     "ChangePasswordRequest",
     "CrossSiteRequestMiddleware",
+    "SessionBeforeBodyMiddleware",
     "CurrentAccount",
     "DuplicateSignInName",
     "InvalidAccountField",

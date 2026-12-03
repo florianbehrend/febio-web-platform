@@ -121,9 +121,18 @@ def sign_in_as_test_account(app: FastAPI) -> FastAPI:
 
 
 @pytest.fixture
-def authenticated_client(settings: Settings) -> TestClient:
+def authenticated_client(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     """API client whose requests count as signed in, without a database (research R11)."""
-    return TestClient(sign_in_as_test_account(create_app(settings)), raise_server_exceptions=False)
+    # The check that runs before an upload body is read looks the cookie up in the database.
+    monkeypatch.setattr(
+        "febio_platform.identity.internal.body_guard._has_valid_session",
+        lambda secret, settings: True,
+    )
+    client = TestClient(
+        sign_in_as_test_account(create_app(settings)), raise_server_exceptions=False
+    )
+    client.cookies.set("febio_session", "test-session", path="/api")
+    return client
 
 
 @pytest.fixture

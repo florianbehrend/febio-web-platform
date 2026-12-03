@@ -4,7 +4,7 @@
 
 **Input**: Feature specification from `specs/003-simulation-input-setup/spec.md`
 
-**Status**: Draft. Awaiting human approval of the spec and of this plan (Principle III).
+**Status**: Approved (2026-12-03, pull request #11)
 
 ## Summary
 

@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from febio_platform.core.config import get_settings
+from febio_platform.core.config import Settings, get_settings
 
 Handler = Callable[[Any], Mapping[str, Any]]
 
@@ -37,11 +37,18 @@ def register_job_type(
     params_model: type[BaseModel],
     handler: Handler,
     max_runtime_seconds: int | None = None,
+    *,
+    settings: Settings | None = None,
 ) -> JobType:
-    """Register a job type. ``handler(params)`` runs in a worker and returns a JSON mapping."""
+    """Register a job type. ``handler(params)`` runs in a worker and returns a JSON mapping.
+
+    ``settings`` gives the runtime limits; without it the process-wide settings are read from
+    the environment. The composition root passes its own, so building the app (for example
+    to export the OpenAPI description) needs no environment.
+    """
     if name in _registry:
         raise ValueError(f"job type {name!r} is already registered")
-    settings = get_settings()
+    settings = settings or get_settings()
     runtime = max_runtime_seconds or settings.job_default_max_runtime_seconds
     if runtime <= 0:
         raise ValueError("max_runtime_seconds must be positive")
@@ -65,6 +72,7 @@ def get_job_type(name: str) -> JobType:
 
 
 def is_registered(name: str) -> bool:
+    """True if a job type with this name is registered; lets an owning module register once."""
     return name in _registry
 
 

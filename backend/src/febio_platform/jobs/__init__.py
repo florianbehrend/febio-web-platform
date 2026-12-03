@@ -9,6 +9,7 @@ from febio_platform.jobs.internal.celery_app import celery_app, configure_celery
 from febio_platform.jobs.internal.dummy import register_dummy_job_type
 from febio_platform.jobs.internal.errors import JobHandlerError, JobNotFound, QueueUnavailable
 from febio_platform.jobs.internal.registry import UnknownJobType, register_job_type
+from febio_platform.jobs.internal.registry import is_registered as is_job_type_registered
 from febio_platform.jobs.internal.service import check_queue, check_workers, get_job, submit_job
 from febio_platform.jobs.internal.tasks import fail_jobs_of_restarted_worker
 from febio_platform.jobs.router import dummy_router, router
@@ -29,6 +30,7 @@ __all__ = [
     "dummy_router",
     "fail_jobs_of_restarted_worker",
     "get_job",
+    "is_job_type_registered",
     "register_dummy_job_type",
     "register_job_type",
     "router",

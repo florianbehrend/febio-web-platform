@@ -9,6 +9,10 @@ x-backend: &backend
     # Read from .env (true in .env.example); off when unset (REQ-BF-045).
     DUMMY_JOBS_ENABLED: ${DUMMY_JOBS_ENABLED:-false}
     LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  # Uploaded geometry files and previews; api and worker must see the same directory
+  # (spec 003, research R6).
+  volumes:
+    - filedata:/data
   restart: unless-stopped
 
 services:
@@ -82,3 +86,4 @@ services:
 
 volumes:
   pgdata:
+  filedata:

@@ -22,6 +22,10 @@ contains every variable with a local-only placeholder; `.env` is git-ignored (RE
 | `WORKER_CONCURRENCY`           | no       | `2`            | no     | worker                     | Parallel jobs per worker container                  |
 | `HEALTH_CHECK_TIMEOUT_SECONDS` | no       | `1.0`          | no     | api                        | Per-component timeout (REQ-BF-013)                  |
 | `DB_CONNECT_RETRY_SECONDS`     | no       | `30`           | no     | api, worker, migrate       | How long to retry the database at startup           |
+| `STORAGE_DIR`                  | no       | `/data`        | no     | api, worker                | Directory for uploaded geometry files (spec 003)    |
+| `MAX_UPLOAD_BYTES`             | no       | `52428800`     | no     | api                        | Largest accepted geometry file (REQ-SI-013)         |
+| `GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS` | no | `300`         | no     | api, worker                | Maximum run time of a geometry import job           |
+| `GEOMETRY_IMPORT_MAX_WAIT_SECONDS` | no  | `600`          | no     | api, worker                | Upload-to-finished limit of an import (REQ-SI-029)  |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | yes (Compose only) | — | password: yes | `db` container | Initialise the local database |
 
 ## Log format

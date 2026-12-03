@@ -11,7 +11,12 @@ COPY src ./src
 RUN uv sync --frozen --no-dev
 
 FROM python:3.13-slim AS runtime
-RUN useradd --create-home --uid 1000 app
+# libgl1: the CAD kernel wheel (cadquery-ocp, ADR-007) links against libGL.so.1 on import.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgl1 \
+    && rm -rf /var/lib/apt/lists/*
+RUN useradd --create-home --uid 1000 app \
+    && mkdir /data && chown app:app /data
 WORKDIR /app
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
 COPY --chown=app:app src ./src

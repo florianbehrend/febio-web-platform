@@ -98,6 +98,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      - name: System library of the CAD kernel (ADR-007)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1
       - name: Install dependencies
         run: uv sync --locked
       - name: Migrations apply and match the models (ADR-003)
@@ -130,6 +132,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      - name: System library of the CAD kernel (ADR-007)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1
       - name: Install test dependencies
         run: uv sync --locked
       - name: Start the stack

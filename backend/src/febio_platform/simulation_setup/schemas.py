@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from febio_platform.geometry import GeometryFormat
+from febio_platform.materials.schemas import MaterialModel, MaterialParameters
 from febio_platform.simulation_setup.internal.naming import normalise_name
 
 
@@ -43,6 +44,38 @@ class PartUpdate(BaseModel):
         return self
 
 
+class MaterialAssignmentInput(BaseModel):
+    """The library material to copy into a part (REQ-SI-045)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    material_id: UUID
+
+
+class LibraryState(StrEnum):
+    """How a part's copy of a material relates to the library today (REQ-SI-039)."""
+
+    CURRENT = "current"
+    CHANGED = "changed"
+    DELETED = "deleted"
+
+
+class MaterialAssignment(BaseModel):
+    """The setup's own copy of a material (REQ-SI-048)."""
+
+    name: str
+    model: MaterialModel
+    density_kg_m3: float
+    parameters: MaterialParameters
+    estimated_from_shore_a: float | None = None
+    source_material_id: UUID | None = Field(
+        default=None, description="The library material the values were copied from."
+    )
+    library_state: LibraryState = Field(
+        description="Whether the library material was edited or deleted since (REQ-SI-039)."
+    )
+
+
 class Dimensions(BaseModel):
     """Bounding-box size of a part in mm (REQ-SI-020)."""
 
@@ -65,8 +98,10 @@ class PartView(BaseModel):
         default=False,
         description="True while the part has a fixation or a movement (REQ-SI-057).",
     )
-    # Filled by later user stories of spec 003 (materials, loads); always null until then.
-    material: dict[str, Any] | None = None
+    material: MaterialAssignment | None = Field(
+        default=None, description="The assigned material, or null (REQ-SI-047)."
+    )
+    # Filled by user story 3 of spec 003 (loads); always null until then.
     fixation: dict[str, Any] | None = None
     movement: dict[str, Any] | None = None
     force: dict[str, Any] | None = None

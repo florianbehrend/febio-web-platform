@@ -547,6 +547,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Material" }
         "404": { $ref: "#/components/responses/Problem" }
+        "409":
+          description: >-
+            Another copy made at the same time took the name. Copying again gives the next
+            free name.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
 
   /api/v1/materials/estimate-from-hardness:
     post:

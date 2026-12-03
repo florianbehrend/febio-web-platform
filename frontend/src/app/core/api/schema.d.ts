@@ -106,6 +106,80 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/materials': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The material library, predefined materials first (REQ-SI-030) */
+    get: operations['listMaterials'];
+    put?: never;
+    /** Create a user material (REQ-SI-033 to REQ-SI-035, REQ-SI-043) */
+    post: operations['createMaterial'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/materials/estimate-from-hardness': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Estimate Neo-Hooke coefficients from Shore A hardness (REQ-SI-041, REQ-SI-042)
+     * @description Fixed formula (research R12). Nothing is stored.
+     */
+    post: operations['estimateNeoHookeFromHardness'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/materials/{material_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One material */
+    get: operations['getMaterial'];
+    /** Replace a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038) */
+    put: operations['updateMaterial'];
+    post?: never;
+    /** Delete a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038) */
+    delete: operations['deleteMaterial'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/materials/{material_id}/copy': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create an editable copy of any material (REQ-SI-036) */
+    post: operations['copyMaterial'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/setups': {
     parameters: {
       query?: never;
@@ -181,6 +255,27 @@ export interface paths {
     head?: never;
     /** Rename a part (REQ-SI-022, REQ-SI-023) */
     patch: operations['updatePart'];
+    trace?: never;
+  };
+  '/api/v1/setups/{setup_id}/parts/{part_id}/material': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Assign a library material; stores a copy of its values (REQ-SI-045, REQ-SI-048)
+     * @description Sending the ID of the material the part already came from updates the copy to the current library values (REQ-SI-049).
+     */
+    put: operations['assignPartMaterial'];
+    post?: never;
+    /** Remove the material from a part (REQ-SI-046) */
+    delete: operations['removePartMaterial'];
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
 }
@@ -354,6 +449,31 @@ export interface components {
       /** Detail */
       detail?: components['schemas']['ValidationError'][];
     };
+    /**
+     * HardnessEstimate
+     * @description Neo-Hooke coefficients estimated from a hardness (research R12).
+     */
+    HardnessEstimate: {
+      /** Bulk Modulus Mpa */
+      bulk_modulus_mpa: number;
+      /** C10 Mpa */
+      c10_mpa: number;
+      /** Shore A */
+      shore_a: number;
+      /** Youngs Modulus Mpa */
+      youngs_modulus_mpa: number;
+    };
+    /**
+     * HardnessInput
+     * @description A Shore A hardness to estimate Neo-Hooke coefficients from (REQ-SI-041, REQ-SI-042).
+     */
+    HardnessInput: {
+      /**
+       * Shore A
+       * @example 70
+       */
+      shore_a: number;
+    };
     /** HealthComponents */
     HealthComponents: {
       backend: components['schemas']['ComponentStatus'];
@@ -451,6 +571,176 @@ export interface components {
       status: components['schemas']['JobStatus'];
     };
     /**
+     * LibraryState
+     * @description How a part's copy of a material relates to the library today (REQ-SI-039).
+     * @enum {string}
+     */
+    LibraryState: 'current' | 'changed' | 'deleted';
+    /** LinearElasticParameters */
+    LinearElasticParameters: {
+      /**
+       * Poissons Ratio
+       * @description Poisson's ratio ν, without unit.
+       */
+      poissons_ratio: number;
+      /**
+       * Youngs Modulus Mpa
+       * @description Young's modulus E in MPa.
+       */
+      youngs_modulus_mpa: number;
+    };
+    /**
+     * MaterialAssignment
+     * @description The setup's own copy of a material (REQ-SI-048).
+     */
+    MaterialAssignment: {
+      /** Density Kg M3 */
+      density_kg_m3: number;
+      /** Estimated From Shore A */
+      estimated_from_shore_a?: number | null;
+      /** @description Whether the library material was edited or deleted since (REQ-SI-039). */
+      library_state: components['schemas']['LibraryState'];
+      model: components['schemas']['MaterialModel'];
+      /** Name */
+      name: string;
+      /** Parameters */
+      parameters:
+        | components['schemas']['LinearElasticParameters']
+        | components['schemas']['NeoHookeParameters']
+        | components['schemas']['MooneyRivlinParameters'];
+      /**
+       * Source Material Id
+       * @description The library material the values were copied from.
+       */
+      source_material_id?: string | null;
+    };
+    /**
+     * MaterialAssignmentInput
+     * @description The library material to copy into a part (REQ-SI-045).
+     */
+    MaterialAssignmentInput: {
+      /**
+       * Material Id
+       * Format: uuid
+       */
+      material_id: string;
+    };
+    /**
+     * MaterialInput
+     * @description What the user enters for a material (REQ-SI-033 to REQ-SI-035, REQ-SI-043).
+     */
+    MaterialInput: {
+      /**
+       * Density Kg M3
+       * @description Density in kg/m³.
+       * @example 1250
+       */
+      density_kg_m3: number;
+      /**
+       * Estimated From Shore A
+       * @description The Shore A hardness the coefficients were estimated from; only with model `neo_hooke` (REQ-SI-043).
+       */
+      estimated_from_shore_a?: number | null;
+      model: components['schemas']['MaterialModel'];
+      /**
+       * Name
+       * @example NBR 70
+       */
+      name: string;
+      /**
+       * Parameters
+       * @description The parameter set of `model`; unknown keys are rejected.
+       * @example {
+       *       "bulk_modulus_mpa": 183,
+       *       "c10_mpa": 0.92
+       *     }
+       */
+      parameters:
+        | components['schemas']['LinearElasticParameters']
+        | components['schemas']['NeoHookeParameters']
+        | components['schemas']['MooneyRivlinParameters'];
+    };
+    /**
+     * MaterialModel
+     * @description The material models the platform knows (REQ-SI-033).
+     * @enum {string}
+     */
+    MaterialModel: 'linear_elastic' | 'neo_hooke' | 'mooney_rivlin';
+    /**
+     * MaterialView
+     * @description One material of the library (REQ-SI-030).
+     */
+    MaterialView: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Density Kg M3 */
+      density_kg_m3: number;
+      /** Estimated From Shore A */
+      estimated_from_shore_a?: number | null;
+      /**
+       * Material Id
+       * Format: uuid
+       */
+      material_id: string;
+      model: components['schemas']['MaterialModel'];
+      /** Name */
+      name: string;
+      /** Parameters */
+      parameters:
+        | components['schemas']['LinearElasticParameters']
+        | components['schemas']['NeoHookeParameters']
+        | components['schemas']['MooneyRivlinParameters'];
+      /**
+       * Predefined
+       * @description Predefined materials cannot be changed or deleted (REQ-SI-037).
+       */
+      predefined: boolean;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /**
+       * Version
+       * @description Starts at 1 and grows by 1 with every change.
+       */
+      version: number;
+    };
+    /** MooneyRivlinParameters */
+    MooneyRivlinParameters: {
+      /**
+       * Bulk Modulus Mpa
+       * @description Bulk modulus K in MPa.
+       */
+      bulk_modulus_mpa: number;
+      /**
+       * C01 Mpa
+       * @description Coefficient C01 in MPa.
+       */
+      c01_mpa: number;
+      /**
+       * C10 Mpa
+       * @description Coefficient C10 in MPa.
+       */
+      c10_mpa: number;
+    };
+    /** NeoHookeParameters */
+    NeoHookeParameters: {
+      /**
+       * Bulk Modulus Mpa
+       * @description Bulk modulus K in MPa.
+       */
+      bulk_modulus_mpa: number;
+      /**
+       * C10 Mpa
+       * @description Coefficient C10 in MPa.
+       */
+      c10_mpa: number;
+    };
+    /**
      * PartUpdate
      * @description Changes to a part. For now only the name (REQ-SI-022, REQ-SI-023).
      */
@@ -487,10 +777,8 @@ export interface components {
        * @default false
        */
       held_stiff: boolean;
-      /** Material */
-      material?: {
-        [key: string]: unknown;
-      } | null;
+      /** @description The assigned material, or null (REQ-SI-047). */
+      material?: components['schemas']['MaterialAssignment'] | null;
       /** Max Mesh Size Mm */
       max_mesh_size_mm: number;
       /** Movement */
@@ -1047,6 +1335,384 @@ export interface operations {
       };
     };
   };
+  listMaterials: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaterialView'][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  createMaterial: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MaterialInput'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaterialView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  estimateNeoHookeFromHardness: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HardnessInput'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HardnessEstimate'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  getMaterial: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        material_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaterialView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  updateMaterial: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        material_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MaterialInput'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaterialView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  deleteMaterial: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        material_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  copyMaterial: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        material_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaterialView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
   listSetups: {
     parameters: {
       query?: never;
@@ -1392,6 +2058,116 @@ export interface operations {
         'application/json': components['schemas']['PartUpdate'];
       };
     };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  assignPartMaterial: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+        part_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MaterialAssignmentInput'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  removePartMaterial: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+        part_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       200: {

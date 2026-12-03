@@ -449,7 +449,9 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   allowed range.
 - **REQ-SI-043**: The system shall store the entered hardness with a material created from
   a Shore A hardness and shall show that material with the label "estimated from hardness"
-  and the hardness value.
+  and the hardness value. A material whose estimated coefficients the user changed
+  before saving is stored and shown without the hardness: the label says where the stored
+  values come from.
 - **REQ-SI-040**: The system shall show the unit next to every material parameter it
   displays or asks for.
 

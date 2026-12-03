@@ -1,0 +1,425 @@
+import { Component, inject } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import type { ApiSchemas } from '../../core/api/api-client';
+import { MaterialDialog, MaterialDialogData } from './material-dialog';
+import { EPDM, NBR, validationProblem } from './testing/material-fixtures';
+
+const URL = '/api/v1/materials';
+const ESTIMATE_URL = `${URL}/estimate-from-hardness`;
+
+@Component({ template: '' })
+class Host {
+  readonly dialog = inject(MatDialog);
+}
+
+describe('MaterialDialog', () => {
+  let fixture: ComponentFixture<Host>;
+  let http: HttpTestingController;
+  let ref: MatDialogRef<MaterialDialog, boolean>;
+  let closedWith: boolean | undefined | 'open';
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(Host);
+    closedWith = 'open';
+  });
+
+  afterEach(() => {
+    http.verify();
+    ref.close();
+  });
+
+  async function open(material: ApiSchemas['MaterialView'] | null = null) {
+    ref = fixture.componentInstance.dialog.open<MaterialDialog, MaterialDialogData, boolean>(
+      MaterialDialog,
+      { data: { material } },
+    );
+    ref.afterClosed().subscribe((result) => (closedWith = result));
+    await settle();
+  }
+
+  function sent(url: string) {
+    return vi.waitFor(() => http.expectOne(url));
+  }
+
+  async function settle() {
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  function overlay(): HTMLElement {
+    return document.querySelector('.cdk-overlay-container') as HTMLElement;
+  }
+
+  function control<T extends HTMLElement = HTMLInputElement>(name: string): T {
+    const found = overlay().querySelector<T>(`[name="${name}"]`);
+    if (!found) {
+      throw new Error(`no field "${name}"`);
+    }
+    return found;
+  }
+
+  function shown(name: string): boolean {
+    return overlay().querySelector(`[name="${name}"]`) !== null;
+  }
+
+  /** The form field around a control: its label, unit suffix, hint and error. */
+  function field(name: string): string {
+    return (control(name).closest('mat-form-field')?.textContent ?? '').replace(/\s+/g, ' ');
+  }
+
+  async function type(name: string, value: string) {
+    const input = control(name);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await settle();
+  }
+
+  async function choose(model: ApiSchemas['MaterialModel']) {
+    const select = control<HTMLSelectElement>('model');
+    select.value = model;
+    select.dispatchEvent(new Event('change'));
+    await settle();
+  }
+
+  async function toggleHardness() {
+    (overlay().querySelector('mat-checkbox input') as HTMLInputElement).click();
+    await settle();
+  }
+
+  async function save() {
+    const button = [...overlay().querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Save',
+    ) as HTMLButtonElement;
+    button.click();
+    await settle();
+  }
+
+  const PARAMETERS = [
+    'youngs_modulus_mpa',
+    'poissons_ratio',
+    'c10_mpa',
+    'c01_mpa',
+    'bulk_modulus_mpa',
+  ];
+
+  it('REQ-SI-033: shows exactly the fields of the chosen model', async () => {
+    await open();
+    const visible = () => PARAMETERS.filter(shown);
+    expect(control<HTMLSelectElement>('model').value).toBe('linear_elastic');
+    expect(visible()).toEqual(['youngs_modulus_mpa', 'poissons_ratio']);
+    await choose('neo_hooke');
+    expect(visible()).toEqual(['c10_mpa', 'bulk_modulus_mpa']);
+    await choose('mooney_rivlin');
+    expect(visible()).toEqual(['c10_mpa', 'c01_mpa', 'bulk_modulus_mpa']);
+  });
+
+  it('REQ-SI-040: every value it asks for has its unit', async () => {
+    await open();
+    expect(field('density_kg_m3')).toContain('kg/m³');
+    expect(field('youngs_modulus_mpa')).toContain('MPa');
+    expect(field('poissons_ratio')).not.toContain('MPa');
+    await choose('mooney_rivlin');
+    for (const name of ['c10_mpa', 'c01_mpa', 'bulk_modulus_mpa']) {
+      expect(field(name)).toContain('MPa');
+    }
+    await choose('neo_hooke');
+    await toggleHardness();
+    expect(field('shore_a')).toContain('Shore A');
+  });
+
+  it('REQ-SI-033: saves a new material with the parameters of its model only', async () => {
+    await open();
+    await type('name', '  Aluminium ');
+    await type('density_kg_m3', '2700');
+    await type('youngs_modulus_mpa', '70000');
+    await type('poissons_ratio', '0.33');
+    await save();
+    const request = await sent(URL);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({
+      name: 'Aluminium',
+      model: 'linear_elastic',
+      density_kg_m3: 2700,
+      parameters: { youngs_modulus_mpa: 70000, poissons_ratio: 0.33 },
+      estimated_from_shore_a: null,
+    });
+    request.flush({ ...NBR, name: 'Aluminium' }, { status: 201, statusText: 'Created' });
+    await settle();
+    expect(closedWith).toBe(true);
+  });
+
+  it('REQ-SI-036: editing starts from the stored values and replaces the material', async () => {
+    await open(EPDM);
+    expect(control('name').value).toBe('EPDM');
+    expect(control<HTMLSelectElement>('model').value).toBe('mooney_rivlin');
+    expect(control('c01_mpa').value).toBe('0.08');
+    await type('c10_mpa', '0.35');
+    await save();
+    const request = await sent(`${URL}/${EPDM.material_id}`);
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({
+      name: 'EPDM',
+      model: 'mooney_rivlin',
+      density_kg_m3: 1150,
+      parameters: { c10_mpa: 0.35, c01_mpa: 0.08, bulk_modulus_mpa: 76 },
+      estimated_from_shore_a: null,
+    });
+    request.flush(EPDM);
+    await settle();
+    expect(closedWith).toBe(true);
+  });
+
+  it('REQ-SI-034, REQ-SI-035: missing and out-of-range values are not sent', async () => {
+    await open();
+    await save();
+    expect(field('name')).toContain('Enter a name.');
+    expect(field('density_kg_m3')).toContain('Enter a number above 0.');
+    expect(field('youngs_modulus_mpa')).toContain('Enter a number above 0.');
+    await type('name', 'Odd');
+    await type('density_kg_m3', '-5');
+    await type('youngs_modulus_mpa', '0');
+    await type('poissons_ratio', '0.5');
+    await save();
+    expect(field('density_kg_m3')).toContain('Enter a number above 0.');
+    expect(field('youngs_modulus_mpa')).toContain('Enter a number above 0.');
+    expect(field('poissons_ratio')).toContain('Enter a number from 0 to below 0.5.');
+    http.expectNone(URL);
+    expect(closedWith).toBe('open');
+  });
+
+  it('REQ-SI-034: server field errors appear under the matching inputs', async () => {
+    await open(NBR);
+    await save();
+    (await sent(`${URL}/${NBR.material_id}`)).flush(
+      validationProblem([
+        { field: 'body.name', message: 'The name must not be empty.' },
+        { field: 'body.density_kg_m3', message: 'Input should be greater than 0' },
+        { field: 'body.parameters.c10_mpa', message: 'Input should be a finite number' },
+        { field: 'body.colour', message: 'Extra inputs are not permitted' },
+      ]),
+      { status: 422, statusText: 'Unprocessable Content' },
+    );
+    await settle();
+    expect(field('name')).toContain('The name must not be empty.');
+    expect(field('density_kg_m3')).toContain('Input should be greater than 0');
+    expect(field('c10_mpa')).toContain('Input should be a finite number');
+    expect(field('bulk_modulus_mpa')).not.toContain('Input should');
+    expect(overlay().querySelector('.message')?.textContent).toContain(
+      'Extra inputs are not permitted',
+    );
+    expect(closedWith).toBe('open');
+  });
+
+  it('REQ-SI-035: a name in use is reported in the form and the values stay', async () => {
+    await open(NBR);
+    await type('name', 'Steel');
+    await save();
+    (await sent(`${URL}/${NBR.material_id}`)).flush(
+      { status: 409, title: 'Conflict', detail: 'Another material already has this name.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    expect(overlay().querySelector('.message')?.textContent).toContain('already has this name');
+    expect(control('name').value).toBe('Steel');
+    expect(closedWith).toBe('open');
+  });
+
+  it('REQ-SI-041: a hardness fills C10 and the bulk modulus, which stay editable', async () => {
+    await open();
+    expect(overlay().querySelector('mat-checkbox')).toBeNull(); // not with linear elastic
+    await choose('neo_hooke');
+    expect(shown('shore_a')).toBe(false);
+    await toggleHardness();
+    await type('shore_a', '50');
+    const request = await sent(ESTIMATE_URL);
+    expect(request.request.body).toEqual({ shore_a: 50 });
+    request.flush({
+      shore_a: 50,
+      youngs_modulus_mpa: 2.46,
+      c10_mpa: 0.409,
+      bulk_modulus_mpa: 81.6,
+    });
+    await settle();
+    expect(control('c10_mpa').value).toBe('0.409');
+    expect(control('bulk_modulus_mpa').value).toBe('81.6');
+    expect(control('c10_mpa').disabled).toBe(false);
+
+    await type('name', 'Soft rubber');
+    await type('density_kg_m3', '1400');
+    expect(overlay().querySelector('.note')).toBeNull();
+    await save();
+    const saved = await sent(URL);
+    expect(saved.request.body).toEqual({
+      name: 'Soft rubber',
+      model: 'neo_hooke',
+      density_kg_m3: 1400,
+      parameters: { c10_mpa: 0.409, bulk_modulus_mpa: 81.6 },
+      estimated_from_shore_a: 50,
+    });
+    saved.flush(NBR, { status: 201, statusText: 'Created' });
+    await settle();
+  });
+
+  async function estimateFrom50() {
+    await choose('neo_hooke');
+    await toggleHardness();
+    await type('shore_a', '50');
+    (await sent(ESTIMATE_URL)).flush({
+      shore_a: 50,
+      youngs_modulus_mpa: 2.46,
+      c10_mpa: 0.409,
+      bulk_modulus_mpa: 81.6,
+    });
+    await settle();
+  }
+
+  for (const [field, value] of [
+    ['c10_mpa', '0.45'],
+    ['bulk_modulus_mpa', '90'],
+  ]) {
+    it(`REQ-SI-043: a material whose ${field} was changed by hand is not stored as estimated`, async () => {
+      await open();
+      await estimateFrom50();
+      await type('name', 'Soft rubber');
+      await type('density_kg_m3', '1400');
+      await type(field, value);
+      expect(overlay().querySelector('.note')?.textContent).toContain('changed by hand');
+      await save();
+      const saved = await sent(URL);
+      expect(saved.request.body.parameters[field]).toBe(Number(value));
+      expect(saved.request.body.estimated_from_shore_a).toBeNull();
+      saved.flush(NBR, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+  }
+
+  it('REQ-SI-043: typing the estimated value back keeps the hardness', async () => {
+    await open();
+    await estimateFrom50();
+    await type('name', 'Soft rubber');
+    await type('density_kg_m3', '1400');
+    await type('c10_mpa', '0.45');
+    await type('c10_mpa', '0.409');
+    expect(overlay().querySelector('.note')).toBeNull();
+    await save();
+    const saved = await sent(URL);
+    expect(saved.request.body.estimated_from_shore_a).toBe(50);
+    saved.flush(NBR, { status: 201, statusText: 'Created' });
+    await settle();
+  });
+
+  it('REQ-SI-043: an estimated material keeps its hardness when only its name changes, and loses it with its coefficients', async () => {
+    const estimated = { ...NBR, estimated_from_shore_a: 70 };
+    await open(estimated);
+    await type('name', 'NBR 70, batch 2');
+    await save();
+    let request = await sent(`${URL}/${NBR.material_id}`);
+    expect(request.request.body.estimated_from_shore_a).toBe(70);
+    request.flush(estimated);
+    await settle();
+
+    await open(estimated);
+    await type('c10_mpa', '1.1');
+    expect(overlay().querySelector('.note')?.textContent).toContain('changed by hand');
+    await save();
+    request = await sent(`${URL}/${NBR.material_id}`);
+    expect(request.request.body.estimated_from_shore_a).toBeNull();
+    request.flush(NBR);
+    await settle();
+  });
+
+  it('REQ-SI-043: a hardness whose estimate failed is not stored', async () => {
+    await open();
+    await choose('neo_hooke');
+    await toggleHardness();
+    await type('shore_a', '50');
+    (await sent(ESTIMATE_URL)).flush(null, { status: 500, statusText: 'Error' });
+    await settle();
+    expect(control('c10_mpa').value).toBe('');
+    expect(field('shore_a')).toContain('Try again');
+    await type('name', 'Rubber');
+    await type('density_kg_m3', '1400');
+    await type('c10_mpa', '0.5');
+    await type('bulk_modulus_mpa', '100');
+    await save();
+    http.expectNone(URL); // the hardness field still shows the failure
+
+    await toggleHardness(); // enter the coefficients without a hardness instead
+    await save();
+    const saved = await sent(URL);
+    expect(saved.request.body.estimated_from_shore_a).toBeNull();
+    saved.flush(NBR, { status: 201, statusText: 'Created' });
+    await settle();
+  });
+
+  it('REQ-SI-042: a hardness outside 30 to 90 shows the range and is not estimated', async () => {
+    await open();
+    await choose('neo_hooke');
+    await toggleHardness();
+    for (const value of ['20', '95', '']) {
+      await type('shore_a', value);
+      expect(field('shore_a')).toContain('Enter a Shore A hardness from 30 to 90.');
+    }
+    http.expectNone(ESTIMATE_URL);
+    await type('name', 'Rubber');
+    await type('density_kg_m3', '1400');
+    await type('c10_mpa', '0.4');
+    await type('bulk_modulus_mpa', '80');
+    await save();
+    http.expectNone(URL); // the hardness is still invalid
+  });
+
+  it('REQ-SI-043: an estimated material opens with its hardness and loses it when switched off', async () => {
+    await open({ ...NBR, estimated_from_shore_a: 70 });
+    expect(control('shore_a').value).toBe('70');
+    http.expectNone(ESTIMATE_URL); // the stored coefficients are not overwritten on opening
+    expect(control('c10_mpa').value).toBe('0.92');
+    await toggleHardness();
+    expect(shown('shore_a')).toBe(false);
+    await save();
+    const request = await sent(`${URL}/${NBR.material_id}`);
+    expect(request.request.body.estimated_from_shore_a).toBeNull();
+    request.flush(NBR);
+    await settle();
+  });
+
+  it('REQ-SI-043: the hardness is not kept when the model changes', async () => {
+    await open({ ...NBR, estimated_from_shore_a: 70 });
+    await choose('mooney_rivlin');
+    expect(shown('shore_a')).toBe(false);
+    await type('c01_mpa', '0.1');
+    await save();
+    const request = await sent(`${URL}/${NBR.material_id}`);
+    expect(request.request.body.estimated_from_shore_a).toBeNull();
+    expect(request.request.body.parameters).toEqual({
+      c10_mpa: 0.92,
+      c01_mpa: 0.1,
+      bulk_modulus_mpa: 183,
+    });
+    request.flush(NBR);
+    await settle();
+  });
+
+  it('keeps the values and says so when saving fails', async () => {
+    await open(NBR);
+    await save();
+    (await sent(`${URL}/${NBR.material_id}`)).flush(null, { status: 500, statusText: 'Error' });
+    await settle();
+    expect(overlay().querySelector('.message')?.textContent).toContain('Could not save');
+    expect(control('name').value).toBe('NBR 70');
+    expect(closedWith).toBe('open');
+  });
+});

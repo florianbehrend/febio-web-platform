@@ -1,0 +1,118 @@
+"""Backup and restore round trip (spec 005, REQ-DP-041, REQ-DP-044, research R9).
+
+Destructive: removes the stack's volumes. Runs only with ``E2E_DESTRUCTIVE=1``, after the
+other e2e tests, against whichever stack ``COMPOSE_FILE`` names.
+"""
+
+import json
+import os
+import subprocess
+import time
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from tests.conftest import DEPLOY_DIR, REPO_ROOT
+from tests.e2e.conftest import BASE_URL
+
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.skipif(
+        os.environ.get("E2E_DESTRUCTIVE") != "1", reason="destructive; set E2E_DESTRUCTIVE=1"
+    ),
+]
+
+APPLICATION_SERVICES = ("api", "worker", "scheduler")
+
+
+def _compose(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["docker", "compose", *args],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+
+
+def _script(name: str, *args: str) -> None:
+    result = subprocess.run(
+        [str(DEPLOY_DIR / "scripts" / name), *args],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    assert result.returncode == 0, f"{name} failed:\n{result.stdout}\n{result.stderr}"
+
+
+def _running_services() -> set[str]:
+    output = _compose("ps", "--format", "json").stdout
+    entries = [json.loads(line) for line in output.splitlines() if line.strip()]
+    return {entry["Service"] for entry in entries if entry["State"] == "running"}
+
+
+def _signed_in_client(account: tuple[str, str]) -> httpx.Client:
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        try:
+            if httpx.get(f"{BASE_URL}/api/v1/health", timeout=5).status_code == 200:
+                break
+        except httpx.HTTPError:
+            pass
+        time.sleep(1)
+    client = httpx.Client(base_url=BASE_URL, timeout=10)
+    sign_in_name, password = account
+    response = client.post(
+        "/api/v1/auth/session", json={"sign_in_name": sign_in_name, "password": password}
+    )
+    assert response.status_code == 200, response.text
+    return client
+
+
+def _setup_with_preview(client: httpx.Client, step_file: Path) -> dict[str, Any]:
+    setup_id = client.post("/api/v1/setups", json={"name": "backup round trip"}).json()[
+        "setup_id"
+    ]
+    with step_file.open("rb") as handle:
+        response = client.post(
+            f"/api/v1/setups/{setup_id}/geometry", files={"file": (step_file.name, handle)}
+        )
+    assert response.status_code == 202, response.text
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        setup: dict[str, Any] = client.get(f"/api/v1/setups/{setup_id}").json()
+        if setup["geometry_import"] is None:
+            return setup
+        time.sleep(1)
+    raise AssertionError("geometry import did not finish")
+
+
+def test_req_dp_041_and_044_backup_then_restore_on_an_empty_stack(
+    e2e_account: tuple[str, str], geometry_fixtures: Path, tmp_path: Path
+) -> None:
+    with _signed_in_client(e2e_account) as client:
+        before = _setup_with_preview(client, geometry_fixtures / "assembly.step")
+        preview_before = client.get(before["geometry"]["preview_url"]).content
+
+    backup_dir = tmp_path / "backup"
+    _script("backup.sh", "--to", str(backup_dir))
+    for name in ("db.dump", "filedata.tar.gz", "DEPLOYED_COMMIT"):
+        assert (backup_dir / name).is_file(), name
+    assert set(APPLICATION_SERVICES) <= _running_services()
+
+    _compose("down", "-v")
+    _compose("up", "-d", "--wait")
+    _script("restore.sh", "--from", str(backup_dir))
+    assert set(APPLICATION_SERVICES) <= _running_services()
+
+    with _signed_in_client(e2e_account) as client:
+        after: dict[str, Any] = client.get(f"/api/v1/setups/{before['setup_id']}").json()
+        assert after["name"] == before["name"]
+        assert len(after["parts"]) == len(before["parts"])
+        preview = client.get(after["geometry"]["preview_url"])
+        assert preview.status_code == 200
+        assert preview.content == preview_before

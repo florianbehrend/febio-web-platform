@@ -8,6 +8,8 @@ import json
 import os
 import subprocess
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -55,7 +57,8 @@ def _running_services() -> set[str]:
     return {entry["Service"] for entry in entries if entry["State"] == "running"}
 
 
-def _signed_in_client(account: tuple[str, str]) -> httpx.Client:
+@contextmanager
+def _signed_in_client(account: tuple[str, str]) -> Iterator[httpx.Client]:
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         try:
@@ -64,13 +67,13 @@ def _signed_in_client(account: tuple[str, str]) -> httpx.Client:
         except httpx.HTTPError:
             pass
         time.sleep(1)
-    client = httpx.Client(base_url=BASE_URL, timeout=10)
     sign_in_name, password = account
-    response = client.post(
-        "/api/v1/auth/session", json={"sign_in_name": sign_in_name, "password": password}
-    )
-    assert response.status_code == 200, response.text
-    return client
+    with httpx.Client(base_url=BASE_URL, timeout=10) as client:
+        response = client.post(
+            "/api/v1/auth/session", json={"sign_in_name": sign_in_name, "password": password}
+        )
+        assert response.status_code == 200, response.text
+        yield client
 
 
 def _setup_with_preview(client: httpx.Client, step_file: Path) -> dict[str, Any]:

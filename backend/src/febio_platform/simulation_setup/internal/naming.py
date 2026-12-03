@@ -1,0 +1,36 @@
+"""Names of setups and parts (REQ-SI-003, REQ-SI-021, REQ-SI-023)."""
+
+from collections.abc import Sequence
+
+MAX_NAME_LENGTH = 100
+
+
+def normalise_name(name: str) -> str:
+    """Trim the name and check that 1 to 100 characters remain."""
+    trimmed = name.strip()
+    if not trimmed:
+        raise ValueError("The name must not be empty.")
+    if len(trimmed) > MAX_NAME_LENGTH:
+        raise ValueError(f"The name must have at most {MAX_NAME_LENGTH} characters.")
+    return trimmed
+
+
+def initial_part_names(source_names: Sequence[str | None]) -> list[str]:
+    """Names for the parts of a new geometry, in body order (REQ-SI-021).
+
+    The name from the file is used when there is one, otherwise ``Part <n>``. A name that is
+    already taken, ignoring letter case, gets `` (2)``, `` (3)`` … appended.
+    """
+    taken: set[str] = set()
+    names: list[str] = []
+    for position, source in enumerate(source_names, start=1):
+        base = (source or "").strip() or f"Part {position}"
+        candidate = base[:MAX_NAME_LENGTH]
+        number = 2
+        while candidate.lower() in taken:
+            suffix = f" ({number})"
+            candidate = base[: MAX_NAME_LENGTH - len(suffix)] + suffix
+            number += 1
+        taken.add(candidate.lower())
+        names.append(candidate)
+    return names

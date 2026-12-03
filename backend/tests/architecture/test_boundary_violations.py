@@ -86,3 +86,38 @@ def test_req_bf_053_process_call_outside_solver_adapter_fails(project: Path) -> 
 def test_req_bf_053_process_call_inside_solver_adapter_is_allowed(project: Path) -> None:
     _append(project / "src/febio_platform/solver_adapter/internal/stub.py", "import subprocess")
     assert ruff_banned_api(project).returncode == 0
+
+
+def test_req_si_090_cad_kernel_import_outside_geometry_fails(project: Path) -> None:
+    _append(project / "src/febio_platform/simulation_setup/__init__.py", "import OCP  # noqa")
+    result = lint_imports(project)
+    assert result.returncode != 0
+    assert "OCP is used only by geometry.internal.cad_kernel" in result.stdout
+    assert "febio_platform.simulation_setup" in result.stdout
+
+
+def test_req_si_090_cad_kernel_import_in_another_geometry_file_fails(project: Path) -> None:
+    _append(project / "src/febio_platform/geometry/internal/glb.py", "import OCP.gp  # noqa")
+    result = lint_imports(project)
+    assert result.returncode != 0
+    assert "febio_platform.geometry.internal.glb" in result.stdout
+
+
+def test_req_si_090_materials_internal_import_from_simulation_setup_fails(project: Path) -> None:
+    _append(
+        project / "src/febio_platform/simulation_setup/__init__.py",
+        "import febio_platform.materials.internal  # noqa",
+    )
+    result = lint_imports(project)
+    assert result.returncode != 0
+    assert "febio_platform.materials.internal" in result.stdout
+
+
+def test_req_si_090_geometry_importing_simulation_setup_fails(project: Path) -> None:
+    _append(
+        project / "src/febio_platform/geometry/schemas.py",
+        "import febio_platform.simulation_setup  # noqa",
+    )
+    result = lint_imports(project)
+    assert result.returncode != 0
+    assert "Layers" in result.stdout

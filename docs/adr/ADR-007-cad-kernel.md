@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-01
 decision-makers: FEBio Web Platform team (5 members)
 consulted: Claude Code (drafting agent)
@@ -58,8 +58,10 @@ only part of the format and are not mature enough to rely on (spec 003 research 
 - Risk: a native crash on a malformed file ends the worker process. Parsing therefore runs
   only in workers, never in the API process; the jobs module reports such a job as failed
   (`worker_lost`) and the setup shows a readable failure.
-- To verify during implementation: Linux wheels for x86-64 and arm64, and the system
-  libraries the wheel needs in `python:3.13-slim`.
+- Verified (spec 003 research R1): Linux wheels exist and import for x86-64 and arm64 in
+  `python:3.13-slim`; the image needs the system library `libgl1`.
+- Bad: `cadquery-ocp` depends on `vtk`, which we do not use. It accounts for most of the
+  image growth (about 78 MB to about 400 MB).
 
 ## Pros and Cons of the Other Options
 

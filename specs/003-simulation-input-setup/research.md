@@ -42,18 +42,48 @@ the task that implements them.
   which does not fit the uv-based toolchain); Gmsh's built-in OCCT reader (GPL-2.0+, and a
   mesher is out of scope here); FreeCAD as a library (very large, awkward headless install);
   writing a STEP parser (not realistic).
-- **Verify during implementation**: (a) a Linux wheel exists for the Docker platforms in use
-  (x86-64, and arm64 for Apple-silicon machines); (b) which system libraries the wheel needs
-  in `python:3.13-slim` (OCCT wheels commonly need `libgl1`); (c) image size growth is
-  acceptable (the wheel is large).
+- **Verified in the container** (T004, 2026-12-01, `python:3.13-slim`, Docker 28.5 on an
+  Apple-silicon machine; x86-64 built and run under emulation):
+
+  | Platform | Wheel | Import | Image size (`docker image inspect`) |
+  |----------|-------|--------|-------------------------------------|
+  | linux/arm64 | `manylinux_2_28_aarch64` | ok | 78 MB before → 402 MB after |
+  | linux/amd64 | `manylinux_2_28_x86_64` | ok | 419 MB after |
+
+  - One system library had to be added: `libgl1`. Without it the import fails with
+    `ImportError: libGL.so.1: cannot open shared object file`.
+  - `CAD_oring_assembly.step` read inside the arm64 container gives the same result as on
+    macOS: 3 solids with volumes 579.7, 775.0 and 91.0 mm³.
+  - `/data` exists in the image and is writable by user `app`.
+  - **Size**: most of the growth is not the kernel. `cadquery-ocp` declares `vtk` as a
+    dependency, which brings `matplotlib`, `numpy`, `pillow` and others. On disk in the
+    virtual environment: `vtkmodules` 639 MB, `OCP` + `cadquery_ocp.libs` 273 MB. This
+    feature does not import `vtk`. Accepted for now; removing it from the image is a
+    possible later optimisation and needs a check that `import OCP` still works without it.
 - **ADR**: [ADR-007](../../docs/adr/ADR-007-cad-kernel.md).
 
 ## R2. What counts as a part, and the IGES files
 
-- **Decision**: A part is one **solid** in the file. For files without solids (IGES), all
-  faces are sewn (tolerance 0.01 mm); each **closed** shell becomes one solid, with its
-  orientation corrected so that its volume is positive. If any face is left over that is
-  not part of a closed shell, the whole import fails (REQ-SI-028).
+- **Decision**: A part is one **solid** in the file. Faces that belong to no solid (all
+  faces of an IGES file, but also loose surfaces beside solids in a STEP file) are sewn
+  (tolerance 0.01 mm); each **closed** shell becomes one solid, with its orientation
+  corrected so that its volume is positive. If any face is left over that is not part of a
+  closed shell, the whole import fails with the "open surfaces" message (REQ-SI-028), also
+  when the file holds solids besides it and also when no surface closes at all. "No solid
+  parts" (REQ-SI-016) is reported only for a file without any surface. A solid without
+  volume fails the import with its own message.
+- **Part names (checked 2026-12-03 on the provided STEP files)**: the only names that
+  differ per part are those of the solids (`MANIFOLD_SOLID_BREP`: `Assembly`, `Assembly.2`,
+  `Assembly.3`). The files hold a single `PRODUCT` (`Assembly`, in the v1 file `Part1`) for
+  all three solids, so reading product names (XCAF) would give every part the same name.
+  The solid names are therefore kept as the initial part names (REQ-SI-020); the designer
+  renames them. Files exported as one product per part are not available to test with.
+- **Mirrored placement**: the kernel counts a solid placed by a mirroring transformation as
+  inside-out (negative volume). It is reversed like a sewn inside-out shell; the
+  triangulation then needs no further correction (tested with a mirrored box).
+- **Known limitation**: a hollow part given as surfaces only (outer skin and a separate
+  inner cavity skin) is imported as two parts, and the outer part's volume includes the
+  cavity. Solids with cavities in STEP files are not affected. Not handled in this feature.
 - **Rationale**: Measured above. Sewing `CAD_oring_assembly.iges` gives the same three parts
   as the STEP file (volumes within 0.3 %), but one comes out inside-out (volume −581 mm³), so
   orientation must be fixed. In `3D-Model-circular.igs` one part's surfaces do not close;
@@ -237,11 +267,25 @@ the task that implements them.
 - **Rationale**: A fixed, published rule of thumb, as the spec requires; E = 3G holds for an
   incompressible material; ν = 0.495 keeps rubber nearly incompressible while staying
   numerically friendly.
-- **Verify**: the constants are quoted from memory of A. N. Gent, "On the relation between
-  indentation hardness and Young's modulus", Rubber Chemistry and Technology 31 (1958),
-  896–906. The implementing task must check them against the paper or a second source, and
-  a unit test pins the 50 Shore A values. The predefined rubber is replaced when
-  Freudenberg's material list arrives.
+- **Source**: A. N. Gent, "On the relation between indentation hardness and Young's
+  modulus", Rubber Chemistry and Technology 31 (4), 1958, 896–906,
+  doi:10.5254/1.3542351.
+- **Verified** (T005, 2026-12-01), against two secondary sources; the paper itself is
+  behind a paywall and was not read:
+  1. Wikipedia, "Shore durometer", section "ASTM D2240 hardness and elastic modulus": the
+     formula with exactly the constants above, E in MPa, citing Gent 1958.
+  2. A dental-materials article on Shore hardness and sample thickness (pocketdentistry.com)
+     gives Gent's relation for the Shore A indenter as (56 + 7.66·S) / (0.1375·(254 − 2.54·S)),
+     with rounded constants. Read as kgf/cm² (the 0.0981 factor above converts to MPa) it
+     gives E = 2.466 MPa for 50 Shore A, 0.4 % above the value used here.
+
+  Checked values for 50 Shore A: E = 2.456 MPa, G = 0.819 MPa, C10 = 0.409 MPa,
+  K = 81.6 MPa. They are unchanged, so `data-model.md` and `quickstart.md` need no update.
+  A unit test pins them (T053).
+- **Limit of the formula**: source 1 states that the relation departs from measurements
+  below 40 Shore A. The allowed input range stays 30 to 90 (REQ-SI-042); values from 30 to
+  40 are less reliable. Whether the screen should say so is an open question for the spec.
+- The predefined rubber is replaced when Freudenberg's material list arrives.
 - **Alternatives considered**: a lookup table (same information, harder to cite); asking an
   LLM (forbidden as a first step by Principle IV, and unnecessary).
 
@@ -293,10 +337,20 @@ the task that implements them.
 - **Decision**: The six provided files used by SC-002 are committed under
   `backend/tests/fixtures/geometry/` (about 1.4 MB in total) and reused by the Playwright
   tests.
-- **Open point for the team**: these are Freudenberg's files. Confirm that they may be
-  stored in the team's GitHub repository before committing them. If not, the tests generate
-  equivalent models with the kernel (three concentric solids) and the real files are used
-  only locally.
+- **Open point for the team**: these are Freudenberg's files. Whether they may be stored
+  in the team's GitHub repository is not answered yet.
+- **Until then (2026-12-03)**: the files are **not committed**. The tests generate
+  equivalent files with the kernel (`backend/tests/fixtures/geometry/generate.py`): two
+  rings and a torus with the bounding boxes of the v2 assembly, as STEP with named solids,
+  as IGES surfaces, as IGES with one face removed, and a STEP file with a single face. The
+  tests that check the provided files themselves (SC-002) run when a developer has copied
+  them into the git-ignored folder `backend/tests/fixtures/geometry/reference/` and are
+  skipped otherwise, so they do not run in CI. If the team may commit the files, they move
+  into that folder and the ignore rule is removed.
+- **Found while generating**: a part bounded by a single closed surface (torus, sphere)
+  is not put into a shell by sewing. The kernel code therefore also accepts a face that is
+  closed in itself as a part (`cad_kernel._single_face_shell`); otherwise an IGES file with
+  a ball or a ring of round cross-section would be refused as "open surfaces".
 
 ## R18. Where the 002 demo page goes
 

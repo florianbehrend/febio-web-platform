@@ -31,6 +31,10 @@ The session and sign-in variables from spec 004 are validated too: all integers 
 | `SIGN_IN_MAX_FAILURES_PER_ADDRESS` | no   | `20`           | no     | api                        | Failures per client address in the window (REQ-AU-041) |
 | `SIGN_IN_FAILURE_WINDOW_SECONDS` | no     | `900` (15 min) | no     | api                        | Length of the sliding window (REQ-AU-043)           |
 | `FORWARDED_ALLOW_IPS`          | no       | `127.0.0.1`    | no     | api (read by Uvicorn)      | Proxies allowed to set `X-Forwarded-For` (spec 004 research R5); not set in `.env.example`; `compose.yaml` sets it to the frontend proxy, `172.31.250.10` (never `*` while port 8000 is published) |
+| `STORAGE_DIR`                  | no       | `/data`        | no     | api, worker                | Directory for uploaded geometry files (spec 003)    |
+| `MAX_UPLOAD_BYTES`             | no       | `52428800`     | no     | api                        | Largest accepted geometry file (REQ-SI-013)         |
+| `GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS` | no | `300`         | no     | api, worker                | Maximum run time of a geometry import job           |
+| `GEOMETRY_IMPORT_MAX_WAIT_SECONDS` | no  | `600`          | no     | api, worker                | Upload-to-finished limit of an import (REQ-SI-029)  |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | yes (Compose only) | — | password: yes | `db` container | Initialise the local database |
 
 ## Log format

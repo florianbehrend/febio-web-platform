@@ -1,4 +1,8 @@
-"""US3 generated OpenAPI vs the design contract (REQ-BF-001, REQ-BF-002, SC-002)."""
+"""Generated OpenAPI vs the design contracts (REQ-BF-001, REQ-BF-002, SC-002; REQ-SI-090).
+
+Spec 001's contract is checked in full. Spec 003's contract is enabled operation by
+operation and schema by schema, as its user stories are implemented.
+"""
 
 from typing import Any
 
@@ -71,3 +75,93 @@ def test_req_bf_002_docs_page_is_served() -> None:
     assert response.status_code == 200
     assert "swagger" in response.text.lower()
     assert client.get("/api/v1/openapi.json").status_code == 200
+
+
+# --------------------------------------------------------------------------- spec 003
+
+SI_DESIGN_PATH = REPO_ROOT / "specs/003-simulation-input-setup/contracts/openapi.yaml"
+
+#: Operations of spec 003 that exist so far (user story 1).
+SI_OPERATIONS = {
+    "listSetups",
+    "createSetup",
+    "getSetup",
+    "renameSetup",
+    "deleteSetup",
+    "uploadSetupGeometry",
+    "getGeometryPreview",
+    "updatePart",
+}
+
+#: Design schema name -> generated schema name, for the schemas that exist so far.
+SI_SCHEMA_NAMES = {
+    "SetupNameInput": "SetupNameInput",
+    "SetupSummary": "SetupSummary",
+    "SetupDetail": "SetupDetail",
+    "GeometryInfo": "GeometryInfo",
+    "GeometryImport": "GeometryImport",
+    "Part": "PartView",
+    "ReadinessReport": "ReadinessReport",
+}
+
+_METHODS = {"get", "post", "put", "patch", "delete"}
+
+
+@pytest.fixture(scope="module")
+def si_design() -> dict[str, Any]:
+    data: dict[str, Any] = yaml.safe_load(SI_DESIGN_PATH.read_text())
+    return data
+
+
+def _designed_operations(design: dict[str, Any]) -> dict[str, tuple[str, str, dict[str, Any]]]:
+    return {
+        operation["operationId"]: (path, method, operation)
+        for path, item in design["paths"].items()
+        for method, operation in item.items()
+        if method in _METHODS
+    }
+
+
+def test_req_si_090_enabled_operations_are_in_the_design(si_design: dict[str, Any]) -> None:
+    assert SI_OPERATIONS <= set(_designed_operations(si_design))
+
+
+@pytest.mark.parametrize("operation_id", sorted(SI_OPERATIONS))
+def test_req_si_090_designed_operation_exists(
+    si_design: dict[str, Any], generated: dict[str, Any], operation_id: str
+) -> None:
+    path, method, operation = _designed_operations(si_design)[operation_id]
+    gen_op = generated["paths"].get(path, {}).get(method)
+    assert gen_op is not None, f"missing {method.upper()} {path}"
+    assert gen_op["operationId"] == operation_id
+    assert gen_op["tags"] == operation["tags"]
+    for status in operation["responses"]:
+        assert str(status) in gen_op["responses"], f"{method} {path} lacks {status}"
+
+
+def test_req_si_090_upload_takes_a_multipart_file_and_the_replace_flag(
+    generated: dict[str, Any],
+) -> None:
+    operation = generated["paths"]["/api/v1/setups/{setup_id}/geometry"]["post"]
+    assert "multipart/form-data" in operation["requestBody"]["content"]
+    assert {p["name"] for p in operation["parameters"]} == {"setup_id", "replace"}
+    preview = generated["paths"]["/api/v1/geometries/{geometry_id}/preview"]["get"]
+    assert "model/gltf-binary" in preview["responses"]["200"]["content"]
+
+
+@pytest.mark.parametrize("design_name", sorted(SI_SCHEMA_NAMES))
+def test_req_si_090_schemas_have_designed_properties(
+    si_design: dict[str, Any], generated: dict[str, Any], design_name: str
+) -> None:
+    props = set(si_design["components"]["schemas"][design_name]["properties"])
+    gen = generated["components"]["schemas"][SI_SCHEMA_NAMES[design_name]]
+    assert props <= set(gen["properties"]), props - set(gen["properties"])
+
+
+def test_req_si_092_validation_errors_list_each_field(generated: dict[str, Any]) -> None:
+    for path, method in (("/api/v1/setups", "post"), ("/api/v1/setups/{setup_id}", "patch")):
+        response = generated["paths"][path][method]["responses"]["422"]
+        schema = response["content"]["application/problem+json"]["schema"]
+        if "$ref" in schema:
+            schema = generated["components"]["schemas"][schema["$ref"].rsplit("/", 1)[-1]]
+        assert "errors" in schema["properties"]

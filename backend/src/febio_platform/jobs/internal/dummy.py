@@ -4,6 +4,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from febio_platform.core.config import Settings
 from febio_platform.jobs.internal.errors import JobHandlerError
 from febio_platform.jobs.internal.registry import is_registered, register_job_type
 from febio_platform.jobs.schemas import DummyJobParams
@@ -31,9 +32,17 @@ def _handler(params: DummyJobParams) -> dict[str, Any]:
     return run_dummy(params)
 
 
-def register_dummy_job_type() -> None:
-    """Register the dummy type once; safe to call repeatedly."""
+def register_dummy_job_type(settings: Settings | None = None) -> None:
+    """Register the dummy type once; safe to call repeatedly.
+
+    ``settings`` is passed on to ``register_job_type``, so building the app needs no
+    environment.
+    """
     if not is_registered(DUMMY_JOB_TYPE):
         register_job_type(
-            DUMMY_JOB_TYPE, DummyJobParams, _handler, max_runtime_seconds=DUMMY_MAX_RUNTIME_SECONDS
+            DUMMY_JOB_TYPE,
+            DummyJobParams,
+            _handler,
+            max_runtime_seconds=DUMMY_MAX_RUNTIME_SECONDS,
+            settings=settings,
         )

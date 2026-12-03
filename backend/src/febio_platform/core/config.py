@@ -6,6 +6,7 @@ The full list of variables is documented in
 
 import sys
 from functools import lru_cache
+from pathlib import Path
 from typing import Any, Literal, Self
 from urllib.parse import urlsplit
 
@@ -40,6 +41,14 @@ class Settings(BaseSettings):
     worker_concurrency: PositiveInt = 2
     health_check_timeout_seconds: PositiveFloat = 1.0
     db_connect_retry_seconds: PositiveInt = 30
+    #: Directory for uploaded geometry files and previews; shared by api and worker
+    #: (spec 003, research R6).
+    storage_dir: Path = Path("/data")
+    #: Largest accepted geometry file (REQ-SI-013).
+    max_upload_bytes: PositiveInt = 52_428_800
+    geometry_import_max_runtime_seconds: PositiveInt = 300
+    #: Longest time from upload to a finished import, queueing included (REQ-SI-029).
+    geometry_import_max_wait_seconds: PositiveInt = 600
     #: Sessions and sign-in (spec 004). None of these is secret (REQ-AU-070).
     session_idle_timeout_seconds: PositiveInt = 28800
     session_max_lifetime_seconds: PositiveInt = 604800
@@ -70,6 +79,15 @@ class Settings(BaseSettings):
         if self.job_default_max_runtime_seconds > self.job_max_runtime_limit_seconds:
             raise ValueError(
                 "JOB_DEFAULT_MAX_RUNTIME_SECONDS must not exceed JOB_MAX_RUNTIME_LIMIT_SECONDS"
+            )
+        if self.geometry_import_max_runtime_seconds > self.job_max_runtime_limit_seconds:
+            raise ValueError(
+                "GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS must not exceed JOB_MAX_RUNTIME_LIMIT_SECONDS"
+            )
+        if self.geometry_import_max_wait_seconds <= self.geometry_import_max_runtime_seconds:
+            raise ValueError(
+                "GEOMETRY_IMPORT_MAX_WAIT_SECONDS must be greater than "
+                "GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS"
             )
         if self.session_max_lifetime_seconds < self.session_idle_timeout_seconds:
             raise ValueError(

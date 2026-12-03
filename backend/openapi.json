@@ -1,6 +1,31 @@
 {
   "components": {
     "schemas": {
+      "AccountView": {
+        "description": "The signed-in account as shown to the user (REQ-AU-015).",
+        "properties": {
+          "display_name": {
+            "examples": [
+              "Anna Example"
+            ],
+            "title": "Display Name",
+            "type": "string"
+          },
+          "sign_in_name": {
+            "examples": [
+              "anna@example.com"
+            ],
+            "title": "Sign In Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sign_in_name",
+          "display_name"
+        ],
+        "title": "AccountView",
+        "type": "object"
+      },
       "Body_uploadSetupGeometry": {
         "properties": {
           "file": {
@@ -13,6 +38,35 @@
           "file"
         ],
         "title": "Body_uploadSetupGeometry",
+        "type": "object"
+      },
+      "ChangePasswordRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /api/v1/auth/password`` (REQ-AU-028).",
+        "properties": {
+          "current_password": {
+            "format": "password",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string",
+            "writeOnly": true
+          },
+          "new_password": {
+            "description": "Must meet the password rules (REQ-AU-052); checked by the server.",
+            "format": "password",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "New Password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "ChangePasswordRequest",
         "type": "object"
       },
       "ComponentStatus": {
@@ -673,6 +727,35 @@
         "title": "ReadinessReport",
         "type": "object"
       },
+      "SessionView": {
+        "description": "The current session (sign-in response and ``GET /api/v1/auth/session``).",
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/AccountView"
+          },
+          "expires_at": {
+            "description": "Maximum lifetime end (REQ-AU-022). The idle timeout may end the session earlier.",
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "idle_timeout_seconds": {
+            "examples": [
+              28800
+            ],
+            "minimum": 1.0,
+            "title": "Idle Timeout Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account",
+          "expires_at",
+          "idle_timeout_seconds"
+        ],
+        "title": "SessionView",
+        "type": "object"
+      },
       "SetupDetail": {
         "description": "Everything about one setup; the single read the input screens use.",
         "properties": {
@@ -828,6 +911,36 @@
         "title": "Severity",
         "type": "string"
       },
+      "SignInRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /api/v1/auth/session``. Field errors never echo the values (REQ-AU-010).",
+        "properties": {
+          "password": {
+            "format": "password",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          },
+          "sign_in_name": {
+            "description": "Compared after trimming and lower-casing (REQ-AU-004).",
+            "examples": [
+              "anna@example.com"
+            ],
+            "maxLength": 254,
+            "minLength": 1,
+            "title": "Sign In Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sign_in_name",
+          "password"
+        ],
+        "title": "SignInRequest",
+        "type": "object"
+      },
       "Step": {
         "description": "Input screen where a finding is fixed (REQ-SI-087).",
         "enum": [
@@ -945,15 +1058,335 @@
         "title": "ValidationProblem",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "sessionCookie": {
+        "description": "Opaque session secret set by signIn. HttpOnly, so it is not readable by scripts (REQ-AU-025).",
+        "in": "cookie",
+        "name": "febio_session",
+        "type": "apiKey"
+      }
     }
   },
   "info": {
-    "description": "Health, jobs, and simulation input setup: setups, geometry upload and parts.",
+    "description": "Health, authentication, jobs, and simulation input setup: setups, geometry upload and parts.",
     "title": "FEBio Web Platform API",
     "version": "0.1.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/auth/password": {
+      "post": {
+        "description": "Replaces the password, ends all other sessions of the account and keeps the current one (REQ-AU-028). A wrong current password changes nothing and returns 403, not 401, so the frontend does not treat it as an ended session (REQ-AU-029).",
+        "operationId": "changePassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the request may be repeated.",
+                "schema": {
+                  "minimum": 1.0,
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Change the signed-in user's password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/session": {
+      "delete": {
+        "description": "Ends the current session on the server and clears the cookie. Other sessions of the account stay valid (REQ-AU-023).",
+        "operationId": "signOut",
+        "responses": {
+          "204": {
+            "description": "Signed out. The cookie is cleared (`Max-Age=0`)."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Sign out (end this session)",
+        "tags": [
+          "auth"
+        ]
+      },
+      "get": {
+        "description": "Used by the frontend to find out whether the user is signed in (REQ-AU-015).",
+        "operationId": "getSession",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description": "The session is valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Return the signed-in account and session expiry",
+        "tags": [
+          "auth"
+        ]
+      },
+      "post": {
+        "description": "Public. On success, sets the `febio_session` cookie (HttpOnly, SameSite=Strict, Path=/api, Secure unless SESSION_COOKIE_SECURE=false) and returns the session. Unknown sign-in name, wrong password and deactivated account all return the identical 401 response (REQ-AU-002, REQ-AU-003). Cross-site requests are refused with 403 (REQ-AU-014).",
+        "operationId": "signIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description": "Signed in. A new session secret is set in the cookie (REQ-AU-005).",
+            "headers": {
+              "Set-Cookie": {
+                "description": "`febio_session=<secret>; HttpOnly; SameSite=Strict; Path=/api; Max-Age=<seconds>` (+ `Secure`)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the request may be repeated.",
+                "schema": {
+                  "minimum": 1.0,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [],
+        "summary": "Sign in and start a session",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/geometries/{geometry_id}/preview": {
       "get": {
         "description": "One mesh node per body; the node name is the body ID (`Part.body_id`). The file never changes, so the response is cacheable.",
@@ -982,6 +1415,21 @@
             },
             "description": "Preview."
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -991,61 +1439,7 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "description": "RFC 9457 Problem Details.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status"
-                  ],
-                  "title": "Problem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },
@@ -1060,96 +1454,18 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "$defs": {
-                    "FieldError": {
-                      "description": "One invalid input field.",
-                      "properties": {
-                        "field": {
-                          "title": "Field",
-                          "type": "string"
-                        },
-                        "message": {
-                          "title": "Message",
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "field",
-                        "message"
-                      ],
-                      "title": "FieldError",
-                      "type": "object"
-                    }
-                  },
-                  "description": "Problem Details with the list of invalid fields.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "errors": {
-                      "items": {
-                        "$ref": "#/$defs/FieldError"
-                      },
-                      "title": "Errors",
-                      "type": "array"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status",
-                    "errors"
-                  ],
-                  "title": "ValidationProblem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             },
             "description": "Unprocessable Content"
           }
         },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "3D preview of a ready geometry as binary glTF (REQ-SI-024)",
         "tags": [
           "geometry"
@@ -1213,6 +1529,21 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -1222,61 +1553,7 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "description": "RFC 9457 Problem Details.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status"
-                  ],
-                  "title": "Problem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },
@@ -1293,6 +1570,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Get a job's status, timestamps and result or error",
         "tags": [
           "jobs"
@@ -1316,8 +1598,28 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
           }
         },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "List all setups, newest change first (REQ-SI-002)",
         "tags": [
           "setups"
@@ -1346,6 +1648,21 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -1355,96 +1672,18 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "$defs": {
-                    "FieldError": {
-                      "description": "One invalid input field.",
-                      "properties": {
-                        "field": {
-                          "title": "Field",
-                          "type": "string"
-                        },
-                        "message": {
-                          "title": "Message",
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "field",
-                        "message"
-                      ],
-                      "title": "FieldError",
-                      "type": "object"
-                    }
-                  },
-                  "description": "Problem Details with the list of invalid fields.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "errors": {
-                      "items": {
-                        "$ref": "#/$defs/FieldError"
-                      },
-                      "title": "Errors",
-                      "type": "array"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status",
-                    "errors"
-                  ],
-                  "title": "ValidationProblem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             },
             "description": "Unprocessable Content"
           }
         },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Create an empty setup (REQ-SI-001, REQ-SI-003)",
         "tags": [
           "setups"
@@ -1470,6 +1709,21 @@
           "204": {
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -1479,61 +1733,7 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "description": "RFC 9457 Problem Details.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status"
-                  ],
-                  "title": "Problem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },
@@ -1548,96 +1748,18 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "$defs": {
-                    "FieldError": {
-                      "description": "One invalid input field.",
-                      "properties": {
-                        "field": {
-                          "title": "Field",
-                          "type": "string"
-                        },
-                        "message": {
-                          "title": "Message",
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "field",
-                        "message"
-                      ],
-                      "title": "FieldError",
-                      "type": "object"
-                    }
-                  },
-                  "description": "Problem Details with the list of invalid fields.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "errors": {
-                      "items": {
-                        "$ref": "#/$defs/FieldError"
-                      },
-                      "title": "Errors",
-                      "type": "array"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status",
-                    "errors"
-                  ],
-                  "title": "ValidationProblem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             },
             "description": "Unprocessable Content"
           }
         },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Delete a setup with its inputs and, if unused elsewhere, its geometry (REQ-SI-004)",
         "tags": [
           "setups"
@@ -1669,6 +1791,21 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -1678,61 +1815,7 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "description": "RFC 9457 Problem Details.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status"
-                  ],
-                  "title": "Problem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },
@@ -1747,96 +1830,18 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "$defs": {
-                    "FieldError": {
-                      "description": "One invalid input field.",
-                      "properties": {
-                        "field": {
-                          "title": "Field",
-                          "type": "string"
-                        },
-                        "message": {
-                          "title": "Message",
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "field",
-                        "message"
-                      ],
-                      "title": "FieldError",
-                      "type": "object"
-                    }
-                  },
-                  "description": "Problem Details with the list of invalid fields.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "errors": {
-                      "items": {
-                        "$ref": "#/$defs/FieldError"
-                      },
-                      "title": "Errors",
-                      "type": "array"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status",
-                    "errors"
-                  ],
-                  "title": "ValidationProblem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             },
             "description": "Unprocessable Content"
           }
         },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Everything about one setup, including parts, import state and readiness",
         "tags": [
           "setups"
@@ -1877,6 +1882,21 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -1886,61 +1906,7 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "description": "RFC 9457 Problem Details.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status"
-                  ],
-                  "title": "Problem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },
@@ -1955,96 +1921,18 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "$defs": {
-                    "FieldError": {
-                      "description": "One invalid input field.",
-                      "properties": {
-                        "field": {
-                          "title": "Field",
-                          "type": "string"
-                        },
-                        "message": {
-                          "title": "Message",
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "field",
-                        "message"
-                      ],
-                      "title": "FieldError",
-                      "type": "object"
-                    }
-                  },
-                  "description": "Problem Details with the list of invalid fields.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "errors": {
-                      "items": {
-                        "$ref": "#/$defs/FieldError"
-                      },
-                      "title": "Errors",
-                      "type": "array"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status",
-                    "errors"
-                  ],
-                  "title": "ValidationProblem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             },
             "description": "Unprocessable Content"
           }
         },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Rename a setup (REQ-SI-002, REQ-SI-003)",
         "tags": [
           "setups"
@@ -2098,6 +1986,21 @@
             },
             "description": "File accepted; import queued."
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -2107,61 +2010,7 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "description": "RFC 9457 Problem Details.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status"
-                  ],
-                  "title": "Problem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },
@@ -2176,61 +2025,7 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "description": "RFC 9457 Problem Details.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status"
-                  ],
-                  "title": "Problem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },
@@ -2245,61 +2040,7 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "description": "RFC 9457 Problem Details.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status"
-                  ],
-                  "title": "Problem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },
@@ -2314,61 +2055,7 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "description": "RFC 9457 Problem Details.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status"
-                  ],
-                  "title": "Problem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },
@@ -2383,90 +2070,7 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "$defs": {
-                    "FieldError": {
-                      "description": "One invalid input field.",
-                      "properties": {
-                        "field": {
-                          "title": "Field",
-                          "type": "string"
-                        },
-                        "message": {
-                          "title": "Message",
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "field",
-                        "message"
-                      ],
-                      "title": "FieldError",
-                      "type": "object"
-                    }
-                  },
-                  "description": "Problem Details with the list of invalid fields.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "errors": {
-                      "items": {
-                        "$ref": "#/$defs/FieldError"
-                      },
-                      "title": "Errors",
-                      "type": "array"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status",
-                    "errors"
-                  ],
-                  "title": "ValidationProblem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             },
@@ -2481,67 +2085,18 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "description": "RFC 9457 Problem Details.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status"
-                  ],
-                  "title": "Problem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },
             "description": "Service Unavailable"
           }
         },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Upload a STEP or IGES file for a setup (REQ-SI-010 to REQ-SI-018)",
         "tags": [
           "geometry"
@@ -2594,6 +2149,21 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -2603,61 +2173,7 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "description": "RFC 9457 Problem Details.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status"
-                  ],
-                  "title": "Problem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             },
@@ -2672,96 +2188,18 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "$defs": {
-                    "FieldError": {
-                      "description": "One invalid input field.",
-                      "properties": {
-                        "field": {
-                          "title": "Field",
-                          "type": "string"
-                        },
-                        "message": {
-                          "title": "Message",
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "field",
-                        "message"
-                      ],
-                      "title": "FieldError",
-                      "type": "object"
-                    }
-                  },
-                  "description": "Problem Details with the list of invalid fields.",
-                  "properties": {
-                    "detail": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Detail"
-                    },
-                    "errors": {
-                      "items": {
-                        "$ref": "#/$defs/FieldError"
-                      },
-                      "title": "Errors",
-                      "type": "array"
-                    },
-                    "instance": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Instance"
-                    },
-                    "request_id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "title": "Request Id"
-                    },
-                    "status": {
-                      "title": "Status",
-                      "type": "integer"
-                    },
-                    "title": {
-                      "title": "Title",
-                      "type": "string"
-                    },
-                    "type": {
-                      "default": "about:blank",
-                      "title": "Type",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "status",
-                    "errors"
-                  ],
-                  "title": "ValidationProblem",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             },
             "description": "Unprocessable Content"
           }
         },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Rename a part (REQ-SI-022, REQ-SI-023)",
         "tags": [
           "parts"

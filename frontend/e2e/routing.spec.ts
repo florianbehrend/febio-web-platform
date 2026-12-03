@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { stubSignedIn } from './helpers';
 
 test.describe('US3: bookmarks and reloads work', () => {
+  test.beforeEach(async ({ page }) => {
+    await stubSignedIn(page);
+  });
+
   test('REQ-FE-010: opening an unknown URL directly shows the app not-found view', async ({
     page,
   }) => {

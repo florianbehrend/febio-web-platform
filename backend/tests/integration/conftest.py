@@ -9,11 +9,15 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import inspect, select, text
 
+from febio_platform import identity
 from febio_platform.app.main import create_app
 from febio_platform.core import config
 from febio_platform.core.db import get_engine, session_scope
+from febio_platform.identity.internal.models import Account
+from febio_platform.identity.internal.sessions import create_session
 from febio_platform.jobs.internal.models import Job
 from febio_platform.jobs.internal.tasks import run_job
 from tests.conftest import BACKEND_DIR, make_settings
@@ -32,7 +36,21 @@ TABLES = (
     "geometry_body",
     "geometry",
     "job",
+    "sign_in_failure",
+    "user_session",
+    "account",
 )
+
+#: Passwords used by integration tests. The redaction test searches all output for them.
+TEST_PASSWORD = "anna-integration-pw-2026"
+NEW_TEST_PASSWORD = "anna-changed-pw-2026-new"
+OTHER_TEST_PASSWORD = "bert-integration-pw-2026"
+WRONG_TEST_PASSWORD = "definitely-not-the-pw-2026"
+TEST_PASSWORDS = (TEST_PASSWORD, NEW_TEST_PASSWORD, OTHER_TEST_PASSWORD, WRONG_TEST_PASSWORD)
+
+TEST_SIGN_IN_NAME = "anna@example.com"
+
+MakeAccount = Callable[..., identity.AccountRecord]
 
 
 def _require_services() -> None:
@@ -68,6 +86,38 @@ def clean_db(migrated_database: None) -> Iterator[None]:
 
 
 @pytest.fixture
+def make_account(clean_db: None) -> MakeAccount:
+    """Create an account through identity's public function (REQ-AU-071)."""
+
+    def make(
+        sign_in_name: str = TEST_SIGN_IN_NAME,
+        password: str = TEST_PASSWORD,
+        display_name: str = "Anna Example",
+    ) -> identity.AccountRecord:
+        return identity.create_account(sign_in_name, display_name, SecretStr(password))
+
+    return make
+
+
+def open_session(sign_in_name: str = TEST_SIGN_IN_NAME) -> str:
+    """Start a session for an existing account directly in the database; return the secret."""
+    with session_scope() as db:
+        account_id = db.scalar(select(Account.id).where(Account.sign_in_name == sign_in_name))
+        assert account_id is not None
+        secret, _ = create_session(db, account_id, make_settings())
+    return secret
+
+
+@pytest.fixture
+def signed_in_client(make_account: MakeAccount) -> TestClient:
+    """API client with a real session cookie for the account ``anna@example.com``."""
+    make_account()
+    client = TestClient(create_app(make_settings()))
+    client.cookies.set("febio_session", open_session(), path="/api")
+    return client
+
+
+@pytest.fixture
 def storage_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """An empty storage directory for this test (``STORAGE_DIR``)."""
     directory = tmp_path / "storage"
@@ -88,9 +138,15 @@ def fixture_file(geometry_fixtures: Path) -> Callable[[str], Path]:
 
 
 @pytest.fixture
-def api(storage_dir: Path, clean_db: None) -> TestClient:
-    """API client on the real database with an empty storage directory."""
-    return TestClient(create_app(make_settings()), raise_server_exceptions=False)
+def api(storage_dir: Path, make_account: MakeAccount) -> TestClient:
+    """Signed-in API client on the real database with an empty storage directory.
+
+    The setup and geometry routes need a session (spec 004, REQ-AU-011).
+    """
+    make_account()
+    client = TestClient(create_app(make_settings()), raise_server_exceptions=False)
+    client.cookies.set("febio_session", open_session(), path="/api")
+    return client
 
 
 @pytest.fixture

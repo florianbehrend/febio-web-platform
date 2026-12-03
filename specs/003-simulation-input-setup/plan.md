@@ -129,11 +129,11 @@ backend/
 ├── pyproject.toml                  # + cadquery-ocp, python-multipart; layers + OCP contracts; mypy override OCP.*
 ├── openapi.json                    # regenerated
 ├── migrations/versions/
-│   ├── 0002_geometry.py
-│   ├── 0003_setup.py               # setup, setup_part
-│   ├── 0004_material.py            # table + seeded Steel, Rubber 50 Shore A
-│   ├── 0005_loads.py               # fixation, prescribed_movement, force
-│   └── 0006_contact.py
+│   ├── 0003_geometry.py
+│   ├── 0004_setup.py               # setup, setup_part
+│   ├── 0005_material.py            # table + seeded Steel, Rubber 50 Shore A
+│   ├── 0006_loads.py               # fixation, prescribed_movement, force
+│   └── 0007_contact.py
 ├── src/febio_platform/
 │   ├── app/main.py, app/worker.py  # include routers; simulation_setup.register_job_types()
 │   ├── core/config.py              # new settings
@@ -313,7 +313,7 @@ Rules for the sequence:
 - Pull request 2 carries the technical risks (kernel wheel in Docker, the changed layers
   contract). If one of them fails, the plan is revised before any screen is built.
 - Each pull request adds at most the migrations of its stories, as one chain
-  (`0002_geometry` … `0006_contact`).
+  (`0003_geometry` … `0007_contact`).
 - Each pull request lists its REQ-IDs, needs green CI and one human approval, and is
   reviewed by the reviewer agent. Frontend gates (`npm run check`, `npm run e2e`) are run
   locally and their output pasted in, until a frontend CI workflow exists.

@@ -36,10 +36,12 @@ def _nothing_stored(storage_dir: Path) -> None:
 
 @pytest.fixture
 def small_limit_api(api: TestClient, monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    """An API whose upload limit is 1024 bytes."""
+    """An API whose upload limit is 1024 bytes, signed in like ``api``."""
     monkeypatch.setenv("MAX_UPLOAD_BYTES", "1024")
     config.get_settings.cache_clear()
-    return TestClient(create_app(make_settings()), raise_server_exceptions=False)
+    client = TestClient(create_app(make_settings()), raise_server_exceptions=False)
+    client.cookies = api.cookies
+    return client
 
 
 def test_req_si_014_valid_upload_answers_at_once_without_reading_the_file(

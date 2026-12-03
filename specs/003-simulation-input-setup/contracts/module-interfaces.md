@@ -108,8 +108,8 @@ Schemas (`simulation_setup.schemas`): `SetupSummary`, `SetupDetail`, `PartView`,
   and before the endpoint runs (research R4; REQ-SI-013).
 - `setup.geometry_id` and `setup.pending_geometry_id` are foreign keys to `geometry`
   declared by table name; this is the only database-level link between two modules.
-- Migrations are added story by story as one chain: `0002_geometry`, `0003_setup`,
-  `0004_material` (also seeds the predefined rows), `0005_loads`, `0006_contact`.
+- Migrations are added story by story as one chain: `0003_geometry`, `0004_setup`,
+  `0005_material` (also seeds the predefined rows), `0006_loads`, `0007_contact`.
 - After the routers exist, `backend/openapi.json` is regenerated.
 - Two small additions to the jobs module's public surface (spec 001 `jobs-module.md` is
   updated): `is_job_type_registered(name)`, so an owning module can register once, and the

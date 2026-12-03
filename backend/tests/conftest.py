@@ -5,17 +5,23 @@ Unit, contract and architecture tests need no external services. Integration tes
 ``tests/integration/conftest.py``.
 """
 
+import logging
 import os
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 import structlog
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
+from febio_platform import identity
 from febio_platform.app.main import create_app
 from febio_platform.core import config, db
 from febio_platform.core.config import Settings
+from febio_platform.identity import CurrentAccount
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_DIR.parent
@@ -34,17 +40,33 @@ def make_settings(**overrides: object) -> Settings:
         "log_format": "json",
         # Off by default in Settings; local development and CI turn it on (REQ-BF-045).
         "dummy_jobs_enabled": True,
+        # As in .env.example: the test client talks plain HTTP (REQ-AU-025).
+        "session_cookie_secure": False,
     }
     values.update(overrides)
     return Settings(**values)  # type: ignore[arg-type]
 
 
-@pytest.fixture(autouse=True)
-def _reset_caches(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Each test starts with fresh settings, engine and job registry."""
+def set_test_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Required variables for code that reads ``get_settings()`` from the environment."""
     monkeypatch.setenv("DATABASE_URL", os.environ.get("DATABASE_URL", DEFAULT_TEST_DATABASE_URL))
     monkeypatch.setenv("BROKER_URL", os.environ.get("BROKER_URL", DEFAULT_TEST_BROKER_URL))
     config.get_settings.cache_clear()
+
+
+def openapi_schema(**overrides: object) -> dict[str, Any]:
+    """OpenAPI description of the app; usable at collection time, outside any fixture."""
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        set_test_environment(monkeypatch)
+        schema = create_app(make_settings(**overrides)).openapi()
+    config.get_settings.cache_clear()
+    return schema
+
+
+@pytest.fixture(autouse=True)
+def _reset_caches(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Each test starts with fresh settings, engine and job registry."""
+    set_test_environment(monkeypatch)
     db.get_engine.cache_clear()
     db.get_sessionmaker.cache_clear()
     structlog.contextvars.clear_contextvars()
@@ -55,6 +77,18 @@ def _reset_caches(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     db.get_sessionmaker.cache_clear()
 
 
+@pytest.fixture(autouse=True)
+def _restore_logging() -> Iterator[None]:
+    """Undo ``configure_logging`` calls (the account CLI makes one) after each test."""
+    structlog_config = structlog.get_config()
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    yield
+    structlog.configure(**structlog_config)
+    root.handlers[:] = handlers
+    root.setLevel(level)
+
+
 @pytest.fixture
 def settings() -> Settings:
     return make_settings()
@@ -62,8 +96,34 @@ def settings() -> Settings:
 
 @pytest.fixture
 def client(settings: Settings) -> TestClient:
-    """API client without running the lifespan (no database wait)."""
+    """API client without running the lifespan (no database wait) and without a session."""
     return TestClient(create_app(settings), raise_server_exceptions=False)
+
+
+#: The account that ``authenticated_client`` acts as; no database row exists for it.
+TEST_ACCOUNT = CurrentAccount(
+    account_id=uuid.UUID(int=1),
+    sign_in_name="test@example.com",
+    display_name="Test User",
+    session_id=uuid.UUID(int=2),
+)
+
+
+def sign_in_as_test_account(app: FastAPI) -> FastAPI:
+    """Make every request to ``app`` count as signed in as ``TEST_ACCOUNT``."""
+
+    def signed_in(request: Request) -> CurrentAccount:
+        request.state.account = TEST_ACCOUNT
+        return TEST_ACCOUNT
+
+    app.dependency_overrides[identity.require_session] = signed_in
+    return app
+
+
+@pytest.fixture
+def authenticated_client(settings: Settings) -> TestClient:
+    """API client whose requests count as signed in, without a database (research R11)."""
+    return TestClient(sign_in_as_test_account(create_app(settings)), raise_server_exceptions=False)
 
 
 @pytest.fixture

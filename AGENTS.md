@@ -30,6 +30,7 @@ backend/
   src/febio_platform/
     app/                     Composition root: FastAPI app, health, Celery entrypoint
     core/                    Shared base: config, logging, db, errors (imports no feature module)
+    identity/                Accounts, sessions, sign-in; its own layer below the feature modules
     jobs/                    Job queue, job records, job types
     solver_adapter/          The only place that may call a solver
     geometry/                Uploaded CAD files: validation, storage, import, preview
@@ -46,9 +47,11 @@ specs/                       Specs, plans, tasks
 - A module's **public surface** is `__init__.py`, `schemas.py` and `router.py`. Everything else
   goes in `<module>/internal/`.
 - Never import another module's `internal`. Use its public surface.
-- Layers: `app` → feature modules → `core`. `core` never imports a feature module.
+- Layers: `app` → feature modules → `identity` → `core`. `core` never imports a feature module.
 - Among feature modules, `simulation_setup` may use `geometry`, `materials` and `jobs`
   (public surface only). `geometry` and `materials` import no other feature module.
+- Add routers only with `identity.include_protected` or `identity.include_public`; only
+  `getHealth` and `signIn` are public; `create_app` fails otherwise.
 - Only `febio_platform/geometry/internal/cad_kernel.py` may import `OCP` (the CAD kernel,
   ADR-007).
 - **Adding a module**: create `febio_platform/<name>/__init__.py` with a docstring (purpose and
@@ -75,6 +78,7 @@ specs/                       Specs, plans, tasks
   to fail the job. They never change job status themselves.
 - Do not use Celery directly and do not change Celery settings in
   `jobs/internal/celery_app.py` without a new ADR. Never write `async def` Celery tasks.
+- Get the signed-in account with `Depends(identity.current_account)`.
 - Every schema change needs an Alembic migration in `backend/migrations/versions/`.
 - Errors are RFC 9457 Problem Details: raise `core.errors.ProblemError(status, title, detail)`.
 - Uploaded files are untrusted: never parse them in a request, never build a path from a
@@ -104,6 +108,8 @@ uv run lint-imports                           # module boundaries
 uv run pytest --cov                           # unit, contract, architecture (≥ 70% coverage)
 uv run pytest -m integration                  # needs DATABASE_URL and BROKER_URL
 uv run pytest -m e2e                          # needs `docker compose up`
+docker compose exec api python -m febio_platform.app.accounts create \
+  --sign-in-name NAME --display-name NAME     # create an account (prompts for the password)
 ```
 
 ## Pull request review
@@ -171,4 +177,6 @@ review, not on every push. To get another review after new commits, add the labe
 [ADR-006](docs/adr/ADR-006-module-boundary-enforcement.md) import-linter + Ruff boundaries ·
 [ADR-007](docs/adr/ADR-007-cad-kernel.md) Open CASCADE via cadquery-ocp ·
 [ADR-008](docs/adr/ADR-008-3d-viewer.md) three.js viewer ·
-[ADR-009](docs/adr/ADR-009-frontend-api-access.md) same-origin API access with generated types
+[ADR-009](docs/adr/ADR-009-frontend-api-access.md) frontend API access via same-origin proxy ·
+[ADR-010](docs/adr/ADR-010-password-hashing.md) Argon2id password hashing ·
+[ADR-011](docs/adr/ADR-011-session-cookies.md) server-side sessions in cookies

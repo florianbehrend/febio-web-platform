@@ -1,9 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { presetPreference, shownTheme } from './helpers';
+import { presetPreference, shownTheme, stubSignedIn } from './helpers';
 
 const routes = ['/', '/does/not/exist'];
 const themes = ['light', 'dark'] as const;
+
+test.beforeEach(async ({ page }) => {
+  await stubSignedIn(page);
+});
 
 for (const theme of themes) {
   for (const route of routes) {

@@ -30,8 +30,8 @@ class Settings(BaseSettings):
     broker_url: SecretStr
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_format: Literal["json", "console"] = "json"
-    #: Off by default: with no authentication yet, anyone who can reach the API could queue
-    #: jobs. Local development and CI enable it in ``.env.example`` (REQ-BF-045).
+    #: Off by default; it requires sign-in like every endpoint. Local development and CI
+    #: enable it in ``.env.example`` (REQ-BF-045).
     dummy_jobs_enabled: bool = False
     job_default_max_runtime_seconds: PositiveInt = 600
     #: Upper bound for any job type's max runtime. The broker's redelivery timeout is
@@ -49,6 +49,14 @@ class Settings(BaseSettings):
     geometry_import_max_runtime_seconds: PositiveInt = 300
     #: Longest time from upload to a finished import, queueing included (REQ-SI-029).
     geometry_import_max_wait_seconds: PositiveInt = 600
+    #: Sessions and sign-in (spec 004). None of these is secret (REQ-AU-070).
+    session_idle_timeout_seconds: PositiveInt = 28800
+    session_max_lifetime_seconds: PositiveInt = 604800
+    #: ``false`` only for plain-HTTP local development and CI (REQ-AU-025).
+    session_cookie_secure: bool = True
+    sign_in_max_failures_per_name: PositiveInt = 5
+    sign_in_max_failures_per_address: PositiveInt = 20
+    sign_in_failure_window_seconds: PositiveInt = 900
 
     @field_validator("database_url")
     @classmethod
@@ -80,6 +88,10 @@ class Settings(BaseSettings):
             raise ValueError(
                 "GEOMETRY_IMPORT_MAX_WAIT_SECONDS must be greater than "
                 "GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS"
+            )
+        if self.session_max_lifetime_seconds < self.session_idle_timeout_seconds:
+            raise ValueError(
+                "SESSION_MAX_LIFETIME_SECONDS must not be smaller than SESSION_IDLE_TIMEOUT_SECONDS"
             )
         return self
 

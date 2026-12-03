@@ -1,0 +1,46 @@
+.sign-in {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--app-space-8);
+}
+
+.card {
+  width: 100%;
+  max-width: 420px;
+  overflow: hidden;
+}
+
+// Reserves the bar's height so the card does not jump while signing in.
+.progress {
+  min-height: 4px;
+}
+
+h1 {
+  margin: var(--app-space-4) 0 var(--app-space-2);
+  font: var(--mat-sys-headline-medium);
+}
+
+.intro {
+  margin: 0 0 var(--app-space-5);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+
+  mat-form-field {
+    width: 100%;
+  }
+}
+
+// Always rendered (empty until a refusal) so screen readers announce new text (REQ-AU-036).
+.message {
+  margin: 0;
+  color: var(--mat-sys-error);
+}
+
+.submit {
+  align-self: flex-end;
+}

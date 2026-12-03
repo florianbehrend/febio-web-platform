@@ -1,0 +1,270 @@
+# Design contract for the User Authentication HTTP API (spec 004).
+#
+# This file is the design target written before implementation. The source of truth at
+# runtime is the schema FastAPI generates from code, committed as backend/openapi.json
+# (REQ-BF-003). A contract test in backend/tests/contract/ checks that the generated schema
+# provides every path, method, status code, schema field and security entry defined here.
+#
+# Only the new operations are listed. Every existing operation from
+# specs/001-backend-foundation/contracts/openapi.yaml except getHealth additionally gets
+# `security: [{sessionCookie: []}]` and a 401 response (REQ-AU-010, REQ-AU-013).
+openapi: 3.1.0
+info:
+  title: FEBio Web Platform API
+  version: 0.2.0
+  description: >
+    Authentication: sign in, current session, sign out and change password. Every operation
+    requires a valid session cookie unless it declares `security: []`. Public operations are
+    exactly getHealth and signIn, plus the API description and the docs page, which are not
+    operations (REQ-AU-010 to REQ-AU-012).
+servers:
+  - url: http://localhost:8000
+    description: Local Docker Compose stack
+tags:
+  - name: auth
+
+paths:
+  /api/v1/auth/session:
+    post:
+      tags: [auth]
+      operationId: signIn
+      summary: Sign in and start a session
+      description: >
+        Public. On success, sets the `febio_session` cookie (HttpOnly, SameSite=Strict,
+        Path=/api, Secure unless SESSION_COOKIE_SECURE=false) and returns the session.
+        Unknown sign-in name, wrong password and deactivated account all return the identical
+        401 response (REQ-AU-002, REQ-AU-003). Rate limits are checked before the password
+        (REQ-AU-040 to REQ-AU-042). Cross-site requests are refused with 403 (REQ-AU-014).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignInRequest" }
+      responses:
+        "200":
+          description: Signed in. A new session secret is set in the cookie (REQ-AU-005).
+          headers:
+            Set-Cookie:
+              description: "`febio_session=<secret>; HttpOnly; SameSite=Strict; Path=/api; Max-Age=<seconds>` (+ `Secure`)"
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionView" }
+        "401":
+          description: >
+            Sign-in failed. Always `title` "Sign-in failed" and `detail` "The sign-in name or
+            password is incorrect.", whatever the cause.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "403":
+          description: Cross-site request refused (REQ-AU-014).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: Missing or over-long fields. Field messages never contain the submitted values.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ValidationProblem" }
+        "429":
+          description: >
+            Too many failed attempts for this sign-in name or client address. `detail` "Too
+            many failed sign-in attempts. Try again later." Identical for unknown names
+            (REQ-AU-042).
+          headers:
+            Retry-After:
+              description: Seconds until the oldest counted failure leaves the window.
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "503":
+          description: The account store is unreachable. The attempt is not counted (REQ-AU-006).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+    get:
+      tags: [auth]
+      operationId: getSession
+      summary: Return the signed-in account and session expiry
+      description: Used by the frontend to find out whether the user is signed in (REQ-AU-015).
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The session is valid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionView" }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+
+    delete:
+      tags: [auth]
+      operationId: signOut
+      summary: Sign out (end this session)
+      description: >
+        Ends the current session on the server and clears the cookie. Other sessions of the
+        account stay valid (REQ-AU-023).
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Signed out. The cookie is cleared (`Max-Age=0`).
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+        "403":
+          description: Cross-site request refused (REQ-AU-014).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/auth/password:
+    post:
+      tags: [auth]
+      operationId: changePassword
+      summary: Change the signed-in user's password
+      description: >
+        Replaces the password, ends all other sessions of the account and keeps the current
+        one (REQ-AU-028). A wrong current password changes nothing and counts as a failed
+        sign-in for the rate limit (REQ-AU-029).
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangePasswordRequest" }
+      responses:
+        "204":
+          description: Password changed.
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+        "403":
+          description: >
+            The current password is wrong (`title` "Current password incorrect"), or the
+            request is cross-site (REQ-AU-014). Not 401, so the frontend does not treat it
+            as an ended session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: >
+            The new password breaks a rule. `errors[].field` is `new_password` and
+            `errors[].message` is the rule message from data-model.md (REQ-AU-052).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ValidationProblem" }
+        "429":
+          description: Too many failed attempts (counted with sign-in failures).
+          headers:
+            Retry-After:
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: febio_session
+      description: >
+        Opaque session secret set by signIn. HttpOnly, so it is not readable by scripts
+        (REQ-AU-025).
+
+  responses:
+    NotAuthenticated:
+      description: >
+        No session, or the session has ended or expired (REQ-AU-010). `title` "Not
+        authenticated". The response also clears the cookie (`Max-Age=0`).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    SignInRequest:
+      type: object
+      required: [sign_in_name, password]
+      additionalProperties: false
+      properties:
+        sign_in_name:
+          type: string
+          minLength: 1
+          maxLength: 254
+          description: Compared after trimming and lower-casing (REQ-AU-004).
+          examples: [anna@example.com]
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 1
+          maxLength: 1024
+
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      additionalProperties: false
+      properties:
+        current_password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 1
+          maxLength: 1024
+        new_password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 1
+          maxLength: 1024
+          description: Must meet the password rules (REQ-AU-052); checked by the server.
+
+    AccountView:
+      type: object
+      required: [sign_in_name, display_name]
+      properties:
+        sign_in_name: { type: string, examples: [anna@example.com] }
+        display_name: { type: string, examples: [Anna Example] }
+
+    SessionView:
+      type: object
+      required: [account, expires_at, idle_timeout_seconds]
+      properties:
+        account: { $ref: "#/components/schemas/AccountView" }
+        expires_at:
+          type: string
+          format: date-time
+          description: Maximum lifetime end (REQ-AU-022). The idle timeout may end the session earlier.
+        idle_timeout_seconds:
+          type: integer
+          minimum: 1
+          examples: [28800]
+
+    # Unchanged from spec 001; repeated so that this file validates on its own.
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, default: about:blank }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        request_id: { type: string }
+
+    ValidationProblem:
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: { type: string }
+                  message: { type: string }

@@ -1,0 +1,94 @@
+.materials {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-4);
+}
+
+h1 {
+  margin: 0;
+  font: var(--mat-sys-headline-medium);
+}
+
+.message {
+  min-height: 1lh;
+  margin: 0;
+  color: var(--mat-sys-error);
+}
+
+.empty {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--mat-sys-body-medium);
+}
+
+th,
+td {
+  padding: var(--app-space-2) var(--app-space-4);
+  text-align: start;
+  white-space: nowrap;
+}
+
+thead th {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-large);
+}
+
+tbody tr {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+tbody th {
+  font: var(--mat-sys-body-large);
+}
+
+.name {
+  margin-inline-end: var(--app-space-2);
+}
+
+.label {
+  display: inline-block;
+  margin-inline-end: var(--app-space-1);
+  padding: 0 var(--app-space-2);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-full);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-medium);
+}
+
+.number {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.actions {
+  text-align: end;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

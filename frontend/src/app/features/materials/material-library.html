@@ -1,0 +1,89 @@
+<section class="materials">
+  <header class="head">
+    <h1>Materials</h1>
+    <button mat-flat-button type="button" (click)="edit(null)">
+      <mat-icon aria-hidden="true">add</mat-icon>
+      New material
+    </button>
+  </header>
+
+  <p class="message" role="alert">
+    @if (failed()) {
+      The materials could not be loaded.
+      <button mat-button type="button" (click)="load()">Try again</button>
+    } @else {
+      {{ message() }}
+    }
+  </p>
+
+  @if (materials(); as rows) {
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Model</th>
+            <th scope="col" class="number">Density</th>
+            <th scope="col">Parameters</th>
+            <th scope="col"><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (material of rows; track material.material_id) {
+            <tr>
+              <th scope="row">
+                <span class="name">{{ material.name }}</span>
+                @if (material.predefined) {
+                  <span class="label">predefined</span>
+                }
+                @if (material.estimated_from_shore_a; as hardness) {
+                  <span class="label">{{ hardnessLabel(hardness) }}</span>
+                }
+              </th>
+              <td>{{ modelLabels[material.model] }}</td>
+              <td class="number">{{ material.density_kg_m3 }} {{ densityUnit }}</td>
+              <td><app-material-values [material]="material" [withDensity]="false" /></td>
+              <td class="actions">
+                @if (!material.predefined) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    [attr.aria-label]="'Edit ' + material.name"
+                    (click)="edit(material)"
+                  >
+                    <mat-icon aria-hidden="true">edit</mat-icon>
+                  </button>
+                }
+                <button
+                  mat-icon-button
+                  type="button"
+                  [attr.aria-label]="'Copy ' + material.name"
+                  (click)="copy(material)"
+                >
+                  <mat-icon aria-hidden="true">content_copy</mat-icon>
+                </button>
+                @if (!material.predefined) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    [attr.aria-label]="'Delete ' + material.name"
+                    (click)="remove(material)"
+                  >
+                    <mat-icon aria-hidden="true">delete</mat-icon>
+                  </button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (noneOfYourOwn()) {
+      <p class="empty">
+        No materials of your own yet. Create one, or copy a predefined material and change the copy.
+      </p>
+    }
+  } @else if (!failed()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Loading materials" />
+  }
+</section>

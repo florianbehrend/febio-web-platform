@@ -15,3 +15,7 @@ class UploadConflict(Exception):
 
 class PartNameTaken(ValueError):
     """Another part of the setup already has this name (REQ-SI-023)."""
+
+
+class MaterialUnknown(LookupError):
+    """The material to assign is not in the library (REQ-SI-045)."""

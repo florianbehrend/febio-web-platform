@@ -81,7 +81,7 @@ def test_req_bf_002_docs_page_is_served() -> None:
 
 SI_DESIGN_PATH = REPO_ROOT / "specs/003-simulation-input-setup/contracts/openapi.yaml"
 
-#: Operations of spec 003 that exist so far (user story 1).
+#: Operations of spec 003 that exist so far (user stories 1 and 2).
 SI_OPERATIONS = {
     "listSetups",
     "createSetup",
@@ -91,6 +91,16 @@ SI_OPERATIONS = {
     "uploadSetupGeometry",
     "getGeometryPreview",
     "updatePart",
+    # user story 2: the tag "materials" and the two material operations of a part
+    "listMaterials",
+    "createMaterial",
+    "getMaterial",
+    "updateMaterial",
+    "deleteMaterial",
+    "copyMaterial",
+    "estimateNeoHookeFromHardness",
+    "assignPartMaterial",
+    "removePartMaterial",
 }
 
 #: Design schema name -> generated schema name, for the schemas that exist so far.
@@ -102,6 +112,9 @@ SI_SCHEMA_NAMES = {
     "GeometryImport": "GeometryImport",
     "Part": "PartView",
     "ReadinessReport": "ReadinessReport",
+    "MaterialInput": "MaterialInput",
+    "Material": "MaterialView",
+    "MaterialAssignment": "MaterialAssignment",
 }
 
 _METHODS = {"get", "post", "put", "patch", "delete"}
@@ -165,3 +178,44 @@ def test_req_si_092_validation_errors_list_each_field(generated: dict[str, Any])
         if "$ref" in schema:
             schema = generated["components"]["schemas"][schema["$ref"].rsplit("/", 1)[-1]]
         assert "errors" in schema["properties"]
+
+
+def test_req_si_090_every_operation_tagged_materials_is_enabled(si_design: dict[str, Any]) -> None:
+    tagged = {
+        operation_id
+        for operation_id, (_, _, operation) in _designed_operations(si_design).items()
+        if "materials" in operation["tags"]
+    }
+    assert tagged and tagged <= SI_OPERATIONS
+
+
+def test_req_si_033_material_parameters_are_one_of_the_three_designed_sets(
+    si_design: dict[str, Any], generated: dict[str, Any]
+) -> None:
+    designed = {
+        option["title"]: option
+        for option in si_design["components"]["schemas"]["MaterialParameters"]["oneOf"]
+    }
+    assert set(designed) == {
+        "LinearElasticParameters",
+        "NeoHookeParameters",
+        "MooneyRivlinParameters",
+    }
+    schemas = generated["components"]["schemas"]
+    for name, option in designed.items():
+        assert set(schemas[name]["properties"]) == set(option["properties"])
+        assert set(schemas[name]["required"]) == set(option["required"])
+        assert schemas[name]["additionalProperties"] is False
+    for owner in ("MaterialInput", "MaterialView", "MaterialAssignment"):
+        options = schemas[owner]["properties"]["parameters"]["anyOf"]
+        assert {option["$ref"].rsplit("/", 1)[-1] for option in options} == set(designed)
+    assert set(schemas["MaterialModel"]["enum"]) == set(
+        si_design["components"]["schemas"]["MaterialModel"]["enum"]
+    )
+
+
+def test_req_si_047_a_part_carries_its_material_or_null(generated: dict[str, Any]) -> None:
+    material = generated["components"]["schemas"]["PartView"]["properties"]["material"]
+    options = material["anyOf"]
+    assert {"$ref": "#/components/schemas/MaterialAssignment"} in options
+    assert {"type": "null"} in options

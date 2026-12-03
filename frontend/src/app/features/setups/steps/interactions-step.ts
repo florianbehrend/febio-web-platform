@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -42,6 +50,22 @@ export class InteractionsStep {
   /** Why the last change of a contact was refused, by contact ID. */
   protected readonly rowErrors = signal<Record<string, string>>({});
   protected readonly highNote = HIGH_FRICTION_NOTE;
+
+  /** Friction fields left while another save was running, by contact ID (REQ-SI-094). */
+  private readonly waiting = new Map<string, HTMLInputElement>();
+
+  constructor() {
+    effect(() => {
+      if (!this.store.saving() && this.waiting.size > 0) {
+        const [[contactId, input]] = this.waiting;
+        this.waiting.delete(contactId);
+        const contact = untracked(this.store.contacts).find((c) => c.contact_id === contactId);
+        if (contact) {
+          untracked(() => void this.saveFriction(contact, input));
+        }
+      }
+    });
+  }
 
   protected readonly rows = computed<Row[]>(() => {
     const parts = this.store.parts();
@@ -142,8 +166,13 @@ export class InteractionsStep {
       this.setRowError(contact.contact_id, FRICTION_MESSAGE);
       return;
     }
-    if (value === contact.friction_coefficient || this.store.saving()) {
-      this.setRowError(contact.contact_id, '');
+    this.setRowError(contact.contact_id, '');
+    if (this.store.saving()) {
+      // Not dropped: saved as soon as the running save has ended.
+      this.waiting.set(contact.contact_id, input);
+      return;
+    }
+    if (value === contact.friction_coefficient) {
       return;
     }
     this.showRow(contact, await this.store.updateContact(contact.contact_id, value));

@@ -250,6 +250,7 @@ describe('LoadsStep', () => {
   it('REQ-SI-054: a refused fixation leaves the checkbox as stored', async () => {
     await open(setupWith({ movement: DOWN }));
     checkbox(0, 'y').click();
+    await settle(); // the answer of a server never comes before the next rendering
     const detail = 'The part has a prescribed movement in y. It cannot be fixed in that direction.';
     (await sent(url(0, 'fixation'))).flush(
       { type: 'about:blank', title: 'Conflict', status: 409, detail },
@@ -258,6 +259,35 @@ describe('LoadsStep', () => {
     await settle();
     expect(error(0, 'fixation')).toBe(detail);
     expect(checkbox(0, 'y').checked).toBe(false);
+  });
+
+  it('REQ-SI-094: an entry made while another save is running is saved after it', async () => {
+    await open();
+    await type(0, 'movement', 'amount', '4');
+    await leave(0, 'movement');
+    const first = await sent(url(0, 'movement'));
+
+    // The movement is still being saved when focus leaves the force.
+    await type(0, 'force', 'amount', '25');
+    await leave(0, 'force');
+    http.expectNone(url(0, 'force'));
+    expect(error(0, 'force')).toBe('');
+
+    const moved = setupWith({ movement: { dx_mm: 4, dy_mm: 0, dz_mm: 0 } });
+    first.flush(moved.parts[0]);
+    const second = await sent(url(0, 'force'));
+    expect(second.request.body).toEqual({ fx_n: 25, fy_n: 0, fz_n: 0 });
+    const both = setupWith({
+      movement: { dx_mm: 4, dy_mm: 0, dz_mm: 0 },
+      force: { fx_n: 25, fy_n: 0, fz_n: 0 },
+    });
+    second.flush(both.parts[0]);
+    await settle();
+    for (const read of http.match(URL)) {
+      read.flush(both);
+    }
+    await settle();
+    expect(text(group(0, 'force'))).toContain('25 N in +x');
   });
 
   it('REQ-SI-055: a stored movement or force can be removed', async () => {

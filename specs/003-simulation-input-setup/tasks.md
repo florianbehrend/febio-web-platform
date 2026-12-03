@@ -469,6 +469,8 @@ green CI and one human approval, and is reviewed by the reviewer agent.
     saved when focus leaves their group of fields or on Enter; each has a button to remove
     it. The "axis + distance" form asks for a distance above 0, the axis gives the sign; a
     decimal comma is accepted. A field left empty in the "components" form counts as 0.
+  - T071, T077: an entry made while another change of the setup is still being saved is
+    kept and saved as soon as that change has ended (REQ-SI-094; review of pull request 30).
   - T071: the workspace scrolls the part list to the selected part only when the part was
     picked in the 3D preview. Before, any selection scrolled, and focusing a field of the
     Loads step moved the page under the pointer so that the click was lost.

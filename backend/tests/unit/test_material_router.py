@@ -158,3 +158,15 @@ def test_req_si_045_046_assignment_errors_become_problem_details(
         assert [e["field"] for e in assigned.json()["errors"]] == ["body.material_id"]
     else:
         assert client.delete(url).status_code == 404
+
+
+def test_req_si_036_two_copies_at_the_same_time_give_a_conflict_not_a_500(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The unique index refuses the second of two copies that chose the same name.
+    error = MaterialNameTaken("Another material already has this name.")
+    monkeypatch.setattr(service, "copy_material", _raises(error))
+    response = client.post(f"{URL}/{STEEL_ID}/copy")
+    assert response.status_code == 409
+    assert response.headers["content-type"].startswith(PROBLEM)
+    assert response.json()["detail"] == str(error)

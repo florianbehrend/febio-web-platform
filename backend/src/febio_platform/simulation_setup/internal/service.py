@@ -260,6 +260,12 @@ def assign_material(setup_id: uuid.UUID, part_id: uuid.UUID, material_id: uuid.U
     (REQ-SI-038). Assigning the material the part already came from updates the copy
     (REQ-SI-049). Raises ``SetupNotFound``, ``PartNotFound``, ``MaterialUnknown``.
     """
+    # Read before the setup is locked: the library uses its own session, and a request must
+    # not hold the lock and one connection while it waits for a second connection.
+    try:
+        material = materials.get_material(material_id)
+    except materials.MaterialNotFound:
+        material = None
     with session_scope() as s:
         setup = repo.lock_setup(s, setup_id)
         if setup is None:
@@ -267,10 +273,8 @@ def assign_material(setup_id: uuid.UUID, part_id: uuid.UUID, material_id: uuid.U
         part = repo.get_part(s, setup_id, part_id)
         if part is None:
             raise PartNotFound(str(part_id))
-        try:
-            material = materials.get_material(material_id)
-        except materials.MaterialNotFound:
-            raise MaterialUnknown(str(material_id)) from None
+        if material is None:  # reported after an unknown setup or part
+            raise MaterialUnknown(str(material_id))
         part.material_snapshot = {
             "name": material.name,
             "model": material.model.value,

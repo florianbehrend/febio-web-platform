@@ -1,7 +1,8 @@
 """US2 assigning materials to parts (REQ-SI-038, REQ-SI-039, REQ-SI-045 to REQ-SI-049)."""
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -201,6 +202,47 @@ def test_req_si_045_unknown_setups_and_parts_are_not_found(api: TestClient, setu
         assert api.put(url, json={"material_id": str(STEEL_ID)}).status_code == 404
         assert api.delete(url).status_code == 404
     assert materials_of(api, setup_id) == [None, None, None]
+
+
+def test_req_si_045_an_unknown_setup_or_part_is_reported_before_an_unknown_material(
+    api: TestClient, setup_id: str
+) -> None:
+    part = part_ids(api, setup_id)[0]
+    for url in (material_url(str(uuid.uuid4()), part), material_url(setup_id, str(uuid.uuid4()))):
+        assert api.put(url, json={"material_id": str(uuid.uuid4())}).status_code == 404
+
+
+def test_req_si_045_the_material_is_read_before_the_setup_is_locked(
+    api: TestClient, setup_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One database connection per request: no second session while the setup row is locked."""
+    from febio_platform import materials
+    from febio_platform.core import db
+
+    open_sessions = 0
+    seen: list[int] = []
+    real_scope = db.session_scope
+
+    @contextmanager
+    def counting_scope() -> Iterator[Any]:
+        nonlocal open_sessions
+        open_sessions += 1
+        seen.append(open_sessions)
+        try:
+            with real_scope() as session:
+                yield session
+        finally:
+            open_sessions -= 1
+
+    for module in (
+        "febio_platform.materials.internal.service",
+        "febio_platform.simulation_setup.internal.service",
+    ):
+        monkeypatch.setattr(f"{module}.session_scope", counting_scope)
+    part = part_ids(api, setup_id)[0]
+    seen.clear()
+    assert assign(api, setup_id, part, materials.STEEL_ID).status_code == 200
+    assert seen and max(seen) == 1
 
 
 def test_req_si_018_a_new_geometry_removes_the_assignments(

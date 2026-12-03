@@ -154,6 +154,13 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
           }
         </ng-container>
 
+        @if (changedByHand()) {
+          <p class="note">
+            C10 or the bulk modulus was changed by hand, so the material will not be labelled
+            “estimated from hardness”.
+          </p>
+        }
+
         <p class="message" role="alert">{{ formMessage() }}</p>
       </mat-dialog-content>
       <mat-dialog-actions align="end">
@@ -178,6 +185,13 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
 
     input[type='number']::-webkit-inner-spin-button {
       appearance: none;
+    }
+
+    .note {
+      max-width: 44ch;
+      margin: 0;
+      color: var(--mat-sys-on-surface-variant);
+      font: var(--mat-sys-body-small);
     }
 
     .message {
@@ -205,15 +219,22 @@ export class MaterialDialog {
   protected readonly busy = signal(false);
   protected readonly formMessage = signal('');
 
-  /** The hardness the coefficients in the form were last estimated from. */
-  private estimatedFrom: number | null;
+  /**
+   * The last estimate: a hardness and the coefficients it gave. The material is stored as
+   * "estimated from hardness" only while the form still holds exactly these (REQ-SI-043).
+   */
+  private estimated: { shoreA: number; c10: number; bulk: number } | null = null;
   private estimateCalls = 0;
 
   protected readonly form = this.buildForm();
 
   constructor() {
     const { model, from_hardness: fromHardness, shore_a: shoreA } = this.form.controls;
-    this.estimatedFrom = this.data.material?.estimated_from_shore_a ?? null;
+    const stored = this.form.controls.parameters.getRawValue();
+    if (shoreA.value !== null && stored.c10_mpa !== null && stored.bulk_modulus_mpa !== null) {
+      // A stored hardness belongs to the stored coefficients.
+      this.estimated = { shoreA: shoreA.value, c10: stored.c10_mpa, bulk: stored.bulk_modulus_mpa };
+    }
     this.enableFields();
     const untilClosed = takeUntilDestroyed(this.destroyRef);
     model.valueChanges.pipe(untilClosed).subscribe(() => this.enableFields());
@@ -291,7 +312,7 @@ export class MaterialDialog {
   private async estimate(): Promise<void> {
     const shoreA = this.form.controls.shore_a;
     const hardness = shoreA.value;
-    if (shoreA.disabled || shoreA.invalid || hardness === null || hardness === this.estimatedFrom) {
+    if (shoreA.disabled || shoreA.invalid || hardness === null || this.estimateShown()) {
       return;
     }
     const call = ++this.estimateCalls;
@@ -300,7 +321,7 @@ export class MaterialDialog {
       if (call !== this.estimateCalls || shoreA.value !== hardness) {
         return; // another hardness was entered in the meantime
       }
-      this.estimatedFrom = hardness;
+      this.estimated = { shoreA: hardness, c10: estimate.c10_mpa, bulk: estimate.bulk_modulus_mpa };
       this.form.controls.parameters.patchValue({
         c10_mpa: estimate.c10_mpa,
         bulk_modulus_mpa: estimate.bulk_modulus_mpa,
@@ -314,6 +335,25 @@ export class MaterialDialog {
     this.changes.markForCheck();
   }
 
+  /** The form holds the entered hardness and exactly the coefficients estimated from it. */
+  private estimateShown(): boolean {
+    const { shore_a: shoreA, parameters } = this.form.controls;
+    const estimated = this.estimated;
+    return (
+      shoreA.enabled &&
+      estimated !== null &&
+      shoreA.value === estimated.shoreA &&
+      parameters.controls.c10_mpa.value === estimated.c10 &&
+      parameters.controls.bulk_modulus_mpa.value === estimated.bulk
+    );
+  }
+
+  /** The coefficients of the estimate for the entered hardness were changed by hand. */
+  protected changedByHand(): boolean {
+    const shoreA = this.form.controls.shore_a;
+    return shoreA.enabled && shoreA.value === this.estimated?.shoreA && !this.estimateShown();
+  }
+
   protected async submit(): Promise<void> {
     if (this.busy()) {
       return;
@@ -325,14 +365,14 @@ export class MaterialDialog {
     this.busy.set(true);
     this.formMessage.set('');
     const value = this.form.getRawValue();
-    const fromHardness = this.form.controls.shore_a.enabled;
     const body = {
       name: value.name.trim(),
       model: value.model,
       density_kg_m3: value.density_kg_m3,
       // Disabled controls are left out: only the parameters of the model are sent.
       parameters: this.form.controls.parameters.value,
-      estimated_from_shore_a: fromHardness ? value.shore_a : null,
+      // Not for coefficients the user changed: the label would claim too much (REQ-SI-043).
+      estimated_from_shore_a: this.estimateShown() ? value.shore_a : null,
     } as ApiSchemas['MaterialInput'];
     const material = this.data.material;
     try {

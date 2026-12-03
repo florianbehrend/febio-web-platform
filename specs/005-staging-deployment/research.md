@@ -80,20 +80,20 @@ it does not.
 ## R4. Images: GHCR, private
 
 **Decision**: A workflow builds `febio-backend` and `febio-frontend` for `linux/amd64` with
-`docker/build-push-action` and the GitHub Actions cache, tags them `sha-<commit>` and
-`staging`, and pushes them to GHCR as private packages with the job's `GITHUB_TOKEN`
-(`packages: write`). After a successful deployment,
-`actions/delete-package-versions` keeps the 3 newest versions of each package. The repository
-owner sets the GitHub budget for Packages to USD 0 with "stop usage", so exceeding the 2 GB
-Pro quota blocks pushes instead of charging.
+`docker/build-push-action` and the GitHub Actions cache, tags them `sha-<commit>` and `staging`,
+and pushes them to GHCR as private packages with the job's `GITHUB_TOKEN` (`packages: write`).
+After a successful deployment, `actions/delete-package-versions` keeps the 2 newest versions of
+each package (the running one and the one before, for a manual rollback). The repository owner
+sets the GitHub budget for Packages to USD 0 with "stop usage", so exceeding the 2 GB Pro quota
+blocks pushes instead of charging.
 
 The VM never stores a registry credential: the deploy job pipes its short-lived
 `GITHUB_TOKEN` over SSH into `docker login ghcr.io --password-stdin`, pulls, and runs
 `docker logout ghcr.io`.
 
-**Rationale**: decided in ADR-012; estimated 400 MB per backend version, so 3 versions fit
-2 GB. `docker/*` and `actions/delete-package-versions` are GitHub Actions maintained by
-Docker and GitHub (Apache-2.0 / MIT), used only in CI.
+**Rationale**: decided in ADR-012; estimated 400 MB per backend version, so 2 versions fit
+easily into 2 GB. `docker/*` and `actions/delete-package-versions` are GitHub Actions maintained
+by Docker and GitHub (Apache-2.0 / MIT), used only in CI.
 
 **Alternatives considered**: building on the VM (no registry, but slower deploys on 2 vCPUs
 and no published images for #24); public packages (free, but would publish the source code of

@@ -22,9 +22,15 @@ Frontend container (nginx):
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `API_UPSTREAM` | `http://api:8000` | Where nginx forwards `/api/`. |
+| `NGINX_MAX_BODY_SIZE` | `55m` | Largest request body nginx passes on to `/api/` (`client_max_body_size`). Keep it above `MAX_UPLOAD_BYTES` by the size of the multipart envelope. |
 
-`client_max_body_size` in nginx is set above `MAX_UPLOAD_BYTES` (55 MB), so the backend's
-own limit produces the readable error. The backend does not rely on nginx: it refuses a
+The upload limit lives in three places that change together: `MAX_UPLOAD_BYTES` (backend,
+the authority), `NGINX_MAX_BODY_SIZE` (proxy) and the constant `MAX_UPLOAD_BYTES` in
+`frontend/src/app/core/api/problem.ts` (text of the upload zone, check before sending,
+message for a refusal by the proxy; a build-time value). With the defaults, files between
+50 MB and 55 MB reach the backend, so the backend's
+own limit produces the readable error; a larger file is refused by nginx without a Problem
+body, and the frontend then shows its own sentence stating the limit (REQ-SI-013). The backend does not rely on nginx: it refuses a
 request body above `MAX_UPLOAD_BYTES` + 1 MiB while it arrives (research R4).
 
 ## Compose

@@ -18,6 +18,7 @@ else is in `identity/internal/` and protected by an import-linter `forbidden` co
 | `include_public(app, router)` | function | `app.include_router(router)`; only for routers whose operations are in `PUBLIC_OPERATION_IDS` |
 | `PUBLIC_OPERATION_IDS` | `frozenset[str]` | `{"getHealth", "signIn"}` (REQ-AU-012) |
 | `assert_all_routes_protected(app)` | function | Raises `RuntimeError` naming each `APIRoute` that has neither `require_session` nor a public operation ID. Called at the end of `create_app` (research R6) |
+| `SessionBeforeBodyMiddleware` | pure ASGI middleware | For the given `(method, path pattern)` routes, validates the session cookie before the request body is read; without a valid session the application gets an empty body and answers the usual 401. Used for the geometry upload of spec 003, whose body can be 50 MB (REQ-AU-010). Added in `create_app` |
 | `CrossSiteRequestMiddleware` | pure ASGI middleware | Refuses unsafe cross-site requests with a 403 problem (research R2). Added in `create_app` |
 | `init_password_hashing()` | function | Computes the dummy hash used for timing equality (research R4); called once in the app lifespan |
 

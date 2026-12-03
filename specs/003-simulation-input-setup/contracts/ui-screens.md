@@ -80,7 +80,7 @@ preview canvas has `role="img"` and a label listing the part names.
 |-----------|-----------|
 | 422 from the API | Each `errors[].field` message is shown under the matching form field; unmatched messages go to a form-level error (REQ-SI-092). |
 | 409, 413, 415 | The Problem `detail` is shown at the place of the action (upload zone, form). |
-| Network error or 5xx | A snackbar "Could not save. Try again." The field keeps the user's value and is marked unsaved. |
+| Network error or 5xx | The message "Could not save. Try again." at the place of the action. The field keeps the user's value. |
 | Geometry `processing` | The workspace polls `GET /setups/{id}` once per second; other steps stay disabled; leaving and returning resumes polling. |
 | No setups / no contacts / no user materials | An empty-state text with the primary action. |
 | Setup not found | The app's not-found view. |

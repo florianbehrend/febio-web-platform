@@ -1,0 +1,174 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  min-width: 0;
+}
+
+h1 {
+  margin: 0;
+  font: var(--mat-sys-headline-medium);
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  margin: 0;
+  font: var(--mat-sys-title-medium);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  padding: var(--app-space-1) var(--app-space-3);
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: var(--mat-sys-corner-full);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-label-large);
+  text-decoration: none;
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+  }
+}
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-1);
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  list-style: none;
+  counter-reset: step;
+
+  li {
+    counter-increment: step;
+  }
+
+  a,
+  span {
+    display: block;
+    padding: var(--app-space-2) var(--app-space-3);
+    border-bottom: 2px solid transparent;
+    color: var(--mat-sys-on-surface);
+    font: var(--mat-sys-label-large);
+    text-decoration: none;
+
+    &::before {
+      content: counter(step) '\00a0\00a0';
+      color: var(--mat-sys-on-surface-variant);
+    }
+  }
+
+  a.current {
+    border-bottom-color: var(--mat-sys-primary);
+    color: var(--mat-sys-primary);
+  }
+
+  span {
+    color: var(--mat-sys-on-surface-variant);
+    cursor: not-allowed;
+  }
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  align-items: start;
+  gap: var(--app-space-5);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-5);
+}
+
+.preview {
+  position: sticky;
+  top: calc(var(--app-layout-header-height) + var(--app-space-4));
+  height: min(70vh, 560px);
+}
+
+// Below 960 px the preview moves above the panel (contracts/ui-screens.md).
+@media (width < 960px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .preview {
+    position: relative; // not sticky; still the anchor of the viewer's overlays
+    top: auto;
+    order: -1;
+    height: min(50vh, 360px);
+  }
+}
+
+.parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: var(--app-space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--app-space-1) var(--app-space-3);
+    padding: var(--app-space-2) var(--app-space-3);
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: var(--mat-sys-corner-small);
+    cursor: pointer;
+
+    &[aria-selected='true'] {
+      border-color: var(--mat-sys-primary);
+      background-color: var(--mat-sys-secondary-container);
+      color: var(--mat-sys-on-secondary-container);
+    }
+  }
+}
+
+.part-name {
+  overflow-wrap: anywhere;
+}
+
+.part-size {
+  font: var(--mat-sys-body-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.hint,
+.load-error {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.load-error {
+  color: var(--mat-sys-error);
+}

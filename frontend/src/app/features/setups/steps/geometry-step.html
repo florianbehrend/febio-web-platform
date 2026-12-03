@@ -1,0 +1,92 @@
+<section class="geometry">
+  <h2>Geometry</h2>
+
+  <div
+    class="upload"
+    [class.dragging]="dragging()"
+    (dragover)="dragOver($event)"
+    (dragleave)="dragging.set(false)"
+    (drop)="dropped($event)"
+  >
+    <input
+      #fileInput
+      type="file"
+      class="file-input"
+      aria-label="Geometry file"
+      [accept]="accept"
+      [disabled]="locked()"
+      (change)="chosen()"
+    />
+
+    @if (store.processing()) {
+      <p class="status">
+        <strong>{{ pendingImport()?.original_filename }}</strong> is being processed. This usually
+        takes a few seconds.
+      </p>
+      <mat-progress-bar mode="indeterminate" aria-label="Processing the geometry file" />
+    } @else if (store.saving()) {
+      <p class="status">Sending the file…</p>
+      <mat-progress-bar mode="indeterminate" aria-label="Sending the geometry file" />
+    } @else {
+      <mat-icon class="upload-icon" aria-hidden="true">upload_file</mat-icon>
+      <p class="status">
+        Drop a CAD file here or choose one. STEP (.stp, .step) and IGES (.igs, .iges), up to
+        {{ maxUploadMb }} MB.
+      </p>
+      <button mat-flat-button type="button" (click)="browse()">
+        @if (store.importFailure() !== null) {
+          Upload again
+        } @else if (geometry()) {
+          Replace file
+        } @else {
+          Choose file
+        }
+      </button>
+    }
+
+    <p class="alert" role="alert">{{ alert() }}</p>
+  </div>
+
+  @if (geometry(); as file) {
+    <dl class="file-info">
+      <div>
+        <dt>File</dt>
+        <dd>{{ file.original_filename }}</dd>
+      </div>
+      <div>
+        <dt>Format</dt>
+        <dd>{{ formatLabels[file.format] }}</dd>
+      </div>
+      <div>
+        <dt>Uploaded</dt>
+        <dd>
+          <time [attr.datetime]="file.uploaded_at">{{ file.uploaded_at | date: 'medium' }}</time>
+        </dd>
+      </div>
+    </dl>
+
+    <h3>Part names</h3>
+    <p class="hint">Give each part a name you will recognise in the next steps.</p>
+    <ul class="parts">
+      @for (part of store.parts(); track part.part_id) {
+        <li [class.selected]="part.part_id === store.selectedPartId()">
+          <input
+            #nameInput
+            class="name"
+            data-part-name
+            maxlength="100"
+            autocomplete="off"
+            spellcheck="false"
+            [value]="part.name"
+            [attr.aria-label]="'Name of part ' + part.name"
+            [attr.aria-invalid]="nameErrors()[part.part_id] ? 'true' : null"
+            (focus)="store.select(part.part_id)"
+            (keydown.enter)="rename(part, nameInput)"
+            (blur)="rename(part, nameInput)"
+          />
+          <span class="field-error" role="alert">{{ nameErrors()[part.part_id] }}</span>
+        </li>
+      }
+    </ul>
+  }
+</section>

@@ -59,6 +59,10 @@
             <app-geometry-step />
           } @else if (step() === 'materials') {
             <app-materials-step />
+          } @else if (step() === 'loads') {
+            <app-loads-step />
+          } @else if (step() === 'interactions') {
+            <app-interactions-step />
           } @else {
             <app-step-placeholder [title]="stepLabel()" />
           }
@@ -76,7 +80,12 @@
                     (click)="store.select(part.part_id)"
                     (keydown)="rowKey($event, index)"
                   >
-                    <span class="part-name">{{ part.name }}</span>
+                    <span class="part-name">
+                      {{ part.name }}
+                      @if (part.held_stiff) {
+                        <app-held-stiff-chip [focusable]="false" />
+                      }
+                    </span>
                     <span class="part-size">
                       {{ part.dimensions_mm.x | number: '1.0-2' }} ×
                       {{ part.dimensions_mm.y | number: '1.0-2' }} ×

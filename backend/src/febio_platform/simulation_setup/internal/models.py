@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     Float,
@@ -85,4 +86,89 @@ class SetupPart(Base):
         CheckConstraint("char_length(name) BETWEEN 1 AND 100", name="ck_setup_part_name_length"),
         CheckConstraint("max_mesh_size_mm > 0", name="ck_setup_part_mesh_size_positive"),
         Index("uq_setup_part_name", "setup_id", text("lower(name)"), unique=True),
+    )
+
+
+def _part_key(constraint_name: str) -> Mapped[uuid.UUID]:
+    """Primary key that is also the part: at most one row per part (REQ-SI-059)."""
+    return mapped_column(
+        Uuid,
+        ForeignKey("setup_part.id", ondelete="CASCADE", name=constraint_name),
+        primary_key=True,
+    )
+
+
+class Fixation(Base):
+    """Directions in which a part cannot move (REQ-SI-050)."""
+
+    __tablename__ = "fixation"
+
+    part_id: Mapped[uuid.UUID] = _part_key("fk_fixation_part")
+    fix_x: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    fix_y: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    fix_z: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+    __table_args__ = (CheckConstraint("fix_x OR fix_y OR fix_z", name="ck_fixation_any_direction"),)
+
+
+class PrescribedMovement(Base):
+    """Translation of a whole part in mm (REQ-SI-051)."""
+
+    __tablename__ = "prescribed_movement"
+
+    part_id: Mapped[uuid.UUID] = _part_key("fk_prescribed_movement_part")
+    dx_mm: Mapped[float] = mapped_column(Float, nullable=False)
+    dy_mm: Mapped[float] = mapped_column(Float, nullable=False)
+    dz_mm: Mapped[float] = mapped_column(Float, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint(
+            "dx_mm <> 0 OR dy_mm <> 0 OR dz_mm <> 0", name="ck_prescribed_movement_not_zero"
+        ),
+    )
+
+
+class Force(Base):
+    """Force on a part in N (REQ-SI-052)."""
+
+    __tablename__ = "force"
+
+    part_id: Mapped[uuid.UUID] = _part_key("fk_force_part")
+    fx_n: Mapped[float] = mapped_column(Float, nullable=False)
+    fy_n: Mapped[float] = mapped_column(Float, nullable=False)
+    fz_n: Mapped[float] = mapped_column(Float, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("fx_n <> 0 OR fy_n <> 0 OR fz_n <> 0", name="ck_force_not_zero"),
+    )
+
+
+class Contact(Base):
+    """A contact between two parts of a setup, stored smaller part ID first (REQ-SI-060)."""
+
+    __tablename__ = "contact"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    setup_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("setup.id", ondelete="CASCADE", name="fk_contact_setup"), nullable=False
+    )
+    part_a_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("setup_part.id", ondelete="CASCADE", name="fk_contact_part_a"),
+        nullable=False,
+    )
+    part_b_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("setup_part.id", ondelete="CASCADE", name="fk_contact_part_b"),
+        nullable=False,
+    )
+    friction_coefficient: Mapped[float] = mapped_column(Float, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("part_a_id <> part_b_id", name="ck_contact_two_parts"),
+        # With the order fixed, the unique constraint covers a pair in either order.
+        CheckConstraint("part_a_id < part_b_id", name="ck_contact_part_order"),
+        CheckConstraint("friction_coefficient >= 0", name="ck_contact_friction_not_negative"),
+        UniqueConstraint("setup_id", "part_a_id", "part_b_id", name="uq_contact_pair"),
+        Index("ix_contact_part_b_id", "part_b_id"),
     )

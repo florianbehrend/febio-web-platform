@@ -6,7 +6,14 @@ from datetime import UTC, datetime
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from febio_platform.simulation_setup.internal.models import Setup, SetupPart
+from febio_platform.simulation_setup.internal.models import (
+    Contact,
+    Fixation,
+    Force,
+    PrescribedMovement,
+    Setup,
+    SetupPart,
+)
 
 
 def lock_setup(session: Session, setup_id: uuid.UUID) -> Setup | None:
@@ -73,3 +80,43 @@ def part_name_taken(
 
 def delete_parts(session: Session, setup_id: uuid.UUID) -> None:
     session.execute(delete(SetupPart).where(SetupPart.setup_id == setup_id))
+
+
+def loads_by_part[Load: (Fixation, PrescribedMovement, Force)](
+    session: Session, model: type[Load], setup_id: uuid.UUID
+) -> dict[uuid.UUID, Load]:
+    """All rows of one kind of load for the parts of a setup, by part ID."""
+    rows = session.scalars(
+        select(model)
+        .join(SetupPart, SetupPart.id == model.part_id)
+        .where(SetupPart.setup_id == setup_id)
+    )
+    return {row.part_id: row for row in rows}
+
+
+def delete_load(
+    session: Session, model: type[Fixation | PrescribedMovement | Force], part_id: uuid.UUID
+) -> None:
+    session.execute(delete(model).where(model.part_id == part_id))
+
+
+def list_contacts(session: Session, setup_id: uuid.UUID) -> list[Contact]:
+    return list(session.scalars(select(Contact).where(Contact.setup_id == setup_id)))
+
+
+def get_contact(session: Session, setup_id: uuid.UUID, contact_id: uuid.UUID) -> Contact | None:
+    return session.scalars(
+        select(Contact).where(Contact.id == contact_id, Contact.setup_id == setup_id)
+    ).first()
+
+
+def contact_of_pair(
+    session: Session, setup_id: uuid.UUID, part_a_id: uuid.UUID, part_b_id: uuid.UUID
+) -> Contact | None:
+    return session.scalars(
+        select(Contact).where(
+            Contact.setup_id == setup_id,
+            Contact.part_a_id == part_a_id,
+            Contact.part_b_id == part_b_id,
+        )
+    ).first()

@@ -6,6 +6,7 @@ import { FormErrors, isNotFound, toFormErrors } from '../../core/api/problem';
 
 export type SetupDetail = ApiSchemas['SetupDetail'];
 export type Part = ApiSchemas['PartView'];
+export type Contact = ApiSchemas['ContactView'];
 export type LoadState = 'loading' | 'loaded' | 'not-found' | 'error';
 
 /** How often the setup is read again while its geometry is being processed (REQ-SI-014). */
@@ -32,6 +33,7 @@ export class SetupStore {
   readonly selectedPartId = this.selected.asReadonly();
   readonly saving = computed(() => this.pending() > 0);
   readonly parts = computed(() => this.detail()?.parts ?? []);
+  readonly contacts = computed(() => this.detail()?.contacts ?? []);
   /** Inputs that refer to parts are offered only while there is a geometry (REQ-SI-027). */
   readonly partsEnabled = computed(() => this.detail()?.geometry != null);
   readonly processing = computed(() => this.detail()?.geometry_import?.status === 'processing');
@@ -102,6 +104,59 @@ export class SetupStore {
 
   removeMaterial(partId: string): Promise<FormErrors | null> {
     return this.changePart(this.api.removePartMaterial(this.id(), partId));
+  }
+
+  /** Fix the part in the given directions; replaces an earlier fixation (REQ-SI-050). */
+  setFixation(partId: string, fixation: ApiSchemas['Fixation']): Promise<FormErrors | null> {
+    return this.changePart(this.api.setPartFixation(this.id(), partId, fixation));
+  }
+
+  removeFixation(partId: string): Promise<FormErrors | null> {
+    return this.changePart(this.api.removePartFixation(this.id(), partId));
+  }
+
+  setMovement(partId: string, movement: ApiSchemas['Movement']): Promise<FormErrors | null> {
+    return this.changePart(this.api.setPartMovement(this.id(), partId, movement));
+  }
+
+  removeMovement(partId: string): Promise<FormErrors | null> {
+    return this.changePart(this.api.removePartMovement(this.id(), partId));
+  }
+
+  setForce(partId: string, force: ApiSchemas['Force']): Promise<FormErrors | null> {
+    return this.changePart(this.api.setPartForce(this.id(), partId, force));
+  }
+
+  removeForce(partId: string): Promise<FormErrors | null> {
+    return this.changePart(this.api.removePartForce(this.id(), partId));
+  }
+
+  createContact(input: ApiSchemas['ContactInput']): Promise<FormErrors | null> {
+    return this.change(this.api.createContact(this.id(), input), (created) =>
+      this.changeContacts((contacts) => [...contacts, created]),
+    );
+  }
+
+  updateContact(contactId: string, frictionCoefficient: number): Promise<FormErrors | null> {
+    return this.change(
+      this.api.updateContact(this.id(), contactId, frictionCoefficient),
+      (changed) =>
+        this.changeContacts((contacts) =>
+          contacts.map((c) => (c.contact_id === changed.contact_id ? changed : c)),
+        ),
+    );
+  }
+
+  deleteContact(contactId: string): Promise<FormErrors | null> {
+    return this.change(this.api.deleteContact(this.id(), contactId), () =>
+      this.changeContacts((contacts) => contacts.filter((c) => c.contact_id !== contactId)),
+    );
+  }
+
+  /** Show the changed contacts at once, then read the setup again: its readiness may differ. */
+  private changeContacts(apply: (contacts: Contact[]) => Contact[]): void {
+    this.detail.update((setup) => setup && { ...setup, contacts: apply(setup.contacts ?? []) });
+    this.refresh();
   }
 
   /** Show the changed part at once, then read the setup again: its readiness may differ. */

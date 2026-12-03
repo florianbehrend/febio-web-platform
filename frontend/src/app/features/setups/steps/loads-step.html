@@ -1,0 +1,70 @@
+<section class="loads">
+  <h2>Loads</h2>
+  <p class="intro">
+    Say for each part what holds it in place, how far it is moved and what force acts on it. A part
+    can be fixed in some directions and moved in the others.
+  </p>
+
+  @for (part of store.parts(); track part.part_id) {
+    <article class="part" data-part [class.selected]="part.part_id === store.selectedPartId()">
+      <h3>
+        {{ part.name }}
+        @if (part.held_stiff) {
+          <app-held-stiff-chip />
+        }
+      </h3>
+
+      <div class="group" data-load="fixation">
+        <fieldset (focusin)="store.select(part.part_id)">
+          <legend>
+            Fixed directions <span class="visually-hidden">of {{ part.name }}</span>
+          </legend>
+          <div class="checks">
+            @for (direction of directions; track direction) {
+              <mat-checkbox
+                [name]="'fix-' + direction"
+                [checked]="part.fixation?.[direction] ?? false"
+                [disabled]="store.saving()"
+                disabledInteractive
+                (change)="fix(part, direction, $event)"
+                >{{ direction }}</mat-checkbox
+              >
+            }
+          </div>
+          <p class="stored">{{ fixedIn(part) }}</p>
+        </fieldset>
+        <p class="error" role="alert">{{ error(part, 'fixation') }}</p>
+      </div>
+
+      <app-vector-input
+        class="group"
+        data-load="movement"
+        label="Movement"
+        unit="mm"
+        amountLabel="Distance"
+        [context]="part.name"
+        [value]="movement(part)"
+        [error]="error(part, 'movement')"
+        [busy]="store.saving()"
+        (focusin)="store.select(part.part_id)"
+        (save)="setMovement(part, $event)"
+        (remove)="removeMovement(part)"
+      />
+
+      <app-vector-input
+        class="group"
+        data-load="force"
+        label="Force"
+        unit="N"
+        amountLabel="Size"
+        [context]="part.name"
+        [value]="force(part)"
+        [error]="error(part, 'force')"
+        [busy]="store.saving()"
+        (focusin)="store.select(part.part_id)"
+        (save)="setForce(part, $event)"
+        (remove)="removeForce(part)"
+      />
+    </article>
+  }
+</section>

@@ -76,6 +76,10 @@ test.describe('US1: upload a geometry and name its parts', () => {
   test('REQ-SI-024 to 026: the preview shows the model, the selection and the axes', async ({
     page,
   }) => {
+    // The model may take up to 20 s to load and the click loop up to 7 × 2 s when every point
+    // misses; with three times the default timeout a miss ends at `expect(picked)`, not in a
+    // timeout (#28).
+    test.slow();
     await stubSetupApi(page, {
       exists: true,
       name: 'O-ring seal',

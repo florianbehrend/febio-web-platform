@@ -219,6 +219,8 @@ test.describe('US1: upload a geometry and name its parts', () => {
 
     await fileInput(page).setInputFiles({ ...STEP_FILE, name: 'second.step' });
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    // The dialog leaves with an animation; the next one must not open beside it.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(api.state.uploads).toEqual([]);
 
     await fileInput(page).setInputFiles({ ...STEP_FILE, name: 'second.step' });

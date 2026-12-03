@@ -35,7 +35,7 @@ jobs:
       issues: write # labels on pull requests are issue labels; needed to remove claude-review
       id-token: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 

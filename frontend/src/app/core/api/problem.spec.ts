@@ -1,5 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { SAVE_FAILED_MESSAGE, isNotFound, toFormErrors } from './problem';
+import {
+  MAX_UPLOAD_BYTES,
+  SAVE_FAILED_MESSAGE,
+  UPLOAD_TOO_LARGE_MESSAGE,
+  isNotFound,
+  toFormErrors,
+} from './problem';
 
 function problem(status: number, body: object): HttpErrorResponse {
   return new HttpErrorResponse({ status, error: { type: 'about:blank', status, ...body } });
@@ -70,5 +76,26 @@ describe('toFormErrors (REQ-SI-092)', () => {
     expect(isNotFound(problem(404, {}))).toBe(true);
     expect(isNotFound(problem(409, {}))).toBe(false);
     expect(isNotFound(new Error('boom'))).toBe(false);
+  });
+});
+
+describe('upload size limit (REQ-SI-013)', () => {
+  it('a 413 without a Problem body (the proxy refused the file) states the limit', () => {
+    const fromProxy = new HttpErrorResponse({
+      status: 413,
+      statusText: 'Request Entity Too Large',
+      error: '<html><body><h1>413 Request Entity Too Large</h1></body></html>',
+    });
+    expect(toFormErrors(fromProxy)).toEqual({
+      fieldErrors: {},
+      formError: 'The file is larger than the limit of 50 MB.',
+    });
+    expect(UPLOAD_TOO_LARGE_MESSAGE).toBe('The file is larger than the limit of 50 MB.');
+    expect(MAX_UPLOAD_BYTES).toBe(50 * 1024 * 1024);
+  });
+
+  it('a 413 with a Problem detail keeps the server sentence', () => {
+    const fromApi = new HttpErrorResponse({ status: 413, error: { detail: 'Too large: 50 MB.' } });
+    expect(toFormErrors(fromApi).formError).toBe('Too large: 50 MB.');
   });
 });

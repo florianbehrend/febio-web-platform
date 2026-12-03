@@ -3,6 +3,14 @@ import { HttpErrorResponse } from '@angular/common/http';
 /** Shown when a request fails for a reason the user cannot act on (contracts/ui-screens.md). */
 export const SAVE_FAILED_MESSAGE = 'Could not save. Try again.';
 
+/**
+ * Largest geometry file the platform accepts (REQ-SI-013). The same value as the backend's
+ * `MAX_UPLOAD_BYTES` default; the three limits (this one, `MAX_UPLOAD_BYTES` and the proxy's
+ * `NGINX_MAX_BODY_SIZE`) change together (spec 003 contracts/configuration-and-logs.md).
+ */
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+export const UPLOAD_TOO_LARGE_MESSAGE = `The file is larger than the limit of ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB.`;
+
 /** An API error, split into messages for single form fields and one for the whole form. */
 export interface FormErrors {
   /** Message per field, keyed by the field path without `body.` (`name`, `parameters.c10_mpa`). */
@@ -30,8 +38,9 @@ function fieldPath(field: string): string {
  * Turns a failed API call into messages for a form (REQ-SI-092).
  *
  * 422: each `errors[].field` message goes to its field; messages without a field go to the
- * form. Other 4xx: the Problem `detail` is shown at the place of the action. Network errors
- * and 5xx: one general sentence.
+ * form. Other 4xx: the Problem `detail` is shown at the place of the action. A 413 without
+ * a Problem body comes from the proxy in front of the API and gets the sentence stating the
+ * limit (REQ-SI-013). Network errors and 5xx: one general sentence.
  */
 export function toFormErrors(error: unknown): FormErrors {
   const failed: FormErrors = { fieldErrors: {}, formError: SAVE_FAILED_MESSAGE };
@@ -54,7 +63,10 @@ export function toFormErrors(error: unknown): FormErrors {
     }
     return { fieldErrors, formError: unmatched.length > 0 ? unmatched.join(' ') : null };
   }
-  return detail ? { fieldErrors: {}, formError: detail } : failed;
+  if (detail) {
+    return { fieldErrors: {}, formError: detail };
+  }
+  return error.status === 413 ? { fieldErrors: {}, formError: UPLOAD_TOO_LARGE_MESSAGE } : failed;
 }
 
 /** True for a 404 answer: the thing the user opened does not exist (any more). */

@@ -130,6 +130,30 @@ describe('GeometryStep', () => {
     expect(fileInput().disabled).toBe(false);
   });
 
+  it('REQ-SI-013: a file above the limit is not sent; the message states the limit', async () => {
+    await open(readySetup()); // with a geometry: no replacement question for a file that cannot be sent
+    const file = new File(['x'], 'huge.step');
+    Object.defineProperty(file, 'size', { value: 50 * 1024 * 1024 + 1 });
+    Object.defineProperty(fileInput(), 'files', { value: [file], configurable: true });
+    fileInput().dispatchEvent(new Event('change'));
+    await settle();
+    http.expectNone(() => true);
+    expect(document.querySelector('mat-dialog-container')).toBeNull();
+    expect(el.querySelector('.upload [role="alert"]')?.textContent).toContain(
+      'The file is larger than the limit of 50 MB.',
+    );
+  });
+
+  it('REQ-SI-013: a file of exactly the limit is sent', async () => {
+    await open();
+    const file = new File(['x'], 'limit.step');
+    Object.defineProperty(file, 'size', { value: 50 * 1024 * 1024 });
+    Object.defineProperty(fileInput(), 'files', { value: [file], configurable: true });
+    fileInput().dispatchEvent(new Event('change'));
+    await settle();
+    (await sent(`${URL}/geometry`)).flush(processingSetup());
+  });
+
   it('REQ-SI-016: a failed import shows the reason and offers to upload again', async () => {
     await open(
       emptySetup({ geometry_import: pendingImport('failed', 'The file contains no solid parts.') }),

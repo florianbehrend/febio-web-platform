@@ -13,6 +13,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { firstValueFrom } from 'rxjs';
+import { MAX_UPLOAD_BYTES, UPLOAD_TOO_LARGE_MESSAGE } from '../../../core/api/problem';
 import { ConfirmDialog, ConfirmDialogData } from '../dialogs/confirm-dialog';
 import { Part, SetupStore } from '../setup.store';
 
@@ -39,6 +40,7 @@ export class GeometryStep {
 
   protected readonly accept = ACCEPTED_EXTENSIONS;
   protected readonly formatLabels = FORMAT_LABELS;
+  protected readonly maxUploadMb = MAX_UPLOAD_BYTES / (1024 * 1024);
   protected readonly dragging = signal(false);
   /** Why the last upload was refused; shown in the upload zone (REQ-SI-011 to REQ-SI-013). */
   protected readonly uploadError = signal('');
@@ -81,6 +83,11 @@ export class GeometryStep {
   }
 
   private async upload(file: File): Promise<void> {
+    if (file.size > MAX_UPLOAD_BYTES) {
+      // The server would refuse it too; do not send it first (REQ-SI-013).
+      this.uploadError.set(UPLOAD_TOO_LARGE_MESSAGE);
+      return;
+    }
     const replace = this.geometry() !== null;
     if (replace && !(await this.confirmReplace())) {
       return;

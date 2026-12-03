@@ -30,7 +30,8 @@
     } @else {
       <mat-icon class="upload-icon" aria-hidden="true">upload_file</mat-icon>
       <p class="status">
-        Drop a CAD file here or choose one. STEP (.stp, .step) and IGES (.igs, .iges), up to 50 MB.
+        Drop a CAD file here or choose one. STEP (.stp, .step) and IGES (.igs, .iges), up to
+        {{ maxUploadMb }} MB.
       </p>
       <button mat-flat-button type="button" (click)="browse()">
         @if (store.importFailure() !== null) {

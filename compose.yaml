@@ -11,6 +11,10 @@ x-backend: &backend
   build: ./backend
   env_file: .env
   environment: *backend-environment
+  # Uploaded geometry files and previews; api and worker must see the same directory
+  # (spec 003, research R6).
+  volumes:
+    - filedata:/data
   restart: unless-stopped
 
 # A fixed subnet, so that the frontend proxy has a known address that the API can trust
@@ -120,3 +124,4 @@ services:
 
 volumes:
   pgdata:
+  filedata:

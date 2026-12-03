@@ -1,5 +1,7 @@
 """US6 configuration from environment variables (REQ-BF-062, REQ-BF-063)."""
 
+from pathlib import Path
+
 import pytest
 
 from febio_platform.core.config import Settings, load_settings_or_exit
@@ -83,3 +85,46 @@ def test_req_bf_047_default_runtime_cannot_exceed_limit(
     with pytest.raises(SystemExit):
         load_settings_or_exit()
     assert "JOB_MAX_RUNTIME_LIMIT_SECONDS" in capsys.readouterr().err
+
+
+def test_req_si_013_029_geometry_defaults() -> None:
+    settings = Settings()  # type: ignore[call-arg]
+    assert settings.storage_dir == Path("/data")
+    assert settings.max_upload_bytes == 52_428_800
+    assert settings.geometry_import_max_runtime_seconds == 300
+    assert settings.geometry_import_max_wait_seconds == 600
+
+
+def test_req_si_013_029_geometry_settings_come_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("STORAGE_DIR", str(tmp_path))
+    monkeypatch.setenv("MAX_UPLOAD_BYTES", "1024")
+    monkeypatch.setenv("GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS", "60")
+    monkeypatch.setenv("GEOMETRY_IMPORT_MAX_WAIT_SECONDS", "120")
+    settings = Settings()  # type: ignore[call-arg]
+    assert settings.storage_dir == tmp_path
+    assert settings.max_upload_bytes == 1024
+    assert settings.geometry_import_max_runtime_seconds == 60
+    assert settings.geometry_import_max_wait_seconds == 120
+
+
+def test_req_si_029_import_runtime_cannot_exceed_the_job_limit(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("JOB_MAX_RUNTIME_LIMIT_SECONDS", "600")
+    monkeypatch.setenv("GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS", "601")
+    monkeypatch.setenv("GEOMETRY_IMPORT_MAX_WAIT_SECONDS", "900")
+    with pytest.raises(SystemExit):
+        load_settings_or_exit()
+    assert "GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("wait", ["300", "299"])
+def test_req_si_029_import_wait_must_exceed_the_import_runtime(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], wait: str
+) -> None:
+    monkeypatch.setenv("GEOMETRY_IMPORT_MAX_WAIT_SECONDS", wait)
+    with pytest.raises(SystemExit):
+        load_settings_or_exit()
+    assert "GEOMETRY_IMPORT_MAX_WAIT_SECONDS" in capsys.readouterr().err

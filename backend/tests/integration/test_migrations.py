@@ -17,7 +17,7 @@ BROKEN_REVISION = '''"""broken on purpose"""
 from alembic import op
 
 revision = "9999"
-down_revision = "0001"
+down_revision = "0004"
 branch_labels = None
 depends_on = None
 
@@ -35,13 +35,14 @@ def test_req_bf_021_022_upgrade_creates_job_table_and_round_trips(
     migrated_database: None,
 ) -> None:
     cfg = alembic_config()
-    assert "job" in inspect(get_engine()).get_table_names()
+    tables = {"job", "geometry", "geometry_body", "setup", "setup_part"}
+    assert tables <= set(inspect(get_engine()).get_table_names())
     command.downgrade(cfg, "base")
     get_engine().dispose()
-    assert "job" not in inspect(get_engine()).get_table_names()
+    assert not tables & set(inspect(get_engine()).get_table_names())
     command.upgrade(cfg, "head")
     get_engine().dispose()
-    assert "job" in inspect(get_engine()).get_table_names()
+    assert tables <= set(inspect(get_engine()).get_table_names())
 
 
 def test_req_bf_023_failed_migration_logs_and_exits(
@@ -58,5 +59,5 @@ def test_req_bf_023_failed_migration_logs_and_exits(
     assert exc.value.code != 0
     assert any(e.get("event") == "migration_failed" for e in log_capture)
 
-    # The broken revision rolled back; the database is still usable at 0001.
+    # The broken revision rolled back; the database is still usable at the last good revision.
     assert "job" in inspect(get_engine()).get_table_names()

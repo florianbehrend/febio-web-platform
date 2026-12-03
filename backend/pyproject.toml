@@ -14,6 +14,8 @@ dependencies = [
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
     "structlog>=24.4",
+    "cadquery-ocp>=8.0",
+    "python-multipart>=0.0.18",
 ]
 
 [dependency-groups]
@@ -80,6 +82,10 @@ module = ["celery", "celery.*", "kombu", "kombu.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
+module = ["OCP", "OCP.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
 module = ["febio_platform.jobs.internal.tasks", "febio_platform.app.worker"]
 disallow_untyped_decorators = false
 
@@ -109,13 +115,17 @@ skip_covered = true
 # ---------------------------------------------------------------------------
 [tool.importlinter]
 root_package = "febio_platform"
+# Needed by the contract that keeps the CAD kernel (OCP) inside the geometry module.
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Layers: app -> feature modules -> identity -> core"
 type = "layers"
 layers = [
     "febio_platform.app",
-    "febio_platform.jobs : febio_platform.solver_adapter : febio_platform.projects : febio_platform.geometry : febio_platform.simulation_setup : febio_platform.results",
+    # simulation_setup uses geometry, materials and jobs (spec 003, contracts/module-interfaces.md).
+    "febio_platform.simulation_setup : febio_platform.results : febio_platform.projects",
+    "febio_platform.jobs : febio_platform.solver_adapter : febio_platform.geometry : febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
 ]
@@ -130,6 +140,7 @@ source_modules = [
     "febio_platform.geometry",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
     "febio_platform.app",
@@ -146,6 +157,7 @@ source_modules = [
     "febio_platform.geometry",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
     "febio_platform.app",
@@ -162,6 +174,7 @@ source_modules = [
     "febio_platform.geometry",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
     "febio_platform.app",
@@ -178,6 +191,7 @@ source_modules = [
     "febio_platform.projects",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
     "febio_platform.app",
@@ -194,6 +208,7 @@ source_modules = [
     "febio_platform.projects",
     "febio_platform.geometry",
     "febio_platform.results",
+    "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
     "febio_platform.app",
@@ -210,11 +225,29 @@ source_modules = [
     "febio_platform.projects",
     "febio_platform.geometry",
     "febio_platform.simulation_setup",
+    "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
     "febio_platform.app",
 ]
 forbidden_modules = ["febio_platform.results.internal"]
+
+[[tool.importlinter.contracts]]
+name = "materials.internal is private to materials"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "febio_platform.jobs",
+    "febio_platform.solver_adapter",
+    "febio_platform.projects",
+    "febio_platform.geometry",
+    "febio_platform.simulation_setup",
+    "febio_platform.results",
+    "febio_platform.identity",
+    "febio_platform.core",
+    "febio_platform.app",
+]
+forbidden_modules = ["febio_platform.materials.internal"]
 
 [[tool.importlinter.contracts]]
 name = "identity.internal is private to identity"
@@ -227,7 +260,36 @@ source_modules = [
     "febio_platform.geometry",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.materials",
     "febio_platform.core",
     "febio_platform.app",
 ]
 forbidden_modules = ["febio_platform.identity.internal"]
+
+# The CAD kernel is imported only in geometry/internal/cad_kernel.py (ADR-007). Other files
+# of the geometry module reach it through that file, which is an indirect import.
+[[tool.importlinter.contracts]]
+name = "OCP is used only by geometry.internal.cad_kernel"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "febio_platform.jobs",
+    "febio_platform.solver_adapter",
+    "febio_platform.projects",
+    "febio_platform.simulation_setup",
+    "febio_platform.results",
+    "febio_platform.materials",
+    "febio_platform.identity",
+    "febio_platform.core",
+    "febio_platform.app",
+    "febio_platform.geometry.schemas",
+    "febio_platform.geometry.router",
+    "febio_platform.geometry.internal.errors",
+    "febio_platform.geometry.internal.validation",
+    "febio_platform.geometry.internal.storage",
+    "febio_platform.geometry.internal.glb",
+    "febio_platform.geometry.internal.models",
+    "febio_platform.geometry.internal.repository",
+    "febio_platform.geometry.internal.service",
+]
+forbidden_modules = ["OCP"]

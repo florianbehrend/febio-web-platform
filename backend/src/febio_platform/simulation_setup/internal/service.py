@@ -526,7 +526,8 @@ def create_contact(setup_id: uuid.UUID, data: ContactInput) -> ContactView:
         try:
             s.flush()
         except IntegrityError as exc:  # the unique constraint is the last word
-            if "uq_contact_pair" in str(exc.orig):
+            diag = getattr(exc.orig, "diag", None)
+            if getattr(diag, "constraint_name", None) == "uq_contact_pair":
                 raise ContactExists(CONTACT_EXISTS_MESSAGE) from None
             raise
         repo.touch(setup)

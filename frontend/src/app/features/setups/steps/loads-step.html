@@ -24,6 +24,7 @@
               <mat-checkbox
                 [name]="'fix-' + direction"
                 [checked]="part.fixation?.[direction] ?? false"
+                [aria-describedby]="'fixation-error-' + part.part_id"
                 [disabled]="store.saving()"
                 disabledInteractive
                 (change)="fix(part, direction, $event)"
@@ -33,7 +34,9 @@
           </div>
           <p class="stored">{{ fixedIn(part) }}</p>
         </fieldset>
-        <p class="error" role="alert">{{ error(part, 'fixation') }}</p>
+        <p class="error" role="alert" [id]="'fixation-error-' + part.part_id">
+          {{ error(part, 'fixation') }}
+        </p>
       </div>
 
       <app-vector-input

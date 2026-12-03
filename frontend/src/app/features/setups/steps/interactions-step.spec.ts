@@ -70,6 +70,14 @@ describe('InteractionsStep', () => {
     return (node?.textContent ?? '').replace(/\s+/g, ' ').trim();
   }
 
+  /** The text of the elements that describe a control. */
+  function described(node: Element): string {
+    return (node.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => text(document.getElementById(id)))
+      .join(' ');
+  }
+
   function button(label: string, root: ParentNode = el): HTMLButtonElement | undefined {
     return [...root.querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
@@ -282,6 +290,63 @@ describe('InteractionsStep', () => {
     }
     await settle();
     expect(control('friction', rows()[1]).value).toBe('0.02');
+  });
+
+  it('REQ-SI-094: an unchanged row left during a save does not hold back a changed one', async () => {
+    const first = contact(1, HOUSING, RING, 0.05);
+    const second = contact(2, SEATING, RING, 0.05);
+    const third = contact(3, HOUSING, SEATING, 0.05);
+    await open(first, second, third);
+    await set('friction', '0.01', rows()[0]);
+    control('friction', rows()[0]).dispatchEvent(new Event('blur'));
+    const running = await sent(`${CONTACTS_URL}/${first.contact_id}`);
+
+    // While that save runs: focus passes through an unchanged row, then a row is changed.
+    control('friction', rows()[2]).dispatchEvent(new Event('blur'));
+    await set('friction', '0.02', rows()[1]);
+    control('friction', rows()[1]).dispatchEvent(new Event('blur'));
+
+    running.flush({ ...first, friction_coefficient: 0.01 });
+    const changed = await sent(`${CONTACTS_URL}/${second.contact_id}`);
+    expect(changed.request.body).toEqual({ friction_coefficient: 0.02 });
+    const after = [
+      { ...first, friction_coefficient: 0.01 },
+      { ...second, friction_coefficient: 0.02 },
+      third,
+    ];
+    changed.flush(after[1]);
+    await settle();
+    for (const read of http.match(URL)) {
+      read.flush(readySetup({ contacts: after }));
+    }
+    await settle();
+    http.expectNone(`${CONTACTS_URL}/${third.contact_id}`);
+  });
+
+  it('REQ-SI-060: with fewer than two parts the empty state says why nothing can be added', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(readySetup({ parts: PARTS.slice(0, 1) }));
+    fixture = TestBed.createComponent(InteractionsStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(button('Add contact')?.disabled).toBe(true);
+    expect(text(el)).toContain('A contact needs two parts.');
+  });
+
+  it('REQ-SI-095: an error is the description of the fields it is about', async () => {
+    await open(contact(1, HOUSING, RING, 0.05));
+    const row = rows()[0];
+    await set('friction', '-1', row);
+    control('friction', row).dispatchEvent(new Event('blur'));
+    await settle();
+    expect(described(control('friction', row))).toContain('Enter a number of 0 or more');
+
+    button('Add contact')?.click();
+    await settle();
+    await submit();
+    for (const name of ['part_a_id', 'part_b_id', 'friction_coefficient']) {
+      expect(described(control(name))).toContain('Choose two parts');
+    }
   });
 
   it('REQ-SI-063: a contact can be deleted', async () => {

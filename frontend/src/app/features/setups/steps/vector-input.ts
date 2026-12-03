@@ -33,6 +33,8 @@ interface Fields {
   z: string;
 }
 
+let nextErrorId = 0;
+
 const COMPONENTS: Component3[] = ['x', 'y', 'z'];
 const AXES: { value: Axis; label: string }[] = [
   { value: '+x', label: '+x' },
@@ -121,6 +123,7 @@ export class VectorInput {
   readonly save = output<Vector>();
   readonly remove = output<void>();
 
+  protected readonly errorId = `vector-error-${nextErrorId++}`;
   protected readonly axes = AXES;
   protected readonly components = COMPONENTS;
   protected readonly stored = computed(() => this.value(), { equal: sameVector });

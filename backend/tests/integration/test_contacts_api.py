@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from febio_platform.core.db import session_scope
 from febio_platform.simulation_setup.internal.models import Contact
@@ -211,3 +212,19 @@ def test_req_si_063_changes_are_logged(
         ("contact_updated", setup_id, contact_id),
         ("contact_deleted", setup_id, contact_id),
     ]
+
+
+@pytest.mark.parametrize("value", ["NaN", "Infinity"])
+def test_req_si_061_the_database_refuses_a_friction_that_is_not_finite(
+    api: TestClient, setup_id: str, value: str
+) -> None:
+    a, b, _ = sorted(uuid.UUID(part_id) for part_id in part_ids(api, setup_id))
+    with pytest.raises(IntegrityError, match="finite"), session_scope() as s:
+        s.add(
+            Contact(
+                setup_id=uuid.UUID(setup_id),
+                part_a_id=a,
+                part_b_id=b,
+                friction_coefficient=float(value),
+            )
+        )

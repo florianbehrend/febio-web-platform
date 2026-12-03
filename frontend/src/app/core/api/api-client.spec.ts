@@ -85,5 +85,27 @@ describe('ApiClient (ADR-009)', () => {
       const second = http.expectOne(`/api/v1/setups/${ID}/geometry?replace=true`);
       expect(second.request.params.get('replace')).toBe('true');
     });
+
+    it('REQ-SI-091: encodes IDs, so an ID from the URL cannot reach another API path', () => {
+      // The router decodes `/setups/..%2Fauth%2Fsession/geometry` to this setup ID.
+      const evil = '../auth/session';
+      const encoded = '..%2Fauth%2Fsession';
+      const file = new File(['ISO-10303-21;'], 'seal.step');
+
+      api.getSetup(evil).subscribe();
+      api.renameSetup(evil, 'New').subscribe();
+      api.deleteSetup(evil).subscribe();
+      http.match(`/api/v1/setups/${encoded}`).forEach((req) => req.flush(null));
+
+      api.uploadSetupGeometry(evil, file, false).subscribe();
+      http.expectOne(`/api/v1/setups/${encoded}/geometry`);
+
+      api.updatePart(ID, evil, { name: 'O-Ring' }).subscribe();
+      http.expectOne(`/api/v1/setups/${ID}/parts/${encoded}`);
+
+      api.getGeometryPreview(evil).subscribe();
+      http.expectOne(`/api/v1/geometries/${encoded}/preview`);
+      // afterEach: http.verify() fails if anything went to the decoded path.
+    });
   });
 });

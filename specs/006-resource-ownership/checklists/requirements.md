@@ -31,8 +31,9 @@
 
 ## Notes
 
-- The four product decisions (the access rule, the scope, items without an owner, the name
-  rule) were made with the user on 2026-12-04 and are recorded under Clarifications. No
+- The six product decisions (the access rule, the scope, items without an owner, the name
+  rule, own items by default in lists, single-item transfer) were made with the user on
+  2026-12-04 and are recorded under Clarifications. No
   [NEEDS CLARIFICATION] markers were needed.
 - The spec names "the API", "CI", "forbidden" and "not found" errors and the standard error
   format (REQ-BF-005). This follows the convention of specs 001 to 004. These are the

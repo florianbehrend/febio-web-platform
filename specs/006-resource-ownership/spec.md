@@ -308,12 +308,16 @@ contacts, and any input added to setups by later features.
 **Quality gates**
 
 - **REQ-OW-060**: When CI runs, an automated check shall call every operation in the API
-  description that changes or deletes a material or a setup, as a signed-in user who is not the
-  owner, and shall fail if any of them is not refused.
+  description that changes or deletes a material or a setup (as defined in REQ-OW-061), except
+  the operations on the fixed list of REQ-OW-061, as a signed-in user who is not the owner, and
+  shall fail if any of them is not refused.
 - **REQ-OW-061**: When CI runs and an operation that changes or deletes a material or a setup
   is neither covered by the check of REQ-OW-060 nor on the fixed list of operations open to
-  every signed-in user, CI shall fail and name the operation. That list contains create, copy,
-  duplicate and the hardness estimate.
+  every signed-in user, CI shall fail and name the operation. An operation changes a material
+  or a setup if it uses any method other than GET under `/api/v1/materials` or
+  `/api/v1/setups`. The fixed list is exactly: `createMaterial`, `copyMaterial`,
+  `estimateNeoHookeFromHardness`, `createSetup` and `duplicateSetup` (REQ-SI-006). Creating
+  anything inside an existing setup, for example a contact, is a change to that setup.
 - **REQ-OW-062**: When CI runs, the tests for this feature shall run with the existing gates:
   lint, type checks, boundary checks, and coverage at or above 70% for backend and frontend.
 

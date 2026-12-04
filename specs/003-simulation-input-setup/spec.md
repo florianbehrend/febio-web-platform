@@ -328,7 +328,8 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 
 - **REQ-SI-001**: When a user creates a setup with a name, the system shall store the setup
   and show it in the list of setups.
-- **REQ-SI-002**: The system shall let the user list, open, rename and delete setups.
+- **REQ-SI-002**: The system shall let the user list, open, rename and delete setups. Renaming
+  and deleting are limited to setups the user owns (spec 006, REQ-OW-021).
 - **REQ-SI-003**: If a user creates or renames a setup with an empty name or a name longer
   than 100 characters, then the system shall refuse it and state the reason.
 - **REQ-SI-004**: When a user confirms the deletion of a setup, the system shall remove the
@@ -432,8 +433,8 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-035**: If a user saves a material with an empty name, a name longer than 100
   characters or a name already used in the library, then the system shall not save it and
   shall state the reason.
-- **REQ-SI-036**: The system shall let the user edit and delete materials they created and
-  create a copy of any material.
+- **REQ-SI-036**: The system shall let the user edit and delete materials they own (spec 006,
+  REQ-OW-020) and create a copy of any material.
 - **REQ-SI-037**: The system shall not allow predefined materials to be edited or deleted.
 - **REQ-SI-038**: When a user edits or deletes a material in the library, the system shall
   leave the material values of every existing assignment unchanged.
@@ -573,8 +574,9 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 
 ### Key Entities
 
-- **Setup**: One simulation the designer is preparing. Has a name, at most one geometry, and
-  all inputs below. Has a readiness state that is always derived from its current content.
+- **Setup**: One simulation the designer is preparing. Has a name, an owner (spec 006), at
+  most one geometry, and all inputs below. Has a readiness state that is always derived from
+  its current content.
 - **Geometry**: The uploaded CAD file of a setup. Has the original file name, format, upload
   time, size and a processing state (`processing`, `ready`, `failed`) with a reason when
   failed. Owns the parts.
@@ -582,7 +584,8 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   dimensions, a shape for the 3D preview, a maximum mesh size and at most one material
   assignment. Is "held stiff" while it has a fixation or a prescribed movement (derived,
   not entered).
-- **Material**: An entry in the material library, shared by all setups. Has a name, a
+- **Material**: An entry in the material library, shared by all setups and readable by every
+  user; only its owner may change it (spec 006). Has a name, a
   material model (linear elastic, Neo-Hooke, Mooney-Rivlin), a density, the parameters of
   its model with units, a flag saying whether it is predefined or user-created, and, when
   estimated from hardness, the Shore A hardness it was estimated from.
@@ -675,9 +678,9 @@ Freudenberg's reference results belongs to the simulation and results features.
 - **Units are fixed**: lengths in mm, forces in N, stiffness and pressure in MPa, density in
   kg/m³, as used in Freudenberg's slides. Geometry files are read in the unit they declare
   and shown in mm. A unit switch is out of scope.
-- **No authentication yet** (as in specs 001 and 002): all setups and all user-created
-  materials are visible to and editable by everyone who can reach the platform. Ownership is
-  added with the authentication feature.
+- **Ownership** (replaced by spec 006): every signed-in user sees all setups and all
+  materials, but only the owner may change or delete a setup or a user-created material.
+  Sign-in is defined in spec 004.
 - **A setup stands alone.** Grouping setups into projects is left to a later projects
   feature; nothing here prevents it.
 - **Whole parts only**: boundary conditions, loads and contacts refer to whole parts

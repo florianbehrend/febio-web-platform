@@ -53,9 +53,11 @@ export class ReadinessStep {
     return STEP_LABELS[finding.step] ?? finding.step;
   }
 
-  /** The link opens the step; this marks the part the finding is about (REQ-SI-087). */
+  /** The link opens the step; this marks the part or contact it is about (REQ-SI-087). */
   protected opened(finding: Finding): void {
-    if (finding.part_id) {
+    if (finding.contact_id) {
+      this.store.selectContact(finding.contact_id);
+    } else if (finding.part_id) {
       this.store.select(finding.part_id);
     }
   }

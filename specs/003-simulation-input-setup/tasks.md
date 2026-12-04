@@ -533,3 +533,19 @@ green CI and one human approval, and is reviewed by the reviewer agent.
     stated value is itself accepted (REQ-SI-072).
   - T085 (review of pull request 37): the 409 of `duplicateSetup` keeps its own
     description in `backend/openapi.json`.
+  - Second review of pull request 37:
+    - REQ-SI-087: a `friction_high` finding carries `contact_id`; selecting it
+      marks that contact in the Interactions step. The friction threshold is defined once,
+      in `internal/loads.py`.
+    - REQ-SI-096: duplicate and upload read the state of a pending import
+      before they lock the setup, so a request never waits for a second connection while
+      it holds the lock. If the pending upload is another one under the lock, the answer
+      is the 409 "still being processed".
+    - REQ-SI-094: mesh sizes and frictions entered during another save wait
+      in `SetupStore`, not in the step, so they are still sent when the step is left.
+    - REQ-SI-006: "Duplicate" no longer asks for a name. The copy is created at once as
+      "<name> copy" ("copy 2" … when that name is in use) and opened, as for a copied
+      material; it is renamed in the workspace header.
+    - REQ-SI-005, REQ-SI-013: the proxy tests of `test_stack_geometry.py` use `E2E_CADDY_URL` when
+      `E2E_FRONTEND_URL` is not set, so they also run against the staging variant, where
+      only Caddy is published (spec 005).

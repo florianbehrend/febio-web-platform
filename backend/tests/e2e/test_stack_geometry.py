@@ -81,7 +81,11 @@ def test_req_si_016_unreadable_content_fails_with_a_reason(
         assert client.delete(f"/api/v1/setups/{setup_id}").status_code == 204
 
 
-FRONTEND_URL = os.environ.get("E2E_FRONTEND_URL", "http://localhost:4200")
+#: Where the browser reaches the stack. The staging variant publishes only Caddy
+#: (`E2E_CADDY_URL`), which forwards to the frontend proxy; locally the proxy is on port 4200.
+FRONTEND_URL = os.environ.get("E2E_FRONTEND_URL") or os.environ.get(
+    "E2E_CADDY_URL", "http://localhost:4200"
+)
 
 
 @pytest.fixture

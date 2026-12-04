@@ -337,7 +337,8 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-005**: The system shall keep setups, their geometry and all their inputs across
   restarts.
 - **REQ-SI-006**: When a user duplicates a setup, the system shall create a new setup with
-  a name the user can change (default: the original name followed by "copy") and with
+  a name the user can change (default: the original name followed by "copy", and by a
+  number when a setup with that name exists) and with
   copies of the original's geometry, parts and part names, material assignments,
   fixations, prescribed movements, forces, contacts and mesh sizes, without the user
   uploading the geometry again.

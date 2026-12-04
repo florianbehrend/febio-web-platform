@@ -321,7 +321,8 @@ def duplicate_setup(setup_id: uuid.UUID, name: str | None) -> SetupDetail:
     """Create an independent copy of the setup with all its inputs (REQ-SI-006, REQ-SI-007).
 
     The copy uses the same geometry; the file is not stored twice. An upload that has not
-    been taken over is not copied. Without ``name`` the copy is called "<name> copy".
+    been taken over is not copied. Without ``name`` the copy is called "<name> copy", or
+    "<name> copy 2" … when that name is in use.
     Raises ``SetupNotFound``, and ``DuplicateConflict`` while the source's geometry is being
     processed (REQ-SI-008).
 
@@ -329,14 +330,17 @@ def duplicate_setup(setup_id: uuid.UUID, name: str | None) -> SetupDetail:
     before or after. The copy's reference to the geometry is a foreign key: a deletion of
     the source afterwards cannot remove the geometry (REQ-SI-096).
     """
+    # Read before the setup is locked (see ``_pending_state``).
+    seen = _pending_state(setup_id)
     with session_scope() as s:
         source = repo.lock_setup(s, setup_id)
         if source is None:
             raise SetupNotFound(str(setup_id))
-        if source.pending_geometry_id is not None and _is_processing(source.pending_geometry_id):
+        if seen.processing or source.pending_geometry_id != seen.geometry_id:
+            # Processing, or an upload started or ended since the state was read.
             raise DuplicateConflict(DUPLICATE_WHILE_PROCESSING_MESSAGE)
         inputs = _read_inputs(s, setup_id)
-        copy = repo.create_setup(s, name or copy_name(source.name))
+        copy = repo.create_setup(s, name or copy_name(source.name, repo.setup_names(s)))
         copy.geometry_id = source.geometry_id
         new_id = {part.id: uuid.uuid4() for part in inputs.parts}
         s.add_all(
@@ -689,9 +693,29 @@ def delete_contact(setup_id: uuid.UUID, contact_id: uuid.UUID) -> None:
     _contact_logged(setup_id, contact_id, "contact_deleted")
 
 
-def _is_processing(geometry_id: uuid.UUID) -> bool:
+@dataclass(frozen=True)
+class _PendingState:
+    """The upload of a setup that is not taken over yet, as it was read without a lock."""
+
+    geometry_id: uuid.UUID | None
+    processing: bool
+
+
+def _pending_state(setup_id: uuid.UUID) -> _PendingState:
+    """Read whether the setup's pending upload is still being processed.
+
+    Called before the setup is locked: the geometry and the job are read in sessions of
+    their own, and a request must not hold the lock and one connection while it waits for
+    a second connection. Under the lock the caller only compares ``pending_geometry_id``
+    with ``geometry_id``; if it differs, an upload started or ended in between.
+    """
+    with session_scope() as s:
+        setup = repo.get_setup(s, setup_id)
+        geometry_id = None if setup is None else setup.pending_geometry_id
     pending = _pending_import(_geometry_or_none(geometry_id))
-    return pending is not None and pending.status is ImportStatus.PROCESSING
+    return _PendingState(
+        geometry_id, pending is not None and pending.status is ImportStatus.PROCESSING
+    )
 
 
 def start_geometry_upload(
@@ -716,13 +740,16 @@ def _start_geometry_upload(
     from febio_platform.simulation_setup.internal.import_job import GeometryImportParams
 
     new_id: uuid.UUID | None = None
+    # Read before the setup is locked (see ``_pending_state``).
+    seen = _pending_state(setup_id)
     try:
         with session_scope() as s:
             setup = repo.lock_setup(s, setup_id)
             if setup is None:
                 raise SetupNotFound(str(setup_id))
             previous_pending = setup.pending_geometry_id
-            if previous_pending is not None and _is_processing(previous_pending):
+            if seen.processing or previous_pending != seen.geometry_id:
+                # Processing, or another upload started or ended since the state was read.
                 raise UploadConflict(
                     "A geometry file of this setup is still being processed. "
                     "Wait until it has finished."

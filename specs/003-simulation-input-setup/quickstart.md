@@ -50,8 +50,9 @@ docker compose up --build
 
 ## Scenario 2: second friction variant by duplication (SC-009)
 
-1. In the setup list, choose **Duplicate** on "O-ring reference" and confirm the name of
-   the copy. Expected: the copy opens with the same parts and inputs, without an upload.
+1. In the setup list, choose **Duplicate** on "O-ring reference". Expected: the copy
+   "O-ring reference copy" opens with the same parts and inputs, without an upload. Its
+   name can be changed with the edit button beside it.
 2. In the copy, change both contacts to friction 0.01.
 3. Expected: the copy is ready with 0.01; the original still shows 0.05.
 

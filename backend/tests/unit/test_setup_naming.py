@@ -49,6 +49,15 @@ def test_req_si_006_default_name_of_a_copy() -> None:
     assert copy_name("O-ring reference copy") == "O-ring reference copy copy"
 
 
+def test_req_si_006_a_copy_gets_a_name_that_is_not_in_use() -> None:
+    taken = {"Seal", "Seal copy"}
+    assert copy_name("Seal", taken) == "Seal copy 2"
+    assert copy_name("Seal", {*taken, "Seal copy 2"}) == "Seal copy 3"
+    assert copy_name("Other", taken) == "Other copy"
+    long = copy_name("n" * 100, {"n" * 95 + " copy"})
+    assert long == "n" * 93 + " copy 2" and len(long) == 100
+
+
 def test_req_si_006_default_name_of_a_copy_is_always_a_valid_name() -> None:
     long = copy_name("n" * 100)
     assert long == "n" * 95 + " copy" and normalise_name(long) == long

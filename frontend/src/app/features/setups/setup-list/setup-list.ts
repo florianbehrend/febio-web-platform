@@ -14,14 +14,6 @@ import { NameDialog, NameDialogData } from '../dialogs/name-dialog';
 
 type SetupSummary = ApiSchemas['SetupSummary'];
 
-const COPY_SUFFIX = ' copy';
-const MAX_NAME_LENGTH = 100;
-
-/** The name the API gives a copy by default; offered so that it can be changed (REQ-SI-006). */
-export function copyName(name: string): string {
-  return name.slice(0, MAX_NAME_LENGTH - COPY_SUFFIX.length).trimEnd() + COPY_SUFFIX;
-}
-
 /** The list of simulation setups (REQ-SI-001, REQ-SI-002, REQ-SI-006). */
 @Component({
   selector: 'app-setup-list',
@@ -89,24 +81,18 @@ export class SetupList {
     });
   }
 
-  /** Copy the setup with everything entered for it and open the copy (REQ-SI-006). */
-  protected duplicate(setup: SetupSummary): void {
-    this.dialog.open<NameDialog, NameDialogData>(NameDialog, {
-      data: {
-        title: 'Duplicate setup',
-        action: 'Duplicate',
-        initialName: copyName(setup.name),
-        save: async (name) => {
-          try {
-            const copy = await firstValueFrom(this.api.duplicateSetup(setup.setup_id, name));
-            await this.router.navigate(['/setups', copy.setup_id]);
-            return null;
-          } catch (error) {
-            return toFormErrors(error);
-          }
-        },
-      },
-    });
+  /**
+   * Copy the setup with everything entered for it and open the copy (REQ-SI-006). As for a
+   * copied material, the API names the copy; it is renamed in the workspace.
+   */
+  protected async duplicate(setup: SetupSummary): Promise<void> {
+    this.message.set('');
+    try {
+      const copy = await firstValueFrom(this.api.duplicateSetup(setup.setup_id));
+      await this.router.navigate(['/setups', copy.setup_id]);
+    } catch (error) {
+      this.message.set(toFormErrors(error).formError ?? '');
+    }
   }
 
   protected async remove(setup: SetupSummary): Promise<void> {

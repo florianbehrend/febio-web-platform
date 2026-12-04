@@ -96,6 +96,7 @@ def test_req_si_082_removing_a_material_names_the_part(
                 "message": "O-Ring has no material.",
                 "step": "materials",
                 "part_id": ids["O-Ring"],
+                "contact_id": None,
             }
         ],
     }

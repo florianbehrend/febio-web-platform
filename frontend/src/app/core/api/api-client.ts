@@ -63,7 +63,7 @@ export class ApiClient {
 
   /**
    * `duplicateSetup`: an independent copy with the same geometry and inputs. Without a name
-   * the copy is called "<name> copy" (REQ-SI-006).
+   * the copy is called "<name> copy", or "<name> copy 2" … when that is in use (REQ-SI-006).
    */
   duplicateSetup(setupId: string, name?: string): Observable<ApiSchemas['SetupDetail']> {
     return this.http.post<ApiSchemas['SetupDetail']>(

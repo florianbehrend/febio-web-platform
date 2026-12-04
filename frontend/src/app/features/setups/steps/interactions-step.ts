@@ -1,12 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  signal,
-  untracked,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -50,31 +42,6 @@ export class InteractionsStep {
   /** Why the last change of a contact was refused, by contact ID. */
   protected readonly rowErrors = signal<Record<string, string>>({});
   protected readonly highNote = HIGH_FRICTION_NOTE;
-
-  /** Friction fields left while another save was running, by contact ID (REQ-SI-094). */
-  private readonly waiting = new Map<string, HTMLInputElement>();
-
-  constructor() {
-    effect(() => {
-      if (!this.store.saving()) {
-        untracked(() => this.saveWaiting());
-      }
-    });
-  }
-
-  /** Save what was left during a save: row by row, until one of them starts a save. */
-  private saveWaiting(): void {
-    for (const [contactId, input] of [...this.waiting]) {
-      if (this.store.saving()) {
-        return; // the rest follows when this save has ended
-      }
-      this.waiting.delete(contactId);
-      const contact = this.store.contacts().find((c) => c.contact_id === contactId);
-      if (contact) {
-        void this.saveFriction(contact, input);
-      }
-    }
-  }
 
   protected readonly rows = computed<Row[]>(() => {
     const parts = this.store.parts();
@@ -169,7 +136,19 @@ export class InteractionsStep {
     }
   }
 
-  /** Save the friction of a row when it was changed (on blur or Enter). */
+  /** Whether the row is marked: the contact a finding led to, else the rows of the part. */
+  protected isSelected(row: Row): boolean {
+    const contactId = this.store.selectedContactId();
+    return contactId
+      ? row.contact.contact_id === contactId
+      : row.first?.part_id === this.store.selectedPartId();
+  }
+
+  /**
+   * Save the friction of a row when it was changed (on blur or Enter). During another save
+   * the store keeps it and sends it afterwards, also when this step has been left by then
+   * (REQ-SI-094).
+   */
   protected async saveFriction(contact: Contact, input: HTMLInputElement): Promise<void> {
     const value = parseNumber(input.value);
     if (Number.isNaN(value) || value < 0) {
@@ -178,12 +157,7 @@ export class InteractionsStep {
     }
     this.setRowError(contact.contact_id, '');
     if (value === contact.friction_coefficient) {
-      this.waiting.delete(contact.contact_id);
-      return;
-    }
-    if (this.store.saving()) {
-      // Not dropped: saved as soon as the running save has ended.
-      this.waiting.set(contact.contact_id, input);
+      this.store.keepFriction(contact.contact_id);
       return;
     }
     this.showRow(contact, await this.store.updateContact(contact.contact_id, value));

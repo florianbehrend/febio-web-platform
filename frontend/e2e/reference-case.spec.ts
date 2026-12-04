@@ -234,18 +234,12 @@ test.describe('US5: the reference case, its readiness and a second variant', () 
 
     await page.goto('/setups');
     await page.getByRole('button', { name: 'Duplicate O-ring reference' }).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByLabel('Name')).toHaveValue('O-ring reference copy');
-    await dialog.getByLabel('Name').fill('O-ring reference, friction 0.01');
-    await dialog.getByRole('button', { name: 'Duplicate' }).click();
 
     // The copy is opened; nothing has to be uploaded or entered again.
     await expect(page).not.toHaveURL(new RegExp(SETUP_ID));
     await expect(page).toHaveURL(/\/setups\/[^/]+\/geometry$/);
     const copyId = /\/setups\/([^/]+)\//.exec(page.url())![1];
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-      'O-ring reference, friction 0.01',
-    );
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('O-ring reference copy');
     await expect(chip(page)).toContainText('Ready');
     expect(stored(api, copyId)).toEqual(REFERENCE);
 

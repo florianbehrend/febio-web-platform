@@ -913,3 +913,7 @@ components:
               message: { type: string }
               step: { type: string, enum: [geometry, materials, loads, interactions, mesh] }
               part_id: { type: [string, "null"], format: uuid }
+              contact_id:
+                type: [string, "null"]
+                format: uuid
+                description: The contact the finding is about (`friction_high`).

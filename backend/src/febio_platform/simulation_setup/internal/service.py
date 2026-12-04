@@ -38,7 +38,7 @@ from febio_platform.simulation_setup.internal.errors import (
 )
 from febio_platform.simulation_setup.internal.import_state import import_state
 from febio_platform.simulation_setup.internal.models import Setup, SetupPart
-from febio_platform.simulation_setup.internal.naming import copy_name
+from febio_platform.simulation_setup.internal.naming import copy_name, format_limit_mm
 from febio_platform.simulation_setup.internal.readiness import evaluate_readiness
 from febio_platform.simulation_setup.schemas import (
     ContactInput,
@@ -429,7 +429,7 @@ def update_part(setup_id: uuid.UUID, part_id: uuid.UUID, change: PartUpdate) -> 
             if change.max_mesh_size_mm > limit:
                 raise MeshSizeTooLarge(
                     "The maximum mesh size cannot be larger than the largest dimension of "
-                    f"the part ({limit:g} mm)."
+                    f"the part ({format_limit_mm(limit)} mm)."
                 )
             part.max_mesh_size_mm = change.max_mesh_size_mm
             changes.append("mesh_size_set")

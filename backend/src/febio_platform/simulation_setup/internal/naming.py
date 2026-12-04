@@ -43,3 +43,17 @@ def initial_part_names(source_names: Sequence[str | None]) -> list[str]:
         taken.add(candidate.lower())
         names.append(candidate)
     return names
+
+
+def format_limit_mm(limit: float) -> str:
+    """An upper limit in mm as it is stated in a message: four decimals, never rounded up.
+
+    The stated value must itself be accepted (REQ-SI-072), so 12.3456789 is "12.3456", not
+    "12.3457". A limit below the last shown digit is stated in full.
+    """
+    shown = round(limit, 4)
+    if shown > limit:
+        shown = round(shown - 1e-4, 4)
+    if not 0 < shown <= limit:
+        return f"{limit:g}"
+    return f"{shown:.4f}".rstrip("0").rstrip(".")

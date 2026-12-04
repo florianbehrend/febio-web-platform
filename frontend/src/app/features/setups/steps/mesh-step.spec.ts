@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { SetupStore } from '../setup.store';
 import { PARTS, SETUP_ID, readySetup } from '../testing/setup-fixtures';
-import { MeshStep } from './mesh-step';
+import { MeshStep, formatLimit } from './mesh-step';
 
 const URL = `/api/v1/setups/${SETUP_ID}`;
 type Part = ApiSchemas['PartView'];
@@ -26,6 +26,26 @@ const RING: Part = {
 };
 const ALL = [HOUSING, SEATING, RING];
 const partUrl = (part: Part) => `${URL}/parts/${part.part_id}`;
+
+describe('formatLimit', () => {
+  it('REQ-SI-072: the stated limit is never above the real limit', () => {
+    const cases: [number, string][] = [
+      [17.9, '17.9'],
+      [21.84, '21.84'],
+      [4, '4'],
+      // Never rounded up: the stated value must itself be accepted.
+      [12.3456789, '12.3456'],
+      [0.99999, '0.9999'],
+      [1234.56789, '1234.5678'],
+      // Smaller than the last shown digit: stated in full rather than as 0.
+      [0.00004, '0.00004'],
+    ];
+    for (const [extent, shown] of cases) {
+      expect(formatLimit(extent)).toBe(shown);
+      expect(Number(formatLimit(extent))).toBeLessThanOrEqual(extent);
+    }
+  });
+});
 
 describe('MeshStep', () => {
   let fixture: ComponentFixture<MeshStep>;
@@ -170,6 +190,17 @@ describe('MeshStep', () => {
     await saved(RING, 17.9, [HOUSING, SEATING, { ...RING, max_mesh_size_mm: 17.9 }]);
     expect(text(rows()[2].querySelector('[role="alert"]'))).toBe('');
     expect(field(2).getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('REQ-SI-072: the limit that is shown can be entered', async () => {
+    const odd = { ...RING, dimensions_mm: { x: 12.3456789, y: 1.5, z: 12.3456789 } };
+    await open([HOUSING, SEATING, odd]);
+    expect(text(rows()[2])).toContain('At most 12.3456 mm');
+    await type(2, '12.3457');
+    expect(text(rows()[2])).toContain('Enter at most 12.3456 mm');
+    http.expectNone(partUrl(RING));
+    await type(2, '12.3456');
+    await saved(odd, 12.3456, [HOUSING, SEATING, { ...odd, max_mesh_size_mm: 12.3456 }]);
   });
 
   it('REQ-SI-072: a 422 of the server is shown at the field, which keeps the value', async () => {

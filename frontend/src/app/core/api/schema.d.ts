@@ -2409,7 +2409,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description Conflict */
+      /** @description The source setup has a geometry that is still being processed. */
       409: {
         headers: {
           [name: string]: unknown;

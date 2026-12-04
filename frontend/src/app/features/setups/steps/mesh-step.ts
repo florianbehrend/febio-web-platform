@@ -18,9 +18,16 @@ export function largestDimension(part: Part): number {
   return Math.max(part.dimensions_mm.x, part.dimensions_mm.y, part.dimensions_mm.z);
 }
 
-/** A length as the API states it in its messages: six significant digits at most. */
-export function formatMm(value: number): string {
-  return String(Number(value.toPrecision(6)));
+/**
+ * An upper limit in mm as it is shown: four decimals, never rounded up, so that the value
+ * shown is itself accepted (REQ-SI-072). A limit below the last shown digit is shown in full.
+ */
+export function formatLimit(limit: number): string {
+  let shown = Number(limit.toFixed(4));
+  if (shown > limit) {
+    shown = Number((shown - 1e-4).toFixed(4));
+  }
+  return String(shown > 0 && shown <= limit ? shown : limit);
 }
 
 /**
@@ -52,7 +59,7 @@ export class MeshStep {
   }
 
   protected limit(part: Part): string {
-    return formatMm(largestDimension(part));
+    return formatLimit(largestDimension(part));
   }
 
   /** Save what was left during a save: field by field, until one of them starts a save. */

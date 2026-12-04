@@ -206,6 +206,9 @@ describe('GeometryStep', () => {
 
     await typePartName(2, 'O-Ring', 'enter');
     (await sent(`${URL}/parts/${PARTS[2].part_id}`)).flush({ ...PARTS[2], name: 'O-Ring' });
+    // The setup is read again: the readiness report names the parts (REQ-SI-086).
+    const renamed = [PARTS[0], PARTS[1], { ...PARTS[2], name: 'O-Ring' }];
+    (await sent(URL)).flush(readySetup({ parts: renamed }));
     await settle();
     expect(nameInput(2).value).toBe('O-Ring');
 
@@ -213,6 +216,9 @@ describe('GeometryStep', () => {
     const request = await sent(`${URL}/parts/${PARTS[0].part_id}`);
     expect(request.request.body).toEqual({ name: 'Housing' });
     request.flush({ ...PARTS[0], name: 'Housing' });
+    (await sent(URL)).flush(
+      readySetup({ parts: [{ ...PARTS[0], name: 'Housing' }, renamed[1], renamed[2]] }),
+    );
     await settle();
 
     await typePartName(1, 'Assembly.2', 'blur');

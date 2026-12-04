@@ -1,0 +1,28 @@
+# Docker layer cache for the e2e job of Backend CI (issue #33). Layered on compose.yaml (and
+# deploy/compose.ci.yaml for the Caddy variant) through COMPOSE_FILE; changes nothing but where
+# the image builds take their layers from.
+#
+# This file only reads the cache. Runs on main add compose.cache-write.yaml, which writes it
+# back; pull requests read what main wrote. The scopes are the ones deploy-staging.yml writes.
+# `type=gha` needs the docker-container builder from docker/setup-buildx-action and the
+# runtime variables from crazy-max/ghaction-github-runtime.
+
+x-backend-cache: &backend-cache
+  context: ./backend
+  cache_from:
+    - type=gha,scope=backend
+
+services:
+  migrate:
+    build: *backend-cache
+  worker:
+    build: *backend-cache
+  scheduler:
+    build: *backend-cache
+  api:
+    build: *backend-cache
+  frontend:
+    build:
+      context: ./frontend
+      cache_from:
+        - type=gha,scope=frontend

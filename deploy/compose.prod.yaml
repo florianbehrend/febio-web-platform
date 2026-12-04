@@ -1,0 +1,90 @@
+# Production override for the staging VM (spec 005, research R1; ADR-012).
+#
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --wait
+#
+# On the VM this file, compose.yaml, the Caddyfile and the .env lie side by side in
+# /opt/febio (spec 005 data-model.md); relative paths resolve from there. Everything not
+# listed here comes unchanged from compose.yaml.
+#
+# - Images come from GHCR (built by .github/workflows/deploy-staging.yml), not from build:.
+# - Only Caddy is reachable from outside. Compose merges ports from all files, so the ports
+#   of api and frontend are cleared with !reset (Compose 2.24 or later).
+# - Secure session cookies and no dummy jobs, whatever .env says (REQ-DP-005).
+# - Log files are limited, so they cannot fill the disk (REQ-DP-052).
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: 10m
+    max-file: "3"
+
+x-prod-environment: &prod-environment
+  SESSION_COOKIE_SECURE: "true"
+  DUMMY_JOBS_ENABLED: "false"
+
+services:
+  db:
+    logging: *logging
+
+  broker:
+    logging: *logging
+
+  migrate:
+    image: ${IMAGE_REPOSITORY:?set IMAGE_REPOSITORY in .env}/febio-backend:${IMAGE_TAG:-staging}
+    build: !reset null
+    environment: *prod-environment
+    logging: *logging
+
+  api:
+    image: ${IMAGE_REPOSITORY:?set IMAGE_REPOSITORY in .env}/febio-backend:${IMAGE_TAG:-staging}
+    build: !reset null
+    ports: !reset []
+    environment: *prod-environment
+    logging: *logging
+
+  worker:
+    image: ${IMAGE_REPOSITORY:?set IMAGE_REPOSITORY in .env}/febio-backend:${IMAGE_TAG:-staging}
+    build: !reset null
+    environment: *prod-environment
+    logging: *logging
+
+  scheduler:
+    image: ${IMAGE_REPOSITORY:?set IMAGE_REPOSITORY in .env}/febio-backend:${IMAGE_TAG:-staging}
+    build: !reset null
+    environment: *prod-environment
+    logging: *logging
+
+  frontend:
+    image: ${IMAGE_REPOSITORY:?set IMAGE_REPOSITORY in .env}/febio-frontend:${IMAGE_TAG:-staging}
+    build: !reset null
+    ports: !reset []
+    environment:
+      # nginx accepts X-Forwarded-For only from Caddy (research R3, REQ-DP-011).
+      TRUSTED_PROXY_ADDRESS: ${CADDY_ADDRESS:-10.231.250.11}
+    logging: *logging
+
+  # HTTPS for the one public origin (research R2). Fixed address inside STACK_SUBNET and
+  # outside STACK_IP_RANGE, like the frontend's PROXY_ADDRESS.
+  caddy:
+    image: caddy:2.11
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      default:
+        ipv4_address: ${CADDY_ADDRESS:-10.231.250.11}
+    depends_on:
+      - frontend
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:

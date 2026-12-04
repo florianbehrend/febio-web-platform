@@ -8,6 +8,8 @@ import uuid
 
 from febio_platform.simulation_setup.schemas import Fixation, Movement
 
+#: Above this a coefficient of friction is reported as unusually high (REQ-SI-062).
+FRICTION_HIGH_ABOVE = 1.0
 FRICTION_HIGH_WARNING = (
     "A coefficient of friction above 1 is unusually high. Check that the value is intended."
 )
@@ -44,7 +46,12 @@ def fixation_refused(directions: list[str]) -> str:
 
 def contact_warnings(friction_coefficient: float) -> list[str]:
     """Warnings shown with a contact; they never stop it from being saved (REQ-SI-062)."""
-    return [FRICTION_HIGH_WARNING] if friction_coefficient > 1 else []
+    return [FRICTION_HIGH_WARNING] if friction_is_high(friction_coefficient) else []
+
+
+def friction_is_high(friction_coefficient: float) -> bool:
+    """The one place that decides it, for the contact list and the readiness report."""
+    return friction_coefficient > FRICTION_HIGH_ABOVE
 
 
 def ordered_pair(a: uuid.UUID, b: uuid.UUID) -> tuple[uuid.UUID, uuid.UUID]:

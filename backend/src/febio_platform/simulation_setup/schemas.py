@@ -33,12 +33,33 @@ class SetupNameInput(BaseModel):
         return normalise_name(value)
 
 
+class SetupDuplicateInput(BaseModel):
+    """Name of the copy; without one it is "<name> copy", made unique (REQ-SI-006)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, examples=["O-ring seal, friction 0.01"])
+
+    @field_validator("name")
+    @classmethod
+    def _check_name(cls, value: str | None) -> str | None:
+        return None if value is None else normalise_name(value)
+
+
 class PartUpdate(BaseModel):
-    """Changes to a part. For now only the name (REQ-SI-022, REQ-SI-023)."""
+    """Changes to a part: its name, its maximum mesh size, or both.
+
+    REQ-SI-022, REQ-SI-023, REQ-SI-071, REQ-SI-072. The upper limit of the mesh size is the
+    part's largest dimension, which the service checks.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = Field(default=None, examples=["O-Ring"])
+    # Strict: a text like "0.5" or a boolean is not a number here.
+    max_mesh_size_mm: Annotated[float, Field(gt=0, allow_inf_nan=False, strict=True)] | None = (
+        Field(default=None, description="Maximum mesh size in mm.", examples=[0.1])
+    )
 
     @field_validator("name")
     @classmethod
@@ -47,7 +68,7 @@ class PartUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _at_least_one_change(self) -> Self:
-        if self.name is None:
+        if self.name is None and self.max_mesh_size_mm is None:
             raise ValueError("Give at least one value to change.")
         return self
 
@@ -276,7 +297,10 @@ class Finding(BaseModel):
     severity: Severity
     message: str
     step: Step
-    part_id: UUID | None = None
+    part_id: UUID | None = Field(default=None, description="The part the finding is about.")
+    contact_id: UUID | None = Field(
+        default=None, description="The contact the finding is about (`friction_high`)."
+    )
 
 
 class ReadinessReport(BaseModel):

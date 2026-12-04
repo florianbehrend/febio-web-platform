@@ -1,0 +1,13 @@
+# Writes the Docker layer cache of the e2e job (issue #33). Added to compose.cache.yaml only on
+# runs on main (see backend-ci.yml). Only `api` and `frontend` write: the four backend services
+# share one Dockerfile, and writing the same scope four times would only cost time.
+
+services:
+  api:
+    build:
+      cache_to:
+        - type=gha,mode=max,scope=backend
+  frontend:
+    build:
+      cache_to:
+        - type=gha,mode=max,scope=frontend

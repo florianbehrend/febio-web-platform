@@ -19,8 +19,10 @@ from febio_platform.simulation_setup.internal.errors import (
     ContactExists,
     ContactNotFound,
     ContactPartUnknown,
+    DuplicateConflict,
     LoadConflict,
     MaterialUnknown,
+    MeshSizeTooLarge,
     PartNameTaken,
     PartNotFound,
     SetupNotFound,
@@ -36,7 +38,9 @@ from febio_platform.simulation_setup.schemas import (
     Movement,
     PartUpdate,
     PartView,
+    ReadinessReport,
     SetupDetail,
+    SetupDuplicateInput,
     SetupNameInput,
     SetupSummary,
 )
@@ -140,6 +144,52 @@ def delete_setup(setup_id: UUID) -> Response:
 
 
 @router.post(
+    "/{setup_id}/duplicate",
+    operation_id="duplicateSetup",
+    tags=["setups"],
+    summary="Create an independent full copy of a setup (REQ-SI-006 to REQ-SI-008)",
+    description=(
+        "The copy has the same geometry (the file is not stored again), parts and part "
+        "names, materials, fixations, movements, forces, contacts and mesh sizes. Without "
+        'a name it is called "<name> copy".'
+    ),
+    status_code=201,
+    response_model=SetupDetail,
+    responses={
+        **problem_responses(404, 409, 422),
+        # After the general entries, which would replace it; the Problem schema is kept.
+        409: {
+            **problem_responses(409)[409],
+            "description": "The source setup has a geometry that is still being processed.",
+        },
+    },
+)
+def duplicate_setup(setup_id: UUID, data: SetupDuplicateInput | None = None) -> SetupDetail:
+    try:
+        return service.duplicate_setup(setup_id, None if data is None else data.name)
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+    except DuplicateConflict as exc:
+        raise ProblemError(409, "Conflict", str(exc)) from None
+
+
+@router.get(
+    "/{setup_id}/readiness",
+    operation_id="getSetupReadiness",
+    tags=["setups"],
+    summary="Deterministic readiness report (REQ-SI-080 to REQ-SI-088)",
+    description="The same report as `readiness` of `getSetup`, for callers that need only it.",
+    response_model=ReadinessReport,
+    responses=problem_responses(404, 422),
+)
+def read_setup_readiness(setup_id: UUID) -> ReadinessReport:
+    try:
+        return service.get_readiness(setup_id)
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+
+
+@router.post(
     "/{setup_id}/geometry",
     operation_id="uploadSetupGeometry",
     tags=["geometry"],
@@ -182,7 +232,10 @@ def upload_setup_geometry(setup_id: UUID, file: UploadFile, replace: bool = Fals
     "/{setup_id}/parts/{part_id}",
     operation_id="updatePart",
     tags=["parts"],
-    summary="Rename a part (REQ-SI-022, REQ-SI-023)",
+    summary=(
+        "Rename a part and/or set its maximum mesh size "
+        "(REQ-SI-022, REQ-SI-023, REQ-SI-071, REQ-SI-072)"
+    ),
     response_model=PartView,
     responses=problem_responses(404, 422),
 )
@@ -196,6 +249,10 @@ def update_part(setup_id: UUID, part_id: UUID, change: PartUpdate) -> PartView:
     except PartNameTaken as exc:
         raise RequestValidationError(
             [{"loc": ("body", "name"), "msg": str(exc), "type": "value_error"}]
+        ) from None
+    except MeshSizeTooLarge as exc:
+        raise RequestValidationError(
+            [{"loc": ("body", "max_mesh_size_mm"), "msg": str(exc), "type": "value_error"}]
         ) from None
 
 

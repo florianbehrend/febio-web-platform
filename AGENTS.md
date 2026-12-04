@@ -23,6 +23,8 @@ this file; if the two ever disagree, the constitution wins and this file must be
 
 ```text
 compose.yaml                 Local stack: db, broker, migrate, api, worker, scheduler
+deploy/                      Staging VM: compose.prod.yaml override, Caddyfile, deploy/backup/restore
+                             scripts, compose.ci.yaml for CI (spec 005, ADR-012)
 backend/
   pyproject.toml             Dependencies and all tool config (ruff, mypy, pytest, import-linter)
   openapi.json               Committed API description; regenerate after any API change
@@ -110,7 +112,12 @@ uv run pytest -m integration                  # needs DATABASE_URL and BROKER_UR
 uv run pytest -m e2e                          # needs `docker compose up`
 docker compose exec api python -m febio_platform.app.accounts create \
   --sign-in-name NAME --display-name NAME     # create an account (prompts for the password)
+COMPOSE_FILE=compose.yaml:deploy/compose.ci.yaml docker compose up -d --build --wait
+                                              # the staging stack behind Caddy, on localhost:8080
 ```
+
+Staging deploys on every merge to `main` (`.github/workflows/deploy-staging.yml`); never put a
+secret, an `.env` or a key into `deploy/`.
 
 ## Pull request review
 
@@ -179,4 +186,6 @@ review, not on every push. To get another review after new commits, add the labe
 [ADR-008](docs/adr/ADR-008-3d-viewer.md) three.js viewer ·
 [ADR-009](docs/adr/ADR-009-frontend-api-access.md) frontend API access via same-origin proxy ·
 [ADR-010](docs/adr/ADR-010-password-hashing.md) Argon2id password hashing ·
-[ADR-011](docs/adr/ADR-011-session-cookies.md) server-side sessions in cookies
+[ADR-011](docs/adr/ADR-011-session-cookies.md) server-side sessions in cookies ·
+[ADR-012](docs/adr/ADR-012-deployment-target.md) deployment: one VM with Docker Compose and
+Caddy

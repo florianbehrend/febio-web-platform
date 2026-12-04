@@ -1,0 +1,10 @@
+# Reverse proxy of the staging instance (spec 005, research R2; ADR-012).
+# SITE_ADDRESS is the public host name: Caddy obtains and renews its Let's Encrypt
+# certificate and redirects HTTP to HTTPS (REQ-DP-002, REQ-DP-003). In CI it is ":80",
+# so Caddy serves plain HTTP and requests no certificate.
+# Caddy ignores X-Forwarded-* headers sent by browsers and sets X-Forwarded-For to the
+# address it sees; nginx trusts that header only from Caddy (research R3).
+{$SITE_ADDRESS} {
+	reverse_proxy frontend:8080
+	header Strict-Transport-Security "max-age=31536000"
+}

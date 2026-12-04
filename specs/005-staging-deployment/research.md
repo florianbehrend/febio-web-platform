@@ -214,7 +214,8 @@ The bucket (europe-west3) has a lifecycle rule that deletes objects older than 7
 Cost: one run of about 2 minutes a day.
 
 `deploy/scripts/restore.sh <timestamp>` downloads a backup, stops the application services,
-restores the database with `pg_restore --clean --if-exists` and the files into `filedata`,
+empties the schema `public` and restores the database with `pg_restore` (so tables of later
+migrations cannot block it), restores the files into `filedata`,
 and starts the stack.
 
 **Alternatives considered**: a cron job on the VM (a failure stays on the VM unless an agent

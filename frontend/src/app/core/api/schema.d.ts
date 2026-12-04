@@ -220,6 +220,44 @@ export interface paths {
     patch: operations['renameSetup'];
     trace?: never;
   };
+  '/api/v1/setups/{setup_id}/contacts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Define a contact between two different parts (REQ-SI-060 to REQ-SI-062)
+     * @description A pair of parts has at most one contact, whichever part is named first. A coefficient of friction above 1 is stored and reported in `warnings`.
+     */
+    post: operations['createContact'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/setups/{setup_id}/contacts/{contact_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove a contact (REQ-SI-063) */
+    delete: operations['deleteContact'];
+    options?: never;
+    head?: never;
+    /** Change the coefficient of friction (REQ-SI-063) */
+    patch: operations['updateContact'];
+    trace?: never;
+  };
   '/api/v1/setups/{setup_id}/geometry': {
     parameters: {
       query?: never;
@@ -257,6 +295,48 @@ export interface paths {
     patch: operations['updatePart'];
     trace?: never;
   };
+  '/api/v1/setups/{setup_id}/parts/{part_id}/fixation': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Fix a part in x, y and/or z (REQ-SI-050, REQ-SI-054)
+     * @description Replaces an earlier fixation of the part (REQ-SI-059).
+     */
+    put: operations['setPartFixation'];
+    post?: never;
+    /** Remove the fixation (REQ-SI-055) */
+    delete: operations['removePartFixation'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/setups/{setup_id}/parts/{part_id}/force': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Put a force on a part in N (REQ-SI-052, REQ-SI-053)
+     * @description Replaces an earlier force of the part (REQ-SI-059).
+     */
+    put: operations['setPartForce'];
+    post?: never;
+    /** Remove the force (REQ-SI-055) */
+    delete: operations['removePartForce'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/setups/{setup_id}/parts/{part_id}/material': {
     parameters: {
       query?: never;
@@ -273,6 +353,27 @@ export interface paths {
     post?: never;
     /** Remove the material from a part (REQ-SI-046) */
     delete: operations['removePartMaterial'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/setups/{setup_id}/parts/{part_id}/movement': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Prescribe a movement of a part in mm (REQ-SI-051, REQ-SI-053, REQ-SI-054)
+     * @description The whole part moves by this vector; a component of 0 means that it does not move in that direction (REQ-SI-057). Replaces an earlier movement (REQ-SI-059).
+     */
+    put: operations['setPartMovement'];
+    post?: never;
+    /** Remove the prescribed movement (REQ-SI-055) */
+    delete: operations['removePartMovement'];
     options?: never;
     head?: never;
     patch?: never;
@@ -336,6 +437,66 @@ export interface components {
       workers?: number | null;
     };
     /**
+     * ContactInput
+     * @description A contact between two different parts of a setup (REQ-SI-060, REQ-SI-061).
+     */
+    ContactInput: {
+      /**
+       * Friction Coefficient
+       * @example 0.05
+       */
+      friction_coefficient: number;
+      /**
+       * Part A Id
+       * Format: uuid
+       */
+      part_a_id: string;
+      /**
+       * Part B Id
+       * Format: uuid
+       */
+      part_b_id: string;
+    };
+    /**
+     * ContactUpdate
+     * @description A new coefficient of friction for a contact (REQ-SI-063).
+     */
+    ContactUpdate: {
+      /**
+       * Friction Coefficient
+       * @example 0.01
+       */
+      friction_coefficient: number;
+    };
+    /**
+     * ContactView
+     * @description One contact of a setup (REQ-SI-064).
+     */
+    ContactView: {
+      /**
+       * Contact Id
+       * Format: uuid
+       */
+      contact_id: string;
+      /** Friction Coefficient */
+      friction_coefficient: number;
+      /**
+       * Part A Id
+       * Format: uuid
+       */
+      part_a_id: string;
+      /**
+       * Part B Id
+       * Format: uuid
+       */
+      part_b_id: string;
+      /**
+       * Warnings
+       * @description For example "unusually high" above 1 (REQ-SI-062).
+       */
+      warnings: string[];
+    };
+    /**
      * Dimensions
      * @description Bounding-box size of a part in mm (REQ-SI-020).
      */
@@ -385,6 +546,30 @@ export interface components {
       | 'part_unused'
       | 'rubber_held_stiff'
       | 'friction_high';
+    /**
+     * Fixation
+     * @description Directions in which a part cannot move; at least one (REQ-SI-050).
+     */
+    Fixation: {
+      /** X */
+      x: boolean;
+      /** Y */
+      y: boolean;
+      /** Z */
+      z: boolean;
+    };
+    /**
+     * Force
+     * @description Force on the part in N; not all zero (REQ-SI-052, REQ-SI-053).
+     */
+    Force: {
+      /** Fx N */
+      fx_n: number;
+      /** Fy N */
+      fy_n: number;
+      /** Fz N */
+      fz_n: number;
+    };
     /**
      * GeometryFormat
      * @description Supported CAD file formats (REQ-SI-010).
@@ -727,6 +912,18 @@ export interface components {
        */
       c10_mpa: number;
     };
+    /**
+     * Movement
+     * @description Translation of the whole part in mm; not all zero (REQ-SI-051, REQ-SI-053).
+     */
+    Movement: {
+      /** Dx Mm */
+      dx_mm: number;
+      /** Dy Mm */
+      dy_mm: number;
+      /** Dz Mm */
+      dz_mm: number;
+    };
     /** NeoHookeParameters */
     NeoHookeParameters: {
       /**
@@ -763,14 +960,8 @@ export interface components {
        */
       body_id: string;
       dimensions_mm: components['schemas']['Dimensions'];
-      /** Fixation */
-      fixation?: {
-        [key: string]: unknown;
-      } | null;
-      /** Force */
-      force?: {
-        [key: string]: unknown;
-      } | null;
+      fixation?: components['schemas']['Fixation'] | null;
+      force?: components['schemas']['Force'] | null;
       /**
        * Held Stiff
        * @description True while the part has a fixation or a movement (REQ-SI-057).
@@ -781,10 +972,7 @@ export interface components {
       material?: components['schemas']['MaterialAssignment'] | null;
       /** Max Mesh Size Mm */
       max_mesh_size_mm: number;
-      /** Movement */
-      movement?: {
-        [key: string]: unknown;
-      } | null;
+      movement?: components['schemas']['Movement'] | null;
       /** Name */
       name: string;
       /**
@@ -852,9 +1040,7 @@ export interface components {
      */
     SetupDetail: {
       /** Contacts */
-      contacts?: {
-        [key: string]: unknown;
-      }[];
+      contacts?: components['schemas']['ContactView'][];
       /**
        * Created At
        * Format: date-time
@@ -1945,6 +2131,180 @@ export interface operations {
       };
     };
   };
+  createContact: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ContactInput'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ContactView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  deleteContact: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+        contact_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  updateContact: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+        contact_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ContactUpdate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ContactView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
   uploadSetupGeometry: {
     parameters: {
       query?: {
@@ -2100,6 +2460,236 @@ export interface operations {
       };
     };
   };
+  setPartFixation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+        part_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Fixation'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  removePartFixation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+        part_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  setPartForce: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+        part_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Force'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  removePartForce: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+        part_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
   assignPartMaterial: {
     parameters: {
       query?: never;
@@ -2158,6 +2748,126 @@ export interface operations {
     };
   };
   removePartMaterial: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+        part_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  setPartMovement: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+        part_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Movement'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  removePartMovement: {
     parameters: {
       query?: never;
       header?: never;

@@ -4,6 +4,7 @@ All endpoints are plain ``def``: database access is synchronous, and the upload 
 already received file in FastAPI's thread pool.
 """
 
+from collections.abc import Callable
 from typing import NoReturn
 from uuid import UUID
 
@@ -15,6 +16,10 @@ from febio_platform.core.config import get_settings
 from febio_platform.core.errors import ProblemError, problem_responses
 from febio_platform.simulation_setup.internal import service
 from febio_platform.simulation_setup.internal.errors import (
+    ContactExists,
+    ContactNotFound,
+    ContactPartUnknown,
+    LoadConflict,
     MaterialUnknown,
     PartNameTaken,
     PartNotFound,
@@ -22,7 +27,13 @@ from febio_platform.simulation_setup.internal.errors import (
     UploadConflict,
 )
 from febio_platform.simulation_setup.schemas import (
+    ContactInput,
+    ContactUpdate,
+    ContactView,
+    Fixation,
+    Force,
     MaterialAssignmentInput,
+    Movement,
     PartUpdate,
     PartView,
     SetupDetail,
@@ -234,3 +245,165 @@ def remove_part_material(setup_id: UUID, part_id: UUID) -> PartView:
         _setup_not_found(setup_id)
     except PartNotFound:
         _part_not_found(setup_id, part_id)
+
+
+def _part_change(setup_id: UUID, part_id: UUID, change: Callable[[], PartView]) -> PartView:
+    """Run a change of a part's loads and turn its errors into Problem Details."""
+    try:
+        return change()
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+    except PartNotFound:
+        _part_not_found(setup_id, part_id)
+    except LoadConflict as exc:
+        raise ProblemError(409, "Conflict", str(exc)) from None
+
+
+@router.put(
+    "/{setup_id}/parts/{part_id}/fixation",
+    operation_id="setPartFixation",
+    tags=["parts"],
+    summary="Fix a part in x, y and/or z (REQ-SI-050, REQ-SI-054)",
+    description="Replaces an earlier fixation of the part (REQ-SI-059).",
+    response_model=PartView,
+    responses=problem_responses(404, 409, 422),
+)
+def set_part_fixation(setup_id: UUID, part_id: UUID, data: Fixation) -> PartView:
+    return _part_change(setup_id, part_id, lambda: service.set_fixation(setup_id, part_id, data))
+
+
+@router.delete(
+    "/{setup_id}/parts/{part_id}/fixation",
+    operation_id="removePartFixation",
+    tags=["parts"],
+    summary="Remove the fixation (REQ-SI-055)",
+    response_model=PartView,
+    responses=problem_responses(404, 422),
+)
+def remove_part_fixation(setup_id: UUID, part_id: UUID) -> PartView:
+    return _part_change(setup_id, part_id, lambda: service.remove_fixation(setup_id, part_id))
+
+
+@router.put(
+    "/{setup_id}/parts/{part_id}/movement",
+    operation_id="setPartMovement",
+    tags=["parts"],
+    summary="Prescribe a movement of a part in mm (REQ-SI-051, REQ-SI-053, REQ-SI-054)",
+    description=(
+        "The whole part moves by this vector; a component of 0 means that it does not move "
+        "in that direction (REQ-SI-057). Replaces an earlier movement (REQ-SI-059)."
+    ),
+    response_model=PartView,
+    responses=problem_responses(404, 409, 422),
+)
+def set_part_movement(setup_id: UUID, part_id: UUID, data: Movement) -> PartView:
+    return _part_change(setup_id, part_id, lambda: service.set_movement(setup_id, part_id, data))
+
+
+@router.delete(
+    "/{setup_id}/parts/{part_id}/movement",
+    operation_id="removePartMovement",
+    tags=["parts"],
+    summary="Remove the prescribed movement (REQ-SI-055)",
+    response_model=PartView,
+    responses=problem_responses(404, 422),
+)
+def remove_part_movement(setup_id: UUID, part_id: UUID) -> PartView:
+    return _part_change(setup_id, part_id, lambda: service.remove_movement(setup_id, part_id))
+
+
+@router.put(
+    "/{setup_id}/parts/{part_id}/force",
+    operation_id="setPartForce",
+    tags=["parts"],
+    summary="Put a force on a part in N (REQ-SI-052, REQ-SI-053)",
+    description="Replaces an earlier force of the part (REQ-SI-059).",
+    response_model=PartView,
+    responses=problem_responses(404, 422),
+)
+def set_part_force(setup_id: UUID, part_id: UUID, data: Force) -> PartView:
+    return _part_change(setup_id, part_id, lambda: service.set_force(setup_id, part_id, data))
+
+
+@router.delete(
+    "/{setup_id}/parts/{part_id}/force",
+    operation_id="removePartForce",
+    tags=["parts"],
+    summary="Remove the force (REQ-SI-055)",
+    response_model=PartView,
+    responses=problem_responses(404, 422),
+)
+def remove_part_force(setup_id: UUID, part_id: UUID) -> PartView:
+    return _part_change(setup_id, part_id, lambda: service.remove_force(setup_id, part_id))
+
+
+def _contact_not_found(setup_id: UUID, contact_id: UUID) -> NoReturn:
+    raise ProblemError(404, "Not Found", f"Setup {setup_id} has no contact {contact_id}.") from None
+
+
+@router.post(
+    "/{setup_id}/contacts",
+    operation_id="createContact",
+    tags=["contacts"],
+    summary="Define a contact between two different parts (REQ-SI-060 to REQ-SI-062)",
+    description=(
+        "A pair of parts has at most one contact, whichever part is named first. A "
+        "coefficient of friction above 1 is stored and reported in `warnings`."
+    ),
+    status_code=201,
+    response_model=ContactView,
+    responses=problem_responses(404, 409, 422),
+)
+def create_contact(setup_id: UUID, data: ContactInput) -> ContactView:
+    try:
+        return service.create_contact(setup_id, data)
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+    except ContactExists as exc:
+        raise ProblemError(409, "Conflict", str(exc)) from None
+    except ContactPartUnknown as exc:
+        raise RequestValidationError(
+            [
+                {
+                    "loc": ("body", field),
+                    "msg": "This part does not belong to the setup. Choose one of its parts.",
+                    "type": "value_error",
+                }
+                for field in exc.fields
+            ]
+        ) from None
+
+
+@router.patch(
+    "/{setup_id}/contacts/{contact_id}",
+    operation_id="updateContact",
+    tags=["contacts"],
+    summary="Change the coefficient of friction (REQ-SI-063)",
+    response_model=ContactView,
+    responses=problem_responses(404, 422),
+)
+def update_contact(setup_id: UUID, contact_id: UUID, data: ContactUpdate) -> ContactView:
+    try:
+        return service.update_contact(setup_id, contact_id, data.friction_coefficient)
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+    except ContactNotFound:
+        _contact_not_found(setup_id, contact_id)
+
+
+@router.delete(
+    "/{setup_id}/contacts/{contact_id}",
+    operation_id="deleteContact",
+    tags=["contacts"],
+    summary="Remove a contact (REQ-SI-063)",
+    status_code=204,
+    responses=problem_responses(404, 422),
+)
+def delete_contact(setup_id: UUID, contact_id: UUID) -> Response:
+    try:
+        service.delete_contact(setup_id, contact_id)
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+    except ContactNotFound:
+        _contact_not_found(setup_id, contact_id)
+    return Response(status_code=204)

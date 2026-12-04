@@ -2,10 +2,18 @@
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Self
+from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+from pydantic_core import PydanticCustomError
 
 from febio_platform.geometry import GeometryFormat
 from febio_platform.materials.schemas import MaterialModel, MaterialParameters
@@ -76,6 +84,102 @@ class MaterialAssignment(BaseModel):
     )
 
 
+# Strict: a text like "4" or a boolean is not a number here (REQ-SI-053, REQ-SI-061).
+_Number = Annotated[float, Field(allow_inf_nan=False, strict=True)]
+_Direction = Annotated[bool, Field(strict=True)]
+_Friction = Annotated[float, Field(ge=0, allow_inf_nan=False, strict=True)]
+
+
+class Fixation(BaseModel):
+    """Directions in which a part cannot move; at least one (REQ-SI-050)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    x: _Direction
+    y: _Direction
+    z: _Direction
+
+    @model_validator(mode="after")
+    def _at_least_one_direction(self) -> Self:
+        if not (self.x or self.y or self.z):
+            raise PydanticCustomError(
+                "fixation_empty", "Fix the part in at least one direction, or remove the fixation."
+            )
+        return self
+
+
+class Movement(BaseModel):
+    """Translation of the whole part in mm; not all zero (REQ-SI-051, REQ-SI-053)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dx_mm: _Number
+    dy_mm: _Number
+    dz_mm: _Number
+
+    @model_validator(mode="after")
+    def _not_zero(self) -> Self:
+        if self.dx_mm == 0 and self.dy_mm == 0 and self.dz_mm == 0:
+            raise PydanticCustomError(
+                "movement_zero",
+                "A movement of zero in every direction has no direction. Enter a distance.",
+            )
+        return self
+
+
+class Force(BaseModel):
+    """Force on the part in N; not all zero (REQ-SI-052, REQ-SI-053)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    fx_n: _Number
+    fy_n: _Number
+    fz_n: _Number
+
+    @model_validator(mode="after")
+    def _not_zero(self) -> Self:
+        if self.fx_n == 0 and self.fy_n == 0 and self.fz_n == 0:
+            raise PydanticCustomError(
+                "force_zero", "A force of zero in every direction has no direction. Enter a size."
+            )
+        return self
+
+
+class ContactInput(BaseModel):
+    """A contact between two different parts of a setup (REQ-SI-060, REQ-SI-061)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    part_a_id: UUID
+    part_b_id: UUID
+    friction_coefficient: _Friction = Field(examples=[0.05])
+
+    @field_validator("part_b_id")
+    @classmethod
+    def _two_different_parts(cls, value: UUID, info: ValidationInfo) -> UUID:
+        if value == info.data.get("part_a_id"):
+            raise PydanticCustomError("contact_same_part", "Choose two different parts.")
+        return value
+
+
+class ContactUpdate(BaseModel):
+    """A new coefficient of friction for a contact (REQ-SI-063)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    friction_coefficient: _Friction = Field(examples=[0.01])
+
+
+class ContactView(BaseModel):
+    """One contact of a setup (REQ-SI-064)."""
+
+    contact_id: UUID
+    part_a_id: UUID
+    part_b_id: UUID
+    friction_coefficient: float = Field(ge=0)
+    warnings: list[str] = Field(description='For example "unusually high" above 1 (REQ-SI-062).')
+
+
 class Dimensions(BaseModel):
     """Bounding-box size of a part in mm (REQ-SI-020)."""
 
@@ -101,10 +205,9 @@ class PartView(BaseModel):
     material: MaterialAssignment | None = Field(
         default=None, description="The assigned material, or null (REQ-SI-047)."
     )
-    # Filled by user story 3 of spec 003 (loads); always null until then.
-    fixation: dict[str, Any] | None = None
-    movement: dict[str, Any] | None = None
-    force: dict[str, Any] | None = None
+    fixation: Fixation | None = None
+    movement: Movement | None = None
+    force: Force | None = None
 
 
 class GeometryInfo(BaseModel):
@@ -211,8 +314,7 @@ class SetupDetail(BaseModel):
         )
     )
     parts: list[PartView]
-    # Filled by user story 4 of spec 003; always empty until then.
-    contacts: list[dict[str, Any]] = Field(default_factory=list)
+    contacts: list[ContactView] = Field(default_factory=list)
     readiness: ReadinessReport
     created_at: datetime
     updated_at: datetime

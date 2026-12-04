@@ -212,14 +212,14 @@ otherwise `Part <n>`; duplicates get ` (2)`, ` (3)` … (REQ-SI-021).
 | Field | Type | Null | Notes |
 |-------|------|------|-------|
 | `part_id` | UUID | no | Primary key and FK → `setup_part`, `ON DELETE CASCADE`. |
-| `dx_mm`, `dy_mm`, `dz_mm` | double | no | Finite. `CHECK`: not all zero (REQ-SI-053). |
+| `dx_mm`, `dy_mm`, `dz_mm` | double | no | `CHECK`: finite and not all zero (REQ-SI-053). |
 
 ### Force (table `force`)
 
 | Field | Type | Null | Notes |
 |-------|------|------|-------|
 | `part_id` | UUID | no | Primary key and FK → `setup_part`, `ON DELETE CASCADE`. |
-| `fx_n`, `fy_n`, `fz_n` | double | no | Finite. `CHECK`: not all zero (REQ-SI-053). |
+| `fx_n`, `fy_n`, `fz_n` | double | no | `CHECK`: finite and not all zero (REQ-SI-053). |
 
 **Conflict rule** (REQ-SI-054): for the same part, a direction may not be both fixed and
 have a non-zero movement component. The service checks it after locking the setup row
@@ -233,7 +233,7 @@ requests cannot both pass the check.
 | `id` | UUID | no | Primary key. |
 | `setup_id` | UUID | no | FK → `setup`, `ON DELETE CASCADE`. |
 | `part_a_id`, `part_b_id` | UUID | no | FK → `setup_part`, `ON DELETE CASCADE`. Stored with `part_a_id < part_b_id`, so a pair is unique regardless of the order entered. `CHECK part_a_id <> part_b_id`. `UNIQUE (setup_id, part_a_id, part_b_id)` (REQ-SI-061). |
-| `friction_coefficient` | double | no | `CHECK >= 0`, finite. Above 1 is stored and reported with a warning (REQ-SI-062). |
+| `friction_coefficient` | double | no | `CHECK >= 0` and a `CHECK` that the value is finite. Above 1 is stored and reported with a warning (REQ-SI-062). |
 
 ### Lifecycle rules
 

@@ -112,8 +112,9 @@ check and see the check fail.
 **Acceptance Scenarios**:
 
 1. **Given** every operation in the API description that changes a material or a setup,
-   **When** each one is called by a signed-in user who is not the owner, **Then** each is
-   refused and nothing changes.
+   **When** each one is called by a signed-in user who is not the owner, for an existing item
+   and with a request the owner's call would accept, **Then** each is refused as "forbidden"
+   and nothing changes.
 2. **Given** a new operation that changes a setup and is neither checked nor listed as open
    to every signed-in user, **When** CI runs, **Then** CI fails and names the operation.
 3. **Given** a request that creates or changes a material or setup and names an owner in its
@@ -309,8 +310,10 @@ contacts, and any input added to setups by later features.
 
 - **REQ-OW-060**: When CI runs, an automated check shall call every operation in the API
   description that changes or deletes a material or a setup (as defined in REQ-OW-061), except
-  the operations on the fixed list of REQ-OW-061, as a signed-in user who is not the owner, and
-  shall fail if any of them is not refused.
+  the operations on the fixed list of REQ-OW-061, as a signed-in user who is not the owner. Each
+  call shall refer to an existing item and use a request that the owner's call would accept.
+  The check shall fail unless every call is refused as "forbidden" (REQ-OW-020, REQ-OW-021) and
+  the item is unchanged.
 - **REQ-OW-061**: When CI runs and an operation that changes or deletes a material or a setup
   is neither covered by the check of REQ-OW-060 nor on the fixed list of operations open to
   every signed-in user, CI shall fail and name the operation. An operation changes a material
@@ -385,7 +388,8 @@ contacts, and any input added to setups by later features.
 - **Specs 003 and 004 are updated in the same pull request**:
   - spec 003: the assumption "No authentication yet", REQ-SI-002, REQ-SI-036 and the key
     entities Setup and Material;
-  - spec 004: the assumption "Ownership is out of scope".
+  - spec 004: the assumptions "One kind of user" and "Ownership is out of scope" (now
+    "Ownership").
 - **Dependencies**: sign-in and the current account (spec 004), the material library and
   setups (spec 003), the error format and job queue (spec 001), and the screens and theme
   (spec 002).

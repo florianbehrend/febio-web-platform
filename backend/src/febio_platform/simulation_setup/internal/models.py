@@ -61,6 +61,11 @@ class Setup(Base):
     )
 
 
+def _finite(*columns: str) -> str:
+    """A check that refuses NaN and infinity: PostgreSQL sorts NaN above infinity."""
+    return " AND ".join(f"{c} > '-Infinity' AND {c} < 'Infinity'" for c in columns)
+
+
 class SetupPart(Base):
     """One part of a setup: a body of its geometry plus what the designer entered for it."""
 
@@ -85,13 +90,9 @@ class SetupPart(Base):
         UniqueConstraint("setup_id", "body_id", name="uq_setup_part_body"),
         CheckConstraint("char_length(name) BETWEEN 1 AND 100", name="ck_setup_part_name_length"),
         CheckConstraint("max_mesh_size_mm > 0", name="ck_setup_part_mesh_size_positive"),
+        CheckConstraint(_finite("max_mesh_size_mm"), name="ck_setup_part_mesh_size_finite"),
         Index("uq_setup_part_name", "setup_id", text("lower(name)"), unique=True),
     )
-
-
-def _finite(*columns: str) -> str:
-    """A check that refuses NaN and infinity: PostgreSQL sorts NaN above infinity."""
-    return " AND ".join(f"{c} > '-Infinity' AND {c} < 'Infinity'" for c in columns)
 
 
 def _part_key(constraint_name: str) -> Mapped[uuid.UUID]:

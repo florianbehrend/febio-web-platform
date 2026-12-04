@@ -532,7 +532,9 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   exists, and at least one part is not "held stiff".
 - **REQ-SI-082**: If a setup fails a condition of REQ-SI-081, then the readiness report
   shall contain one blocking finding for each failed condition and, for missing materials,
-  one for each part without a material.
+  one for each part without a material. While a setup has no geometry that is "ready", the
+  report shall contain only the finding for the missing geometry, because the other
+  conditions cannot be met before the setup has parts.
 - **REQ-SI-083**: If a setup has more than one part and no contact, then the readiness
   report shall contain a warning, and this warning shall not make the setup "not ready".
 - **REQ-SI-084**: If a part of a setup has no fixation, no prescribed movement, no force

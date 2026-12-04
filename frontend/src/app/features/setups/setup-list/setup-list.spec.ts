@@ -7,7 +7,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { SETUP_ID, emptySetup } from '../testing/setup-fixtures';
-import { SetupList } from './setup-list';
+import { SetupList, copyName } from './setup-list';
 
 @Component({ template: '' })
 class Blank {}
@@ -181,6 +181,57 @@ describe('SetupList page', () => {
     (await sent('/api/v1/setups')).flush([{ ...SUMMARY, name: 'Seal final' }]);
     await settle();
     expect(el.querySelector('tbody tr')?.textContent).toContain('Seal final');
+  });
+
+  it('REQ-SI-006: duplicating offers the default name, calls the endpoint and opens the copy', async () => {
+    await open([SUMMARY]);
+    button(el, 'Duplicate O-ring seal').click();
+    await settle();
+    expect((overlay().querySelector('input') as HTMLInputElement).value).toBe('O-ring seal copy');
+    button(overlay(), 'Duplicate').click();
+    const request = await sent(`/api/v1/setups/${SETUP_ID}/duplicate`);
+    expect([request.request.method, request.request.body]).toEqual([
+      'POST',
+      { name: 'O-ring seal copy' },
+    ]);
+    request.flush(emptySetup({ setup_id: OTHER.setup_id, name: 'O-ring seal copy' }));
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${OTHER.setup_id}`);
+  });
+
+  it('REQ-SI-006: the copy can be given another name', async () => {
+    await open([SUMMARY]);
+    button(el, 'Duplicate O-ring seal').click();
+    await settle();
+    await typeName(' Friction 0.01 ');
+    button(overlay(), 'Duplicate').click();
+    const request = await sent(`/api/v1/setups/${SETUP_ID}/duplicate`);
+    expect(request.request.body).toEqual({ name: 'Friction 0.01' });
+    request.flush(emptySetup({ setup_id: OTHER.setup_id, name: 'Friction 0.01' }));
+    await settle();
+  });
+
+  it('REQ-SI-008: a refused duplication is explained in the dialog, which stays open', async () => {
+    await open([SUMMARY]);
+    button(el, 'Duplicate O-ring seal').click();
+    await settle();
+    button(overlay(), 'Duplicate').click();
+    (await sent(`/api/v1/setups/${SETUP_ID}/duplicate`)).flush(
+      { status: 409, detail: 'The geometry of this setup is still being processed.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    expect(overlay().querySelector('[role="alert"]')?.textContent).toContain(
+      'still being processed',
+    );
+    expect(overlay().querySelector('mat-dialog-container')).not.toBeNull();
+    expect(TestBed.inject(Router).url).toBe('/setups');
+  });
+
+  it('REQ-SI-006: the default name of a copy always fits the length of a name', () => {
+    expect(copyName('Seal')).toBe('Seal copy');
+    expect(copyName('n'.repeat(100))).toBe('n'.repeat(95) + ' copy');
+    expect(copyName('n'.repeat(94) + ' tail')).toBe('n'.repeat(94) + ' copy');
   });
 
   it('REQ-SI-002: deleting asks for confirmation first', async () => {

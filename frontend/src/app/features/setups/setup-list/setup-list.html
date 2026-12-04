@@ -68,6 +68,14 @@
                   <button
                     mat-icon-button
                     type="button"
+                    [attr.aria-label]="'Duplicate ' + setup.name"
+                    (click)="duplicate(setup)"
+                  >
+                    <mat-icon aria-hidden="true">content_copy</mat-icon>
+                  </button>
+                  <button
+                    mat-icon-button
+                    type="button"
                     [attr.aria-label]="'Delete ' + setup.name"
                     (click)="remove(setup)"
                   >

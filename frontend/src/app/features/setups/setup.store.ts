@@ -91,9 +91,15 @@ export class SetupStore {
     );
   }
 
+  /** The readiness report names parts, so the setup is read again after a rename. */
   renamePart(partId: string, name: string): Promise<FormErrors | null> {
-    return this.change(this.api.updatePart(this.id(), partId, { name }), (changed) =>
-      this.replacePart(changed),
+    return this.changePart(this.api.updatePart(this.id(), partId, { name }));
+  }
+
+  /** Set the maximum mesh size of a part in mm (REQ-SI-071). */
+  setMeshSize(partId: string, maxMeshSizeMm: number): Promise<FormErrors | null> {
+    return this.changePart(
+      this.api.updatePart(this.id(), partId, { max_mesh_size_mm: maxMeshSizeMm }),
     );
   }
 

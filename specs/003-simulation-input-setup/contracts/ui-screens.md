@@ -11,7 +11,7 @@ Material components first, colours only from theme tokens, spacing from `--app-s
 | Route | Screen | Notes |
 |-------|--------|-------|
 | `/` | — | Redirects to `/setups`. |
-| `/setups` | Setup list | Create, open, rename, duplicate, delete. Shows name, part count, ready state, last change. |
+| `/setups` | Setup list | Create, open, rename, duplicate, delete. Shows name, part count, ready state, last change. "Duplicate" asks for the name of the copy (pre-filled with the name followed by "copy"), then opens the copy (REQ-SI-006). |
 | `/setups/:setupId` | — | Redirects to the `geometry` step. |
 | `/setups/:setupId/:step` | Setup workspace | `step` ∈ `geometry`, `materials`, `loads`, `interactions`, `mesh`, `readiness`. Unknown step → not-found view. |
 | `/materials` | Material library | List, create, edit, copy, delete. |
@@ -61,8 +61,8 @@ preview canvas has `role="img"` and a label listing the part names.
 | Materials | Per part: assigned material (name, model, values with units) or "none"; a select with the library; link to the library; note and "update to library version" when `library_state` is `changed`; note when `deleted`. | On selection. |
 | Loads | Per part: fixation (three checkboxes x, y, z), movement and force (toggle "axis + distance" / "components"; units shown). Parts with a fixation or movement show the chip "held stiff" with an explanation tooltip (REQ-SI-057). | On blur or Enter per field group, after client-side checks. |
 | Interactions | List of contacts (part A, part B, friction); "add contact" with two part selects that exclude the same part and existing pairs; warning text above 1. | On add; friction on blur or Enter. |
-| Mesh | Per part: maximum mesh size in mm, with the default pre-filled and the part's largest dimension as the upper limit. | On blur or Enter. |
-| Readiness | "Ready for simulation" or the list of findings grouped by severity. Selecting a finding navigates to `finding.step` and selects `finding.part_id` (REQ-SI-087). | — |
+| Mesh | Per part: maximum mesh size in mm, with the default pre-filled and the part's largest dimension as the upper limit ("At most … mm"). | On blur or Enter, after client-side checks. |
+| Readiness | "Ready for simulation" or "Not ready for simulation: n to fix", then the findings grouped by severity: "To fix" (blocking) and "Worth a second look" (warnings, also shown for a ready setup). Each finding is a link that names its step; selecting it navigates to `finding.step` and selects `finding.part_id` (REQ-SI-087). | — |
 
 ## Material library screen
 

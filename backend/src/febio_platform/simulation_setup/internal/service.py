@@ -7,17 +7,27 @@ database's refusal means "still in use".
 
 import contextlib
 import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import BinaryIO
 
 import structlog
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from febio_platform import geometry, jobs, materials
 from febio_platform.core.config import get_settings
 from febio_platform.core.db import session_scope
 from febio_platform.geometry import GeometryNotFound, GeometryStatus, GeometryView
+from febio_platform.simulation_setup.internal import loads
+from febio_platform.simulation_setup.internal import models as orm
 from febio_platform.simulation_setup.internal import repository as repo
 from febio_platform.simulation_setup.internal.errors import (
+    ContactExists,
+    ContactNotFound,
+    ContactPartUnknown,
+    LoadConflict,
     MaterialUnknown,
     PartNameTaken,
     PartNotFound,
@@ -28,12 +38,17 @@ from febio_platform.simulation_setup.internal.import_state import import_state
 from febio_platform.simulation_setup.internal.models import Setup, SetupPart
 from febio_platform.simulation_setup.internal.readiness import evaluate_readiness
 from febio_platform.simulation_setup.schemas import (
+    ContactInput,
+    ContactView,
     Dimensions,
+    Fixation,
+    Force,
     GeometryImport,
     GeometryInfo,
     ImportStatus,
     LibraryState,
     MaterialAssignment,
+    Movement,
     PartUpdate,
     PartView,
     ReadinessReport,
@@ -117,7 +132,51 @@ def _material_views(parts: list[SetupPart]) -> dict[uuid.UUID, MaterialAssignmen
     return views
 
 
-def _detail(setup: Setup, parts: list[SetupPart]) -> SetupDetail:
+@dataclass(frozen=True)
+class _Inputs:
+    """Everything stored for a setup besides its own row, read in one session."""
+
+    parts: list[SetupPart] = field(default_factory=list)
+    fixations: dict[uuid.UUID, orm.Fixation] = field(default_factory=dict)
+    movements: dict[uuid.UUID, orm.PrescribedMovement] = field(default_factory=dict)
+    forces: dict[uuid.UUID, orm.Force] = field(default_factory=dict)
+    contacts: list[orm.Contact] = field(default_factory=list)
+
+
+def _read_inputs(session: Session, setup_id: uuid.UUID) -> _Inputs:
+    return _Inputs(
+        parts=repo.list_parts(session, setup_id),
+        fixations=repo.loads_by_part(session, orm.Fixation, setup_id),
+        movements=repo.loads_by_part(session, orm.PrescribedMovement, setup_id),
+        forces=repo.loads_by_part(session, orm.Force, setup_id),
+        contacts=repo.list_contacts(session, setup_id),
+    )
+
+
+def _fixation_view(row: orm.Fixation | None) -> Fixation | None:
+    return None if row is None else Fixation(x=row.fix_x, y=row.fix_y, z=row.fix_z)
+
+
+def _movement_view(row: orm.PrescribedMovement | None) -> Movement | None:
+    return None if row is None else Movement(dx_mm=row.dx_mm, dy_mm=row.dy_mm, dz_mm=row.dz_mm)
+
+
+def _force_view(row: orm.Force | None) -> Force | None:
+    return None if row is None else Force(fx_n=row.fx_n, fy_n=row.fy_n, fz_n=row.fz_n)
+
+
+def _contact_view(row: orm.Contact) -> ContactView:
+    return ContactView(
+        contact_id=row.id,
+        part_a_id=row.part_a_id,
+        part_b_id=row.part_b_id,
+        friction_coefficient=row.friction_coefficient,
+        warnings=loads.contact_warnings(row.friction_coefficient),
+    )
+
+
+def _detail(setup: Setup, inputs: _Inputs) -> SetupDetail:
+    parts = inputs.parts
     current = _geometry_or_none(setup.geometry_id)
     info = None
     part_views: list[PartView] = []
@@ -146,15 +205,31 @@ def _detail(setup: Setup, parts: list[SetupPart]) -> SetupDetail:
                     dimensions_mm=Dimensions(x=x, y=y, z=z),
                     volume_mm3=body.volume_mm3,
                     max_mesh_size_mm=part.max_mesh_size_mm,
+                    # REQ-SI-057: a fixation or a movement holds the part stiff; a force
+                    # does not (REQ-SI-058).
+                    held_stiff=part.id in inputs.fixations or part.id in inputs.movements,
                     material=material_views.get(part.id),
+                    fixation=_fixation_view(inputs.fixations.get(part.id)),
+                    movement=_movement_view(inputs.movements.get(part.id)),
+                    force=_force_view(inputs.forces.get(part.id)),
                 )
             )
+    # Contacts in the order of their parts in the file, so the list does not jump.
+    position = {view.part_id: index for index, view in enumerate(part_views)}
+    contact_views = sorted(
+        (_contact_view(row) for row in inputs.contacts if info is not None),
+        key=lambda c: (
+            tuple(sorted((position.get(c.part_a_id, 0), position.get(c.part_b_id, 0))))
+            + (str(c.contact_id),)
+        ),
+    )
     detail = SetupDetail(
         setup_id=setup.id,
         name=setup.name,
         geometry=info,
         geometry_import=_pending_import(_geometry_or_none(setup.pending_geometry_id)),
         parts=part_views,
+        contacts=contact_views,
         readiness=ReadinessReport(ready=False, findings=[]),
         created_at=setup.created_at,
         updated_at=setup.updated_at,
@@ -168,17 +243,17 @@ def get_setup(setup_id: uuid.UUID) -> SetupDetail:
         setup = repo.get_setup(s, setup_id)
         if setup is None:
             raise SetupNotFound(str(setup_id))
-        parts = repo.list_parts(s, setup_id)
-    return _detail(setup, parts)
+        inputs = _read_inputs(s, setup_id)
+    return _detail(setup, inputs)
 
 
 def list_setups() -> list[SetupSummary]:
     """All setups, newest change first (REQ-SI-002)."""
     with session_scope() as s:
-        rows = [(setup, repo.list_parts(s, setup.id)) for setup in repo.list_setups(s)]
+        rows = [(setup, _read_inputs(s, setup.id)) for setup in repo.list_setups(s)]
     summaries = []
-    for setup, parts in rows:
-        detail = _detail(setup, parts)
+    for setup, inputs in rows:
+        detail = _detail(setup, inputs)
         summaries.append(
             SetupSummary(
                 setup_id=detail.setup_id,
@@ -197,7 +272,7 @@ def create_setup(name: str) -> SetupDetail:
     with session_scope() as s:
         setup = repo.create_setup(s, name)
     log.info("setup_changed", setup_id=str(setup.id), change="created")
-    return _detail(setup, [])
+    return _detail(setup, _Inputs())
 
 
 def rename_setup(setup_id: uuid.UUID, name: str) -> SetupDetail:
@@ -311,6 +386,189 @@ def remove_material(setup_id: uuid.UUID, part_id: uuid.UUID) -> PartView:
         "setup_changed", setup_id=str(setup_id), change="material_removed", part_id=str(part_id)
     )
     return _part_view(setup_id, part_id)
+
+
+def _change_part(
+    setup_id: uuid.UUID,
+    part_id: uuid.UUID,
+    change: str,
+    apply: Callable[[Session, SetupPart], None],
+) -> PartView:
+    """Lock the setup, apply a change to one of its parts, log it, return the part.
+
+    The lock comes first and ``apply`` reads what it checks afterwards, so two changes of
+    one setup run one after the other (REQ-SI-096). Raises ``SetupNotFound``, ``PartNotFound``.
+    """
+    with session_scope() as s:
+        setup = repo.lock_setup(s, setup_id)
+        if setup is None:
+            raise SetupNotFound(str(setup_id))
+        part = repo.get_part(s, setup_id, part_id)
+        if part is None:
+            raise PartNotFound(str(part_id))
+        apply(s, part)
+        repo.touch(setup)
+    log.info("setup_changed", setup_id=str(setup_id), change=change, part_id=str(part_id))
+    return _part_view(setup_id, part_id)
+
+
+def set_fixation(setup_id: uuid.UUID, part_id: uuid.UUID, data: Fixation) -> PartView:
+    """Fix the part in the given directions; replaces an earlier fixation (REQ-SI-050).
+
+    Raises ``LoadConflict`` if the part has a prescribed movement in one of them (REQ-SI-054).
+    """
+
+    def apply(s: Session, part: SetupPart) -> None:
+        movement = _movement_view(s.get(orm.PrescribedMovement, part.id))
+        directions = loads.conflicting_directions(data, movement)
+        if directions:
+            raise LoadConflict(loads.fixation_refused(directions))
+        row = s.get(orm.Fixation, part.id)
+        if row is None:
+            row = orm.Fixation(part_id=part.id)
+            s.add(row)
+        row.fix_x, row.fix_y, row.fix_z = data.x, data.y, data.z
+
+    return _change_part(setup_id, part_id, "fixation_set", apply)
+
+
+def set_movement(setup_id: uuid.UUID, part_id: uuid.UUID, data: Movement) -> PartView:
+    """Prescribe the movement of the whole part; replaces an earlier one (REQ-SI-051).
+
+    Raises ``LoadConflict`` if the part is fixed in a direction it would move in (REQ-SI-054).
+    """
+
+    def apply(s: Session, part: SetupPart) -> None:
+        fixation = _fixation_view(s.get(orm.Fixation, part.id))
+        directions = loads.conflicting_directions(fixation, data)
+        if directions:
+            raise LoadConflict(loads.movement_refused(directions))
+        row = s.get(orm.PrescribedMovement, part.id)
+        if row is None:
+            row = orm.PrescribedMovement(part_id=part.id)
+            s.add(row)
+        row.dx_mm, row.dy_mm, row.dz_mm = data.dx_mm, data.dy_mm, data.dz_mm
+
+    return _change_part(setup_id, part_id, "movement_set", apply)
+
+
+def set_force(setup_id: uuid.UUID, part_id: uuid.UUID, data: Force) -> PartView:
+    """Put a force on the part; replaces an earlier one (REQ-SI-052). Never a conflict."""
+
+    def apply(s: Session, part: SetupPart) -> None:
+        row = s.get(orm.Force, part.id)
+        if row is None:
+            row = orm.Force(part_id=part.id)
+            s.add(row)
+        row.fx_n, row.fy_n, row.fz_n = data.fx_n, data.fy_n, data.fz_n
+
+    return _change_part(setup_id, part_id, "force_set", apply)
+
+
+def _remove_load(
+    setup_id: uuid.UUID,
+    part_id: uuid.UUID,
+    model: type[orm.Fixation | orm.PrescribedMovement | orm.Force],
+    change: str,
+) -> PartView:
+    """Remove a load; a part without one stays as it is (REQ-SI-055)."""
+    return _change_part(
+        setup_id, part_id, change, lambda s, part: repo.delete_load(s, model, part.id)
+    )
+
+
+def remove_fixation(setup_id: uuid.UUID, part_id: uuid.UUID) -> PartView:
+    return _remove_load(setup_id, part_id, orm.Fixation, "fixation_removed")
+
+
+def remove_movement(setup_id: uuid.UUID, part_id: uuid.UUID) -> PartView:
+    return _remove_load(setup_id, part_id, orm.PrescribedMovement, "movement_removed")
+
+
+def remove_force(setup_id: uuid.UUID, part_id: uuid.UUID) -> PartView:
+    return _remove_load(setup_id, part_id, orm.Force, "force_removed")
+
+
+CONTACT_EXISTS_MESSAGE = "These two parts already have a contact. Change its friction instead."
+
+
+def _contact_logged(setup_id: uuid.UUID, contact_id: uuid.UUID, change: str) -> None:
+    log.info("setup_changed", setup_id=str(setup_id), change=change, contact_id=str(contact_id))
+
+
+def create_contact(setup_id: uuid.UUID, data: ContactInput) -> ContactView:
+    """Define a contact between two different parts of the setup (REQ-SI-060, REQ-SI-061).
+
+    Raises ``SetupNotFound``, ``ContactPartUnknown`` and ``ContactExists``.
+    """
+    with session_scope() as s:
+        setup = repo.lock_setup(s, setup_id)
+        if setup is None:
+            raise SetupNotFound(str(setup_id))
+        unknown = [
+            name
+            for name, part_id in (("part_a_id", data.part_a_id), ("part_b_id", data.part_b_id))
+            if repo.get_part(s, setup_id, part_id) is None
+        ]
+        if unknown:
+            raise ContactPartUnknown(unknown)
+        part_a_id, part_b_id = loads.ordered_pair(data.part_a_id, data.part_b_id)
+        if repo.contact_of_pair(s, setup_id, part_a_id, part_b_id) is not None:
+            raise ContactExists(CONTACT_EXISTS_MESSAGE)
+        row = orm.Contact(
+            id=uuid.uuid4(),
+            setup_id=setup_id,
+            part_a_id=part_a_id,
+            part_b_id=part_b_id,
+            friction_coefficient=data.friction_coefficient,
+        )
+        s.add(row)
+        try:
+            s.flush()
+        except IntegrityError as exc:  # the unique constraint is the last word
+            diag = getattr(exc.orig, "diag", None)
+            if getattr(diag, "constraint_name", None) == "uq_contact_pair":
+                raise ContactExists(CONTACT_EXISTS_MESSAGE) from None
+            raise
+        repo.touch(setup)
+        view = _contact_view(row)
+    _contact_logged(setup_id, view.contact_id, "contact_created")
+    return view
+
+
+def update_contact(
+    setup_id: uuid.UUID, contact_id: uuid.UUID, friction_coefficient: float
+) -> ContactView:
+    """Change the coefficient of friction (REQ-SI-063).
+
+    Raises ``SetupNotFound``, ``ContactNotFound``.
+    """
+    with session_scope() as s:
+        setup = repo.lock_setup(s, setup_id)
+        if setup is None:
+            raise SetupNotFound(str(setup_id))
+        row = repo.get_contact(s, setup_id, contact_id)
+        if row is None:
+            raise ContactNotFound(str(contact_id))
+        row.friction_coefficient = friction_coefficient
+        repo.touch(setup)
+        view = _contact_view(row)
+    _contact_logged(setup_id, contact_id, "contact_updated")
+    return view
+
+
+def delete_contact(setup_id: uuid.UUID, contact_id: uuid.UUID) -> None:
+    """Remove a contact (REQ-SI-063). Raises ``SetupNotFound``, ``ContactNotFound``."""
+    with session_scope() as s:
+        setup = repo.lock_setup(s, setup_id)
+        if setup is None:
+            raise SetupNotFound(str(setup_id))
+        row = repo.get_contact(s, setup_id, contact_id)
+        if row is None:
+            raise ContactNotFound(str(contact_id))
+        s.delete(row)
+        repo.touch(setup)
+    _contact_logged(setup_id, contact_id, "contact_deleted")
 
 
 def _is_processing(geometry_id: uuid.UUID) -> bool:

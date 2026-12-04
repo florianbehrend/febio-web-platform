@@ -1,0 +1,100 @@
+"""Changes to one setup that arrive at the same moment (REQ-SI-096).
+
+Two threads are released by a barrier and call the service against the real PostgreSQL.
+Without the lock on the setup row both would pass a check that the other one invalidates
+(data-model.md, "Concurrency and consistency").
+"""
+
+import threading
+import uuid
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+
+from febio_platform.core.db import session_scope
+from febio_platform.simulation_setup.internal import service
+from febio_platform.simulation_setup.internal.errors import ContactExists, LoadConflict
+from febio_platform.simulation_setup.internal.models import Contact
+from febio_platform.simulation_setup.schemas import ContactInput, Fixation, Movement
+from tests.integration.geometry_helpers import get_setup
+from tests.integration.loads_helpers import load_url, part_ids, setup_with_three_parts
+
+pytestmark = pytest.mark.integration
+
+ROUNDS = 8
+
+
+@pytest.fixture
+def setup_id(
+    api: TestClient, fixture_file: Callable[[str], Path], run_jobs: Callable[[], list[uuid.UUID]]
+) -> str:
+    return setup_with_three_parts(api, fixture_file, run_jobs)
+
+
+def at_the_same_moment(*calls: Callable[[], Any]) -> list[Any]:
+    """Run the calls in threads that start together; a raised exception is the result."""
+    barrier = threading.Barrier(len(calls))
+    results: list[Any] = [None] * len(calls)
+
+    def run(index: int, call: Callable[[], Any]) -> None:
+        barrier.wait(timeout=10)
+        try:
+            results[index] = call()
+        except Exception as exc:  # the test looks at what was raised
+            results[index] = exc
+
+    threads = [threading.Thread(target=run, args=(i, call)) for i, call in enumerate(calls)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+        assert not thread.is_alive()
+    return results
+
+
+def test_req_si_096_a_fixation_and_a_movement_in_the_same_direction(
+    api: TestClient, setup_id: str
+) -> None:
+    setup, target = uuid.UUID(setup_id), uuid.UUID(part_ids(api, setup_id)[0])
+    for _ in range(ROUNDS):
+        results = at_the_same_moment(
+            lambda: service.set_fixation(setup, target, Fixation(x=False, y=True, z=False)),
+            lambda: service.set_movement(setup, target, Movement(dx_mm=0, dy_mm=-4.0, dz_mm=0)),
+        )
+        refused = [result for result in results if isinstance(result, Exception)]
+        assert len(refused) == 1, results
+        assert isinstance(refused[0], LoadConflict)
+
+        [view] = [p for p in get_setup(api, setup_id)["parts"] if p["part_id"] == str(target)]
+        assert (view["fixation"] is None) != (view["movement"] is None)  # exactly one is stored
+        for kind in ("fixation", "movement"):
+            api.delete(load_url(setup_id, str(target), kind))
+
+
+def test_req_si_096_the_same_contact_pair_created_twice(api: TestClient, setup_id: str) -> None:
+    setup = uuid.UUID(setup_id)
+    housing, _, ring = (uuid.UUID(part_id) for part_id in part_ids(api, setup_id))
+    for _ in range(ROUNDS):
+        results = at_the_same_moment(
+            lambda: service.create_contact(
+                setup, ContactInput(part_a_id=ring, part_b_id=housing, friction_coefficient=0.05)
+            ),
+            lambda: service.create_contact(
+                setup, ContactInput(part_a_id=housing, part_b_id=ring, friction_coefficient=0.01)
+            ),
+        )
+        refused = [result for result in results if isinstance(result, Exception)]
+        assert len(refused) == 1, results
+        assert isinstance(refused[0], ContactExists)  # a 409, never a 500
+
+        with session_scope() as s:
+            assert s.scalar(select(func.count()).select_from(Contact)) == 1
+        [contact] = get_setup(api, setup_id)["contacts"]
+        assert (
+            api.delete(f"/api/v1/setups/{setup_id}/contacts/{contact['contact_id']}").status_code
+            == 204
+        )

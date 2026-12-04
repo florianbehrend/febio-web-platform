@@ -112,6 +112,34 @@ interface Part {
   max_mesh_size_mm: number;
   held_stiff: boolean;
   assigned?: Assigned;
+  fixation?: { x: boolean; y: boolean; z: boolean };
+  movement?: { dx_mm: number; dy_mm: number; dz_mm: number };
+  force?: { fx_n: number; fy_n: number; fz_n: number };
+}
+
+interface Contact {
+  contact_id: string;
+  part_a_id: string;
+  part_b_id: string;
+  friction_coefficient: number;
+}
+
+const AXES = ['x', 'y', 'z'] as const;
+
+/** Directions that are both fixed and moved, as the backend names them (REQ-SI-054). */
+function conflicts(fixation: Part['fixation'], movement: Part['movement']): string {
+  const both = AXES.filter((axis) => fixation?.[axis] && movement?.[`d${axis}_mm`]);
+  return both.length > 1 ? `${both.slice(0, -1).join(', ')} and ${both.at(-1)}` : (both[0] ?? '');
+}
+
+function contactView(contact: Contact) {
+  return {
+    ...contact,
+    warnings:
+      contact.friction_coefficient > 1
+        ? ['A coefficient of friction above 1 is unusually high. Check that the value is intended.']
+        : [],
+  };
 }
 
 interface State {
@@ -126,6 +154,7 @@ interface State {
   parts: Part[];
   uploads: { filename: string; replace: boolean }[];
   materials: Material[];
+  contacts: Contact[];
 }
 
 function newParts(): Part[] {
@@ -143,7 +172,14 @@ function newParts(): Part[] {
 
 /** A part as the API shows it: its copy with the state against the library (REQ-SI-039). */
 function partView(state: State, part: Part) {
-  const { assigned, ...rest } = part;
+  const { assigned, ...stored } = part;
+  const rest = {
+    ...stored,
+    fixation: part.fixation ?? null,
+    movement: part.movement ?? null,
+    force: part.force ?? null,
+    held_stiff: !!part.fixation || !!part.movement,
+  };
   if (!assigned) {
     return { ...rest, material: null };
   }
@@ -191,7 +227,7 @@ function detail(state: State) {
           }
         : null,
     parts: state.hasGeometry ? state.parts.map((part) => partView(state, part)) : [],
-    contacts: [],
+    contacts: state.hasGeometry ? state.contacts.map(contactView) : [],
     readiness: state.hasGeometry
       ? { ready: true, findings: [] }
       : {
@@ -248,6 +284,7 @@ export async function stubSetupApi(
     parts: newParts(),
     uploads: [],
     materials: predefinedMaterials(),
+    contacts: [],
     ...initial,
   };
 
@@ -376,6 +413,95 @@ export async function stubSetupApi(
       sourceVersion: material.version,
     };
     return route.fulfill({ json: partView(state, part) });
+  });
+
+  // ---- Loads of a part: one fixation, movement and force each ----
+
+  await page.route(`**/api/v1/setups/${SETUP_ID}/parts/*/{fixation,movement,force}`, (route) => {
+    const [partId, kind] = route.request().url().split('/').slice(-2) as [
+      string,
+      'fixation' | 'movement' | 'force',
+    ];
+    const part = state.parts.find((p) => p.part_id === partId);
+    if (!part) {
+      return route.fulfill(problem(404, 'Not Found', 'The part does not exist.'));
+    }
+    if (route.request().method() === 'DELETE') {
+      delete part[kind];
+      return route.fulfill({ json: partView(state, part) });
+    }
+    const body = route.request().postDataJSON();
+    if (kind === 'fixation') {
+      const both = conflicts(body, part.movement);
+      if (both) {
+        const those = both.length > 1 ? 'those directions' : 'that direction';
+        return route.fulfill(
+          problem(
+            409,
+            'Conflict',
+            `The part has a prescribed movement in ${both}. It cannot be fixed in ${those}.`,
+          ),
+        );
+      }
+      part.fixation = body;
+    } else if (kind === 'movement') {
+      const both = conflicts(part.fixation, body);
+      if (both) {
+        const those = both.length > 1 ? 'those directions' : 'that direction';
+        return route.fulfill(
+          problem(
+            409,
+            'Conflict',
+            `The part is fixed in ${both}. It cannot have a prescribed movement in ${those}.`,
+          ),
+        );
+      }
+      part.movement = body;
+    } else {
+      part.force = body;
+    }
+    return route.fulfill({ json: partView(state, part) });
+  });
+
+  // ---- Contacts: one per pair of parts ----
+
+  let contactsCreated = 0;
+  await page.route(`**/api/v1/setups/${SETUP_ID}/contacts`, (route) => {
+    const body = route.request().postDataJSON();
+    const [a, b] = [String(body.part_a_id), String(body.part_b_id)].sort();
+    if (state.contacts.some((c) => c.part_a_id === a && c.part_b_id === b)) {
+      return route.fulfill(
+        problem(
+          409,
+          'Conflict',
+          'These two parts already have a contact. Change its friction instead.',
+        ),
+      );
+    }
+    contactsCreated += 1;
+    const contact: Contact = {
+      contact_id: `cccccccc-0000-4000-8000-00000000000${contactsCreated}`,
+      part_a_id: a,
+      part_b_id: b,
+      friction_coefficient: Number(body.friction_coefficient),
+    };
+    state.contacts.push(contact);
+    return route.fulfill({ status: 201, json: contactView(contact) });
+  });
+
+  await page.route(`**/api/v1/setups/${SETUP_ID}/contacts/*`, (route) => {
+    const contact = state.contacts.find(
+      (c) => c.contact_id === route.request().url().split('/').pop(),
+    );
+    if (!contact) {
+      return route.fulfill(problem(404, 'Not Found', 'The contact does not exist.'));
+    }
+    if (route.request().method() === 'DELETE') {
+      state.contacts = state.contacts.filter((c) => c !== contact);
+      return route.fulfill({ status: 204 });
+    }
+    contact.friction_coefficient = Number(route.request().postDataJSON().friction_coefficient);
+    return route.fulfill({ json: contactView(contact) });
   });
 
   // ---- Material library: predefined first, then by name ----

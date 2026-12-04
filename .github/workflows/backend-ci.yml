@@ -184,7 +184,10 @@ jobs:
         working-directory: .
         run: |
           docker compose down -v
-          COMPOSE_FILE=compose.yaml:deploy/compose.ci.yaml:.github/ci/compose.cache.yaml docker compose up -d --build --wait
+          # No --build: the images of this run are already there (test_failed_migration.py
+          # rebuilds the good migrate image when it ends); building again only reloads them
+          # from the builder (issue #33).
+          COMPOSE_FILE=compose.yaml:deploy/compose.ci.yaml:.github/ci/compose.cache.yaml docker compose up -d --wait
       - name: E2E tests through Caddy (REQ-DP-001, REQ-DP-004, REQ-DP-010, REQ-DP-011)
         env:
           COMPOSE_FILE: compose.yaml:deploy/compose.ci.yaml:.github/ci/compose.cache.yaml

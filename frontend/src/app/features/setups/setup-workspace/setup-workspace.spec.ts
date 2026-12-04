@@ -1,0 +1,190 @@
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import type { ApiSchemas } from '../../../core/api/api-client';
+import { ModelViewer } from '../model-viewer/model-viewer';
+import { PARTS, SETUP_ID, emptySetup, readySetup } from '../testing/setup-fixtures';
+import { SetupWorkspace } from './setup-workspace';
+
+const URL = `/api/v1/setups/${SETUP_ID}`;
+type Finding = ApiSchemas['Finding'];
+type Setup = ApiSchemas['SetupDetail'];
+
+const NO_MATERIAL: Finding = {
+  code: 'material_missing',
+  severity: 'blocking',
+  message: 'Assembly.3 has no material.',
+  step: 'materials',
+  part_id: PARTS[2].part_id,
+};
+const NO_FIXATION: Finding = {
+  code: 'fixation_missing',
+  severity: 'blocking',
+  message: 'No part is fixed. Fix at least one part in at least one direction.',
+  step: 'loads',
+  part_id: null,
+};
+const NO_CONTACTS: Finding = {
+  code: 'contacts_missing',
+  severity: 'warning',
+  message: 'No contact is defined.',
+  step: 'interactions',
+  part_id: null,
+};
+const NOT_READY = { ready: false, findings: [NO_MATERIAL, NO_FIXATION, NO_CONTACTS] };
+
+/** Stands in for the 3D preview, which needs WebGL. */
+@Component({
+  selector: 'app-model-viewer',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: '',
+})
+class ViewerStub {
+  readonly geometryId = input<string | null>(null);
+  readonly parts = input<unknown[]>([]);
+  readonly selectedBodyId = input<string | null>(null);
+  readonly bodyPicked = output<string | null>();
+}
+
+describe('SetupWorkspace', () => {
+  let harness: RouterTestingHarness;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+        provideRouter([{ path: 'setups/:setupId/:step', component: SetupWorkspace }]),
+      ],
+    });
+    TestBed.overrideComponent(SetupWorkspace, {
+      remove: { imports: [ModelViewer] },
+      add: { imports: [ViewerStub] },
+    });
+    http = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create();
+  });
+
+  afterEach(() => {
+    // The Materials step reads the library; nothing in these tests depends on it.
+    http.match('/api/v1/materials').forEach((request) => request.flush([]));
+    http.verify();
+  });
+
+  async function open(step: string, setup: Setup) {
+    const opened = harness.navigateByUrl(`/setups/${SETUP_ID}/${step}`, SetupWorkspace);
+    (await sent(URL)).flush(setup);
+    await opened;
+    await settle();
+    el = harness.routeNativeElement as HTMLElement;
+  }
+
+  function sent(url: string) {
+    return vi.waitFor(() => http.expectOne(url));
+  }
+
+  async function settle() {
+    await new Promise((resolve) => setTimeout(resolve));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+  }
+
+  function text(node: Element | null): string {
+    return (node?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  }
+
+  function chip(): HTMLAnchorElement | null {
+    return el.querySelector<HTMLAnchorElement>('a.chip');
+  }
+
+  function selectedRow(): string {
+    return text(el.querySelector('[role="option"][aria-selected="true"] .part-name'));
+  }
+
+  it('REQ-SI-086: the chip counts what is left to fix and leads to the Readiness step', async () => {
+    await open('geometry', readySetup({ readiness: NOT_READY }));
+    expect(text(chip())).toContain('2 to fix'); // the warning is not counted
+    expect(chip()?.getAttribute('href')).toBe(`/setups/${SETUP_ID}/readiness`);
+
+    chip()?.click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/readiness`);
+    expect(text(el.querySelector('app-readiness-step [data-verdict]'))).toContain('2 to fix');
+  });
+
+  it('REQ-SI-086: the chip changes when a saved change has made the setup ready', async () => {
+    const setup = readySetup({ readiness: { ready: false, findings: [NO_FIXATION] } });
+    await open('mesh', setup);
+    expect(text(chip())).toContain('1 to fix');
+
+    const field = el.querySelector('app-mesh-step input') as HTMLInputElement;
+    field.value = '0.5';
+    field.dispatchEvent(new Event('blur'));
+    (await sent(`${URL}/parts/${PARTS[0].part_id}`)).flush({ ...PARTS[0], max_mesh_size_mm: 0.5 });
+    // Every save ends with a read of the setup, which carries the new report.
+    (await sent(URL)).flush(
+      readySetup({
+        parts: [{ ...PARTS[0], max_mesh_size_mm: 0.5 }, PARTS[1], PARTS[2]],
+        readiness: { ready: true, findings: [] },
+      }),
+    );
+    await settle();
+    expect(text(chip())).toContain('Ready');
+    expect(chip()?.classList.contains('ready')).toBe(true);
+  });
+
+  it('REQ-SI-086: no chip while there is no geometry; the later steps are not offered', async () => {
+    await open('geometry', emptySetup());
+    expect(chip()).toBeNull();
+    const steps = [...el.querySelectorAll('.steps li')];
+    expect(steps.map((li) => text(li))).toEqual([
+      'Geometry',
+      'Materials',
+      'Loads',
+      'Interactions',
+      'Mesh',
+      'Readiness',
+    ]);
+    expect(steps.map((li) => li.querySelector('a') !== null)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it('REQ-SI-087: a finding opens its step and selects its part in the part list', async () => {
+    await open('readiness', readySetup({ readiness: NOT_READY }));
+    const [material] = [...el.querySelectorAll<HTMLAnchorElement>('app-readiness-step a')];
+    expect(text(material)).toContain(NO_MATERIAL.message);
+
+    material.click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/materials`);
+    expect(el.querySelector('app-materials-step')).not.toBeNull();
+    expect(selectedRow()).toBe('Assembly.3');
+    expect(el.querySelector('.steps a[aria-current="step"]')?.textContent).toContain('Materials');
+  });
+
+  it('REQ-SI-093: the Mesh and Readiness steps have their own screens', async () => {
+    await open('mesh', readySetup());
+    expect(el.querySelector('app-mesh-step')).not.toBeNull();
+    expect(el.querySelectorAll('app-mesh-step input').length).toBe(3);
+
+    await harness.navigateByUrl(`/setups/${SETUP_ID}/readiness`);
+    await settle();
+    expect(el.querySelector('app-mesh-step')).toBeNull();
+    expect(text(el.querySelector('app-readiness-step [data-verdict]'))).toContain(
+      'Ready for simulation',
+    );
+  });
+});

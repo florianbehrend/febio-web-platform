@@ -4,10 +4,20 @@ A web platform that lets product designers set up, queue and view finite-element
 of rubber components (such as O-ring seals) with the open-source solver FEBio, without being
 simulation experts.
 
-This repository currently contains the **backend foundation** (spec
-[001-backend-foundation](specs/001-backend-foundation/spec.md)): a documented HTTP API, a
-health endpoint, a PostgreSQL database with migrations, and a job queue with workers. There is
-no simulation logic and no frontend yet.
+What the repository contains so far:
+
+- **Backend foundation** (spec [001](specs/001-backend-foundation/spec.md)): a documented
+  HTTP API, a health endpoint, a PostgreSQL database with migrations, and a job queue with
+  workers.
+- **Frontend foundation** (spec [002](specs/002-frontend-foundation/spec.md)): the Angular
+  app with its theme.
+- **Simulation input setup** (spec [003](specs/003-simulation-input-setup/spec.md)): upload a
+  STEP or IGES model, name its parts, assign materials, enter fixations, movements, forces
+  and contacts, set mesh sizes, and see whether the setup is ready for simulation.
+- **User accounts** (spec [004](specs/004-user-auth/spec.md)): sign-in for every page and
+  endpoint.
+
+Meshing and running a simulation are not part of the platform yet.
 
 ## Prerequisites
 
@@ -34,6 +44,12 @@ docker compose up --build     # db, broker, migrate, api, worker, scheduler, fro
 Stop the stack with `docker compose down` (keeps data). Reset all data with
 `docker compose down -v`.
 
+Data lives in two Docker volumes: the database, and `filedata` (mounted as `/data`, the
+`STORAGE_DIR`) with the uploaded model files and their 3D previews. Both survive a restart.
+`docker compose down -v` removes both. To remove only the uploaded files, delete the setups
+in the app (a file is removed with the last setup that uses it); do not empty the volume by
+hand, because the database would still refer to the files.
+
 ## Create the first account
 
 Every page and every API endpoint except health and sign-in needs a signed-in user
@@ -58,6 +74,17 @@ Passwords are never accepted as command-line arguments. `set-password`, `deactiv
 `reactivate` and `list` work the same way; see
 [account-cli.md](specs/004-user-auth/contracts/account-cli.md). Then sign in at
 <http://localhost:4200>.
+
+## Enter a simulation setup
+
+After signing in, **Setups** lists the setups. **New setup** opens a workspace with six
+steps: Geometry (upload a `.step`/`.stp` or `.igs`/`.iges` file, at most 50 MB), Materials,
+Loads, Interactions, Mesh and Readiness. Every input is stored when it is entered; the chip
+beside the setup's name shows "Ready" or how many things are left to fix. **Duplicate** in
+the list copies a setup with all its inputs, for a variant. A walk through the O-ring
+reference case is in
+[quickstart.md](specs/003-simulation-input-setup/quickstart.md); note that the app runs on
+port 4200 here.
 
 Try a dummy job (sign in first; `curl` keeps the session cookie in `cookies.txt`):
 
@@ -127,9 +154,17 @@ uv run lint-imports
 uv run pytest --cov                          # unit, contract and architecture tests
 docker compose up -d db broker               # then, with DATABASE_URL/BROKER_URL pointing to them:
 uv run pytest -m integration
+uv run pytest -m e2e                         # needs the whole stack: docker compose up -d --build
+
+cd ../frontend
+npm ci
+npm run check                                # lint, styles, format, types, API types, unit tests
+npm run e2e                                  # Playwright against the production build
 ```
 
-The full validation guide is [quickstart.md](specs/001-backend-foundation/quickstart.md).
+The full validation guides are the `quickstart.md` files of the specs, for example
+[001](specs/001-backend-foundation/quickstart.md) and
+[003](specs/003-simulation-input-setup/quickstart.md).
 
 ## How we work
 

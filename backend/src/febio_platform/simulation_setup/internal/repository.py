@@ -38,6 +38,11 @@ def list_setups(session: Session) -> list[Setup]:
     return list(session.scalars(select(Setup).order_by(Setup.updated_at.desc(), Setup.id)))
 
 
+def setup_names(session: Session) -> set[str]:
+    """The names of all setups, to give a copy a name that is not in use (REQ-SI-006)."""
+    return set(session.scalars(select(Setup.name)))
+
+
 def create_setup(session: Session, name: str) -> Setup:
     setup = Setup(id=uuid.uuid4(), name=name)
     session.add(setup)

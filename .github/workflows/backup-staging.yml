@@ -1,0 +1,61 @@
+# Nightly backup of the staging instance (spec 005, research R9; REQ-DP-041 to REQ-DP-043).
+# deploy/scripts/backup.sh runs on the VM and uploads to the backup bucket, whose lifecycle
+# rule deletes backups older than 7 days. A failed run opens an issue, so every repository
+# watcher is notified.
+name: Backup staging
+
+on:
+  schedule:
+    - cron: '30 2 * * *' # 02:30 UTC
+  workflow_dispatch:
+
+# Own group: GitHub keeps only one pending run per group, so sharing the deployment's group
+# could cancel a queued backup. backup.sh and deploy.sh exclude each other on the VM (flock).
+concurrency:
+  group: backup-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  backup:
+    name: Back up database and files
+    # Skipped until the project owner has set up the VM (quickstart S8-S9). STAGING_HOST is a
+    # repository variable: a job-level `if` is evaluated before the environment's variables
+    # are available.
+    if: vars.STAGING_HOST != ''
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: SSH access to the VM
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Back up
+        env:
+          HOST: ${{ vars.STAGING_HOST }}
+        run: ssh "deploy@$HOST" 'cd /opt/febio && ./scripts/backup.sh'
+
+      - name: Tell the team
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Staging backup failed"
+          body="The nightly backup of the staging instance failed or was cancelled: $RUN_URL"
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --label ops --state open \
+            --search "\"$title\" in:title" --json number --jq '.[0].number // empty')"
+          if [[ -n "$existing" ]]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label ops --body "$body"
+          fi

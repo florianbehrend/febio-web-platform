@@ -1,0 +1,43 @@
+<section class="readiness">
+  <h2>Readiness</h2>
+
+  @if (report(); as report) {
+    <p class="verdict" data-verdict [class.ready]="report.ready">
+      <mat-icon aria-hidden="true">{{ report.ready ? 'check_circle' : 'pending' }}</mat-icon>
+      @if (report.ready) {
+        <span>Ready for simulation</span>
+      } @else {
+        <span>Not ready for simulation: {{ toFix() }} to fix</span>
+      }
+    </p>
+    @if (report.ready && !groups().length) {
+      <p class="hint">Everything a simulation needs has been entered.</p>
+    }
+
+    @for (group of groups(); track group.severity) {
+      <section class="group" [attr.data-findings]="group.severity">
+        <h3>{{ group.title }} ({{ group.findings.length }})</h3>
+        @if (group.severity === 'warning') {
+          <p class="hint">These do not stop a simulation. Check that they are intended.</p>
+        }
+        <ul>
+          @for (finding of group.findings; track $index) {
+            <li>
+              <a
+                [routerLink]="['/setups', store.setup()?.setup_id, finding.step]"
+                (click)="opened(finding)"
+              >
+                <mat-icon aria-hidden="true" [class]="group.severity">{{ group.icon }}</mat-icon>
+                <span class="message" data-message>{{ finding.message }}</span>
+                <span class="where">
+                  {{ stepLabel(finding) }}
+                  <mat-icon aria-hidden="true">chevron_right</mat-icon>
+                </span>
+              </a>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  }
+</section>

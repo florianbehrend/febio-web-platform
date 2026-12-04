@@ -17,6 +17,8 @@ from fastapi.testclient import TestClient
 from febio_platform import geometry, jobs, simulation_setup
 from febio_platform.simulation_setup.internal import service
 from febio_platform.simulation_setup.internal.errors import (
+    DuplicateConflict,
+    MeshSizeTooLarge,
     PartNameTaken,
     PartNotFound,
     SetupNotFound,
@@ -103,7 +105,6 @@ def test_req_si_081_readiness_reports_a_missing_geometry() -> None:
         "blocking",
         "geometry",
     )
-    assert _detail(with_geometry=True).readiness == ReadinessReport(ready=True, findings=[])
     # REQ-SI-085: the same setup always gives the same report.
     assert simulation_setup.evaluate_readiness(_detail()) == report
 
@@ -233,6 +234,104 @@ def test_req_si_022_023_part_rename_answers(
     response = client.patch(url, json={"name": "x"})
     assert response.status_code == 422
     assert response.json()["errors"] == [{"field": "body.name", "message": "Name already used."}]
+
+
+def test_req_si_071_072_mesh_size_answers(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = f"/api/v1/setups/{SETUP_ID}/parts/{PART_ID}"
+    seen: list[PartUpdate] = []
+    monkeypatch.setattr(
+        service, "update_part", lambda setup_id, part_id, change: seen.append(change) or _part()
+    )
+    assert client.patch(url, json={"max_mesh_size_mm": 0.1}).status_code == 200
+    assert client.patch(url, json={"name": "O-Ring", "max_mesh_size_mm": 1}).status_code == 200
+    assert seen == [
+        PartUpdate(max_mesh_size_mm=0.1),
+        PartUpdate(name="O-Ring", max_mesh_size_mm=1.0),
+    ]
+
+    # REQ-SI-072: not a number, not greater than zero, or nothing to change.
+    for body in (
+        {"max_mesh_size_mm": 0},
+        {"max_mesh_size_mm": -0.5},
+        {"max_mesh_size_mm": "0.5"},
+        {"max_mesh_size_mm": True},
+        {},
+        {"max_mesh_size_mm": 0.5, "colour": "red"},
+    ):
+        response = client.patch(url, json=body)
+        assert response.status_code == 422, body
+        assert response.headers["content-type"].startswith(PROBLEM)
+        assert all(error["message"] for error in response.json()["errors"])
+    assert len(seen) == 2
+
+    message = (
+        "The maximum mesh size cannot be larger than the largest dimension of the part (17.9 mm)."
+    )
+    monkeypatch.setattr(service, "update_part", _raises(MeshSizeTooLarge(message)))
+    response = client.patch(url, json={"max_mesh_size_mm": 50})
+    assert response.status_code == 422
+    assert response.json()["errors"] == [{"field": "body.max_mesh_size_mm", "message": message}]
+
+
+def test_req_si_006_008_duplicate_answers(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = f"/api/v1/setups/{SETUP_ID}/duplicate"
+    seen: list[tuple[object, ...]] = []
+    monkeypatch.setattr(
+        service,
+        "duplicate_setup",
+        lambda setup_id, name: seen.append((setup_id, name)) or _detail(),
+    )
+    without_body = client.post(url)
+    assert without_body.status_code == 201 and without_body.json()["setup_id"] == str(SETUP_ID)
+    assert client.post(url, json={}).status_code == 201
+    assert client.post(url, json={"name": "  Friction 0.01 "}).status_code == 201
+    assert seen == [(SETUP_ID, None), (SETUP_ID, None), (SETUP_ID, "Friction 0.01")]
+
+    for body in ({"name": ""}, {"name": "x" * 101}, {"name": 5}, {"title": "x"}):
+        response = client.post(url, json=body)
+        assert response.status_code == 422, body
+        assert response.headers["content-type"].startswith(PROBLEM)
+    assert len(seen) == 3
+
+    monkeypatch.setattr(service, "duplicate_setup", _raises(SetupNotFound(str(SETUP_ID))))
+    response = client.post(url)
+    assert response.status_code == 404 and str(SETUP_ID) in response.json()["detail"]
+
+    monkeypatch.setattr(
+        service, "duplicate_setup", _raises(DuplicateConflict("Still being processed."))
+    )
+    response = client.post(url)
+    assert response.status_code == 409
+    assert response.headers["content-type"].startswith(PROBLEM)
+    assert response.json()["detail"] == "Still being processed."
+
+
+def test_req_si_080_readiness_endpoint_answers(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = f"/api/v1/setups/{SETUP_ID}/readiness"
+    report = _detail().readiness
+    monkeypatch.setattr(service, "get_setup", lambda setup_id: _detail())
+    response = client.get(url)
+    assert response.status_code == 200
+    assert response.json() == report.model_dump(mode="json")
+    assert response.json()["findings"][0] == {
+        "code": "geometry_missing",
+        "severity": "blocking",
+        "message": "Upload a geometry file.",
+        "step": "geometry",
+        "part_id": None,
+        "contact_id": None,
+    }
+
+    monkeypatch.setattr(service, "get_setup", _raises(SetupNotFound(str(SETUP_ID))))
+    response = client.get(url)
+    assert response.status_code == 404
+    assert response.headers["content-type"].startswith(PROBLEM)
 
 
 def test_req_si_024_preview_endpoint(

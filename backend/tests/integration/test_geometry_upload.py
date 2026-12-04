@@ -14,6 +14,7 @@ from febio_platform.core import config
 from febio_platform.geometry.internal import cad_kernel
 from febio_platform.geometry.internal.models import Geometry
 from febio_platform.jobs.internal import service as jobs_service
+from febio_platform.simulation_setup.internal import service as setup_service
 from tests.conftest import make_settings
 from tests.integration.geometry_helpers import (
     count,
@@ -216,6 +217,24 @@ def test_req_si_018_upload_while_one_is_processing_is_a_conflict(
         assert response.status_code == 409
         assert response.headers["content-type"].startswith(PROBLEM)
         assert "still being processed" in response.json()["detail"]
+    assert count(Geometry) == 1 and len(stored_folders(storage_dir)) == 1
+
+
+def test_req_si_018_an_upload_that_starts_in_between_is_a_conflict(
+    api: TestClient,
+    storage_dir: Path,
+    fixture_file: Callable[[str], Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The import state is read before the lock; under the lock the upload is another one."""
+    setup_id = create_setup(api)
+    stale = setup_service._pending_state(uuid.UUID(setup_id))
+    assert upload(api, setup_id, fixture_file("assembly.step")).status_code == 202
+    monkeypatch.setattr(setup_service, "_pending_state", lambda _setup_id: stale)
+
+    response = upload(api, setup_id, fixture_file("assembly.step"))
+    assert response.status_code == 409
+    assert "still being processed" in response.json()["detail"]
     assert count(Geometry) == 1 and len(stored_folders(storage_dir)) == 1
 
 

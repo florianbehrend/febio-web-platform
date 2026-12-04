@@ -1,0 +1,37 @@
+<section class="mesh">
+  <h2>Mesh</h2>
+  <p class="intro">
+    Set how fine each part is divided for the simulation. A smaller size gives a more exact result
+    and a longer simulation. Each part starts with a size derived from its dimensions.
+  </p>
+
+  <ul class="parts" aria-label="Mesh sizes">
+    @for (part of store.parts(); track part.part_id) {
+      <li data-part [class.selected]="part.part_id === store.selectedPartId()">
+        <span class="name" data-name>{{ part.name }}</span>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Maximum size</mat-label>
+          <input
+            matInput
+            #size
+            name="max_mesh_size_mm"
+            inputmode="decimal"
+            autocomplete="off"
+            [attr.aria-label]="'Maximum mesh size of ' + part.name + ' in mm'"
+            [attr.aria-invalid]="errors()[part.part_id] ? 'true' : null"
+            [aria-describedby]="'mesh-limit-' + part.part_id + ' mesh-error-' + part.part_id"
+            [value]="part.max_mesh_size_mm"
+            (focus)="store.select(part.part_id)"
+            (blur)="save(part, size)"
+            (keydown.enter)="save(part, size)"
+          />
+          <span matTextSuffix>mm</span>
+        </mat-form-field>
+        <span class="limit" [id]="'mesh-limit-' + part.part_id">At most {{ limit(part) }} mm</span>
+        <p class="error" role="alert" [id]="'mesh-error-' + part.part_id">
+          {{ errors()[part.part_id] }}
+        </p>
+      </li>
+    }
+  </ul>
+</section>

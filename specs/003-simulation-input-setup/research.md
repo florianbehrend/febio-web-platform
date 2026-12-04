@@ -14,6 +14,12 @@ Statements marked **measured** were checked on 2026-12-01 against the files Freu
 provided. Statements marked **verify** are from general knowledge and must be confirmed by
 the task that implements them.
 
+**Status (2026-12-04)**: all six user stories are implemented. The "verify" items were
+confirmed by their tasks: R1 in the container (T004), R12 against two secondary sources
+(T005). R17 is the one open point (see there). R14 and R15 are implemented as decided; the
+order of the readiness findings and the report for a setup without geometry are stated in
+[data-model.md](data-model.md#readiness-report-not-persisted).
+
 ---
 
 ## R1. Reading CAD files: geometry kernel
@@ -334,9 +340,12 @@ the task that implements them.
 
 ## R17. Test fixtures
 
-- **Decision**: The six provided files used by SC-002 are committed under
-  `backend/tests/fixtures/geometry/` (about 1.4 MB in total) and reused by the Playwright
-  tests.
+- **Status (2026-12-04, end of spec 003)**: the provided files are **not in the
+  repository**; every automated test uses generated files (below). The question to
+  Freudenberg is still open (T002). Nothing in the code depends on the answer.
+- **First decision, not carried out**: The six provided files used by SC-002 are committed
+  under `backend/tests/fixtures/geometry/` (about 1.4 MB in total) and reused by the
+  Playwright tests.
 - **Open point for the team**: these are Freudenberg's files. Whether they may be stored
   in the team's GitHub repository is not answered yet.
 - **Until then (2026-12-03)**: the files are **not committed**. The tests generate

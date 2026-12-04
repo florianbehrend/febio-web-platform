@@ -1,0 +1,69 @@
+.mesh {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+}
+
+h2,
+p {
+  margin: 0;
+}
+
+h2 {
+  font: var(--mat-sys-title-large);
+}
+
+.intro,
+.limit {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-space-2) var(--app-space-3);
+    padding: var(--app-space-3) var(--app-space-4);
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: var(--mat-sys-corner-medium);
+
+    &.selected {
+      border-color: var(--mat-sys-primary);
+      background-color: var(--mat-sys-surface-container-low);
+    }
+  }
+
+  mat-form-field {
+    width: min(160px, 100%);
+  }
+}
+
+.name {
+  flex: 1 1 16ch;
+  overflow-wrap: anywhere;
+  font: var(--mat-sys-body-large);
+}
+
+.limit {
+  // The same width in every row, so the fields stand in one column.
+  flex: 0 0 17ch;
+  font: var(--mat-sys-body-medium);
+}
+
+.error {
+  flex: 1 0 100%;
+  color: var(--mat-sys-error);
+  font: var(--mat-sys-body-medium);
+
+  &:empty {
+    display: none;
+  }
+}

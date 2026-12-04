@@ -250,6 +250,19 @@
           "code": {
             "$ref": "#/components/schemas/FindingCode"
           },
+          "contact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The contact the finding is about (`friction_high`).",
+            "title": "Contact Id"
+          },
           "message": {
             "title": "Message",
             "type": "string"
@@ -264,6 +277,7 @@
                 "type": "null"
               }
             ],
+            "description": "The part the finding is about.",
             "title": "Part Id"
           },
           "severity": {
@@ -1065,8 +1079,24 @@
       },
       "PartUpdate": {
         "additionalProperties": false,
-        "description": "Changes to a part. For now only the name (REQ-SI-022, REQ-SI-023).",
+        "description": "Changes to a part: its name, its maximum mesh size, or both.\n\nREQ-SI-022, REQ-SI-023, REQ-SI-071, REQ-SI-072. The upper limit of the mesh size is the\npart's largest dimension, which the service checks.",
         "properties": {
+          "max_mesh_size_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Maximum mesh size in mm.",
+            "examples": [
+              0.1
+            ],
+            "title": "Max Mesh Size Mm"
+          },
           "name": {
             "anyOf": [
               {
@@ -1365,6 +1395,28 @@
           "updated_at"
         ],
         "title": "SetupDetail",
+        "type": "object"
+      },
+      "SetupDuplicateInput": {
+        "additionalProperties": false,
+        "description": "Name of the copy; without one it is \"<name> copy\", made unique (REQ-SI-006).",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "O-ring seal, friction 0.01"
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "SetupDuplicateInput",
         "type": "object"
       },
       "SetupNameInput": {
@@ -3352,6 +3404,122 @@
         ]
       }
     },
+    "/api/v1/setups/{setup_id}/duplicate": {
+      "post": {
+        "description": "The copy has the same geometry (the file is not stored again), parts and part names, materials, fixations, movements, forces, contacts and mesh sizes. Without a name it is called \"<name> copy\".",
+        "operationId": "duplicateSetup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "setup_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Setup Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SetupDuplicateInput"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The source setup has a geometry that is still being processed."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Create an independent full copy of a setup (REQ-SI-006 to REQ-SI-008)",
+        "tags": [
+          "setups"
+        ]
+      }
+    },
     "/api/v1/setups/{setup_id}/geometry": {
       "post": {
         "description": "Validates extension, size and file signature, stores the file and queues the import. Answers without waiting for the import. If the setup already has a geometry, `replace=true` is required; the old geometry and inputs stay until the new one is ready.",
@@ -3613,7 +3781,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Rename a part (REQ-SI-022, REQ-SI-023)",
+        "summary": "Rename a part and/or set its maximum mesh size (REQ-SI-022, REQ-SI-023, REQ-SI-071, REQ-SI-072)",
         "tags": [
           "parts"
         ]
@@ -4426,6 +4594,90 @@
         "summary": "Prescribe a movement of a part in mm (REQ-SI-051, REQ-SI-053, REQ-SI-054)",
         "tags": [
           "parts"
+        ]
+      }
+    },
+    "/api/v1/setups/{setup_id}/readiness": {
+      "get": {
+        "description": "The same report as `readiness` of `getSetup`, for callers that need only it.",
+        "operationId": "getSetupReadiness",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "setup_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Setup Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Deterministic readiness report (REQ-SI-080 to REQ-SI-088)",
+        "tags": [
+          "setups"
         ]
       }
     }

@@ -29,13 +29,14 @@ pytestmark = [
 APPLICATION_SERVICES = ("api", "worker", "scheduler")
 
 
-def _compose(*args: str) -> subprocess.CompletedProcess[str]:
+def _compose(*args: str, input_text: str | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["docker", "compose", *args],
         cwd=REPO_ROOT,
         check=True,
         capture_output=True,
         text=True,
+        input=input_text,
         timeout=600,
     )
 
@@ -49,6 +50,31 @@ def _script(name: str, *args: str) -> None:
         timeout=600,
     )
     assert result.returncode == 0, f"{name} failed:\n{result.stdout}\n{result.stderr}"
+
+
+LATER_MIGRATION = """
+DO $$
+BEGIN
+  EXECUTE format(
+    'CREATE TABLE e2e_later_table (id integer PRIMARY KEY, account_id %s REFERENCES account (id))',
+    (SELECT format_type(atttypid, atttypmod) FROM pg_attribute
+     WHERE attrelid = 'account'::regclass AND attname = 'id')
+  );
+END $$;
+"""
+
+
+def _psql(sql: str) -> str:
+    """Run SQL in the db container as the application's database user; return the output."""
+    return _compose(
+        "exec",
+        "-T",
+        "db",
+        "sh",
+        "-c",
+        'psql -v ON_ERROR_STOP=1 -tA -U "$POSTGRES_USER" -d "$POSTGRES_DB"',
+        input_text=sql,
+    ).stdout
 
 
 def _running_services() -> set[str]:
@@ -107,8 +133,12 @@ def test_req_dp_041_and_044_backup_then_restore_on_an_empty_stack(
 
     _compose("down", "-v")
     _compose("up", "-d", "--wait")
+    # The running version is newer than the backup: a later migration added a table with a
+    # foreign key to an existing one. The restore must still replace the whole schema.
+    _psql(LATER_MIGRATION)
     _script("restore.sh", "--from", str(backup_dir))
     assert set(APPLICATION_SERVICES) <= _running_services()
+    assert _psql("SELECT to_regclass('public.e2e_later_table') IS NULL").strip() == "t"
 
     with _signed_in_client(e2e_account) as client:
         after: dict[str, Any] = client.get(f"/api/v1/setups/{before['setup_id']}").json()

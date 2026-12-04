@@ -1,0 +1,70 @@
+:host {
+  display: block;
+}
+
+fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+  font: var(--mat-sys-title-small);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+mat-button-toggle-group {
+  align-self: flex-start;
+  font: var(--mat-sys-label-large);
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+}
+
+mat-form-field {
+  width: min(148px, 100%);
+
+  &.axis {
+    width: min(104px, 100%);
+  }
+}
+
+p {
+  margin: 0;
+}
+
+.stored {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
+  min-height: 40px;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.error {
+  color: var(--mat-sys-error);
+  font: var(--mat-sys-body-medium);
+
+  &:empty {
+    display: none;
+  }
+}

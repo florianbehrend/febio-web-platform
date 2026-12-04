@@ -185,16 +185,16 @@ listed with part, direction, value and unit and survive a reload.
 
 ### Tests for User Story 3 ⚠️ write first, confirm they fail
 
-- [ ] T065 [P] [US3] Unit tests in `backend/tests/unit/test_load_schemas.py`: REQ-SI-050 `Fixation` needs at least one of x, y, z true; REQ-SI-053 `Movement` and `Force` reject all-zero vectors, non-numeric values, `NaN` and infinity and accept negative components; unknown keys rejected
-- [ ] T066 [P] [US3] Integration tests in `backend/tests/integration/test_loads_api.py`: REQ-SI-050/055 PUT, replace and DELETE a fixation; REQ-SI-051/055 the same for a movement (`dx_mm: 0, dy_mm: -4.0, dz_mm: 0` is stored exactly); REQ-SI-052/055 the same for a force; REQ-SI-054 a movement with a non-zero y component on a part fixed in y → 409 naming the direction, and fixing y on a part that moves in y → 409; a movement in y on a part fixed only in x is accepted; REQ-SI-056 `GET setup` returns all three per part with their values; REQ-SI-057 `held_stiff` is true with a fixation or a movement and false again after removing them; REQ-SI-058 a force alone leaves `held_stiff` false; deleting an absent entry is not an error REQ-SI-059: a second PUT of a fixation, movement or force replaces the first and one row exists. REQ-SI-096 (new file `backend/tests/integration/test_concurrent_changes.py`, two threads released by a barrier, real PostgreSQL): a fixation in y and a movement in y for the same part sent at the same moment → exactly one is stored and the other answers 409.
-- [ ] T067 [P] [US3] Enable the operations `setPartFixation`, `removePartFixation`, `setPartMovement`, `removePartMovement`, `setPartForce`, `removePartForce` in the contract test (`backend/tests/contract/test_openapi_contract.py`)
-- [ ] T068 [P] [US3] Component tests in `frontend/src/app/features/setups/steps/loads-step.spec.ts`: REQ-SI-050 three checkboxes per part; unchecking the last one removes the fixation; REQ-SI-051/052 the "axis + distance" form with axis −y and 4.0 sends `{dx_mm: 0, dy_mm: -4, dz_mm: 0}` and the "components" form sends its three values, units mm and N shown; REQ-SI-053 a zero vector or text is flagged before sending; REQ-SI-054 a 409 `detail` is shown at the part; REQ-SI-056 existing entries are listed; REQ-SI-057 the "held stiff" chip and its explanation appear with a fixation or movement and not with only a force
+- [x] T065 [P] [US3] Unit tests in `backend/tests/unit/test_load_schemas.py`: REQ-SI-050 `Fixation` needs at least one of x, y, z true; REQ-SI-053 `Movement` and `Force` reject all-zero vectors, non-numeric values, `NaN` and infinity and accept negative components; unknown keys rejected
+- [x] T066 [P] [US3] Integration tests in `backend/tests/integration/test_loads_api.py`: REQ-SI-050/055 PUT, replace and DELETE a fixation; REQ-SI-051/055 the same for a movement (`dx_mm: 0, dy_mm: -4.0, dz_mm: 0` is stored exactly); REQ-SI-052/055 the same for a force; REQ-SI-054 a movement with a non-zero y component on a part fixed in y → 409 naming the direction, and fixing y on a part that moves in y → 409; a movement in y on a part fixed only in x is accepted; REQ-SI-056 `GET setup` returns all three per part with their values; REQ-SI-057 `held_stiff` is true with a fixation or a movement and false again after removing them; REQ-SI-058 a force alone leaves `held_stiff` false; deleting an absent entry is not an error REQ-SI-059: a second PUT of a fixation, movement or force replaces the first and one row exists. REQ-SI-096 (new file `backend/tests/integration/test_concurrent_changes.py`, two threads released by a barrier, real PostgreSQL): a fixation in y and a movement in y for the same part sent at the same moment → exactly one is stored and the other answers 409.
+- [x] T067 [P] [US3] Enable the operations `setPartFixation`, `removePartFixation`, `setPartMovement`, `removePartMovement`, `setPartForce`, `removePartForce` in the contract test (`backend/tests/contract/test_openapi_contract.py`)
+- [x] T068 [P] [US3] Component tests in `frontend/src/app/features/setups/steps/loads-step.spec.ts`: REQ-SI-050 three checkboxes per part; unchecking the last one removes the fixation; REQ-SI-051/052 the "axis + distance" form with axis −y and 4.0 sends `{dx_mm: 0, dy_mm: -4, dz_mm: 0}` and the "components" form sends its three values, units mm and N shown; REQ-SI-053 a zero vector or text is flagged before sending; REQ-SI-054 a 409 `detail` is shown at the part; REQ-SI-056 existing entries are listed; REQ-SI-057 the "held stiff" chip and its explanation appear with a fixation or movement and not with only a force
 
 ### Implementation for User Story 3
 
-- [ ] T069 [US3] Add ORM models `Fixation`, `PrescribedMovement`, `Force` to `backend/src/febio_platform/simulation_setup/internal/models.py` exactly as in data-model.md (`part_id` is primary key and FK → `setup_part` `ON DELETE CASCADE`; CHECK "at least one of `fix_x`, `fix_y`, `fix_z` is true"; CHECK "not all of `dx_mm`, `dy_mm`, `dz_mm` are zero"; the same for `fx_n`, `fy_n`, `fz_n`) and the migration `backend/migrations/versions/0006_loads.py`
-- [ ] T070 [US3] Add schemas `Fixation`, `Movement`, `Force` to `backend/src/febio_platform/simulation_setup/schemas.py` (make T065 pass); service functions set/remove for each, with the conflict rule of data-model.md checked in the same transaction and raised as a conflict error naming the direction; `PartView.held_stiff` derived; endpoints in `backend/src/febio_platform/simulation_setup/router.py` (conflict → 409); regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`; make T066 and T067 pass Each set/remove function calls `lock_setup` before reading the other rows (REQ-SI-096).
-- [ ] T071 [US3] Implement `frontend/src/app/features/setups/steps/loads-step.ts` (and a small reusable `vector-input` component in the same folder for the "axis + distance" / "components" toggle): per part fixation checkboxes, movement and force inputs, save per field group on blur or Enter, "held stiff" chip with tooltip "This part keeps its shape during the simulation"; show the chip also in the workspace part list; make T068 pass
+- [x] T069 [US3] Add ORM models `Fixation`, `PrescribedMovement`, `Force` to `backend/src/febio_platform/simulation_setup/internal/models.py` exactly as in data-model.md (`part_id` is primary key and FK → `setup_part` `ON DELETE CASCADE`; CHECK "at least one of `fix_x`, `fix_y`, `fix_z` is true"; CHECK "not all of `dx_mm`, `dy_mm`, `dz_mm` are zero"; the same for `fx_n`, `fy_n`, `fz_n`) and the migration `backend/migrations/versions/0006_loads.py`
+- [x] T070 [US3] Add schemas `Fixation`, `Movement`, `Force` to `backend/src/febio_platform/simulation_setup/schemas.py` (make T065 pass); service functions set/remove for each, with the conflict rule of data-model.md checked in the same transaction and raised as a conflict error naming the direction; `PartView.held_stiff` derived; endpoints in `backend/src/febio_platform/simulation_setup/router.py` (conflict → 409); regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`; make T066 and T067 pass Each set/remove function calls `lock_setup` before reading the other rows (REQ-SI-096).
+- [x] T071 [US3] Implement `frontend/src/app/features/setups/steps/loads-step.ts` (and a small reusable `vector-input` component in the same folder for the "axis + distance" / "components" toggle): per part fixation checkboxes, movement and force inputs, save per field group on blur or Enter, "held stiff" chip with tooltip "This part keeps its shape during the simulation"; show the chip also in the workspace part list; make T068 pass
 
 **Checkpoint**: All three P1 stories work. This is the first result worth showing to
 Freudenberg.
@@ -210,15 +210,15 @@ listed with both names and the value and survives a reload.
 
 ### Tests for User Story 4 ⚠️ write first, confirm they fail
 
-- [ ] T072 [P] [US4] Integration tests in `backend/tests/integration/test_contacts_api.py`: REQ-SI-060 create with friction 0.05; REQ-SI-061 the same part twice → 422, a part of another setup → 422, friction −0.1 or text → 422, the same pair again in either order → 409; friction 0 accepted; REQ-SI-062 friction 1.5 is stored and the response has one warning; REQ-SI-063 PATCH friction to 0.01, DELETE; REQ-SI-064 `GET setup` lists contacts with both part IDs and the value; contacts disappear when the geometry is replaced REQ-SI-096 in `test_concurrent_changes.py`: the same pair created twice at the same moment → one 201 and one 409, never a 500.
-- [ ] T073 [P] [US4] Enable the tag `contacts` in the contract test (`backend/tests/contract/test_openapi_contract.py`)
-- [ ] T074 [P] [US4] Component tests in `frontend/src/app/features/setups/steps/interactions-step.spec.ts`: REQ-SI-060 adding a contact sends both part IDs and the friction; REQ-SI-061 the second select does not offer the first part or parts that already have a contact with it, and a negative value is flagged; REQ-SI-062 the warning text is shown above 1; REQ-SI-063 edit on blur or Enter and delete; REQ-SI-064 rows show both part names; empty state with the primary action
+- [x] T072 [P] [US4] Integration tests in `backend/tests/integration/test_contacts_api.py`: REQ-SI-060 create with friction 0.05; REQ-SI-061 the same part twice → 422, a part of another setup → 422, friction −0.1 or text → 422, the same pair again in either order → 409; friction 0 accepted; REQ-SI-062 friction 1.5 is stored and the response has one warning; REQ-SI-063 PATCH friction to 0.01, DELETE; REQ-SI-064 `GET setup` lists contacts with both part IDs and the value; contacts disappear when the geometry is replaced REQ-SI-096 in `test_concurrent_changes.py`: the same pair created twice at the same moment → one 201 and one 409, never a 500.
+- [x] T073 [P] [US4] Enable the tag `contacts` in the contract test (`backend/tests/contract/test_openapi_contract.py`)
+- [x] T074 [P] [US4] Component tests in `frontend/src/app/features/setups/steps/interactions-step.spec.ts`: REQ-SI-060 adding a contact sends both part IDs and the friction; REQ-SI-061 the second select does not offer the first part or parts that already have a contact with it, and a negative value is flagged; REQ-SI-062 the warning text is shown above 1; REQ-SI-063 edit on blur or Enter and delete; REQ-SI-064 rows show both part names; empty state with the primary action
 
 ### Implementation for User Story 4
 
-- [ ] T075 [US4] Add ORM model `Contact` to `backend/src/febio_platform/simulation_setup/internal/models.py` as in data-model.md (`part_a_id`, `part_b_id` FK → `setup_part` `ON DELETE CASCADE`, stored with `part_a_id < part_b_id`; CHECK `part_a_id <> part_b_id`; `UNIQUE (setup_id, part_a_id, part_b_id)`; `friction_coefficient` CHECK `>= 0`) and the migration `backend/migrations/versions/0007_contact.py`
-- [ ] T076 [US4] Add `ContactInput`, `ContactUpdate`, `ContactView` (with `warnings`) to `backend/src/febio_platform/simulation_setup/schemas.py`, service functions create/update/delete (ordering the pair before storing, both parts must belong to the setup), the endpoints `createContact`, `updateContact`, `deleteContact`, and `contacts` in `SetupDetail`; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`; make T072 and T073 pass
-- [ ] T077 [US4] Implement `frontend/src/app/features/setups/steps/interactions-step.ts` as specified in `contracts/ui-screens.md`; selecting a contact row selects its first part in the store so it is highlighted; make T074 pass
+- [x] T075 [US4] Add ORM model `Contact` to `backend/src/febio_platform/simulation_setup/internal/models.py` as in data-model.md (`part_a_id`, `part_b_id` FK → `setup_part` `ON DELETE CASCADE`, stored with `part_a_id < part_b_id`; CHECK `part_a_id <> part_b_id`; `UNIQUE (setup_id, part_a_id, part_b_id)`; `friction_coefficient` CHECK `>= 0`) and the migration `backend/migrations/versions/0007_contact.py`
+- [x] T076 [US4] Add `ContactInput`, `ContactUpdate`, `ContactView` (with `warnings`) to `backend/src/febio_platform/simulation_setup/schemas.py`, service functions create/update/delete (ordering the pair before storing, both parts must belong to the setup), the endpoints `createContact`, `updateContact`, `deleteContact`, and `contacts` in `SetupDetail`; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`; make T072 and T073 pass
+- [x] T077 [US4] Implement `frontend/src/app/features/setups/steps/interactions-step.ts` as specified in `contracts/ui-screens.md`; selecting a contact row selects its first part in the store so it is highlighted; make T074 pass
 
 **Checkpoint**: Multi-part models can be described completely.
 
@@ -456,3 +456,39 @@ green CI and one human approval, and is reviewed by the reviewer agent.
     right after the click, but the attribute changes only with the next change detection;
     a hit could read as empty, the next click could miss and clear the selection. The test
     now waits up to 2 s per point for a selection and runs with `test.slow()`.
+  - T065: the rules that need no database (`conflicting_directions`, the refusal sentences,
+    `contact_warnings`) are in `simulation_setup/internal/loads.py` and are unit tested in
+    the same file as the schemas.
+  - T066: the load endpoints are logged as `setup_changed` with `change` = `fixation_set`,
+    `fixation_removed`, `movement_set`, `movement_removed`, `force_set`, `force_removed`.
+    A new geometry and deleting the setup are also tested (the rows go with the part).
+  - T066, T072: the tests of simultaneous changes call the service from two threads; each
+    case is repeated eight times.
+  - T070, T076: `backend/tests/unit/test_loads_router.py` was added: the load and contact
+    endpoints with the service replaced, so the coverage without a database stays above
+    70 % (it is 70.1 %).
+  - T071: the fixation is saved when a checkbox changes. The movement and the force are
+    saved when focus leaves their group of fields or on Enter; each has a button to remove
+    it. The "axis + distance" form asks for a distance above 0, the axis gives the sign; a
+    decimal comma is accepted. A field left empty in the "components" form counts as 0.
+  - T071, T077: an entry made while another change of the setup is still being saved is
+    kept and saved as soon as that change has ended (REQ-SI-094; review of pull request 30).
+  - T071: the workspace scrolls the part list to the selected part only when the part was
+    picked in the 3D preview. Before, any selection scrolled, and focusing a field of the
+    Loads step moved the page under the pointer so that the click was lost.
+  - T072: contacts are logged as `setup_changed` with `contact_created`, `contact_updated`
+    or `contact_deleted` and the field `contact_id` (added to
+    `contracts/configuration-and-logs.md`). A part that does not belong to the setup is a
+    422 at `part_a_id` or `part_b_id`.
+  - T075: the table has a second check constraint, `part_a_id < part_b_id`, so the unique
+    constraint covers a pair in either order (data-model.md states the order as a rule).
+  - T077: the form offers as first part only parts that still have a free partner; when
+    every pair has a contact, "Add contact" is disabled and says why. A contact is deleted
+    without a confirmation.
+  - T069, T075 (review of pull request 30): the three tables also refuse NaN and infinity
+    by a check constraint (`ck_prescribed_movement_finite`, `ck_force_finite`,
+    `ck_contact_friction_finite`), as data-model.md says "finite".
+  - T071, T077 (review of pull request 30): an error text is the `aria-describedby` of the
+    fields it is about, and a row of the part list that shows "held stiff" has the
+    explanation as its description (REQ-SI-057, REQ-SI-095). With fewer than two parts the
+    empty state of the Interactions step says "A contact needs two parts."

@@ -1,0 +1,79 @@
+<fieldset (focusout)="focusLeft($event)">
+  <legend>
+    {{ label() }}
+    @if (context()) {
+      <span class="visually-hidden">of {{ context() }}</span>
+    }
+  </legend>
+
+  <mat-button-toggle-group
+    hideSingleSelectionIndicator
+    [attr.aria-label]="label() + ' entered as'"
+    [value]="fields().mode"
+    (change)="setMode($event.value)"
+  >
+    <mat-button-toggle value="axis">Axis + {{ amountLabel().toLowerCase() }}</mat-button-toggle>
+    <mat-button-toggle value="components">Components</mat-button-toggle>
+  </mat-button-toggle-group>
+
+  <div class="fields">
+    @if (fields().mode === 'axis') {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="axis">
+        <mat-label>Axis</mat-label>
+        <select
+          matNativeControl
+          name="axis"
+          [aria-describedby]="errorId"
+          (change)="set('axis', $event)"
+        >
+          @for (axis of axes; track axis.value) {
+            <option [value]="axis.value" [selected]="axis.value === fields().axis">
+              {{ axis.label }}
+            </option>
+          }
+        </select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ amountLabel() }}</mat-label>
+        <input
+          matInput
+          name="amount"
+          inputmode="decimal"
+          [aria-describedby]="errorId"
+          autocomplete="off"
+          [value]="fields().amount"
+          [attr.aria-invalid]="localError() || error() ? 'true' : null"
+          (input)="set('amount', $event)"
+        />
+        <span matTextSuffix>{{ unit() }}</span>
+      </mat-form-field>
+    } @else {
+      @for (component of components; track component) {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ component }}</mat-label>
+          <input
+            matInput
+            [name]="component"
+            inputmode="decimal"
+            [aria-describedby]="errorId"
+            autocomplete="off"
+            [value]="fields()[component]"
+            [attr.aria-invalid]="localError() || error() ? 'true' : null"
+            (input)="set(component, $event)"
+          />
+          <span matTextSuffix>{{ unit() }}</span>
+        </mat-form-field>
+      }
+    }
+  </div>
+
+  <p class="stored">
+    <span>{{ summary() }}</span>
+    @if (stored()) {
+      <button mat-button type="button" [disabled]="busy()" (click)="remove.emit()">
+        Remove {{ label().toLowerCase() }}
+      </button>
+    }
+  </p>
+</fieldset>
+<p class="error" role="alert" [id]="errorId">{{ localError() || error() }}</p>

@@ -1,0 +1,130 @@
+.interactions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+}
+
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h2 {
+  font: var(--mat-sys-title-large);
+}
+
+h3 {
+  font: var(--mat-sys-title-medium);
+}
+
+.intro,
+.hint,
+.empty {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.contacts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-space-2) var(--app-space-3);
+    padding: var(--app-space-3) var(--app-space-4);
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: var(--mat-sys-corner-medium);
+
+    &.selected {
+      border-color: var(--mat-sys-primary);
+      background-color: var(--mat-sys-surface-container-low);
+    }
+  }
+
+  mat-form-field {
+    width: min(128px, 100%);
+  }
+}
+
+.pair {
+  flex: 1 1 16ch;
+  overflow-wrap: anywhere;
+  font: var(--mat-sys-body-large);
+}
+
+.warning,
+.error {
+  flex: 1 0 100%;
+  font: var(--mat-sys-body-medium);
+}
+
+.warning {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+
+  mat-icon {
+    flex: none;
+    color: var(--mat-sys-tertiary);
+  }
+}
+
+.error {
+  color: var(--mat-sys-error);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--app-space-2);
+  padding: var(--app-space-6) var(--app-space-4);
+  border: 1px dashed var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+}
+
+.empty-title {
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-title-medium);
+}
+
+.add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  padding: var(--app-space-4);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+
+  mat-form-field {
+    width: min(200px, 100%);
+  }
+}
+
+.actions,
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.actions {
+  justify-content: flex-end;
+}

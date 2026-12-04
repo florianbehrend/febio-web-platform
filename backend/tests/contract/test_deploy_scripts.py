@@ -52,3 +52,15 @@ def test_req_dp_033_deploy_migrates_before_replacing_the_running_version() -> No
     migrate = script.index("docker compose run --rm --no-deps migrate")
     start = script.index("docker compose up --detach --wait --remove-orphans")
     assert migrate < start
+
+
+def test_req_dp_044_restore_empties_the_schema_before_restoring() -> None:
+    # `pg_restore --clean` leaves tables of later migrations, whose foreign keys block the
+    # restore (review of PR #32).
+    commands = "\n".join(
+        line for line in _text("restore.sh").splitlines() if not line.lstrip().startswith("#")
+    )
+    empty = commands.index("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+    restore = commands.index("pg_restore")
+    assert empty < restore
+    assert "--clean" not in commands

@@ -13,6 +13,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run of the previous push, which would only report on
+# an outdated commit; this saves Actions minutes, mostly the e2e job (#33). Runs on main are not
+# cancelled, so every merge is tested.
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 defaults:
   run:
     working-directory: backend

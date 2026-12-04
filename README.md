@@ -97,6 +97,52 @@ curl -s -b cookies.txt -X POST http://localhost:8000/api/v1/jobs/dummy \
 curl -s -b cookies.txt http://localhost:8000/api/v1/jobs/<job_id>
 ```
 
+## Staging instance
+
+The platform runs on one Google Cloud VM (europe-west3) behind Caddy for HTTPS
+([ADR-012](docs/adr/ADR-012-deployment-target.md), spec
+[005-staging-deployment](specs/005-staging-deployment/spec.md)).
+
+| What | Where / how |
+| ---- | ----------- |
+| Address | `https://<STAGING_URL>` (GitHub → Settings → Secrets and variables → Actions → Variables) |
+| Runs until | 2027-03-03 at the latest (Google Cloud Free Trial; **never upgrade it to a paid account**) |
+| Deployed structure | `compose.yaml` + [`deploy/compose.prod.yaml`](deploy/compose.prod.yaml) + Caddy ([`deploy/Caddyfile`](deploy/Caddyfile)): the same services as locally; only Caddy (80/443) is reachable |
+| Deploy | automatic on every merge to `main`, or Actions → **Deploy staging** → *Run workflow* (optionally with a commit, tag or branch). Migrations run before the new version starts. |
+| Which version runs | the latest successful *Deploy staging* run, or `cat /opt/febio/DEPLOYED_COMMIT` on the VM |
+| Backups | nightly (*Backup staging*, 02:30 UTC) into a Cloud Storage bucket, kept 7 days; a failed backup opens an issue labelled `ops` |
+| Monitoring | Cloud Monitoring uptime check every 5 minutes; e-mail to every team member |
+
+**Access.** Each team member connects with their own Google identity (OS Login); the project
+owner grants `roles/compute.osAdminLogin` and `roles/compute.viewer`. Revoking one member removes
+only their access. The VM user `deploy` is for CI only.
+
+```bash
+gcloud compute ssh febio-staging --zone=europe-west3-a
+cd /opt/febio
+export COMPOSE_FILE=compose.yaml:compose.prod.yaml
+docker compose ps                     # services and health
+docker compose logs api --tail 50     # JSON logs
+```
+
+**User accounts** on the staging instance (users get theirs from a team member; there is no
+self-registration):
+
+```bash
+docker compose exec api python -m febio_platform.app.accounts create \
+  --sign-in-name NAME --display-name NAME      # also: deactivate, list
+```
+
+**Restore a backup** (for example onto a new VM after the first deployment there):
+
+```bash
+gcloud storage ls gs://<BACKUP_BUCKET>/backups/        # pick a timestamp
+./scripts/restore.sh <timestamp>
+```
+
+The one-time set-up (VM, domain, bucket, access, GitHub environment) and the validation
+scenarios are in [quickstart.md](specs/005-staging-deployment/quickstart.md).
+
 ## Run the checks
 
 ```bash

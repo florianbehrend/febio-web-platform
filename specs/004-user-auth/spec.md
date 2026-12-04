@@ -456,7 +456,8 @@ MUST be referenced by commits, tests and pull requests (Principle I).
   administrator role exists only as access to the account commands on the server, not as a
   role in the app. Roles and permissions are out of scope.
 - **Ownership is out of scope.** Setups, materials and jobs stay visible to and editable by
-  every signed-in user, as in spec 003. A later feature attaches them to accounts.
+  every signed-in user, as in spec 003. A later feature attaches them to accounts. Spec 006
+  (resource ownership) does this for setups and materials.
 - **Rate limiting slows down rather than locks.** Accounts are never locked permanently by
   failed attempts, so an attacker cannot lock out a genuine user for longer than the window.
 - **Password rules** follow current guidance for user-chosen passwords: a minimum length and

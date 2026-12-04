@@ -1,6 +1,6 @@
 """Names of setups and parts (REQ-SI-003, REQ-SI-006, REQ-SI-021, REQ-SI-023)."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 MAX_NAME_LENGTH = 100
 COPY_SUFFIX = " copy"
@@ -16,12 +16,19 @@ def normalise_name(name: str) -> str:
     return trimmed
 
 
-def copy_name(name: str) -> str:
-    """Default name of a duplicated setup: the name followed by "copy" (REQ-SI-006).
+def copy_name(name: str, taken: Collection[str] = ()) -> str:
+    """Default name of a duplicated setup (REQ-SI-006), as for a copied material.
 
+    The name followed by "copy"; if a setup is called that already, "copy 2", "copy 3" …
     A name that would become too long is shortened, so the default is always a valid name.
     """
-    return name[: MAX_NAME_LENGTH - len(COPY_SUFFIX)].rstrip() + COPY_SUFFIX
+    number = 1
+    while True:
+        suffix = COPY_SUFFIX if number == 1 else f"{COPY_SUFFIX} {number}"
+        candidate = name[: MAX_NAME_LENGTH - len(suffix)].rstrip() + suffix
+        if candidate not in taken:
+            return candidate
+        number += 1
 
 
 def initial_part_names(source_names: Sequence[str | None]) -> list[str]:

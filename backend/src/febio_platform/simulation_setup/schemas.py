@@ -34,7 +34,7 @@ class SetupNameInput(BaseModel):
 
 
 class SetupDuplicateInput(BaseModel):
-    """Name of the copy; without one it is the original's name followed by "copy" (REQ-SI-006)."""
+    """Name of the copy; without one it is "<name> copy", made unique (REQ-SI-006)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -297,7 +297,10 @@ class Finding(BaseModel):
     severity: Severity
     message: str
     step: Step
-    part_id: UUID | None = None
+    part_id: UUID | None = Field(default=None, description="The part the finding is about.")
+    contact_id: UUID | None = Field(
+        default=None, description="The contact the finding is about (`friction_high`)."
+    )
 
 
 class ReadinessReport(BaseModel):

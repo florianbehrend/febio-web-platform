@@ -63,6 +63,11 @@ PUSH = Force(fx_n=0, fy_n=-120.0, fz_n=0)
 
 
 def part(name: str, material: MaterialAssignment | None = STEEL, **loads: Any) -> PartView:
+    """A part as the service would return it.
+
+    ``held_stiff`` is worked out here, so these tests do not cover how the service derives
+    it (REQ-SI-057, REQ-SI-058); test_reference_case.py checks that through the API.
+    """
     return PartView(
         part_id=uuid.uuid4(),
         body_id=uuid.uuid4(),
@@ -299,6 +304,8 @@ def test_req_si_062_friction_above_one_is_a_warning_naming_both_parts() -> None:
         "interactions",
     )
     assert ring.name in finding.message and housing.name in finding.message
+    # The finding names its contact, so a client need not read the message (REQ-SI-087).
+    assert (finding.contact_id, finding.part_id) == (high.contact_id, None)
 
     exactly_one = case.contacts[0].model_copy(update={"friction_coefficient": 1.0})
     report = evaluate_readiness(
@@ -332,25 +339,90 @@ def test_req_si_080_findings_are_ordered_blocking_first_then_by_part_order() -> 
         "part_unused",
         "part_unused",
     ]
-    severities = [finding.severity.value for finding in report.findings]
-    assert severities == sorted(severities)  # "blocking" before "warning"
+    assert [finding.severity.value for finding in report.findings] == [
+        *["blocking"] * 5,
+        *["warning"] * 4,
+    ]
     for code in ("material_missing", "part_unused"):
         assert [f.part_id for f in only(report, code)] == [p.part_id for p in parts]
+        assert [f.contact_id for f in only(report, code)] == [None] * 3
+
+
+def test_req_si_080_warnings_are_ordered_by_rule_then_by_part_and_contact_order() -> None:
+    """Every warning that can occur together (``contacts_missing`` excludes ``friction_high``)."""
+    case = reference_case()
+    gasket = part("Gasket", RUBBER, fixation=FIXED)
+    spare = part("Spare", STEEL)
+    high = [
+        case.contacts[0].model_copy(update={"friction_coefficient": 1.5}),
+        case.contacts[1].model_copy(update={"friction_coefficient": 2.0}),
+    ]
+    report = evaluate_readiness(
+        case.model_copy(update={"parts": [spare, *case.parts, gasket], "contacts": high})
+    )
+    assert report.ready is True
+    assert [(f.code.value, f.part_id, f.contact_id) for f in report.findings] == [
+        ("part_unused", spare.part_id, None),
+        ("rubber_held_stiff", gasket.part_id, None),
+        ("friction_high", None, high[0].contact_id),
+        ("friction_high", None, high[1].contact_id),
+    ]
 
 
 def test_req_si_081_ready_exactly_when_nothing_is_blocking() -> None:
     cases = [
-        reference_case(),
-        reference_case().model_copy(update={"contacts": []}),
-        setup([part("Housing", None)]),
-        setup([], with_geometry=False),
+        (reference_case(), True),
+        (reference_case().model_copy(update={"contacts": []}), True),  # warnings only
+        (setup([part("Housing", None)]), False),
+        (setup([], with_geometry=False), False),
     ]
-    for case in cases:
-        report = evaluate_readiness(case)
-        assert report.ready is not any(f.severity == "blocking" for f in report.findings)
+    for case, ready in cases:
+        assert evaluate_readiness(case).ready is ready
+
+
+def _built_from_scratch() -> SetupDetail:
+    """The same setup with the same IDs each time, in new objects."""
+    ids = iter(uuid.UUID(int=n) for n in range(1, 20))
+    parts = [
+        PartView(
+            part_id=next(ids),
+            body_id=next(ids),
+            name=name,
+            dimensions_mm=Dimensions(x=20, y=4, z=20),
+            volume_mm3=500,
+            max_mesh_size_mm=0.4,
+            held_stiff=fixation is not None,
+            material=None if material is None else material.model_copy(deep=True),
+            fixation=fixation,
+        )
+        for name, material, fixation in [
+            ("Housing", None, None),
+            ("O-Ring", RUBBER, Fixation(x=True, y=True, z=True)),
+            ("Seating", STEEL, None),
+        ]
+    ]
+    contacts = [
+        ContactView(
+            contact_id=next(ids),
+            part_a_id=parts[1].part_id,
+            part_b_id=parts[2].part_id,
+            friction_coefficient=1.5,
+            warnings=[],
+        )
+    ]
+    return setup(parts, contacts).model_copy(update={"setup_id": next(ids)})
 
 
 def test_req_si_085_the_same_setup_always_gives_the_same_report() -> None:
-    case = setup([part("Housing", None), part("O-Ring", RUBBER, fixation=FIXED)])
-    assert evaluate_readiness(case) == evaluate_readiness(case)
-    assert evaluate_readiness(case.model_copy(deep=True)) == evaluate_readiness(case)
+    first, second = _built_from_scratch(), _built_from_scratch()
+    assert first.parts[0] is not second.parts[0]
+    report = evaluate_readiness(first)
+    assert report == evaluate_readiness(second)
+    assert codes(report) == [
+        "material_missing",
+        "drive_missing",
+        "part_unused",
+        "rubber_held_stiff",
+        "friction_high",
+    ]
+    assert evaluate_readiness(first) == report  # and again on the same object

@@ -144,6 +144,38 @@ describe('ReadinessStep', () => {
     expect(store.selectedPartId()).toBe(PARTS[2].part_id);
   });
 
+  it('REQ-SI-087: a finding about a contact opens Interactions and selects that contact', async () => {
+    const contacts = [1, 2].map((n) => ({
+      contact_id: `cccccccc-0000-4000-8000-00000000000${n}`,
+      part_a_id: PARTS[2].part_id,
+      part_b_id: PARTS[n - 1].part_id,
+      friction_coefficient: n === 2 ? 1.5 : 0.05,
+      warnings: [],
+    }));
+    const high: Finding = {
+      code: 'friction_high',
+      severity: 'warning',
+      message:
+        'The contact between Assembly.2 and Assembly.3 has a coefficient of friction of 1.5.',
+      step: 'interactions',
+      part_id: null,
+      contact_id: contacts[1].contact_id,
+    };
+    store.load(SETUP_ID);
+    http
+      .expectOne(URL)
+      .flush(readySetup({ contacts, readiness: { ready: true, findings: [high] } }));
+    await harness.navigateByUrl(`/setups/${SETUP_ID}/readiness`, ReadinessStep);
+    await settle();
+    el = harness.routeNativeElement as HTMLElement;
+
+    links(group('warning'))[0].click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/interactions`);
+    expect(store.selectedContactId()).toBe(contacts[1].contact_id);
+    expect(store.selectedPartId()).toBe(PARTS[1].part_id); // the first of the two in part order
+  });
+
   it('REQ-SI-087: a finding without a part opens its step and keeps the selection', async () => {
     await open({ ready: false, findings: [NO_MATERIAL, NO_FIXATION] });
     store.select(PARTS[1].part_id);

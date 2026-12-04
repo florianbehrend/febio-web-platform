@@ -7,8 +7,13 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
+from febio_platform.core import db
+from febio_platform.core.config import get_settings
 from febio_platform.geometry.internal.models import Geometry
+from febio_platform.simulation_setup.internal import service
 from febio_platform.simulation_setup.internal.models import Setup, SetupPart
 from tests.integration.geometry_helpers import (
     count,
@@ -171,12 +176,64 @@ def test_req_si_008_a_setup_that_is_processing_cannot_be_duplicated(
     assert api.post(f"/api/v1/setups/{setup_id}/duplicate").status_code == 201
 
 
+def test_req_si_008_an_upload_that_starts_while_duplicating_is_a_conflict(
+    api: TestClient, fixture_file: Files, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The import state is read before the lock; under the lock the upload is another one."""
+    setup_id = create_setup(api)
+    stale = service._pending_state(uuid.UUID(setup_id))
+    assert (stale.geometry_id, stale.processing) == (None, False)
+    assert upload(api, setup_id, fixture_file("assembly.step")).status_code == 202
+    monkeypatch.setattr(service, "_pending_state", lambda _setup_id: stale)
+
+    refused = api.post(f"/api/v1/setups/{setup_id}/duplicate")
+    assert refused.status_code == 409
+    assert "still being processed" in refused.json()["detail"]
+    assert count(Setup) == 1
+
+
+def test_req_si_096_duplicate_and_upload_need_one_connection_at_a_time(
+    api: TestClient, fixture_file: Files, run_jobs: RunJobs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With a pool of one connection: nothing waits for a second one while it holds the lock.
+
+    Otherwise many requests at once each hold one connection, wait for a second one and
+    fail together when the pool times out (review of pull request 37).
+    """
+    setup_id = create_setup(api)
+    assert upload(api, setup_id, fixture_file("assembly.step")).status_code == 202
+    run_jobs()
+    assert upload(api, setup_id, fixture_file("open_surfaces.igs"), replace=True).status_code == 202
+    run_jobs()  # a failed upload stays pending: the state that is read for both requests
+    assert get_setup(api, setup_id)["geometry_import"]["status"] == "failed"
+
+    url = get_settings().database_url.get_secret_value()
+    engine = create_engine(url, pool_size=1, max_overflow=0, pool_timeout=1)
+    one_connection = sessionmaker(engine, expire_on_commit=False)
+    try:
+        with monkeypatch.context() as patch:  # undone before the fixtures clear the cache
+            patch.setattr(db, "get_sessionmaker", lambda: one_connection)
+            assert api.post(f"/api/v1/setups/{setup_id}/duplicate").status_code == 201
+            again = upload(api, setup_id, fixture_file("assembly.iges"), replace=True)
+            assert again.status_code == 202, again.text
+    finally:
+        engine.dispose()
+
+
 def test_req_si_008_replacing_a_geometry_also_blocks_while_it_is_processed(
     api: TestClient, fixture_file: Files, run_jobs: RunJobs
 ) -> None:
     setup_id, _ = enter_reference_case(api, fixture_file, run_jobs)
     assert upload(api, setup_id, fixture_file("assembly.iges"), replace=True).status_code == 202
     assert api.post(f"/api/v1/setups/{setup_id}/duplicate").status_code == 409
+
+
+def test_req_si_006_a_second_copy_gets_a_name_of_its_own(api: TestClient) -> None:
+    setup_id = create_setup(api, "Seal")
+    names = [duplicate(api, setup_id)["name"] for _ in range(3)]
+    assert names == ["Seal copy", "Seal copy 2", "Seal copy 3"]
+    # A name that was given is used as it is, also when it is in use.
+    assert duplicate(api, setup_id, name="Seal copy")["name"] == "Seal copy"
 
 
 def test_req_si_006_a_setup_without_geometry_gives_a_copy_with_the_name_only(

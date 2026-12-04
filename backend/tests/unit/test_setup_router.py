@@ -325,6 +325,7 @@ def test_req_si_080_readiness_endpoint_answers(
         "message": "Upload a geometry file.",
         "step": "geometry",
         "part_id": None,
+        "contact_id": None,
     }
 
     monkeypatch.setattr(service, "get_setup", _raises(SetupNotFound(str(SETUP_ID))))

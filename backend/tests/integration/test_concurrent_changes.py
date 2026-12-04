@@ -6,6 +6,7 @@ Without the lock on the setup row both would pass a check that the other one inv
 """
 
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -114,11 +115,19 @@ def test_req_si_096_duplicate_while_the_original_is_deleted(
     """Either the duplicate finds no setup, or the copy keeps the geometry (REQ-SI-007)."""
     source = setup_with_three_parts(api, fixture_file, run_jobs)
     copies = 0
-    for _ in range(20):
+
+    def delete_after(delay_s: float, setup_id: str) -> None:
+        time.sleep(delay_s)
+        service.delete_setup(uuid.UUID(setup_id))
+
+    for round_number in range(20):
         geometry_id = get_setup(api, source)["geometry"]["geometry_id"]
+        # The duplicate reads the import state before it locks the setup, so a deletion
+        # that starts with it always comes first. Later starts try the other orders too.
+        delay_s = (round_number % 5) * 0.01
         duplicated, deleted = at_the_same_moment(
             lambda source=source: service.duplicate_setup(uuid.UUID(source), None),
-            lambda source=source: service.delete_setup(uuid.UUID(source)),
+            lambda source=source, delay_s=delay_s: delete_after(delay_s, source),
         )
         assert deleted is None, deleted
         assert api.get(f"/api/v1/setups/{source}").status_code == 404

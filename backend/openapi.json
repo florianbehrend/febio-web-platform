@@ -250,6 +250,19 @@
           "code": {
             "$ref": "#/components/schemas/FindingCode"
           },
+          "contact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The contact the finding is about (`friction_high`).",
+            "title": "Contact Id"
+          },
           "message": {
             "title": "Message",
             "type": "string"
@@ -264,6 +277,7 @@
                 "type": "null"
               }
             ],
+            "description": "The part the finding is about.",
             "title": "Part Id"
           },
           "severity": {
@@ -1385,7 +1399,7 @@
       },
       "SetupDuplicateInput": {
         "additionalProperties": false,
-        "description": "Name of the copy; without one it is the original's name followed by \"copy\" (REQ-SI-006).",
+        "description": "Name of the copy; without one it is \"<name> copy\", made unique (REQ-SI-006).",
         "properties": {
           "name": {
             "anyOf": [

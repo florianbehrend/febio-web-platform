@@ -564,9 +564,17 @@ export interface components {
      */
     Finding: {
       code: components['schemas']['FindingCode'];
+      /**
+       * Contact Id
+       * @description The contact the finding is about (`friction_high`).
+       */
+      contact_id?: string | null;
       /** Message */
       message: string;
-      /** Part Id */
+      /**
+       * Part Id
+       * @description The part the finding is about.
+       */
       part_id?: string | null;
       severity: components['schemas']['Severity'];
       step: components['schemas']['Step'];
@@ -1117,7 +1125,7 @@ export interface components {
     };
     /**
      * SetupDuplicateInput
-     * @description Name of the copy; without one it is the original's name followed by "copy" (REQ-SI-006).
+     * @description Name of the copy; without one it is "<name> copy", made unique (REQ-SI-006).
      */
     SetupDuplicateInput: {
       /**

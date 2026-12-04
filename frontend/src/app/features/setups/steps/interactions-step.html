@@ -10,7 +10,8 @@
       @for (row of rows(); track row.contact.contact_id) {
         <li
           data-contact
-          [class.selected]="row.first?.part_id === store.selectedPartId()"
+          [class.selected]="isSelected(row)"
+          [attr.data-contact-id]="row.contact.contact_id"
           (focusin)="row.first && store.select(row.first.part_id)"
         >
           <span class="pair" data-pair>{{ row.names[0] }} – {{ row.names[1] }}</span>

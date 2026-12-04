@@ -8,7 +8,9 @@ from collections.abc import Callable, Iterator
 from uuid import UUID
 
 from febio_platform.materials.schemas import MaterialModel
+from febio_platform.simulation_setup.internal.loads import friction_is_high
 from febio_platform.simulation_setup.schemas import (
+    ContactView,
     Finding,
     FindingCode,
     PartView,
@@ -19,27 +21,23 @@ from febio_platform.simulation_setup.schemas import (
 )
 
 _RUBBER_MODELS = (MaterialModel.NEO_HOOKE, MaterialModel.MOONEY_RIVLIN)
-#: Above this a coefficient of friction is reported as unusually high (REQ-SI-062).
-FRICTION_HIGH_ABOVE = 1.0
 
 
-def _blocking(code: FindingCode, message: str, step: Step, part: PartView | None = None) -> Finding:
+def _finding(
+    code: FindingCode,
+    severity: Severity,
+    message: str,
+    step: Step,
+    part: PartView | None = None,
+    contact: ContactView | None = None,
+) -> Finding:
     return Finding(
         code=code,
-        severity=Severity.BLOCKING,
+        severity=severity,
         message=message,
         step=step,
         part_id=None if part is None else part.part_id,
-    )
-
-
-def _warning(code: FindingCode, message: str, step: Step, part: PartView | None = None) -> Finding:
-    return Finding(
-        code=code,
-        severity=Severity.WARNING,
-        message=message,
-        step=step,
-        part_id=None if part is None else part.part_id,
+        contact_id=None if contact is None else contact.contact_id,
     )
 
 
@@ -47,15 +45,20 @@ def _material_missing(setup: SetupDetail) -> Iterator[Finding]:
     """Every part needs a material, also a part that is held stiff (REQ-SI-081, REQ-SI-082)."""
     for part in setup.parts:
         if part.material is None:
-            yield _blocking(
-                FindingCode.MATERIAL_MISSING, f"{part.name} has no material.", Step.MATERIALS, part
+            yield _finding(
+                FindingCode.MATERIAL_MISSING,
+                Severity.BLOCKING,
+                f"{part.name} has no material.",
+                Step.MATERIALS,
+                part,
             )
 
 
 def _fixation_missing(setup: SetupDetail) -> Iterator[Finding]:
     if not any(part.fixation is not None for part in setup.parts):
-        yield _blocking(
+        yield _finding(
             FindingCode.FIXATION_MISSING,
+            Severity.BLOCKING,
             "No part is fixed. Fix at least one part in at least one direction.",
             Step.LOADS,
         )
@@ -63,8 +66,9 @@ def _fixation_missing(setup: SetupDetail) -> Iterator[Finding]:
 
 def _drive_missing(setup: SetupDetail) -> Iterator[Finding]:
     if not any(part.movement is not None or part.force is not None for part in setup.parts):
-        yield _blocking(
+        yield _finding(
             FindingCode.DRIVE_MISSING,
+            Severity.BLOCKING,
             "Nothing moves or loads the model. Give at least one part a movement or a force.",
             Step.LOADS,
         )
@@ -72,8 +76,9 @@ def _drive_missing(setup: SetupDetail) -> Iterator[Finding]:
 
 def _no_deformable_part(setup: SetupDetail) -> Iterator[Finding]:
     if setup.parts and all(part.held_stiff for part in setup.parts):
-        yield _blocking(
+        yield _finding(
             FindingCode.NO_DEFORMABLE_PART,
+            Severity.BLOCKING,
             "Every part is held stiff, so nothing can deform. Leave at least one part "
             "without a fixation and without a movement.",
             Step.LOADS,
@@ -82,8 +87,9 @@ def _no_deformable_part(setup: SetupDetail) -> Iterator[Finding]:
 
 def _contacts_missing(setup: SetupDetail) -> Iterator[Finding]:
     if len(setup.parts) > 1 and not setup.contacts:
-        yield _warning(
+        yield _finding(
             FindingCode.CONTACTS_MISSING,
+            Severity.WARNING,
             "No contact is defined. Parts without a contact pass through each other in the "
             "simulation.",
             Step.INTERACTIONS,
@@ -97,8 +103,9 @@ def _part_unused(setup: SetupDetail) -> Iterator[Finding]:
     for part in setup.parts:
         has_load = part.fixation is not None or part.movement is not None or part.force is not None
         if not has_load and part.part_id not in in_contact:
-            yield _warning(
+            yield _finding(
                 FindingCode.PART_UNUSED,
+                Severity.WARNING,
                 f"{part.name} has no fixation, movement, force or contact.",
                 Step.LOADS,
                 part,
@@ -108,8 +115,9 @@ def _part_unused(setup: SetupDetail) -> Iterator[Finding]:
 def _rubber_held_stiff(setup: SetupDetail) -> Iterator[Finding]:
     for part in setup.parts:
         if part.held_stiff and part.material is not None and part.material.model in _RUBBER_MODELS:
-            yield _warning(
+            yield _finding(
                 FindingCode.RUBBER_HELD_STIFF,
+                Severity.WARNING,
                 f"{part.name} has a rubber material but is held stiff, so it will not deform.",
                 Step.LOADS,
                 part,
@@ -119,14 +127,16 @@ def _rubber_held_stiff(setup: SetupDetail) -> Iterator[Finding]:
 def _friction_high(setup: SetupDetail) -> Iterator[Finding]:
     names = {part.part_id: part.name for part in setup.parts}
     for contact in setup.contacts:
-        if contact.friction_coefficient > FRICTION_HIGH_ABOVE:
+        if friction_is_high(contact.friction_coefficient):
             a = names.get(contact.part_a_id, "a part")
             b = names.get(contact.part_b_id, "a part")
-            yield _warning(
+            yield _finding(
                 FindingCode.FRICTION_HIGH,
+                Severity.WARNING,
                 f"The contact between {a} and {b} has a coefficient of friction of "
                 f"{contact.friction_coefficient:g}, which is unusually high.",
                 Step.INTERACTIONS,
+                contact=contact,
             )
 
 
@@ -151,7 +161,12 @@ def evaluate_readiness(setup: SetupDetail) -> ReadinessReport:
     """
     if setup.geometry is None:
         findings = [
-            _blocking(FindingCode.GEOMETRY_MISSING, "Upload a geometry file.", Step.GEOMETRY)
+            _finding(
+                FindingCode.GEOMETRY_MISSING,
+                Severity.BLOCKING,
+                "Upload a geometry file.",
+                Step.GEOMETRY,
+            )
         ]
     else:
         findings = [finding for rule in _RULES for finding in rule(setup)]

@@ -249,6 +249,47 @@ describe('MeshStep', () => {
     expect([field(0).value, field(2).value]).toEqual(['0.7', '0.1']);
   });
 
+  it('REQ-SI-094: a size entered during a save is still saved when the step is left', async () => {
+    await open();
+    await type(0, '0.7');
+    const first = await sent(partUrl(HOUSING));
+    await type(2, '0.1'); // waits for the first save
+    fixture.destroy(); // the user goes on to another step
+
+    first.flush({ ...HOUSING, max_mesh_size_mm: 0.7 });
+    const second = await sent(partUrl(RING));
+    expect(second.request.body).toEqual({ max_mesh_size_mm: 0.1 });
+    second.flush({ ...RING, max_mesh_size_mm: 0.1 });
+    await new Promise((resolve) => setTimeout(resolve));
+    for (const read of http.match(URL)) {
+      read.flush(
+        readySetup({
+          parts: [
+            { ...HOUSING, max_mesh_size_mm: 0.7 },
+            SEATING,
+            { ...RING, max_mesh_size_mm: 0.1 },
+          ],
+        }),
+      );
+    }
+    expect(store.parts()[2].max_mesh_size_mm).toBe(0.1);
+  });
+
+  it('REQ-SI-094: of two sizes entered for a part during a save, the last one is saved', async () => {
+    await open();
+    await type(0, '0.7');
+    const first = await sent(partUrl(HOUSING));
+    await type(2, '0.1');
+    await type(2, '0.2');
+    await type(1, '0.4'); // back to its saved value: nothing to send
+    first.flush({ ...HOUSING, max_mesh_size_mm: 0.7 });
+    const changed = [{ ...HOUSING, max_mesh_size_mm: 0.7 }, SEATING, RING];
+    (await sent(URL)).flush(readySetup({ parts: changed }));
+    await settle();
+    await saved(RING, 0.2, [changed[0], SEATING, { ...RING, max_mesh_size_mm: 0.2 }]);
+    http.expectNone(partUrl(SEATING));
+  });
+
   it('focusing a field selects its part, and the selected part is marked', async () => {
     await open();
     field(1).dispatchEvent(new Event('focus'));

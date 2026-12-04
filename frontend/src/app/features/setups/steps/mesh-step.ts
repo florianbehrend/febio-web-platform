@@ -1,11 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  effect,
-  inject,
-  signal,
-  untracked,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { Part, SetupStore } from '../setup.store';
@@ -47,36 +40,16 @@ export class MeshStep {
 
   /** Why the size of a part was not saved, by part ID. */
   protected readonly errors = signal<Record<string, string>>({});
-  /** Fields left while another save was running, by part ID (REQ-SI-094). */
-  private readonly waiting = new Map<string, HTMLInputElement>();
-
-  constructor() {
-    effect(() => {
-      if (!this.store.saving()) {
-        untracked(() => this.saveWaiting());
-      }
-    });
-  }
 
   protected limit(part: Part): string {
     return formatLimit(largestDimension(part));
   }
 
-  /** Save what was left during a save: field by field, until one of them starts a save. */
-  private saveWaiting(): void {
-    for (const [partId, input] of [...this.waiting]) {
-      if (this.store.saving()) {
-        return; // the rest follows when this save has ended
-      }
-      this.waiting.delete(partId);
-      const part = this.store.parts().find((p) => p.part_id === partId);
-      if (part) {
-        void this.save(part, input);
-      }
-    }
-  }
-
-  /** Check the size and save it when it was changed (on blur or Enter). */
+  /**
+   * Check the size and save it when it was changed (on blur or Enter). During another save
+   * the store keeps it and sends it afterwards, also when this step has been left by then
+   * (REQ-SI-094).
+   */
   protected async save(part: Part, input: HTMLInputElement): Promise<void> {
     const value = parseNumber(input.value);
     if (Number.isNaN(value) || value <= 0) {
@@ -92,12 +65,7 @@ export class MeshStep {
     }
     this.setError(part.part_id, '');
     if (value === part.max_mesh_size_mm) {
-      this.waiting.delete(part.part_id);
-      return;
-    }
-    if (this.store.saving()) {
-      // Not dropped: saved as soon as the running save has ended.
-      this.waiting.set(part.part_id, input);
+      this.store.keepMeshSize(part.part_id);
       return;
     }
     const refused = await this.store.setMeshSize(part.part_id, value);

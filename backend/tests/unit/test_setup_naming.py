@@ -2,7 +2,11 @@
 
 import pytest
 
-from febio_platform.simulation_setup.internal.naming import initial_part_names, normalise_name
+from febio_platform.simulation_setup.internal.naming import (
+    copy_name,
+    initial_part_names,
+    normalise_name,
+)
 
 
 def test_req_si_021_initial_names_are_distinct() -> None:
@@ -37,3 +41,15 @@ def test_req_si_023_normalise_name_trims_and_checks_length() -> None:
     for bad in ("", "   ", "x" * 101):
         with pytest.raises(ValueError):
             normalise_name(bad)
+
+
+def test_req_si_006_default_name_of_a_copy() -> None:
+    assert copy_name("O-ring reference") == "O-ring reference copy"
+    assert copy_name("O-ring reference copy") == "O-ring reference copy copy"
+
+
+def test_req_si_006_default_name_of_a_copy_is_always_a_valid_name() -> None:
+    long = copy_name("n" * 100)
+    assert long == "n" * 95 + " copy" and normalise_name(long) == long
+    # No double space where the name is cut at a space.
+    assert copy_name("n" * 94 + " tail") == "n" * 94 + " copy"

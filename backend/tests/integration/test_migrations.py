@@ -17,7 +17,7 @@ BROKEN_REVISION = '''"""broken on purpose"""
 from alembic import op
 
 revision = "9999"
-down_revision = "0007"
+down_revision = "0008"
 branch_labels = None
 depends_on = None
 

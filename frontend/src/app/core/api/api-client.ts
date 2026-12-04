@@ -62,6 +62,17 @@ export class ApiClient {
   }
 
   /**
+   * `duplicateSetup`: an independent copy with the same geometry and inputs. Without a name
+   * the copy is called "<name> copy" (REQ-SI-006).
+   */
+  duplicateSetup(setupId: string, name?: string): Observable<ApiSchemas['SetupDetail']> {
+    return this.http.post<ApiSchemas['SetupDetail']>(
+      `${setupPath(setupId)}/duplicate`,
+      name === undefined ? {} : { name },
+    );
+  }
+
+  /**
    * `uploadSetupGeometry`: 202 with the setup in state "processing". `replace` confirms that
    * an existing geometry and everything entered for its parts may be discarded (REQ-SI-018).
    */

@@ -63,8 +63,10 @@
             <app-loads-step />
           } @else if (step() === 'interactions') {
             <app-interactions-step />
+          } @else if (step() === 'mesh') {
+            <app-mesh-step />
           } @else {
-            <app-step-placeholder [title]="stepLabel()" />
+            <app-readiness-step />
           }
 
           <section class="parts">

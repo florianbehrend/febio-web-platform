@@ -1,0 +1,228 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import type { ApiSchemas } from '../../../core/api/api-client';
+import { SetupStore } from '../setup.store';
+import { PARTS, SETUP_ID, readySetup } from '../testing/setup-fixtures';
+import { MeshStep } from './mesh-step';
+
+const URL = `/api/v1/setups/${SETUP_ID}`;
+type Part = ApiSchemas['PartView'];
+
+/** Housing, seating and O-ring with the sizes and defaults of the reference case. */
+const HOUSING: Part = { ...PARTS[0], name: 'Housing', max_mesh_size_mm: 0.45 };
+const SEATING: Part = {
+  ...PARTS[1],
+  name: 'Seating',
+  dimensions_mm: { x: 17.29, y: 4, z: 17.29 },
+  max_mesh_size_mm: 0.4,
+};
+const RING: Part = {
+  ...PARTS[2],
+  name: 'O-Ring',
+  dimensions_mm: { x: 17.9, y: 1.5, z: 17.9 },
+  max_mesh_size_mm: 0.15,
+};
+const ALL = [HOUSING, SEATING, RING];
+const partUrl = (part: Part) => `${URL}/parts/${part.part_id}`;
+
+describe('MeshStep', () => {
+  let fixture: ComponentFixture<MeshStep>;
+  let http: HttpTestingController;
+  let store: SetupStore;
+  let el: HTMLElement;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+        SetupStore,
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    store = TestBed.inject(SetupStore);
+  });
+
+  afterEach(() => {
+    http.verify();
+    TestBed.resetTestingModule();
+  });
+
+  async function open(parts: Part[] = ALL) {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(readySetup({ parts }));
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+  }
+
+  function sent(url: string) {
+    return vi.waitFor(() => http.expectOne(url));
+  }
+
+  async function settle() {
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  function text(node: Element | null): string {
+    return (node?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  }
+
+  function rows(): HTMLElement[] {
+    return [...el.querySelectorAll<HTMLElement>('[data-part]')];
+  }
+
+  function field(index: number): HTMLInputElement {
+    return rows()[index].querySelector('input') as HTMLInputElement;
+  }
+
+  /** The text of the elements that describe a control. */
+  function described(node: Element): string {
+    return (node.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => text(document.getElementById(id)))
+      .join(' ');
+  }
+
+  async function type(index: number, value: string, leave: 'blur' | 'enter' = 'blur') {
+    const input = field(index);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(
+      leave === 'blur' ? new Event('blur') : new KeyboardEvent('keydown', { key: 'Enter' }),
+    );
+    await settle();
+  }
+
+  /** Answer a save and the read of the setup that follows it. */
+  async function saved(part: Part, size: number, parts: Part[]) {
+    const request = await sent(partUrl(part));
+    expect([request.request.method, request.request.body]).toEqual([
+      'PATCH',
+      { max_mesh_size_mm: size },
+    ]);
+    request.flush({ ...part, max_mesh_size_mm: size });
+    (await sent(URL)).flush(readySetup({ parts }));
+    await settle();
+  }
+
+  it('REQ-SI-070: every part shows its default, the unit and the largest size allowed', async () => {
+    await open();
+    expect(rows().map((row) => text(row.querySelector('[data-name]')))).toEqual([
+      'Housing',
+      'Seating',
+      'O-Ring',
+    ]);
+    expect([0, 1, 2].map((i) => field(i).value)).toEqual(['0.45', '0.4', '0.15']);
+    for (const row of rows()) {
+      expect(text(row)).toContain('mm');
+    }
+    expect(text(rows()[2])).toContain('At most 17.9 mm');
+    expect(described(field(2))).toContain('At most 17.9 mm');
+    expect(field(2).getAttribute('aria-label')).toBe('Maximum mesh size of O-Ring in mm');
+  });
+
+  it('REQ-SI-071: a size is saved on blur and on Enter', async () => {
+    await open();
+    await type(2, '0.1');
+    await saved(RING, 0.1, [HOUSING, SEATING, { ...RING, max_mesh_size_mm: 0.1 }]);
+    expect(field(2).value).toBe('0.1');
+
+    await type(1, '1,0', 'enter'); // a decimal comma is read as a point
+    await saved(SEATING, 1, [
+      HOUSING,
+      { ...SEATING, max_mesh_size_mm: 1 },
+      { ...RING, max_mesh_size_mm: 0.1 },
+    ]);
+    expect(field(1).value).toBe('1');
+  });
+
+  it('REQ-SI-071: an unchanged size is not sent', async () => {
+    await open();
+    await type(0, '0.45');
+    await type(0, ' 0.450 ', 'enter');
+    http.expectNone(partUrl(HOUSING));
+  });
+
+  it('REQ-SI-072: zero, negative, text and too large are flagged with the reason, not sent', async () => {
+    await open();
+    for (const value of ['0', '-1', 'fine', '']) {
+      await type(2, value);
+      expect(text(rows()[2].querySelector('[role="alert"]'))).toBe(
+        'Enter a number greater than 0.',
+      );
+      expect(field(2).getAttribute('aria-invalid')).toBe('true');
+    }
+    await type(2, '17.91');
+    expect(text(rows()[2].querySelector('[role="alert"]'))).toBe(
+      'Enter at most 17.9 mm, the largest dimension of the part.',
+    );
+    expect(described(field(2))).toContain('Enter at most 17.9 mm');
+    http.expectNone(partUrl(RING));
+
+    // The largest dimension itself is allowed; the flag goes away.
+    await type(2, '17.9');
+    await saved(RING, 17.9, [HOUSING, SEATING, { ...RING, max_mesh_size_mm: 17.9 }]);
+    expect(text(rows()[2].querySelector('[role="alert"]'))).toBe('');
+    expect(field(2).getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('REQ-SI-072: a 422 of the server is shown at the field, which keeps the value', async () => {
+    await open();
+    await type(2, '0.5');
+    (await sent(partUrl(RING))).flush(
+      {
+        status: 422,
+        errors: [
+          {
+            field: 'body.max_mesh_size_mm',
+            message:
+              'The maximum mesh size cannot be larger than the largest dimension of the part (0.4 mm).',
+          },
+        ],
+      },
+      { status: 422, statusText: 'Unprocessable Content' },
+    );
+    await settle();
+    expect(text(rows()[2].querySelector('[role="alert"]'))).toContain('(0.4 mm)');
+    expect(field(2).value).toBe('0.5');
+    expect(text(rows()[0].querySelector('[role="alert"]'))).toBe('');
+  });
+
+  it('a failed save says so at the field', async () => {
+    await open();
+    await type(0, '0.7');
+    (await sent(partUrl(HOUSING))).flush({}, { status: 503, statusText: 'Unavailable' });
+    await settle();
+    expect(text(rows()[0].querySelector('[role="alert"]'))).toBe('Could not save. Try again.');
+    expect(field(0).value).toBe('0.7');
+  });
+
+  it('REQ-SI-094: a size changed while another save is running is saved after it', async () => {
+    await open();
+    await type(0, '0.7');
+    const first = await sent(partUrl(HOUSING));
+    await type(2, '0.1'); // the first save has not been answered yet
+    http.expectNone(partUrl(RING));
+
+    first.flush({ ...HOUSING, max_mesh_size_mm: 0.7 });
+    const changed = [{ ...HOUSING, max_mesh_size_mm: 0.7 }, SEATING, RING];
+    (await sent(URL)).flush(readySetup({ parts: changed }));
+    await settle();
+    await saved(RING, 0.1, [changed[0], SEATING, { ...RING, max_mesh_size_mm: 0.1 }]);
+    expect([field(0).value, field(2).value]).toEqual(['0.7', '0.1']);
+  });
+
+  it('focusing a field selects its part, and the selected part is marked', async () => {
+    await open();
+    field(1).dispatchEvent(new Event('focus'));
+    await settle();
+    expect(store.selectedPartId()).toBe(SEATING.part_id);
+    expect(rows().map((row) => row.classList.contains('selected'))).toEqual([false, true, false]);
+  });
+});

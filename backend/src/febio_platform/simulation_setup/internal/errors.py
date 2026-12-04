@@ -13,8 +13,16 @@ class UploadConflict(Exception):
     """The upload is refused in the setup's current state (REQ-SI-018). Readable message."""
 
 
+class DuplicateConflict(Exception):
+    """The setup cannot be duplicated in its current state (REQ-SI-008). Readable message."""
+
+
 class PartNameTaken(ValueError):
     """Another part of the setup already has this name (REQ-SI-023)."""
+
+
+class MeshSizeTooLarge(ValueError):
+    """The mesh size is larger than the part's largest dimension (REQ-SI-072). Readable message."""
 
 
 class MaterialUnknown(LookupError):

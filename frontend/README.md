@@ -22,7 +22,8 @@ Angular 22 + Angular Material single-page app. Spec: [`specs/002-frontend-founda
 | `npm test`                        | Unit tests (Vitest), watch mode                                                                                                                                    |
 | `npm run test:ci`                 | Unit tests once with coverage; **fails below 70 %**                                                                                                                |
 | `npm run e2e`                     | Playwright against the production build, API answered in the tests: theme, deep links, sign-in, setup screens with the 3D preview, axe WCAG 2.1 AA in light + dark |
-| `npm run check`                   | lint + lint:styles + format:check + typecheck + test:ci (the CI gate)                                                                                              |
+| `npm run api:generate`            | Write `src/app/core/api/schema.d.ts` from `../backend/openapi.json`; `api:check` fails when the committed file differs                                             |
+| `npm run check`                   | lint + lint:styles + format:check + typecheck + api:check + test:ci (the CI gate)                                                                                  |
 
 ### Docker
 
@@ -74,7 +75,33 @@ The full contract is [`contracts/design-tokens.md`](../specs/002-frontend-founda
 src/
 ├── styles/            # _theme (colours, type), _tokens (spacing, layout), _typography, _base
 ├── app/core/theme/    # theme service + toggle
+├── app/core/api/      # ApiClient (the only place with API paths), schema.d.ts (generated), problem.ts
 ├── app/pages/         # routed views (sign-in, change-password, not-found; theme-demo is TEMPORARY at /theme-demo)
-└── app/features/      # setups (list, workspace, steps, 3D preview), materials (library, dialog)
-e2e/                   # Playwright + axe tests
+└── app/features/
+    ├── setups/        # setup list, workspace, SetupStore, 3D preview (model-viewer), dialogs
+    │   └── steps/     # one component per step: geometry, materials, loads, interactions, mesh, readiness
+    └── materials/     # material library and its dialog
+e2e/                   # Playwright + axe tests; setup-api-stub.ts answers the API in the tests
 ```
+
+## API access
+
+- Components call the backend only through `ApiClient` (`src/app/core/api/api-client.ts`).
+  An ESLint rule rejects `HttpClient` and API paths anywhere else (REQ-SI-091, ADR-009).
+- The types come from the backend's description: `npm run api:generate` writes
+  `schema.d.ts` from `../backend/openapi.json`. `npm run api:check` (part of
+  `npm run check`) fails when the committed file differs, so regenerate it after every API
+  change.
+- Requests go to the same origin, `/api/v1/…`. In Docker, nginx passes them to the API
+  (`nginx.conf`, upload limit `NGINX_MAX_BODY_SIZE`); with `npm start`,
+  `proxy.conf.json` does the same.
+- A 422 answer is turned into messages per form field by `toFormErrors` (`problem.ts`).
+
+## Setup workspace
+
+- One `SetupStore` per open setup holds the setup, the selected part and the save state.
+  Every change is sent at once and ends with a read of the setup, so the readiness chip and
+  the Readiness step always show the stored state (REQ-SI-086, REQ-SI-094).
+- The 3D preview (`model-viewer`, three.js, ADR-008) loads the display file through
+  `ApiClient.getGeometryPreview`. The part list beside it is the keyboard alternative to
+  picking a part in the preview.

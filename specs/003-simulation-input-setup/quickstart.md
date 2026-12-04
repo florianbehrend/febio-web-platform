@@ -10,8 +10,14 @@ How to run the feature and prove that it works. Shapes of requests and responses
 
 - Docker with Compose, as for spec 001.
 - For local test runs: `uv` (backend), Node 26 and npm 11 (frontend).
-- The provided model files. In the repository they are expected under
-  `backend/tests/fixtures/geometry/` (see research R17 for the open permission question).
+- The provided model files. They are not in the repository (research R17); copy them
+  into the git-ignored folder `backend/tests/fixtures/geometry/reference/`, or use the
+  generated stand-ins (`assembly.step` has the same three parts):
+
+  ```bash
+  cd backend && uv run python -c "from pathlib import Path; \
+  from tests.fixtures.geometry.generate import generate; print(generate(Path('/tmp/febio-models')))"
+  ```
 
 ## Start
 
@@ -22,7 +28,7 @@ docker compose up --build
 
 | What | URL |
 |------|-----|
-| App | http://localhost:8080 |
+| App | http://localhost:4200 |
 | API docs | http://localhost:8000/api/docs |
 | Health | http://localhost:8000/api/v1/health |
 
@@ -44,7 +50,8 @@ docker compose up --build
 
 ## Scenario 2: second friction variant by duplication (SC-009)
 
-1. In the setup list, choose **Duplicate** on "O-ring reference".
+1. In the setup list, choose **Duplicate** on "O-ring reference" and confirm the name of
+   the copy. Expected: the copy opens with the same parts and inputs, without an upload.
 2. In the copy, change both contacts to friction 0.01.
 3. Expected: the copy is ready with 0.01; the original still shows 0.05.
 
@@ -61,12 +68,17 @@ docker compose up --build
 
 ```bash
 API=http://localhost:8000/api/v1
-SETUP=$(curl -s -X POST $API/setups -H 'Content-Type: application/json' \
+# Every endpoint needs a session (spec 004); curl keeps the cookie in cookies.txt.
+curl -s -c cookies.txt -X POST $API/auth/session -H 'Content-Type: application/json' \
+  -d '{"sign_in_name": "anna@example.com", "password": "<your password>"}' > /dev/null
+SETUP=$(curl -s -b cookies.txt -X POST $API/setups -H 'Content-Type: application/json' \
   -d '{"name":"api check"}' | jq -r .setup_id)
-curl -s -X POST "$API/setups/$SETUP/geometry" \
-  -F "file=@backend/tests/fixtures/geometry/CAD_oring_assembly.step" | jq .geometry_import.status
+# The provided model, or any STEP file with three solids.
+curl -s -b cookies.txt -X POST "$API/setups/$SETUP/geometry" \
+  -F "file=@CAD_oring_assembly.step" | jq .geometry_import.status
 # "processing"; repeat the next line until .geometry is not null
-curl -s $API/setups/$SETUP | jq '{parts: [.parts[].name], ready: .readiness.ready, findings: [.readiness.findings[].code]}'
+curl -s -b cookies.txt $API/setups/$SETUP | jq '{parts: [.parts[].name], ready: .readiness.ready, findings: [.readiness.findings[].code]}'
+curl -s -b cookies.txt $API/setups/$SETUP/readiness | jq .ready
 ```
 
 Expected after import: three parts; `ready: false`; findings `material_missing` (three

@@ -81,7 +81,7 @@ def test_req_bf_002_docs_page_is_served() -> None:
 
 SI_DESIGN_PATH = REPO_ROOT / "specs/003-simulation-input-setup/contracts/openapi.yaml"
 
-#: Operations of spec 003 that exist so far (user stories 1 to 4).
+#: Every operation of spec 003 (user stories 1 to 6); see the test below that none is left out.
 SI_OPERATIONS = {
     "listSetups",
     "createSetup",
@@ -112,6 +112,9 @@ SI_OPERATIONS = {
     "createContact",
     "updateContact",
     "deleteContact",
+    # user story 5: readiness and duplicate
+    "getSetupReadiness",
+    "duplicateSetup",
 }
 
 #: Design schema name -> generated schema name, for the schemas that exist so far.
@@ -152,6 +155,30 @@ def _designed_operations(design: dict[str, Any]) -> dict[str, tuple[str, str, di
 
 def test_req_si_090_enabled_operations_are_in_the_design(si_design: dict[str, Any]) -> None:
     assert SI_OPERATIONS <= set(_designed_operations(si_design))
+
+
+def test_req_si_090_no_designed_operation_is_left_out(si_design: dict[str, Any]) -> None:
+    """Every path of contracts/openapi.yaml is checked against the generated description."""
+    assert set(_designed_operations(si_design)) == SI_OPERATIONS
+
+
+def test_req_si_071_a_part_update_takes_a_name_and_a_mesh_size(
+    si_design: dict[str, Any], generated: dict[str, Any]
+) -> None:
+    path = "/api/v1/setups/{setup_id}/parts/{part_id}"
+    designed = si_design["paths"][path]["patch"]["requestBody"]["content"]["application/json"]
+    gen = generated["components"]["schemas"]["PartUpdate"]
+    assert set(designed["schema"]["properties"]) == set(gen["properties"])
+    assert gen["additionalProperties"] is False
+
+
+def test_req_si_006_the_name_of_a_copy_is_optional(generated: dict[str, Any]) -> None:
+    operation = generated["paths"]["/api/v1/setups/{setup_id}/duplicate"]["post"]
+    assert operation["requestBody"].get("required", False) is False
+    assert {"201", "404", "409", "422"} <= set(operation["responses"])
+    assert "name" not in generated["components"]["schemas"]["SetupDuplicateInput"].get(
+        "required", []
+    )
 
 
 @pytest.mark.parametrize("operation_id", sorted(SI_OPERATIONS))

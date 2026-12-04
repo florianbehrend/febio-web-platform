@@ -5,6 +5,7 @@ Unit, contract and architecture tests need no external services. Integration tes
 ``tests/integration/conftest.py``.
 """
 
+import json
 import logging
 import os
 import uuid
@@ -160,3 +161,48 @@ def reference_model(name: str) -> Path:
     if not path.is_file():
         pytest.skip(f"provided model {name} is not available (tests/fixtures/geometry/README.md)")
     return path
+
+
+#: Deployment files as they are laid out on the staging VM (spec 005, data-model.md).
+DEPLOY_DIR = REPO_ROOT / "deploy"
+
+
+def resolved_compose(
+    workdir: Path, *, override: str | None = None, environment: dict[str, str] | None = None
+) -> dict[str, Any]:
+    """Resolve ``compose.yaml`` (plus a file from ``deploy/``) the way the staging VM does.
+
+    The VM keeps ``compose.yaml``, the override and the ``Caddyfile`` side by side in one
+    directory with a ``.env`` (spec 005, data-model.md). This copies them into ``workdir`` in
+    the same layout, uses ``.env.example`` as ``.env`` and returns the output of
+    ``docker compose config --format json`` (spec 005, research R8).
+    """
+    import shutil
+    import subprocess
+
+    if shutil.which("docker") is None:
+        pytest.skip("docker is not installed")
+    shutil.copy(REPO_ROOT / "compose.yaml", workdir / "compose.yaml")
+    shutil.copy(REPO_ROOT / ".env.example", workdir / ".env")
+    for context in ("backend", "frontend"):
+        (workdir / context).mkdir(exist_ok=True)
+    files = ["compose.yaml"]
+    if override is not None:
+        shutil.copy(DEPLOY_DIR / override, workdir / override)
+        shutil.copy(DEPLOY_DIR / "Caddyfile", workdir / "Caddyfile")
+        files.append(override)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("COMPOSE_")}
+    env.update(environment or {})
+    command = ["docker", "compose"]
+    for name in files:
+        command += ["-f", name]
+    resolved = subprocess.run(
+        [*command, "config", "--format", "json"],
+        cwd=workdir,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    result: dict[str, Any] = json.loads(resolved)
+    return result

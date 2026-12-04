@@ -13,6 +13,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run of the previous push, which would only report on
+# an outdated commit; this saves Actions minutes, mostly the e2e job (#33). Runs on main are not
+# cancelled, so every merge is tested.
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 defaults:
   run:
     working-directory: backend
@@ -27,7 +34,7 @@ jobs:
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
         id: filter
         with:
@@ -44,6 +51,12 @@ jobs:
               - '.gitignore'
               - 'specs/**/contracts/openapi.yaml'
               - '.github/workflows/backend-ci.yml'
+              - '.github/ci/**'
+              # Staging deployment (spec 005): read by contract and e2e tests.
+              - 'deploy/**'
+              - 'frontend/Dockerfile'
+              - '.github/workflows/deploy-staging.yml'
+              - '.github/workflows/backup-staging.yml'
 
   lint:
     name: Lint, types, imports
@@ -51,8 +64,8 @@ jobs:
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2 # no floating major tags since v8 (issue #35)
       - name: Install dependencies
         run: uv sync --locked
       - name: Lockfile up to date
@@ -65,6 +78,9 @@ jobs:
         run: uv run mypy
       - name: Module boundaries (import-linter)
         run: uv run lint-imports
+      - name: Deployment scripts (shellcheck, spec 005)
+        working-directory: .
+        run: shellcheck deploy/scripts/*.sh
       - name: OpenAPI drift (REQ-BF-003)
         run: |
           uv run python -m febio_platform.app.export_openapi > openapi.json
@@ -99,8 +115,8 @@ jobs:
       DATABASE_URL: postgresql+psycopg://febio:ci@localhost:5432/febio
       BROKER_URL: redis://localhost:6379/0
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2 # no floating major tags since v8 (issue #35)
       - name: System library of the CAD kernel (ADR-007)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1
       - name: Install dependencies
@@ -116,7 +132,7 @@ jobs:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: gitleaks
@@ -132,9 +148,31 @@ jobs:
     runs-on: ubuntu-latest
     needs: [changes, lint, test]
     if: needs.changes.outputs.backend == 'true'
+    # Every `docker compose` call, the tests' included, takes its image layers from the Actions
+    # cache (issue #33): building the images took about four of the job's eight minutes.
+    # Only runs on main write the cache; pull requests only read it. A pull request's layers
+    # are about 1.7 GB and the cache holds 10 GB per repository, so a few open pull requests
+    # writing their own would evict the layers of main that all of them read.
+    env:
+      CACHE_FILES: >-
+        ${{ github.event_name == 'push'
+        && '.github/ci/compose.cache.yaml:.github/ci/compose.cache-write.yaml'
+        || '.github/ci/compose.cache.yaml' }}
+      COMPOSE_FILE: >-
+        compose.yaml:${{ github.event_name == 'push'
+        && '.github/ci/compose.cache.yaml:.github/ci/compose.cache-write.yaml'
+        || '.github/ci/compose.cache.yaml' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2 # no floating major tags since v8 (issue #35)
+      # The Actions cache backend (`type=gha`) needs the docker-container builder and the
+      # runtime token and URLs, which steps do not see by default.
+      - uses: docker/setup-buildx-action@v4
+        id: buildx
+      - uses: crazy-max/ghaction-github-runtime@v4
+      - name: Use the cache-capable builder for docker compose
+        working-directory: .
+        run: echo "BUILDX_BUILDER=${{ steps.buildx.outputs.name }}" >> "$GITHUB_ENV"
       # The backend image (CAD kernel and VTK, ADR-007), the frontend image and the test
       # dependencies together fill the runner's disk ("No space left on device"). Remove
       # preinstalled toolchains this job does not use.
@@ -154,11 +192,38 @@ jobs:
           docker compose up -d --build
       - name: E2E tests
         run: uv run pytest -m e2e -p no:cacheprovider
+      - name: A failing migration keeps the running version (REQ-DP-033)
+        env:
+          E2E_DESTRUCTIVE: "1"
+        run: uv run pytest -m e2e -p no:cacheprovider tests/e2e/test_failed_migration.py
+      # The staging variant (spec 005): same stack behind Caddy, only Caddy published.
+      - name: Switch to the staging variant with Caddy
+        working-directory: .
+        run: |
+          docker compose down -v
+          # No --build: the images of this run are already there (test_failed_migration.py
+          # rebuilds the good migrate image when it ends); building again only reloads them
+          # from the builder (issue #33).
+          COMPOSE_FILE="compose.yaml:deploy/compose.ci.yaml:$CACHE_FILES" docker compose up -d --wait
+      - name: E2E tests through Caddy (REQ-DP-001, REQ-DP-004, REQ-DP-010, REQ-DP-011)
+        env:
+          COMPOSE_FILE: compose.yaml:deploy/compose.ci.yaml:${{ env.CACHE_FILES }}
+          E2E_BASE_URL: http://localhost:8080
+          E2E_CADDY_URL: http://localhost:8080
+        run: >-
+          uv run pytest -m e2e -p no:cacheprovider
+          tests/e2e/test_deploy_proxy.py tests/e2e/test_stack_geometry.py
+      - name: Backup and restore round trip (REQ-DP-041, REQ-DP-044)
+        env:
+          COMPOSE_FILE: compose.yaml:deploy/compose.ci.yaml:${{ env.CACHE_FILES }}
+          E2E_BASE_URL: http://localhost:8080
+          E2E_DESTRUCTIVE: "1"
+        run: uv run pytest -m e2e -p no:cacheprovider tests/e2e/test_backup_restore.py
       - name: Show logs on failure
         if: failure()
         working-directory: .
-        run: docker compose logs
+        run: COMPOSE_FILE="compose.yaml:deploy/compose.ci.yaml:$CACHE_FILES" docker compose logs
       - name: Stop the stack
         if: always()
         working-directory: .
-        run: docker compose down -v
+        run: COMPOSE_FILE="compose.yaml:deploy/compose.ci.yaml:$CACHE_FILES" docker compose down -v --remove-orphans

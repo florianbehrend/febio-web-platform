@@ -150,8 +150,18 @@ jobs:
     if: needs.changes.outputs.backend == 'true'
     # Every `docker compose` call, the tests' included, takes its image layers from the Actions
     # cache (issue #33): building the images took about four of the job's eight minutes.
+    # Only runs on main write the cache; pull requests only read it. A pull request's layers
+    # are about 1.7 GB and the cache holds 10 GB per repository, so a few open pull requests
+    # writing their own would evict the layers of main that all of them read.
     env:
-      COMPOSE_FILE: compose.yaml:.github/ci/compose.cache.yaml
+      CACHE_FILES: >-
+        ${{ github.event_name == 'push'
+        && '.github/ci/compose.cache.yaml:.github/ci/compose.cache-write.yaml'
+        || '.github/ci/compose.cache.yaml' }}
+      COMPOSE_FILE: >-
+        compose.yaml:${{ github.event_name == 'push'
+        && '.github/ci/compose.cache.yaml:.github/ci/compose.cache-write.yaml'
+        || '.github/ci/compose.cache.yaml' }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2 # no floating major tags since v8 (issue #35)
@@ -194,10 +204,10 @@ jobs:
           # No --build: the images of this run are already there (test_failed_migration.py
           # rebuilds the good migrate image when it ends); building again only reloads them
           # from the builder (issue #33).
-          COMPOSE_FILE=compose.yaml:deploy/compose.ci.yaml:.github/ci/compose.cache.yaml docker compose up -d --wait
+          COMPOSE_FILE="compose.yaml:deploy/compose.ci.yaml:$CACHE_FILES" docker compose up -d --wait
       - name: E2E tests through Caddy (REQ-DP-001, REQ-DP-004, REQ-DP-010, REQ-DP-011)
         env:
-          COMPOSE_FILE: compose.yaml:deploy/compose.ci.yaml:.github/ci/compose.cache.yaml
+          COMPOSE_FILE: compose.yaml:deploy/compose.ci.yaml:${{ env.CACHE_FILES }}
           E2E_BASE_URL: http://localhost:8080
           E2E_CADDY_URL: http://localhost:8080
         run: >-
@@ -205,15 +215,15 @@ jobs:
           tests/e2e/test_deploy_proxy.py tests/e2e/test_stack_geometry.py
       - name: Backup and restore round trip (REQ-DP-041, REQ-DP-044)
         env:
-          COMPOSE_FILE: compose.yaml:deploy/compose.ci.yaml:.github/ci/compose.cache.yaml
+          COMPOSE_FILE: compose.yaml:deploy/compose.ci.yaml:${{ env.CACHE_FILES }}
           E2E_BASE_URL: http://localhost:8080
           E2E_DESTRUCTIVE: "1"
         run: uv run pytest -m e2e -p no:cacheprovider tests/e2e/test_backup_restore.py
       - name: Show logs on failure
         if: failure()
         working-directory: .
-        run: docker compose -f compose.yaml -f deploy/compose.ci.yaml -f .github/ci/compose.cache.yaml logs
+        run: COMPOSE_FILE="compose.yaml:deploy/compose.ci.yaml:$CACHE_FILES" docker compose logs
       - name: Stop the stack
         if: always()
         working-directory: .
-        run: docker compose -f compose.yaml -f deploy/compose.ci.yaml -f .github/ci/compose.cache.yaml down -v --remove-orphans
+        run: COMPOSE_FILE="compose.yaml:deploy/compose.ci.yaml:$CACHE_FILES" docker compose down -v --remove-orphans

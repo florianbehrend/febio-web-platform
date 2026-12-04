@@ -2,9 +2,8 @@
 # deploy/compose.ci.yaml for the Caddy variant) through COMPOSE_FILE; changes nothing but where
 # the image builds take their layers from.
 #
-# The scopes are the ones deploy-staging.yml writes, so a pull request can reuse the layers of
-# the last build on main. Only `api` and `frontend` write the cache: the four backend services
-# share one Dockerfile, and writing the same scope four times would only cost time.
+# This file only reads the cache. Runs on main add compose.cache-write.yaml, which writes it
+# back; pull requests read what main wrote. The scopes are the ones deploy-staging.yml writes.
 # `type=gha` needs the docker-container builder from docker/setup-buildx-action and the
 # runtime variables from crazy-max/ghaction-github-runtime.
 
@@ -21,14 +20,9 @@ services:
   scheduler:
     build: *backend-cache
   api:
-    build:
-      <<: *backend-cache
-      cache_to:
-        - type=gha,mode=max,scope=backend
+    build: *backend-cache
   frontend:
     build:
       context: ./frontend
       cache_from:
         - type=gha,scope=frontend
-      cache_to:
-        - type=gha,mode=max,scope=frontend

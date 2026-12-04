@@ -167,6 +167,16 @@ choose its address. `*` is not used: port 8000 is published, and direct callers 
 send their own `X-Forwarded-For` and evade the per-address limit. An e2e test signs in through
 the proxy and checks the logged `client_address`.
 
+**Staging deployment (spec 005, research R3)**: on the staging VM, Caddy terminates HTTPS in
+front of nginx, so the chain is browser → Caddy → nginx → Uvicorn. Caddy ignores
+`X-Forwarded-*` headers from browsers and sets `X-Forwarded-For` to the address it sees. nginx
+takes the client address from that header only for requests from Caddy's fixed address
+(`set_real_ip_from ${TRUSTED_PROXY_ADDRESS}`, default `10.231.250.11`, outside
+`STACK_IP_RANGE`) and then still replaces `X-Forwarded-For` with `$remote_addr`.
+`FORWARDED_ALLOW_IPS` stays `PROXY_ADDRESS`. Each hop trusts exactly one fixed address; locally
+no container has Caddy's address, so local behaviour is unchanged. The e2e test
+`test_deploy_proxy.py` checks the chain, including a forged header (REQ-DP-010, REQ-DP-011).
+
 ## R6. Secure by default: how endpoints become protected (REQ-AU-010 to REQ-AU-013)
 
 **Decision**: Three parts:

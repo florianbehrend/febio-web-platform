@@ -25,3 +25,6 @@ Thumbs.db
 
 # Provided CAD models are not committed (backend/tests/fixtures/geometry/README.md)
 backend/tests/fixtures/geometry/reference/
+
+# Lock file of deploy/scripts (spec 005)
+.deploy.lock

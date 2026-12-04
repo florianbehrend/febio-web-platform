@@ -63,10 +63,18 @@ log "stopping api, worker and scheduler"
 stopped=true
 docker compose stop api worker scheduler
 
+# Empty the schema first, so the dump alone defines it. `pg_restore --clean` drops only the
+# objects in the dump: tables added by later migrations would stay, and their foreign keys
+# would stop older tables from being dropped (review of PR #32, REQ-DP-044).
+log "emptying the database schema"
+# shellcheck disable=SC2016 # expanded inside the db container
+docker compose exec -T db sh -c \
+  'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"'
+
 log "restoring the database"
 # shellcheck disable=SC2016 # expanded inside the db container
 docker compose exec -T db sh -c \
-  'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  'pg_restore --exit-on-error --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   < "$source_dir/db.dump"
 
 log "restoring uploaded files"

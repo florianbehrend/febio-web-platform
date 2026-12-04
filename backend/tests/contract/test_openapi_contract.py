@@ -81,7 +81,7 @@ def test_req_bf_002_docs_page_is_served() -> None:
 
 SI_DESIGN_PATH = REPO_ROOT / "specs/003-simulation-input-setup/contracts/openapi.yaml"
 
-#: Operations of spec 003 that exist so far (user stories 1 and 2).
+#: Operations of spec 003 that exist so far (user stories 1 to 4).
 SI_OPERATIONS = {
     "listSetups",
     "createSetup",
@@ -101,6 +101,17 @@ SI_OPERATIONS = {
     "estimateNeoHookeFromHardness",
     "assignPartMaterial",
     "removePartMaterial",
+    # user story 3: fixation, movement and force of a part
+    "setPartFixation",
+    "removePartFixation",
+    "setPartMovement",
+    "removePartMovement",
+    "setPartForce",
+    "removePartForce",
+    # user story 4: the tag "contacts"
+    "createContact",
+    "updateContact",
+    "deleteContact",
 }
 
 #: Design schema name -> generated schema name, for the schemas that exist so far.
@@ -115,6 +126,10 @@ SI_SCHEMA_NAMES = {
     "MaterialInput": "MaterialInput",
     "Material": "MaterialView",
     "MaterialAssignment": "MaterialAssignment",
+    "Fixation": "Fixation",
+    "Movement": "Movement",
+    "Force": "Force",
+    "Contact": "ContactView",
 }
 
 _METHODS = {"get", "post", "put", "patch", "delete"}
@@ -219,3 +234,39 @@ def test_req_si_047_a_part_carries_its_material_or_null(generated: dict[str, Any
     options = material["anyOf"]
     assert {"$ref": "#/components/schemas/MaterialAssignment"} in options
     assert {"type": "null"} in options
+
+
+def test_req_si_090_every_operation_tagged_contacts_is_enabled(si_design: dict[str, Any]) -> None:
+    tagged = {
+        operation_id
+        for operation_id, (_, _, operation) in _designed_operations(si_design).items()
+        if "contacts" in operation["tags"]
+    }
+    assert tagged and tagged <= SI_OPERATIONS
+
+
+@pytest.mark.parametrize("kind", ["fixation", "movement", "force"])
+def test_req_si_056_a_part_carries_its_loads_or_null(generated: dict[str, Any], kind: str) -> None:
+    options = generated["components"]["schemas"]["PartView"]["properties"][kind]["anyOf"]
+    assert {"$ref": f"#/components/schemas/{kind.capitalize()}"} in options
+    assert {"type": "null"} in options
+
+
+def test_req_si_060_contact_bodies_are_as_designed(
+    si_design: dict[str, Any], generated: dict[str, Any]
+) -> None:
+    schemas = generated["components"]["schemas"]
+    for operation_id, name in (
+        ("createContact", "ContactInput"),
+        ("updateContact", "ContactUpdate"),
+    ):
+        path, method, operation = _designed_operations(si_design)[operation_id]
+        designed = operation["requestBody"]["content"]["application/json"]["schema"]
+        body = generated["paths"][path][method]["requestBody"]["content"]["application/json"]
+        assert body["schema"] == {"$ref": f"#/components/schemas/{name}"}
+        assert set(schemas[name]["properties"]) == set(designed["properties"])
+        assert set(schemas[name]["required"]) == set(designed["required"])
+        assert schemas[name]["additionalProperties"] is False
+        assert schemas[name]["properties"]["friction_coefficient"]["minimum"] == 0
+    contacts = schemas["SetupDetail"]["properties"]["contacts"]
+    assert contacts["items"] == {"$ref": "#/components/schemas/ContactView"}

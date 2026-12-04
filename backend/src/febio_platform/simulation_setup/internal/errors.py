@@ -19,3 +19,24 @@ class PartNameTaken(ValueError):
 
 class MaterialUnknown(LookupError):
     """The material to assign is not in the library (REQ-SI-045)."""
+
+
+class LoadConflict(Exception):
+    """A direction would be both fixed and moved (REQ-SI-054). Readable message."""
+
+
+class ContactNotFound(LookupError):
+    """The setup has no contact with this ID."""
+
+
+class ContactExists(Exception):
+    """The two parts already have a contact (REQ-SI-061)."""
+
+
+class ContactPartUnknown(LookupError):
+    """A part of a new contact does not belong to the setup (REQ-SI-061)."""
+
+    def __init__(self, fields: list[str]) -> None:
+        super().__init__(", ".join(fields))
+        #: The input fields that name a part of another setup or no part at all.
+        self.fields = fields

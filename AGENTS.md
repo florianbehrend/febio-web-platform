@@ -186,4 +186,6 @@ review, not on every push. To get another review after new commits, add the labe
 [ADR-008](docs/adr/ADR-008-3d-viewer.md) three.js viewer ·
 [ADR-009](docs/adr/ADR-009-frontend-api-access.md) frontend API access via same-origin proxy ·
 [ADR-010](docs/adr/ADR-010-password-hashing.md) Argon2id password hashing ·
-[ADR-011](docs/adr/ADR-011-session-cookies.md) server-side sessions in cookies
+[ADR-011](docs/adr/ADR-011-session-cookies.md) server-side sessions in cookies ·
+[ADR-012](docs/adr/ADR-012-deployment-target.md) deployment: one VM with Docker Compose and
+Caddy

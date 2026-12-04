@@ -113,6 +113,70 @@ export class ApiClient {
     return this.http.delete<ApiSchemas['PartView']>(partMaterialPath(setupId, partId));
   }
 
+  // ---- Loads of a part (spec 003, user story 3) ----
+
+  /** `setPartFixation`: replaces an earlier fixation; 409 names a moved direction (REQ-SI-054). */
+  setPartFixation(
+    setupId: string,
+    partId: string,
+    body: ApiSchemas['Fixation'],
+  ): Observable<ApiSchemas['PartView']> {
+    return this.http.put<ApiSchemas['PartView']>(loadPath(setupId, partId, 'fixation'), body);
+  }
+
+  removePartFixation(setupId: string, partId: string): Observable<ApiSchemas['PartView']> {
+    return this.http.delete<ApiSchemas['PartView']>(loadPath(setupId, partId, 'fixation'));
+  }
+
+  /** `setPartMovement`: replaces an earlier movement; 409 names a fixed direction (REQ-SI-054). */
+  setPartMovement(
+    setupId: string,
+    partId: string,
+    body: ApiSchemas['Movement'],
+  ): Observable<ApiSchemas['PartView']> {
+    return this.http.put<ApiSchemas['PartView']>(loadPath(setupId, partId, 'movement'), body);
+  }
+
+  removePartMovement(setupId: string, partId: string): Observable<ApiSchemas['PartView']> {
+    return this.http.delete<ApiSchemas['PartView']>(loadPath(setupId, partId, 'movement'));
+  }
+
+  setPartForce(
+    setupId: string,
+    partId: string,
+    body: ApiSchemas['Force'],
+  ): Observable<ApiSchemas['PartView']> {
+    return this.http.put<ApiSchemas['PartView']>(loadPath(setupId, partId, 'force'), body);
+  }
+
+  removePartForce(setupId: string, partId: string): Observable<ApiSchemas['PartView']> {
+    return this.http.delete<ApiSchemas['PartView']>(loadPath(setupId, partId, 'force'));
+  }
+
+  // ---- Contacts (spec 003, user story 4) ----
+
+  /** `createContact`: 409 when the two parts already have a contact (REQ-SI-061). */
+  createContact(
+    setupId: string,
+    body: ApiSchemas['ContactInput'],
+  ): Observable<ApiSchemas['ContactView']> {
+    return this.http.post<ApiSchemas['ContactView']>(`${setupPath(setupId)}/contacts`, body);
+  }
+
+  updateContact(
+    setupId: string,
+    contactId: string,
+    frictionCoefficient: number,
+  ): Observable<ApiSchemas['ContactView']> {
+    return this.http.patch<ApiSchemas['ContactView']>(contactPath(setupId, contactId), {
+      friction_coefficient: frictionCoefficient,
+    });
+  }
+
+  deleteContact(setupId: string, contactId: string): Observable<void> {
+    return this.http.delete<void>(contactPath(setupId, contactId));
+  }
+
   // ---- Material library (spec 003, user story 2) ----
 
   /** `listMaterials`: predefined materials first, then by name (REQ-SI-030). */
@@ -163,6 +227,18 @@ function setupPath(setupId: string): string {
 
 function partMaterialPath(setupId: string, partId: string): string {
   return `${setupPath(setupId)}/parts/${encodeURIComponent(partId)}/material`;
+}
+
+function loadPath(
+  setupId: string,
+  partId: string,
+  kind: 'fixation' | 'movement' | 'force',
+): string {
+  return `${setupPath(setupId)}/parts/${encodeURIComponent(partId)}/${kind}`;
+}
+
+function contactPath(setupId: string, contactId: string): string {
+  return `${setupPath(setupId)}/contacts/${encodeURIComponent(contactId)}`;
 }
 
 function materialPath(materialId: string): string {

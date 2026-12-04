@@ -185,7 +185,7 @@ a part.
 | `setup_id` | UUID | no | FK → `setup`, `ON DELETE CASCADE`. |
 | `body_id` | UUID | no | The geometry body this part represents. Unique per setup. |
 | `name` | text | no | 1–100 characters; unique per setup, case-insensitive (REQ-SI-021 to REQ-SI-023). |
-| `max_mesh_size_mm` | double | no | > 0 and ≤ largest bounding-box extent (REQ-SI-072). Default: research R14. |
+| `max_mesh_size_mm` | double | no | > 0 and ≤ largest bounding-box extent (REQ-SI-072); the service checks the upper limit, a `CHECK` that the value is positive and finite. Default: research R14. |
 | `material_snapshot` | jsonb | yes | Copy of name, model, density, parameters, `estimated_from_shore_a` (REQ-SI-048). Null = no material. |
 | `material_source_id` | UUID | yes | Library material the snapshot came from. Not a foreign key: the material may be deleted. |
 | `material_source_version` | integer | yes | Library `version` at assignment or last update. |
@@ -243,7 +243,7 @@ requests cannot both pass the check.
 | Import succeeds | The handler locks the setup row. If the setup is gone or its `pending_geometry_id` is no longer this geometry, the geometry is deleted and the job ends (REQ-SI-009). If more than `GEOMETRY_IMPORT_MAX_WAIT_SECONDS` have passed since `uploaded_at`, the job ends without changing the setup: the designer has already been shown the failure of rule 3, so the previous geometry and inputs stay (REQ-SI-029); the setup keeps pointing at the late geometry, keeps reporting the failure, and the next upload deletes it. Otherwise, in the same transaction: delete all `setup_part` rows of the setup (cascades to fixation, movement, force, contact); create one part per body with initial name and default mesh size; `geometry_id := pending`, `pending := null`. Then delete the old geometry; `GeometryInUse` means another setup still uses it and is ignored (REQ-SI-018). Running the handler again is harmless. |
 | Import fails | `geometry_id` and all parts stay as they are; `pending_geometry_id` keeps pointing to the failed geometry so its reason can be shown (REQ-SI-016). |
 | New upload while one is pending | Allowed only if the import state of the pending one is `failed` (stored or derived, including the time limit of REQ-SI-029); `processing` gives 409. The earlier pending geometry is deleted. A job of the earlier upload that runs later finds that it is no longer pending and discards its work. |
-| Duplicate | Setup row of the source locked. New `setup` with the same `geometry_id`, copies of all parts (new IDs, same `body_id`), fixations, movements, forces and contacts (remapped to the new part IDs). `pending_geometry_id` is not copied. Refused with 409 while the import state of the source is `processing` (REQ-SI-008). |
+| Duplicate | Setup row of the source locked. New `setup` with the same `geometry_id`, copies of all parts (new IDs, same `body_id`, name, mesh size, material snapshot), fixations, movements, forces and contacts (remapped to the new part IDs; a pair is stored smaller ID first again). `pending_geometry_id` is not copied, so a failed upload of the source is not shown in the copy. Default name: the source's name followed by " copy" (" copy 2", " copy 3" … when a setup has that name), shortened to 100 characters. Refused with 409 while the import state of the source is `processing` (REQ-SI-008); that state is read before the row is locked, and under the lock a changed `pending_geometry_id` is refused in the same way, so the request never waits for a second connection while it holds the lock. |
 | Delete setup | Setup row locked and deleted; rows cascade; commit. Then `delete_geometry` for its geometry and its pending geometry; `GeometryInUse` is ignored (REQ-SI-004). A pending geometry that is being processed is deleted in the same way (REQ-SI-009). |
 
 ### Concurrency and consistency
@@ -281,24 +281,28 @@ Computed by `evaluate_readiness` on every read (research R15).
 | Field | Type | Notes |
 |-------|------|-------|
 | `ready` | boolean | True when there is no `blocking` finding. |
-| `findings[]` | list | Ordered: blocking first, then warnings; within each by part order. |
+| `findings[]` | list | Ordered: blocking first, then warnings; within each severity in the order of the codes below, and findings of one code by part order (`friction_high`: by contact order). |
 | `findings[].code` | text | Stable code, see below. |
 | `findings[].severity` | text | `blocking` or `warning`. |
-| `findings[].message` | text | Readable sentence naming the part. |
+| `findings[].message` | text | Readable sentence naming the part (for `friction_high`: both parts). |
 | `findings[].step` | text | Screen step where it is fixed: `geometry`, `materials`, `loads`, `interactions`, `mesh` (REQ-SI-087). |
-| `findings[].part_id` | UUID | Optional. |
+| `findings[].part_id` | UUID | Optional: the part the finding is about. |
+| `findings[].contact_id` | UUID | Optional: the contact the finding is about (`friction_high`), so that a client need not read the message. |
 
-| Code | Severity | Condition | Requirement |
-|------|----------|-----------|-------------|
-| `geometry_missing` | blocking | No current geometry | REQ-SI-081 |
-| `material_missing` | blocking | One per part without a material | REQ-SI-082 |
-| `fixation_missing` | blocking | No part has a fixation | REQ-SI-081 |
-| `drive_missing` | blocking | No movement and no force in the setup | REQ-SI-081 |
-| `no_deformable_part` | blocking | Every part is held stiff | REQ-SI-081 |
-| `contacts_missing` | warning | More than one part and no contact | REQ-SI-083 |
-| `part_unused` | warning | Part has no fixation, movement, force or contact | REQ-SI-084 |
-| `rubber_held_stiff` | warning | Held-stiff part with a `neo_hooke` or `mooney_rivlin` material | REQ-SI-088 |
-| `friction_high` | warning | Contact with friction above 1 | REQ-SI-062 |
+| Code | Severity | Condition | Step | Requirement |
+|------|----------|-----------|------|-------------|
+| `geometry_missing` | blocking | No current geometry | `geometry` | REQ-SI-081 |
+| `material_missing` | blocking | One per part without a material | `materials` | REQ-SI-082 |
+| `fixation_missing` | blocking | No part has a fixation | `loads` | REQ-SI-081 |
+| `drive_missing` | blocking | No movement and no force in the setup | `loads` | REQ-SI-081 |
+| `no_deformable_part` | blocking | Every part is held stiff | `loads` | REQ-SI-081 |
+| `contacts_missing` | warning | More than one part and no contact | `interactions` | REQ-SI-083 |
+| `part_unused` | warning | Part has no fixation, movement, force or contact | `loads` | REQ-SI-084 |
+| `rubber_held_stiff` | warning | Held-stiff part with a `neo_hooke` or `mooney_rivlin` material | `loads` | REQ-SI-088 |
+| `friction_high` | warning | Contact with friction above 1 | `interactions` | REQ-SI-062 |
+
+Without a current geometry the report contains only `geometry_missing` (REQ-SI-082): there
+are no parts yet, and the steps of the other findings are not offered (REQ-SI-027).
 
 ---
 

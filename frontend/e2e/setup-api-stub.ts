@@ -143,6 +143,7 @@ function contactView(contact: Contact) {
 }
 
 interface State {
+  setupId: string;
   exists: boolean;
   name: string;
   hasGeometry: boolean;
@@ -199,10 +200,104 @@ function partView(state: State, part: Part) {
   };
 }
 
+interface Finding {
+  code: string;
+  severity: 'blocking' | 'warning';
+  step: string;
+  message: string;
+  part_id: string | null;
+}
+
+/** The readiness rules of the backend (`simulation_setup/internal/readiness.py`). */
+function readiness(state: State): { ready: boolean; findings: Finding[] } {
+  const findings: Finding[] = [];
+  const add = (
+    severity: Finding['severity'],
+    code: string,
+    step: string,
+    message: string,
+    part?: Part,
+  ) => findings.push({ code, severity, step, message, part_id: part?.part_id ?? null });
+  if (!state.hasGeometry) {
+    add('blocking', 'geometry_missing', 'geometry', 'Upload a geometry file.');
+    return { ready: false, findings };
+  }
+  const { parts, contacts } = state;
+  const heldStiff = (part: Part) => !!part.fixation || !!part.movement;
+  for (const part of parts.filter((p) => !p.assigned)) {
+    add('blocking', 'material_missing', 'materials', `${part.name} has no material.`, part);
+  }
+  if (!parts.some((p) => p.fixation)) {
+    add(
+      'blocking',
+      'fixation_missing',
+      'loads',
+      'No part is fixed. Fix at least one part in at least one direction.',
+    );
+  }
+  if (!parts.some((p) => p.movement || p.force)) {
+    add(
+      'blocking',
+      'drive_missing',
+      'loads',
+      'Nothing moves or loads the model. Give at least one part a movement or a force.',
+    );
+  }
+  if (parts.length > 0 && parts.every(heldStiff)) {
+    add(
+      'blocking',
+      'no_deformable_part',
+      'loads',
+      'Every part is held stiff, so nothing can deform. Leave at least one part without a fixation and without a movement.',
+    );
+  }
+  if (parts.length > 1 && contacts.length === 0) {
+    add(
+      'warning',
+      'contacts_missing',
+      'interactions',
+      'No contact is defined. Parts without a contact pass through each other in the simulation.',
+    );
+  }
+  const inContact = new Set(contacts.flatMap((c) => [c.part_a_id, c.part_b_id]));
+  for (const part of parts) {
+    if (!part.fixation && !part.movement && !part.force && !inContact.has(part.part_id)) {
+      add(
+        'warning',
+        'part_unused',
+        'loads',
+        `${part.name} has no fixation, movement, force or contact.`,
+        part,
+      );
+    }
+  }
+  for (const part of parts) {
+    if (heldStiff(part) && part.assigned && part.assigned.copy.model !== 'linear_elastic') {
+      add(
+        'warning',
+        'rubber_held_stiff',
+        'loads',
+        `${part.name} has a rubber material but is held stiff, so it will not deform.`,
+        part,
+      );
+    }
+  }
+  const name = (partId: string) => parts.find((p) => p.part_id === partId)?.name ?? 'a part';
+  for (const contact of contacts.filter((c) => c.friction_coefficient > 1)) {
+    add(
+      'warning',
+      'friction_high',
+      'interactions',
+      `The contact between ${name(contact.part_a_id)} and ${name(contact.part_b_id)} has a coefficient of friction of ${contact.friction_coefficient}, which is unusually high.`,
+    );
+  }
+  return { ready: findings.every((f) => f.severity !== 'blocking'), findings };
+}
+
 function detail(state: State) {
   const now = '2026-12-03T10:05:00Z';
   return {
-    setup_id: SETUP_ID,
+    setup_id: state.setupId,
     name: state.name,
     geometry: state.hasGeometry
       ? {
@@ -228,19 +323,7 @@ function detail(state: State) {
         : null,
     parts: state.hasGeometry ? state.parts.map((part) => partView(state, part)) : [],
     contacts: state.hasGeometry ? state.contacts.map(contactView) : [],
-    readiness: state.hasGeometry
-      ? { ready: true, findings: [] }
-      : {
-          ready: false,
-          findings: [
-            {
-              code: 'geometry_missing',
-              severity: 'blocking',
-              step: 'geometry',
-              message: 'Upload a geometry file.',
-            },
-          ],
-        },
+    readiness: readiness(state),
     created_at: '2026-12-03T10:00:00Z',
     updated_at: now,
   };
@@ -248,10 +331,10 @@ function detail(state: State) {
 
 function summary(state: State) {
   return {
-    setup_id: SETUP_ID,
+    setup_id: state.setupId,
     name: state.name,
     part_count: state.hasGeometry ? state.parts.length : 0,
-    ready: state.hasGeometry,
+    ready: readiness(state).ready,
     geometry_filename: state.hasGeometry ? state.filename : null,
     created_at: '2026-12-03T10:00:00Z',
     updated_at: '2026-12-03T10:05:00Z',
@@ -264,8 +347,61 @@ function uploadedFilename(route: Route): string {
   return /filename="([^"]*)"/.exec(body)?.[1] ?? '';
 }
 
+/**
+ * The O-ring reference case as it is stored after entry (spec 003 data-model.md,
+ * "Reference case as data"), for tests that start from a complete setup.
+ */
+export function referenceCase(friction = 0.05): Partial<State> {
+  const [rubber, steel] = predefinedMaterials();
+  const assigned = (material: Material): Assigned => ({
+    copy: {
+      name: material.name,
+      model: material.model,
+      density_kg_m3: material.density_kg_m3,
+      parameters: { ...material.parameters },
+      estimated_from_shore_a: material.estimated_from_shore_a,
+    },
+    sourceId: material.material_id,
+    sourceVersion: material.version,
+  });
+  const [housing, seating, ring] = newParts();
+  const contact = (index: number, other: Part): Contact => ({
+    contact_id: `dddddddd-0000-4000-8000-00000000000${index}`,
+    part_a_id: other.part_id,
+    part_b_id: ring.part_id,
+    friction_coefficient: friction,
+  });
+  return {
+    exists: true,
+    name: 'O-ring reference',
+    hasGeometry: true,
+    filename: 'assembly.step',
+    parts: [
+      {
+        ...housing,
+        name: 'Housing',
+        max_mesh_size_mm: 0.4,
+        assigned: assigned(steel),
+        movement: { dx_mm: 0, dy_mm: -4, dz_mm: 0 },
+      },
+      {
+        ...seating,
+        name: 'Seating',
+        max_mesh_size_mm: 1,
+        assigned: assigned(steel),
+        fixation: { x: true, y: true, z: true },
+      },
+      { ...ring, name: 'O-Ring', max_mesh_size_mm: 0.1, assigned: assigned(rubber) },
+    ],
+    contacts: [contact(1, housing), contact(2, seating)],
+  };
+}
+
 export interface SetupApiStub {
+  /** The setup with the ID `SETUP_ID`. */
   state: State;
+  /** Every setup by ID: the one above and its copies (REQ-SI-006). */
+  setups: Map<string, State>;
 }
 
 /** Route all setup and geometry calls of `page` to the in-memory state. */
@@ -274,6 +410,7 @@ export async function stubSetupApi(
   initial: Partial<State> = {},
 ): Promise<SetupApiStub> {
   const state: State = {
+    setupId: SETUP_ID,
     exists: false,
     name: '',
     hasGeometry: false,
@@ -288,6 +425,15 @@ export async function stubSetupApi(
     ...initial,
   };
 
+  const setups = new Map<string, State>([[SETUP_ID, state]]);
+  /** The setup a request is about, if it exists. */
+  const setupOf = (route: Route): State | undefined => {
+    const found = setups.get(/\/setups\/([^/?]+)/.exec(route.request().url())?.[1] ?? '');
+    return found?.exists ? found : undefined;
+  };
+  const noSetup = (route: Route) =>
+    route.fulfill(problem(404, 'Not Found', 'The setup does not exist.'));
+
   await page.route('**/api/v1/geometries/*/preview', (route) =>
     route.fulfill({ contentType: 'model/gltf-binary', body: PREVIEW }),
   );
@@ -298,18 +444,16 @@ export async function stubSetupApi(
       Object.assign(state, { exists: true, name });
       return route.fulfill({ status: 201, json: detail(state) });
     }
-    return route.fulfill({ json: state.exists ? [summary(state)] : [] });
+    // Newest first: a copy is listed above its original.
+    const existing = [...setups.values()].filter((setup) => setup.exists).reverse();
+    return route.fulfill({ json: existing.map(summary) });
   });
 
-  // Any other setup does not exist. Registered first: later routes take precedence.
-  await page.route('**/api/v1/setups/*', (route) =>
-    route.fulfill(problem(404, 'Not Found', 'The setup does not exist.')),
-  );
-
-  await page.route(`**/api/v1/setups/${SETUP_ID}`, (route) => {
+  await page.route('**/api/v1/setups/*', (route) => {
     const method = route.request().method();
-    if (!state.exists) {
-      return route.fulfill(problem(404, 'Not Found', `Setup ${SETUP_ID} does not exist.`));
+    const state = setupOf(route);
+    if (!state) {
+      return noSetup(route);
     }
     if (method === 'DELETE') {
       state.exists = false;
@@ -332,7 +476,62 @@ export async function stubSetupApi(
     return route.fulfill({ json: detail(state) });
   });
 
-  await page.route(`**/api/v1/setups/${SETUP_ID}/geometry**`, (route) => {
+  let copies = 0;
+  let contactsCreated = 0;
+  await page.route('**/api/v1/setups/*/duplicate', (route) => {
+    const source = setupOf(route);
+    if (!source) {
+      return noSetup(route);
+    }
+    if (source.pollsLeft !== null) {
+      return route.fulfill(
+        problem(
+          409,
+          'Conflict',
+          'The geometry of this setup is still being processed. Wait until it has finished, then duplicate the setup.',
+        ),
+      );
+    }
+    copies += 1;
+    const name = String(route.request().postDataJSON()?.name ?? `${source.name} copy`).trim();
+    const newId = new Map(
+      source.parts.map((part, i) => [
+        part.part_id,
+        `aaaaaaaa-0000-4000-8000-0000000${copies}000${i + 1}`,
+      ]),
+    );
+    const copy: State = {
+      ...source,
+      setupId: `11111111-1111-4111-8111-00000000000${copies}`,
+      name,
+      // A failed upload is not copied.
+      pendingFile: null,
+      failure: null,
+      uploads: [],
+      parts: structuredClone(source.parts).map((part) => ({
+        ...part,
+        part_id: newId.get(part.part_id)!,
+      })),
+      contacts: source.contacts.map((contact) => {
+        contactsCreated += 1;
+        const [a, b] = [newId.get(contact.part_a_id)!, newId.get(contact.part_b_id)!].sort();
+        return {
+          contact_id: `cccccccc-0000-4000-8000-00000000000${contactsCreated}`,
+          part_a_id: a,
+          part_b_id: b,
+          friction_coefficient: contact.friction_coefficient,
+        };
+      }),
+    };
+    setups.set(copy.setupId, copy);
+    return route.fulfill({ status: 201, json: detail(copy) });
+  });
+
+  await page.route('**/api/v1/setups/*/geometry**', (route) => {
+    const state = setupOf(route);
+    if (!state) {
+      return noSetup(route);
+    }
     const filename = uploadedFilename(route);
     const replace = new URL(route.request().url()).searchParams.get('replace') === 'true';
     state.uploads.push({ filename, replace });
@@ -361,30 +560,53 @@ export async function stubSetupApi(
     return route.fulfill({ status: 202, json: detail(state) });
   });
 
-  await page.route(`**/api/v1/setups/${SETUP_ID}/parts/*`, (route) => {
+  await page.route('**/api/v1/setups/*/parts/*', (route) => {
+    const state = setupOf(route);
+    if (!state) {
+      return noSetup(route);
+    }
     const partId = route.request().url().split('/').pop();
     const part = state.parts.find((p) => p.part_id === partId);
-    const name = String(route.request().postDataJSON().name).trim();
+    const body = route.request().postDataJSON() as { name?: string; max_mesh_size_mm?: unknown };
     if (!part) {
       return route.fulfill(problem(404, 'Not Found', 'The part does not exist.'));
     }
-    if (state.parts.some((p) => p !== part && p.name.toLowerCase() === name.toLowerCase())) {
-      return route.fulfill({
-        status: 422,
-        contentType: 'application/problem+json',
-        body: JSON.stringify({
-          type: 'about:blank',
-          title: 'Unprocessable Content',
-          status: 422,
-          errors: [{ field: 'body.name', message: `Another part is already named "${name}".` }],
-        }),
-      });
+    const name = body.name?.trim();
+    if (
+      name !== undefined &&
+      state.parts.some((p) => p !== part && p.name.toLowerCase() === name.toLowerCase())
+    ) {
+      return route.fulfill(
+        validationProblem('body.name', `Another part is already named "${name}".`),
+      );
     }
-    part.name = name;
+    const size = body.max_mesh_size_mm;
+    if (size !== undefined) {
+      const largest = Math.max(...Object.values(part.dimensions_mm));
+      if (typeof size !== 'number' || !(size > 0)) {
+        return route.fulfill(
+          validationProblem('body.max_mesh_size_mm', 'Input should be greater than 0'),
+        );
+      }
+      if (size > largest) {
+        return route.fulfill(
+          validationProblem(
+            'body.max_mesh_size_mm',
+            `The maximum mesh size cannot be larger than the largest dimension of the part (${largest} mm).`,
+          ),
+        );
+      }
+      part.max_mesh_size_mm = size;
+    }
+    part.name = name ?? part.name;
     return route.fulfill({ json: partView(state, part) });
   });
 
-  await page.route(`**/api/v1/setups/${SETUP_ID}/parts/*/material`, (route) => {
+  await page.route('**/api/v1/setups/*/parts/*/material', (route) => {
+    const state = setupOf(route);
+    if (!state) {
+      return noSetup(route);
+    }
     const partId = route.request().url().split('/').at(-2);
     const part = state.parts.find((p) => p.part_id === partId);
     if (!part) {
@@ -417,7 +639,11 @@ export async function stubSetupApi(
 
   // ---- Loads of a part: one fixation, movement and force each ----
 
-  await page.route(`**/api/v1/setups/${SETUP_ID}/parts/*/{fixation,movement,force}`, (route) => {
+  await page.route('**/api/v1/setups/*/parts/*/{fixation,movement,force}', (route) => {
+    const state = setupOf(route);
+    if (!state) {
+      return noSetup(route);
+    }
     const [partId, kind] = route.request().url().split('/').slice(-2) as [
       string,
       'fixation' | 'movement' | 'force',
@@ -465,8 +691,11 @@ export async function stubSetupApi(
 
   // ---- Contacts: one per pair of parts ----
 
-  let contactsCreated = 0;
-  await page.route(`**/api/v1/setups/${SETUP_ID}/contacts`, (route) => {
+  await page.route('**/api/v1/setups/*/contacts', (route) => {
+    const state = setupOf(route);
+    if (!state) {
+      return noSetup(route);
+    }
     const body = route.request().postDataJSON();
     const [a, b] = [String(body.part_a_id), String(body.part_b_id)].sort();
     if (state.contacts.some((c) => c.part_a_id === a && c.part_b_id === b)) {
@@ -489,7 +718,11 @@ export async function stubSetupApi(
     return route.fulfill({ status: 201, json: contactView(contact) });
   });
 
-  await page.route(`**/api/v1/setups/${SETUP_ID}/contacts/*`, (route) => {
+  await page.route('**/api/v1/setups/*/contacts/*', (route) => {
+    const state = setupOf(route);
+    if (!state) {
+      return noSetup(route);
+    }
     const contact = state.contacts.find(
       (c) => c.contact_id === route.request().url().split('/').pop(),
     );
@@ -590,5 +823,5 @@ export async function stubSetupApi(
       : route.fulfill(validationProblem('body.shore_a', 'Enter a Shore A hardness from 30 to 90.'));
   });
 
-  return { state };
+  return { state, setups };
 }

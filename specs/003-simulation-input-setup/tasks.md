@@ -234,18 +234,18 @@ material and see "not ready" naming that part.
 
 ### Tests for User Story 5 ⚠️ write first, confirm they fail
 
-- [ ] T078 [P] [US5] Table-driven unit tests in `backend/tests/unit/test_readiness.py`, building `SetupDetail` objects in memory, one case per finding code of data-model.md: `geometry_missing` (blocking), `material_missing` (blocking, one per part, REQ-SI-082), `fixation_missing`, `drive_missing`, `no_deformable_part` (all REQ-SI-081), `contacts_missing` (warning, only with more than one part, REQ-SI-083), `part_unused` (warning, REQ-SI-084), `rubber_held_stiff` (warning, for `neo_hooke` and `mooney_rivlin`, REQ-SI-088), `friction_high` (warning); REQ-SI-080 every finding has code, severity, message naming the part, and `step`; `ready` is true exactly when there is no blocking finding; warnings alone keep `ready` true; findings are ordered blocking first, then by part order; REQ-SI-085 calling twice with equal input gives equal output; the reference case of data-model.md gives `ready = true` and no findings for friction 0.05 and for 0.01
-- [ ] T079 [P] [US5] Integration test `backend/tests/integration/test_reference_case.py` (constitution Principle II; spec "Reference Case"): through the API only, create a setup, upload `CAD_oring_assembly.step`, run the job, rename the parts by size (largest bounding box → Housing, the 17.29 mm part → Seating, the 1.5 mm high part → O-Ring), assign Steel, Steel, Rubber 50 Shore A, fix Seating in x, y, z, move Housing `(0, -4.0, 0)`, add contacts O-Ring–Housing and O-Ring–Seating with 0.05, set mesh sizes 1.0 / 0.4 / 0.1 (skip the mesh step with a marker until US6 is merged); assert every value is returned exactly as entered and `GET …/readiness` is `{"ready": true, "findings": []}`; then remove the O-Ring's material and assert `material_missing` for that part (REQ-SI-081, REQ-SI-082, SC-005)
-- [ ] T080 [P] [US5] Integration tests in `backend/tests/integration/test_setup_duplicate.py`: REQ-SI-006 the copy has a new ID, the default name "`<name>` copy" or the given name, the same `geometry_id`, and equal part names, materials, fixations, movements, forces, contacts (pointing at the copy's own part IDs) and mesh sizes; REQ-SI-007 changing a friction in the copy leaves the original, deleting the original leaves the copy usable and its preview still downloadable, deleting both removes the geometry files; REQ-SI-008 → 409 while the source is `processing`; a source without geometry or with a failed import gives a copy with the name only REQ-SI-096 in `test_concurrent_changes.py`: duplicate and delete of the original at the same moment, repeated 20 times → each time either the duplicate answers 404, or the copy exists, `GET` of the copy returns its parts, and its geometry row and storage folder still exist (REQ-SI-007).
-- [ ] T081 [P] [US5] Enable the operations `getSetupReadiness` and `duplicateSetup` in the contract test (`backend/tests/contract/test_openapi_contract.py`); after this task no path of `specs/003-simulation-input-setup/contracts/openapi.yaml` is excluded
-- [ ] T082 [P] [US5] Component tests in `frontend/src/app/features/setups/steps/readiness-step.spec.ts` and `frontend/src/app/features/setups/setup-workspace/setup-workspace.spec.ts`: REQ-SI-086 the chip shows "Ready" or "n to fix" (counting blocking findings) and changes after a save refreshes the store; the step shows "Ready for simulation" or findings grouped by severity; REQ-SI-087 selecting a finding navigates to `finding.step` and selects `finding.part_id`; REQ-SI-006 "Duplicate" in the setup list calls the endpoint and opens the copy
-- [ ] T083 [P] [US5] Playwright test `frontend/e2e/reference-case.spec.ts`: quickstart Scenarios 1 and 2 through the screens (SC-001 steps, then duplicate and change friction to 0.01; the copy is ready with 0.01 and the original still shows 0.05), a reload in between (REQ-SI-094, SC-006), and a keyboard-only pass that completes the Materials, Loads and Interactions steps without the mouse (REQ-SI-095)
+- [x] T078 [P] [US5] Table-driven unit tests in `backend/tests/unit/test_readiness.py`, building `SetupDetail` objects in memory, one case per finding code of data-model.md: `geometry_missing` (blocking), `material_missing` (blocking, one per part, REQ-SI-082), `fixation_missing`, `drive_missing`, `no_deformable_part` (all REQ-SI-081), `contacts_missing` (warning, only with more than one part, REQ-SI-083), `part_unused` (warning, REQ-SI-084), `rubber_held_stiff` (warning, for `neo_hooke` and `mooney_rivlin`, REQ-SI-088), `friction_high` (warning); REQ-SI-080 every finding has code, severity, message naming the part, and `step`; `ready` is true exactly when there is no blocking finding; warnings alone keep `ready` true; findings are ordered blocking first, then by part order; REQ-SI-085 calling twice with equal input gives equal output; the reference case of data-model.md gives `ready = true` and no findings for friction 0.05 and for 0.01
+- [x] T079 [P] [US5] Integration test `backend/tests/integration/test_reference_case.py` (constitution Principle II; spec "Reference Case"): through the API only, create a setup, upload `CAD_oring_assembly.step`, run the job, rename the parts by size (largest bounding box → Housing, the 17.29 mm part → Seating, the 1.5 mm high part → O-Ring), assign Steel, Steel, Rubber 50 Shore A, fix Seating in x, y, z, move Housing `(0, -4.0, 0)`, add contacts O-Ring–Housing and O-Ring–Seating with 0.05, set mesh sizes 1.0 / 0.4 / 0.1 (skip the mesh step with a marker until US6 is merged); assert every value is returned exactly as entered and `GET …/readiness` is `{"ready": true, "findings": []}`; then remove the O-Ring's material and assert `material_missing` for that part (REQ-SI-081, REQ-SI-082, SC-005)
+- [x] T080 [P] [US5] Integration tests in `backend/tests/integration/test_setup_duplicate.py`: REQ-SI-006 the copy has a new ID, the default name "`<name>` copy" or the given name, the same `geometry_id`, and equal part names, materials, fixations, movements, forces, contacts (pointing at the copy's own part IDs) and mesh sizes; REQ-SI-007 changing a friction in the copy leaves the original, deleting the original leaves the copy usable and its preview still downloadable, deleting both removes the geometry files; REQ-SI-008 → 409 while the source is `processing`; a source without geometry or with a failed import gives a copy with the name only REQ-SI-096 in `test_concurrent_changes.py`: duplicate and delete of the original at the same moment, repeated 20 times → each time either the duplicate answers 404, or the copy exists, `GET` of the copy returns its parts, and its geometry row and storage folder still exist (REQ-SI-007).
+- [x] T081 [P] [US5] Enable the operations `getSetupReadiness` and `duplicateSetup` in the contract test (`backend/tests/contract/test_openapi_contract.py`); after this task no path of `specs/003-simulation-input-setup/contracts/openapi.yaml` is excluded
+- [x] T082 [P] [US5] Component tests in `frontend/src/app/features/setups/steps/readiness-step.spec.ts` and `frontend/src/app/features/setups/setup-workspace/setup-workspace.spec.ts`: REQ-SI-086 the chip shows "Ready" or "n to fix" (counting blocking findings) and changes after a save refreshes the store; the step shows "Ready for simulation" or findings grouped by severity; REQ-SI-087 selecting a finding navigates to `finding.step` and selects `finding.part_id`; REQ-SI-006 "Duplicate" in the setup list calls the endpoint and opens the copy
+- [x] T083 [P] [US5] Playwright test `frontend/e2e/reference-case.spec.ts`: quickstart Scenarios 1 and 2 through the screens (SC-001 steps, then duplicate and change friction to 0.01; the copy is ready with 0.01 and the original still shows 0.05), a reload in between (REQ-SI-094, SC-006), and a keyboard-only pass that completes the Materials, Loads and Interactions steps without the mouse (REQ-SI-095)
 
 ### Implementation for User Story 5
 
-- [ ] T084 [US5] Complete `backend/src/febio_platform/simulation_setup/internal/readiness.py`: one small rule function per finding code, combined by `evaluate_readiness(setup: SetupDetail) -> ReadinessReport`; messages are full sentences naming the part (for example "O-Ring has no material."); add `Finding`, `FindingCode`, `Severity`, `ReadinessReport` to `schemas.py`; `get_setup` and `list_setups` use it (`SetupSummary.ready`); add the endpoint `getSetupReadiness`; make T078 and T079 pass
-- [ ] T085 [US5] Implement `duplicate_setup(setup_id, name)` in `backend/src/febio_platform/simulation_setup/internal/service.py` as in data-model.md "Duplicate" (one transaction; part IDs remapped for fixations, movements, forces and contacts; `pending_geometry_id` not copied; 409 while processing) and the endpoint `duplicateSetup`; confirm that setup deletion only deletes a geometry no other setup references; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`; make T080 and T081 pass Lock the source setup row first; rely on the `geometry_id` foreign key, not on a prior "is it used" check (REQ-SI-096).
-- [ ] T086 [US5] Implement `frontend/src/app/features/setups/steps/readiness-step.ts`, the readiness chip in the workspace header, finding navigation (router navigation plus `store.select(partId)`), and the "Duplicate" action in `frontend/src/app/features/setups/setup-list/`; make sure every save in the other steps ends with `store.refresh()`; make T082 and T083 pass
+- [x] T084 [US5] Complete `backend/src/febio_platform/simulation_setup/internal/readiness.py`: one small rule function per finding code, combined by `evaluate_readiness(setup: SetupDetail) -> ReadinessReport`; messages are full sentences naming the part (for example "O-Ring has no material."); add `Finding`, `FindingCode`, `Severity`, `ReadinessReport` to `schemas.py`; `get_setup` and `list_setups` use it (`SetupSummary.ready`); add the endpoint `getSetupReadiness`; make T078 and T079 pass
+- [x] T085 [US5] Implement `duplicate_setup(setup_id, name)` in `backend/src/febio_platform/simulation_setup/internal/service.py` as in data-model.md "Duplicate" (one transaction; part IDs remapped for fixations, movements, forces and contacts; `pending_geometry_id` not copied; 409 while processing) and the endpoint `duplicateSetup`; confirm that setup deletion only deletes a geometry no other setup references; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`; make T080 and T081 pass Lock the source setup row first; rely on the `geometry_id` foreign key, not on a prior "is it used" check (REQ-SI-096).
+- [x] T086 [US5] Implement `frontend/src/app/features/setups/steps/readiness-step.ts`, the readiness chip in the workspace header, finding navigation (router navigation plus `store.select(partId)`), and the "Duplicate" action in `frontend/src/app/features/setups/setup-list/`; make sure every save in the other steps ends with `store.refresh()`; make T082 and T083 pass
 
 **Checkpoint**: The reference case is automated on both sides and reports "ready".
 
@@ -260,13 +260,13 @@ reload.
 
 ### Tests for User Story 6 ⚠️ write first, confirm they fail
 
-- [ ] T087 [P] [US6] Integration tests in `backend/tests/integration/test_mesh_size_api.py`: REQ-SI-070 after import every part has the default of research R14 (the O-ring → 0.15); REQ-SI-071 `PATCH …/parts/{part_id}` with `max_mesh_size_mm: 0.5` is stored; REQ-SI-072 0, −1, text, and a value larger than the part's largest bounding-box extent → 422 with the reason naming `max_mesh_size_mm`; a value equal to the largest extent is accepted; name and mesh size can be changed in one request
-- [ ] T088 [P] [US6] Component tests in `frontend/src/app/features/setups/steps/mesh-step.spec.ts`: REQ-SI-070 the default is pre-filled per part; REQ-SI-071 save on blur or Enter with unit mm; REQ-SI-072 zero, negative and too-large values are flagged with the limit, and a server 422 is shown at the field
+- [x] T087 [P] [US6] Integration tests in `backend/tests/integration/test_mesh_size_api.py`: REQ-SI-070 after import every part has the default of research R14 (the O-ring → 0.15); REQ-SI-071 `PATCH …/parts/{part_id}` with `max_mesh_size_mm: 0.5` is stored; REQ-SI-072 0, −1, text, and a value larger than the part's largest bounding-box extent → 422 with the reason naming `max_mesh_size_mm`; a value equal to the largest extent is accepted; name and mesh size can be changed in one request
+- [x] T088 [P] [US6] Component tests in `frontend/src/app/features/setups/steps/mesh-step.spec.ts`: REQ-SI-070 the default is pre-filled per part; REQ-SI-071 save on blur or Enter with unit mm; REQ-SI-072 zero, negative and too-large values are flagged with the limit, and a server 422 is shown at the field
 
 ### Implementation for User Story 6
 
-- [ ] T089 [US6] Extend `PartUpdate` and the part update service in `backend/src/febio_platform/simulation_setup/` with `max_mesh_size_mm` and the upper bound from the body's bounding box; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`; make T087 pass; remove the skip marker from the mesh step in `backend/tests/integration/test_reference_case.py`
-- [ ] T090 [US6] Implement `frontend/src/app/features/setups/steps/mesh-step.ts` (per part a number input with suffix mm and a hint "at most `<largest dimension>` mm"); add the mesh step to `frontend/e2e/reference-case.spec.ts`; make T088 pass
+- [x] T089 [US6] Extend `PartUpdate` and the part update service in `backend/src/febio_platform/simulation_setup/` with `max_mesh_size_mm` and the upper bound from the body's bounding box; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`; make T087 pass; remove the skip marker from the mesh step in `backend/tests/integration/test_reference_case.py`
+- [x] T090 [US6] Implement `frontend/src/app/features/setups/steps/mesh-step.ts` (per part a number input with suffix mm and a hint "at most `<largest dimension>` mm"); add the mesh step to `frontend/e2e/reference-case.spec.ts`; make T088 pass
 
 **Checkpoint**: All six stories work.
 
@@ -276,11 +276,11 @@ reload.
 
 **Purpose**: Whole-stack proof, documentation, accessibility, hygiene.
 
-- [ ] T091 [P] End-to-end test `backend/tests/e2e/test_stack_geometry.py` against the running Compose stack: upload `CAD_oring_assembly.step` through `http://localhost:8080/api/v1` (through nginx, proving the proxy and body-size setting), poll until three parts exist within 60 s (SC-003), fetch the preview; restart the stack with `docker compose restart` and check that the setup, its parts and the preview are still there (REQ-SI-005, SC-006); upload a 51 MB file of zeros named `big.step` and expect the readable 413 from the backend, not an nginx error page
-- [ ] T092 [P] Unit test `backend/tests/unit/test_geometry_logging.py`: the five geometry events and `setup_changed` / `material_changed` are emitted with the fields of `contracts/configuration-and-logs.md`; no event contains file content or a path outside `STORAGE_DIR`; the logged file name is truncated to 100 characters
-- [ ] T093 [P] Accessibility pass: extend `frontend/e2e/a11y-contrast.spec.ts` to cover `/setups`, `/materials` and all six workspace steps (with the reference setup loaded) in light and dark; fix every violation; check focus order and visible focus in the workspace by keyboard (REQ-SI-095, REQ-FE-011)
-- [ ] T094 [P] Documentation: update the root `README.md` (app URL, the new volume, how to reset uploaded files), `frontend/README.md` (features folder, API client, viewer, proxy), `backend` module docstrings, and the status and R1/R12/R17 results in `specs/003-simulation-input-setup/research.md`; confirm `AGENTS.md` matches the code (T012)
-- [ ] T095 Run every gate and paste the output into the pull request: `cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run lint-imports && uv run pytest --cov && uv run pytest -m integration && uv run alembic check`; OpenAPI drift check; `cd frontend && npm run check && npm run e2e`; with the stack up, `cd backend && uv run pytest -m e2e`
+- [x] T091 [P] End-to-end test `backend/tests/e2e/test_stack_geometry.py` against the running Compose stack: upload `CAD_oring_assembly.step` through `http://localhost:8080/api/v1` (through nginx, proving the proxy and body-size setting), poll until three parts exist within 60 s (SC-003), fetch the preview; restart the stack with `docker compose restart` and check that the setup, its parts and the preview are still there (REQ-SI-005, SC-006); upload a 51 MB file of zeros named `big.step` and expect the readable 413 from the backend, not an nginx error page
+- [x] T092 [P] Unit test `backend/tests/unit/test_geometry_logging.py`: the five geometry events and `setup_changed` / `material_changed` are emitted with the fields of `contracts/configuration-and-logs.md`; no event contains file content or a path outside `STORAGE_DIR`; the logged file name is truncated to 100 characters
+- [x] T093 [P] Accessibility pass: extend `frontend/e2e/a11y-contrast.spec.ts` to cover `/setups`, `/materials` and all six workspace steps (with the reference setup loaded) in light and dark; fix every violation; check focus order and visible focus in the workspace by keyboard (REQ-SI-095, REQ-FE-011)
+- [x] T094 [P] Documentation: update the root `README.md` (app URL, the new volume, how to reset uploaded files), `frontend/README.md` (features folder, API client, viewer, proxy), `backend` module docstrings, and the status and R1/R12/R17 results in `specs/003-simulation-input-setup/research.md`; confirm `AGENTS.md` matches the code (T012)
+- [x] T095 Run every gate and paste the output into the pull request: `cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run lint-imports && uv run pytest --cov && uv run pytest -m integration && uv run alembic check`; OpenAPI drift check; `cd frontend && npm run check && npm run e2e`; with the stack up, `cd backend && uv run pytest -m e2e`
 - [ ] T096 A second team member walks through `specs/003-simulation-input-setup/quickstart.md` Scenarios 1–5 on their machine, times Scenario 1 (SC-001: under 10 minutes) and Scenario 2 (SC-009: under 1 minute), and records the result and any deviation in the pull request
 - [ ] T097 Tell the owner of the simulation feature (and note in the pull request) the two facts their work depends on: parts with a fixation or movement are "held stiff" (spec Clarifications, research R13), and materials are stored as C10/C01/K in MPa with density in kg/m³ and must be converted for the solver (research R11)
 
@@ -314,7 +314,8 @@ reload.
 
 ### Migration order
 
-`0003_geometry` → `0004_setup` → `0005_material` → `0006_loads` → `0007_contact`. If stories
+`0003_geometry` → `0004_setup` → `0005_material` → `0006_loads` → `0007_contact` →
+`0008_mesh_size_finite`. If stories
 are merged in another order, renumber so that the files stay a single chain
 (`alembic heads` must show one head).
 
@@ -492,3 +493,59 @@ green CI and one human approval, and is reviewed by the reviewer agent.
     fields it is about, and a row of the part list that shows "held stiff" has the
     explanation as its description (REQ-SI-057, REQ-SI-095). With fewer than two parts the
     empty state of the Interactions step says "A contact needs two parts."
+  - T079, T083, T087, T091: the tests upload the generated `assembly.step` (same three
+    parts and bounding boxes), because the Freudenberg file is not in the repository
+    (T002, research R17). The mesh step of T079 is part of the test from the start; there
+    was no need for a skip marker because US6 is in the same pull request.
+  - T084: without a geometry the report contains only `geometry_missing` (REQ-SI-082 and
+    data-model.md were completed). Findings of one severity come in the order of the codes
+    in data-model.md, findings of one code in part order.
+  - T085: the copy is logged as `setup_changed` with `change="duplicated"`, the copy's
+    `setup_id` and `source_setup_id`. A default name that would pass 100 characters is
+    shortened so that " copy" still fits.
+  - T086: "Duplicate" opens the name dialog, pre-filled with "`<name>` copy", and then
+    opens the copy (ui-screens.md was completed). `step-placeholder.ts` is deleted: every
+    step has its component now.
+  - T086: renaming a part now ends with a read of the setup like every other change,
+    because the readiness messages name the parts.
+  - T089: `max_mesh_size_mm` also has a check constraint (`ck_setup_part_mesh_size_finite`,
+    migration `0008`): positive and finite. The upper limit stays in the service, because
+    it depends on the geometry. `PartUpdate` takes `name`, `max_mesh_size_mm` or both.
+  - T091: the frontend proxy listens on port 4200 on the host (`compose.yaml`), not 8080;
+    the test uses `E2E_FRONTEND_URL` like `test_client_address.py`. The restart is
+    `docker compose restart` of all services, and the test also checks that the session
+    survives it (REQ-AU-020).
+  - T092: split in two. `backend/tests/unit/test_geometry_logging.py` checks the events of
+    the upload without a database; the events that need stored rows (import, discard,
+    `setup_changed`, `material_changed`) are checked in
+    `backend/tests/integration/test_setup_logging.py`.
+  - T093: the scan also covers a setup that is not ready (the findings and a refused mesh
+    size), and one test follows the focus through the workspace and checks that every
+    stop has a visible focus ring. No violation was found, so no style changed.
+  - T095: besides the gates, quickstart Scenarios 1 and 2 were run once in a browser
+    against the Compose stack by a script (5 s and 1 s; a script, so this says that the
+    flow works, not how long a person needs). T096 stays open for that.
+  - T096, T097: open on purpose; they are tasks for people. The two facts of T097 are in
+    the docstring of `simulation_setup/__init__.py` and in the description of pull
+    request 6.
+  - T089, T090 (review of pull request 37): the largest dimension is stated with four
+    decimals and never rounded up, in the API's message and in the Mesh step, so the
+    stated value is itself accepted (REQ-SI-072).
+  - T085 (review of pull request 37): the 409 of `duplicateSetup` keeps its own
+    description in `backend/openapi.json`.
+  - Second review of pull request 37:
+    - REQ-SI-087: a `friction_high` finding carries `contact_id`; selecting it
+      marks that contact in the Interactions step. The friction threshold is defined once,
+      in `internal/loads.py`.
+    - REQ-SI-096: duplicate and upload read the state of a pending import
+      before they lock the setup, so a request never waits for a second connection while
+      it holds the lock. If the pending upload is another one under the lock, the answer
+      is the 409 "still being processed".
+    - REQ-SI-094: mesh sizes and frictions entered during another save wait
+      in `SetupStore`, not in the step, so they are still sent when the step is left.
+    - REQ-SI-006: "Duplicate" no longer asks for a name. The copy is created at once as
+      "<name> copy" ("copy 2" … when that name is in use) and opened, as for a copied
+      material; it is renamed in the workspace header.
+    - REQ-SI-005, REQ-SI-013: the proxy tests of `test_stack_geometry.py` use `E2E_CADDY_URL` when
+      `E2E_FRONTEND_URL` is not set, so they also run against the staging variant, where
+      only Caddy is published (spec 005).

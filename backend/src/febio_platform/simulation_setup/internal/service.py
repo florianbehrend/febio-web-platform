@@ -27,8 +27,10 @@ from febio_platform.simulation_setup.internal.errors import (
     ContactExists,
     ContactNotFound,
     ContactPartUnknown,
+    DuplicateConflict,
     LoadConflict,
     MaterialUnknown,
+    MeshSizeTooLarge,
     PartNameTaken,
     PartNotFound,
     SetupNotFound,
@@ -36,6 +38,7 @@ from febio_platform.simulation_setup.internal.errors import (
 )
 from febio_platform.simulation_setup.internal.import_state import import_state
 from febio_platform.simulation_setup.internal.models import Setup, SetupPart
+from febio_platform.simulation_setup.internal.naming import copy_name, format_limit_mm
 from febio_platform.simulation_setup.internal.readiness import evaluate_readiness
 from febio_platform.simulation_setup.schemas import (
     ContactInput,
@@ -237,6 +240,11 @@ def _detail(setup: Setup, inputs: _Inputs) -> SetupDetail:
     return detail.model_copy(update={"readiness": evaluate_readiness(detail)})
 
 
+def get_readiness(setup_id: uuid.UUID) -> ReadinessReport:
+    """The readiness report of a setup, the same as in its full view (REQ-SI-080)."""
+    return get_setup(setup_id).readiness
+
+
 def get_setup(setup_id: uuid.UUID) -> SetupDetail:
     """Full view of a setup with parts, import state and readiness."""
     with session_scope() as s:
@@ -303,8 +311,109 @@ def delete_setup(setup_id: uuid.UUID) -> None:
     log.info("setup_changed", setup_id=str(setup_id), change="deleted")
 
 
+DUPLICATE_WHILE_PROCESSING_MESSAGE = (
+    "The geometry of this setup is still being processed. Wait until it has finished, "
+    "then duplicate the setup."
+)
+
+
+def duplicate_setup(setup_id: uuid.UUID, name: str | None) -> SetupDetail:
+    """Create an independent copy of the setup with all its inputs (REQ-SI-006, REQ-SI-007).
+
+    The copy uses the same geometry; the file is not stored twice. An upload that has not
+    been taken over is not copied. Without ``name`` the copy is called "<name> copy", or
+    "<name> copy 2" … when that name is in use.
+    Raises ``SetupNotFound``, and ``DuplicateConflict`` while the source's geometry is being
+    processed (REQ-SI-008).
+
+    The source row is locked first, so a deletion of the source at the same moment runs
+    before or after. The copy's reference to the geometry is a foreign key: a deletion of
+    the source afterwards cannot remove the geometry (REQ-SI-096).
+    """
+    # Read before the setup is locked (see ``_pending_state``).
+    seen = _pending_state(setup_id)
+    with session_scope() as s:
+        source = repo.lock_setup(s, setup_id)
+        if source is None:
+            raise SetupNotFound(str(setup_id))
+        if seen.processing or source.pending_geometry_id != seen.geometry_id:
+            # Processing, or an upload started or ended since the state was read.
+            raise DuplicateConflict(DUPLICATE_WHILE_PROCESSING_MESSAGE)
+        inputs = _read_inputs(s, setup_id)
+        copy = repo.create_setup(s, name or copy_name(source.name, repo.setup_names(s)))
+        copy.geometry_id = source.geometry_id
+        new_id = {part.id: uuid.uuid4() for part in inputs.parts}
+        s.add_all(
+            SetupPart(
+                id=new_id[part.id],
+                setup_id=copy.id,
+                body_id=part.body_id,
+                name=part.name,
+                max_mesh_size_mm=part.max_mesh_size_mm,
+                material_snapshot=(
+                    None if part.material_snapshot is None else dict(part.material_snapshot)
+                ),
+                material_source_id=part.material_source_id,
+                material_source_version=part.material_source_version,
+            )
+            for part in inputs.parts
+        )
+        s.flush()  # the parts exist before what refers to them
+        s.add_all(
+            orm.Fixation(
+                part_id=new_id[row.part_id], fix_x=row.fix_x, fix_y=row.fix_y, fix_z=row.fix_z
+            )
+            for row in inputs.fixations.values()
+        )
+        s.add_all(
+            orm.PrescribedMovement(
+                part_id=new_id[row.part_id], dx_mm=row.dx_mm, dy_mm=row.dy_mm, dz_mm=row.dz_mm
+            )
+            for row in inputs.movements.values()
+        )
+        s.add_all(
+            orm.Force(part_id=new_id[row.part_id], fx_n=row.fx_n, fy_n=row.fy_n, fz_n=row.fz_n)
+            for row in inputs.forces.values()
+        )
+        for row in inputs.contacts:
+            # The new IDs are in another order than the old ones; a pair is stored smaller first.
+            part_a_id, part_b_id = loads.ordered_pair(new_id[row.part_a_id], new_id[row.part_b_id])
+            s.add(
+                orm.Contact(
+                    id=uuid.uuid4(),
+                    setup_id=copy.id,
+                    part_a_id=part_a_id,
+                    part_b_id=part_b_id,
+                    friction_coefficient=row.friction_coefficient,
+                )
+            )
+        copy_id = copy.id
+    log.info(
+        "setup_changed", setup_id=str(copy_id), change="duplicated", source_setup_id=str(setup_id)
+    )
+    return get_setup(copy_id)
+
+
+def _largest_dimensions(setup_id: uuid.UUID) -> dict[uuid.UUID, float]:
+    """Largest bounding-box extent in mm of each body of the setup's geometry."""
+    with session_scope() as s:
+        setup = repo.get_setup(s, setup_id)
+        geometry_id = None if setup is None else setup.geometry_id
+    current = _geometry_or_none(geometry_id)
+    return {} if current is None else {body.id: max(body.extents) for body in current.bodies}
+
+
 def update_part(setup_id: uuid.UUID, part_id: uuid.UUID, change: PartUpdate) -> PartView:
-    """Rename a part; names are unique within a setup, ignoring letter case (REQ-SI-023)."""
+    """Rename a part and/or set its maximum mesh size; nothing is stored if one is refused.
+
+    Names are unique within a setup, ignoring letter case (REQ-SI-023). The mesh size may be
+    at most the part's largest dimension (REQ-SI-072). Raises ``SetupNotFound``,
+    ``PartNotFound``, ``PartNameTaken``, ``MeshSizeTooLarge``.
+    """
+    # Read before the setup is locked, as in ``assign_material``. If the geometry is replaced
+    # in between, the part no longer exists and the request ends with ``PartNotFound``.
+    largest = _largest_dimensions(setup_id) if change.max_mesh_size_mm is not None else {}
+    changes: list[str] = []
     with session_scope() as s:
         setup = repo.lock_setup(s, setup_id)
         if setup is None:
@@ -316,8 +425,21 @@ def update_part(setup_id: uuid.UUID, part_id: uuid.UUID, change: PartUpdate) -> 
             if repo.part_name_taken(s, setup_id, change.name, except_part_id=part_id):
                 raise PartNameTaken("Another part of this setup already has this name.")
             part.name = change.name
+            changes.append("part_renamed")
+        if change.max_mesh_size_mm is not None:
+            limit = largest.get(part.body_id)
+            if limit is None:
+                raise PartNotFound(str(part_id))
+            if change.max_mesh_size_mm > limit:
+                raise MeshSizeTooLarge(
+                    "The maximum mesh size cannot be larger than the largest dimension of "
+                    f"the part ({format_limit_mm(limit)} mm)."
+                )
+            part.max_mesh_size_mm = change.max_mesh_size_mm
+            changes.append("mesh_size_set")
         repo.touch(setup)
-    log.info("setup_changed", setup_id=str(setup_id), change="part_renamed", part_id=str(part_id))
+    for name in changes:
+        log.info("setup_changed", setup_id=str(setup_id), change=name, part_id=str(part_id))
     return _part_view(setup_id, part_id)
 
 
@@ -571,9 +693,29 @@ def delete_contact(setup_id: uuid.UUID, contact_id: uuid.UUID) -> None:
     _contact_logged(setup_id, contact_id, "contact_deleted")
 
 
-def _is_processing(geometry_id: uuid.UUID) -> bool:
+@dataclass(frozen=True)
+class _PendingState:
+    """The upload of a setup that is not taken over yet, as it was read without a lock."""
+
+    geometry_id: uuid.UUID | None
+    processing: bool
+
+
+def _pending_state(setup_id: uuid.UUID) -> _PendingState:
+    """Read whether the setup's pending upload is still being processed.
+
+    Called before the setup is locked: the geometry and the job are read in sessions of
+    their own, and a request must not hold the lock and one connection while it waits for
+    a second connection. Under the lock the caller only compares ``pending_geometry_id``
+    with ``geometry_id``; if it differs, an upload started or ended in between.
+    """
+    with session_scope() as s:
+        setup = repo.get_setup(s, setup_id)
+        geometry_id = None if setup is None else setup.pending_geometry_id
     pending = _pending_import(_geometry_or_none(geometry_id))
-    return pending is not None and pending.status is ImportStatus.PROCESSING
+    return _PendingState(
+        geometry_id, pending is not None and pending.status is ImportStatus.PROCESSING
+    )
 
 
 def start_geometry_upload(
@@ -598,13 +740,16 @@ def _start_geometry_upload(
     from febio_platform.simulation_setup.internal.import_job import GeometryImportParams
 
     new_id: uuid.UUID | None = None
+    # Read before the setup is locked (see ``_pending_state``).
+    seen = _pending_state(setup_id)
     try:
         with session_scope() as s:
             setup = repo.lock_setup(s, setup_id)
             if setup is None:
                 raise SetupNotFound(str(setup_id))
             previous_pending = setup.pending_geometry_id
-            if previous_pending is not None and _is_processing(previous_pending):
+            if seen.processing or previous_pending != seen.geometry_id:
+                # Processing, or another upload started or ended since the state was read.
                 raise UploadConflict(
                     "A geometry file of this setup is still being processed. "
                     "Wait until it has finished."

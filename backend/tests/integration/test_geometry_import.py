@@ -94,7 +94,15 @@ def test_req_si_015_import_creates_one_part_per_solid(
     # REQ-SI-070: default mesh size is a tenth of the smallest extent.
     assert [p["max_mesh_size_mm"] for p in parts] == pytest.approx([0.45, 0.4, 0.15])
     assert len({p["part_id"] for p in parts} | {p["body_id"] for p in parts}) == 6
-    assert setup["readiness"] == {"ready": True, "findings": []}
+    # Quickstart Scenario 4: what is still missing right after an import (REQ-SI-082).
+    assert setup["readiness"]["ready"] is False
+    assert [finding["code"] for finding in setup["readiness"]["findings"]] == [
+        *["material_missing"] * 3,
+        "fixation_missing",
+        "drive_missing",
+        "contacts_missing",
+        *["part_unused"] * 3,
+    ]
 
     listed = api.get("/api/v1/setups").json()[0]
     assert (listed["part_count"], listed["geometry_filename"]) == (3, "assembly.step")

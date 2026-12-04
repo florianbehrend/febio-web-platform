@@ -258,6 +258,26 @@ export interface paths {
     patch: operations['updateContact'];
     trace?: never;
   };
+  '/api/v1/setups/{setup_id}/duplicate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create an independent full copy of a setup (REQ-SI-006 to REQ-SI-008)
+     * @description The copy has the same geometry (the file is not stored again), parts and part names, materials, fixations, movements, forces, contacts and mesh sizes. Without a name it is called "<name> copy".
+     */
+    post: operations['duplicateSetup'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/setups/{setup_id}/geometry': {
     parameters: {
       query?: never;
@@ -291,7 +311,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Rename a part (REQ-SI-022, REQ-SI-023) */
+    /** Rename a part and/or set its maximum mesh size (REQ-SI-022, REQ-SI-023, REQ-SI-071, REQ-SI-072) */
     patch: operations['updatePart'];
     trace?: never;
   };
@@ -374,6 +394,26 @@ export interface paths {
     post?: never;
     /** Remove the prescribed movement (REQ-SI-055) */
     delete: operations['removePartMovement'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/setups/{setup_id}/readiness': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Deterministic readiness report (REQ-SI-080 to REQ-SI-088)
+     * @description The same report as `readiness` of `getSetup`, for callers that need only it.
+     */
+    get: operations['getSetupReadiness'];
+    put?: never;
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -524,9 +564,17 @@ export interface components {
      */
     Finding: {
       code: components['schemas']['FindingCode'];
+      /**
+       * Contact Id
+       * @description The contact the finding is about (`friction_high`).
+       */
+      contact_id?: string | null;
       /** Message */
       message: string;
-      /** Part Id */
+      /**
+       * Part Id
+       * @description The part the finding is about.
+       */
       part_id?: string | null;
       severity: components['schemas']['Severity'];
       step: components['schemas']['Step'];
@@ -939,9 +987,18 @@ export interface components {
     };
     /**
      * PartUpdate
-     * @description Changes to a part. For now only the name (REQ-SI-022, REQ-SI-023).
+     * @description Changes to a part: its name, its maximum mesh size, or both.
+     *
+     *     REQ-SI-022, REQ-SI-023, REQ-SI-071, REQ-SI-072. The upper limit of the mesh size is the
+     *     part's largest dimension, which the service checks.
      */
     PartUpdate: {
+      /**
+       * Max Mesh Size Mm
+       * @description Maximum mesh size in mm.
+       * @example 0.1
+       */
+      max_mesh_size_mm?: number | null;
       /**
        * Name
        * @example O-Ring
@@ -1065,6 +1122,17 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+    };
+    /**
+     * SetupDuplicateInput
+     * @description Name of the copy; without one it is "<name> copy", made unique (REQ-SI-006).
+     */
+    SetupDuplicateInput: {
+      /**
+       * Name
+       * @example O-ring seal, friction 0.01
+       */
+      name?: string | null;
     };
     /**
      * SetupNameInput
@@ -2305,6 +2373,72 @@ export interface operations {
       };
     };
   };
+  duplicateSetup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['SetupDuplicateInput'] | null;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetupDetail'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description The source setup has a geometry that is still being processed. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
   uploadSetupGeometry: {
     parameters: {
       query?: {
@@ -2886,6 +3020,58 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  getSetupReadiness: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReadinessReport'];
         };
       };
       /** @description Unauthorized */

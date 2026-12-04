@@ -24,11 +24,12 @@ import { HELD_STIFF_EXPLANATION, HeldStiffChip } from '../steps/held-stiff-chip'
 import { InteractionsStep } from '../steps/interactions-step';
 import { LoadsStep } from '../steps/loads-step';
 import { MaterialsStep } from '../steps/materials-step';
-import { StepPlaceholder } from '../steps/step-placeholder';
+import { MeshStep } from '../steps/mesh-step';
+import { ReadinessStep } from '../steps/readiness-step';
 
 /**
  * One open setup: its name, the steps, the part list and the 3D preview
- * (contracts/ui-screens.md; REQ-SI-024 to REQ-SI-027, REQ-SI-093 to REQ-SI-095).
+ * (contracts/ui-screens.md; REQ-SI-024 to REQ-SI-027, REQ-SI-086, REQ-SI-093 to REQ-SI-095).
  */
 @Component({
   selector: 'app-setup-workspace',
@@ -44,9 +45,10 @@ import { StepPlaceholder } from '../steps/step-placeholder';
     InteractionsStep,
     LoadsStep,
     MaterialsStep,
+    MeshStep,
     ModelViewer,
     NotFound,
-    StepPlaceholder,
+    ReadinessStep,
   ],
   providers: [SetupStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,9 +69,6 @@ export class SetupWorkspace {
     const step = this.params().get('step') ?? undefined;
     return isSetupStep(step) ? step : 'geometry';
   });
-  protected readonly stepLabel = computed(
-    () => this.steps.find((step) => step.id === this.step())?.label ?? '',
-  );
   /** Number of findings that keep the setup from being ready. */
   protected readonly toFix = computed(
     () =>

@@ -172,6 +172,10 @@ describe('SetupStore', () => {
     http.expectOne(partUrl).flush({ ...PARTS[2], name: 'O-Ring' });
     expect(await renamed).toBeNull();
     expect(store.parts().map((p) => p.name)).toEqual(['Assembly', 'Assembly.2', 'O-Ring']);
+    // REQ-SI-086: the readiness report names the parts, so the setup is read again.
+    http
+      .expectOne(URL)
+      .flush(readySetup({ parts: [PARTS[0], PARTS[1], { ...PARTS[2], name: 'O-Ring' }] }));
 
     const refused = store.renamePart(PARTS[2].part_id, 'Assembly');
     http
@@ -182,6 +186,33 @@ describe('SetupStore', () => {
       );
     expect((await refused)?.fieldErrors).toEqual({ name: 'Another part has this name.' });
     expect(store.parts()[2].name).toBe('O-Ring');
+  });
+
+  it('REQ-SI-071, REQ-SI-086: a mesh size is shown at once and the setup is read again', async () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(readySetup());
+    const partUrl = `${URL}/parts/${PARTS[2].part_id}`;
+
+    const saved = store.setMeshSize(PARTS[2].part_id, 0.1);
+    const request = http.expectOne(partUrl);
+    expect([request.request.method, request.request.body]).toEqual([
+      'PATCH',
+      { max_mesh_size_mm: 0.1 },
+    ]);
+    request.flush({ ...PARTS[2], max_mesh_size_mm: 0.1 });
+    expect(await saved).toBeNull();
+    expect(store.parts()[2].max_mesh_size_mm).toBe(0.1);
+    http.expectOne(URL).flush(readySetup());
+
+    const refused = store.setMeshSize(PARTS[2].part_id, 500);
+    http
+      .expectOne(partUrl)
+      .flush(
+        { status: 422, errors: [{ field: 'body.max_mesh_size_mm', message: 'Too large.' }] },
+        { status: 422, statusText: 'Unprocessable Content' },
+      );
+    expect((await refused)?.fieldErrors).toEqual({ max_mesh_size_mm: 'Too large.' });
+    http.expectNone(URL);
   });
 
   it('REQ-SI-002: renaming the setup updates its name', async () => {

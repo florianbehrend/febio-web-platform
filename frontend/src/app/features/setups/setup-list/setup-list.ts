@@ -14,7 +14,7 @@ import { NameDialog, NameDialogData } from '../dialogs/name-dialog';
 
 type SetupSummary = ApiSchemas['SetupSummary'];
 
-/** The list of simulation setups (REQ-SI-001, REQ-SI-002). */
+/** The list of simulation setups (REQ-SI-001, REQ-SI-002, REQ-SI-006). */
 @Component({
   selector: 'app-setup-list',
   imports: [DatePipe, RouterLink, MatButtonModule, MatIconModule, MatProgressBarModule],
@@ -79,6 +79,20 @@ export class SetupList {
         },
       },
     });
+  }
+
+  /**
+   * Copy the setup with everything entered for it and open the copy (REQ-SI-006). As for a
+   * copied material, the API names the copy; it is renamed in the workspace.
+   */
+  protected async duplicate(setup: SetupSummary): Promise<void> {
+    this.message.set('');
+    try {
+      const copy = await firstValueFrom(this.api.duplicateSetup(setup.setup_id));
+      await this.router.navigate(['/setups', copy.setup_id]);
+    } catch (error) {
+      this.message.set(toFormErrors(error).formError ?? '');
+    }
   }
 
   protected async remove(setup: SetupSummary): Promise<void> {

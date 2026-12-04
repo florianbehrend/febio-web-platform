@@ -362,6 +362,50 @@ describe('InteractionsStep', () => {
     expect(text(rows()[0])).toContain('Assembly.2');
   });
 
+  it('REQ-SI-094: a friction entered during a save is still saved when the step is left', async () => {
+    const first = contact(1, HOUSING, RING, 0.05);
+    const second = contact(2, SEATING, RING, 0.05);
+    await open(first, second);
+    await set('friction', '0.01', rows()[0]);
+    control('friction', rows()[0]).dispatchEvent(new Event('blur'));
+    const one = await sent(`${CONTACTS_URL}/${first.contact_id}`);
+    await set('friction', '0.02', rows()[1]);
+    control('friction', rows()[1]).dispatchEvent(new Event('blur'));
+    fixture.destroy(); // the user goes on to another step
+
+    one.flush({ ...first, friction_coefficient: 0.01 });
+    const two = await sent(`${CONTACTS_URL}/${second.contact_id}`);
+    expect(two.request.body).toEqual({ friction_coefficient: 0.02 });
+    two.flush({ ...second, friction_coefficient: 0.02 });
+    await new Promise((resolve) => setTimeout(resolve));
+    const after = [
+      { ...first, friction_coefficient: 0.01 },
+      { ...second, friction_coefficient: 0.02 },
+    ];
+    for (const read of http.match(URL)) {
+      read.flush(readySetup({ contacts: after }));
+    }
+    expect(store.contacts().map((c) => c.friction_coefficient)).toEqual([0.01, 0.02]);
+  });
+
+  it('REQ-SI-087: the contact a finding led to is the one row that is marked', async () => {
+    const first = contact(1, HOUSING, RING, 1.5);
+    const second = contact(2, HOUSING, SEATING, 0.05);
+    await open(first, second);
+    const marked = () => rows().map((row) => row.classList.contains('selected'));
+
+    store.selectContact(second.contact_id);
+    await settle();
+    expect(marked()).toEqual([false, true]);
+    expect(store.selectedPartId()).toBe(HOUSING);
+
+    // Selecting a part marks the rows of that part again.
+    store.select(HOUSING);
+    await settle();
+    expect(store.selectedContactId()).toBeNull();
+    expect(marked()).toEqual([true, true]);
+  });
+
   it('REQ-SI-064: rows show both part names; focusing a row selects its first part', async () => {
     await open(contact(1, SEATING, RING, 0.05));
     const row = rows()[0];

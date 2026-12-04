@@ -12,6 +12,12 @@ export type LoadState = 'loading' | 'loaded' | 'not-found' | 'error';
 /** How often the setup is read again while its geometry is being processed (REQ-SI-014). */
 export const POLL_INTERVAL_MS = 1000;
 
+/** A save that waits for the running ones. */
+interface Queued {
+  run: () => Promise<FormErrors | null>;
+  done: (errors: FormErrors | null) => void;
+}
+
 /**
  * State of the one setup that is open in the workspace (contracts/ui-screens.md).
  * Provided by the workspace component, so it lives and ends with it.
@@ -26,11 +32,16 @@ export class SetupStore {
   private readonly detail = signal<SetupDetail | null>(null);
   private readonly state = signal<LoadState>('loading');
   private readonly selected = signal<string | null>(null);
+  private readonly selectedContact = signal<string | null>(null);
   private readonly pending = signal(0);
+  /** Saves that wait for the running ones, in the order they were asked for (REQ-SI-094). */
+  private readonly queue = new Map<string, Queued>();
 
   readonly setup = this.detail.asReadonly();
   readonly loadState = this.state.asReadonly();
   readonly selectedPartId = this.selected.asReadonly();
+  /** The contact a readiness finding led to, until a part is selected (REQ-SI-087). */
+  readonly selectedContactId = this.selectedContact.asReadonly();
   readonly saving = computed(() => this.pending() > 0);
   readonly parts = computed(() => this.detail()?.parts ?? []);
   readonly contacts = computed(() => this.detail()?.contacts ?? []);
@@ -59,6 +70,7 @@ export class SetupStore {
     this.setupId = setupId;
     this.detail.set(null);
     this.selected.set(null);
+    this.selectedContact.set(null);
     this.state.set('loading');
     this.read(false);
   }
@@ -70,15 +82,28 @@ export class SetupStore {
 
   select(partId: string): void {
     this.selected.set(partId);
+    this.selectedContact.set(null);
+  }
+
+  /** Mark a contact, and in the preview the first of its two parts in part order. */
+  selectContact(contactId: string): void {
+    const contact = this.contacts().find((c) => c.contact_id === contactId);
+    const first = this.parts().find(
+      (p) => p.part_id === contact?.part_a_id || p.part_id === contact?.part_b_id,
+    );
+    this.selected.set(first?.part_id ?? null);
+    this.selectedContact.set(contact ? contactId : null);
   }
 
   /** Select the part shown by a body of the preview; an unknown body clears the selection. */
   selectBody(bodyId: string): void {
     this.selected.set(this.parts().find((p) => p.body_id === bodyId)?.part_id ?? null);
+    this.selectedContact.set(null);
   }
 
   clearSelection(): void {
     this.selected.set(null);
+    this.selectedContact.set(null);
   }
 
   renameSetup(name: string): Promise<FormErrors | null> {
@@ -91,10 +116,24 @@ export class SetupStore {
     );
   }
 
+  /** The readiness report names parts, so the setup is read again after a rename. */
   renamePart(partId: string, name: string): Promise<FormErrors | null> {
-    return this.change(this.api.updatePart(this.id(), partId, { name }), (changed) =>
-      this.replacePart(changed),
-    );
+    return this.changePart(this.api.updatePart(this.id(), partId, { name }));
+  }
+
+  /**
+   * Set the maximum mesh size of a part in mm (REQ-SI-071). During another save it waits
+   * its turn (REQ-SI-094); resolves to null as well when a later size replaced it.
+   */
+  setMeshSize(partId: string, maxMeshSizeMm: number): Promise<FormErrors | null> {
+    // Built now, for the setup that is open now, also when it is sent later.
+    const request = this.api.updatePart(this.id(), partId, { max_mesh_size_mm: maxMeshSizeMm });
+    return this.inTurn(`mesh:${partId}`, () => this.changePart(request));
+  }
+
+  /** The field has its saved value again: a size that still waits is not sent. */
+  keepMeshSize(partId: string): void {
+    this.forget(`mesh:${partId}`);
   }
 
   /** Assign a library material; the same material again takes its current values. */
@@ -137,14 +176,21 @@ export class SetupStore {
     );
   }
 
+  /** Change the friction of a contact. During another save it waits its turn (REQ-SI-094). */
   updateContact(contactId: string, frictionCoefficient: number): Promise<FormErrors | null> {
-    return this.change(
-      this.api.updateContact(this.id(), contactId, frictionCoefficient),
-      (changed) =>
+    const request = this.api.updateContact(this.id(), contactId, frictionCoefficient);
+    return this.inTurn(`contact:${contactId}`, () =>
+      this.change(request, (changed) =>
         this.changeContacts((contacts) =>
           contacts.map((c) => (c.contact_id === changed.contact_id ? changed : c)),
         ),
+      ),
     );
+  }
+
+  /** The field has its saved value again: a friction that still waits is not sent. */
+  keepFriction(contactId: string): void {
+    this.forget(`contact:${contactId}`);
   }
 
   deleteContact(contactId: string): Promise<FormErrors | null> {
@@ -184,6 +230,34 @@ export class SetupStore {
     return this.setupId;
   }
 
+  /**
+   * Run a save now, or after the running ones (REQ-SI-094). A later save with the same key
+   * replaces one that still waits. The queue belongs to the store, so a save that waits is
+   * still sent when the user has gone on to another step.
+   */
+  private inTurn(key: string, run: () => Promise<FormErrors | null>): Promise<FormErrors | null> {
+    if (!this.saving() && this.queue.size === 0) {
+      return run();
+    }
+    this.forget(key);
+    return new Promise((resolve) => this.queue.set(key, { run, done: resolve }));
+  }
+
+  private forget(key: string): void {
+    this.queue.get(key)?.done(null);
+    this.queue.delete(key);
+  }
+
+  private runNext(): void {
+    const next = this.queue.entries().next();
+    if (this.saving() || next.done) {
+      return;
+    }
+    const [key, queued] = next.value;
+    this.queue.delete(key);
+    void queued.run().then(queued.done);
+  }
+
   /** Run a change; resolves to null on success or to the messages to show. */
   private async change<T>(
     request: Observable<T>,
@@ -197,6 +271,7 @@ export class SetupStore {
       return toFormErrors(error);
     } finally {
       this.pending.update((n) => n - 1);
+      this.runNext();
     }
   }
 
@@ -227,6 +302,9 @@ export class SetupStore {
     this.state.set('loaded');
     if (!setup.parts.some((p) => p.part_id === this.selected())) {
       this.selected.set(null);
+    }
+    if (!(setup.contacts ?? []).some((c) => c.contact_id === this.selectedContact())) {
+      this.selectedContact.set(null);
     }
     this.stopPolling();
     if (setup.geometry_import?.status === 'processing') {

@@ -6,6 +6,7 @@ Without the lock on the setup row both would pass a check that the other one inv
 """
 
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -16,11 +17,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from febio_platform.core.db import session_scope
+from febio_platform.geometry.internal.models import Geometry
 from febio_platform.simulation_setup.internal import service
-from febio_platform.simulation_setup.internal.errors import ContactExists, LoadConflict
-from febio_platform.simulation_setup.internal.models import Contact
+from febio_platform.simulation_setup.internal.errors import (
+    ContactExists,
+    LoadConflict,
+    SetupNotFound,
+)
+from febio_platform.simulation_setup.internal.models import Contact, Setup
 from febio_platform.simulation_setup.schemas import ContactInput, Fixation, Movement
-from tests.integration.geometry_helpers import get_setup
+from tests.integration.geometry_helpers import count, get_setup, stored_folders
 from tests.integration.loads_helpers import load_url, part_ids, setup_with_three_parts
 
 pytestmark = pytest.mark.integration
@@ -98,3 +104,45 @@ def test_req_si_096_the_same_contact_pair_created_twice(api: TestClient, setup_i
             api.delete(f"/api/v1/setups/{setup_id}/contacts/{contact['contact_id']}").status_code
             == 204
         )
+
+
+def test_req_si_096_duplicate_while_the_original_is_deleted(
+    api: TestClient,
+    fixture_file: Callable[[str], Path],
+    run_jobs: Callable[[], list[uuid.UUID]],
+    storage_dir: Path,
+) -> None:
+    """Either the duplicate finds no setup, or the copy keeps the geometry (REQ-SI-007)."""
+    source = setup_with_three_parts(api, fixture_file, run_jobs)
+    copies = 0
+
+    def delete_after(delay_s: float, setup_id: str) -> None:
+        time.sleep(delay_s)
+        service.delete_setup(uuid.UUID(setup_id))
+
+    for round_number in range(20):
+        geometry_id = get_setup(api, source)["geometry"]["geometry_id"]
+        # The duplicate reads the import state before it locks the setup, so a deletion
+        # that starts with it always comes first. Later starts try the other orders too.
+        delay_s = (round_number % 5) * 0.01
+        duplicated, deleted = at_the_same_moment(
+            lambda source=source: service.duplicate_setup(uuid.UUID(source), None),
+            lambda source=source, delay_s=delay_s: delete_after(delay_s, source),
+        )
+        assert deleted is None, deleted
+        assert api.get(f"/api/v1/setups/{source}").status_code == 404
+
+        if isinstance(duplicated, Exception):
+            assert isinstance(duplicated, SetupNotFound), duplicated  # a 404, never a 500
+            assert count(Geometry) == 0 and stored_folders(storage_dir) == []
+            source = setup_with_three_parts(api, fixture_file, run_jobs)
+            continue
+        copies += 1
+        copy = get_setup(api, str(duplicated.setup_id))
+        assert len(copy["parts"]) == 3
+        assert copy["geometry"]["geometry_id"] == geometry_id
+        assert count(Geometry) == 1 and stored_folders(storage_dir) == [geometry_id]
+        assert api.get(copy["geometry"]["preview_url"]).status_code == 200
+        source = str(duplicated.setup_id)
+    assert count(Setup) == 1
+    assert copies > 0  # with only 404s the interesting order was never tried

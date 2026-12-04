@@ -183,6 +183,30 @@ describe('SetupList page', () => {
     expect(el.querySelector('tbody tr')?.textContent).toContain('Seal final');
   });
 
+  it('REQ-SI-006: duplicating calls the endpoint without asking and opens the copy', async () => {
+    await open([SUMMARY]);
+    button(el, 'Duplicate O-ring seal').click();
+    const request = await sent(`/api/v1/setups/${SETUP_ID}/duplicate`);
+    expect(document.querySelector('mat-dialog-container')).toBeNull();
+    // No name is sent: the API names the copy, as it does for a copied material.
+    expect([request.request.method, request.request.body]).toEqual(['POST', {}]);
+    request.flush(emptySetup({ setup_id: OTHER.setup_id, name: 'O-ring seal copy' }));
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${OTHER.setup_id}`);
+  });
+
+  it('REQ-SI-008: a refused duplication is explained above the list', async () => {
+    await open([SUMMARY]);
+    button(el, 'Duplicate O-ring seal').click();
+    (await sent(`/api/v1/setups/${SETUP_ID}/duplicate`)).flush(
+      { status: 409, detail: 'The geometry of this setup is still being processed.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('still being processed');
+    expect(TestBed.inject(Router).url).toBe('/setups');
+  });
+
   it('REQ-SI-002: deleting asks for confirmation first', async () => {
     await open([SUMMARY, OTHER]);
     button(el, 'Delete O-ring seal').click();

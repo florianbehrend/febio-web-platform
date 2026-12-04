@@ -33,7 +33,9 @@
 
 - The six product decisions (the access rule, the scope, items without an owner, the name
   rule, own items by default in lists, single-item transfer) were made with the user on
-  2026-12-04 and are recorded under Clarifications. No
+  2026-12-04 and are recorded under Clarifications. After the review of pull request 52, the
+  list default was refined on 2026-12-05: items without an owner are shown by default too, and
+  the screens tell the user's own items by the "may change" flag (REQ-OW-014, REQ-OW-035). No
   [NEEDS CLARIFICATION] markers were needed.
 - The spec names "the API", "CI", "forbidden" and "not found" errors and the standard error
   format (REQ-BF-005). This follows the convention of specs 001 to 004. These are the

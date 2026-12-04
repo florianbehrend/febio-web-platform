@@ -19,6 +19,11 @@
 - Q: When a designer opens the material library or the setup list, should they see everyone's items by default, or only their own? → A: Only their own by default. Predefined materials always count as their own. A "Show everyone's" switch shows all items.
 - Q: Should the administrator's transfer command also be able to move one specific material or setup, not only all items of an account or all items with no owner? → A: Yes. The command moves either one named item, all items of an account, or all items with no owner.
 
+### Session 2026-12-05
+
+- Q: Right after the migration nothing has an owner, so the "own items" default would show every user an empty setup list until the administrator runs the transfer. How is that avoided? → A: The default view also shows items without an owner. Like predefined materials, they are shared and read-only, so nothing disappears after the deploy and no deploy step can be forgotten. This refines the previous session's answer on the list default.
+- Q: The screens never see account IDs (REQ-OW-050). How do they tell which items are the user's own? → A: From the flag of REQ-OW-014 ("may change"): an item the user may change is their own. The screens filter the full list themselves; the API gets no new filter parameter.
+
 ## User Scenarios & Testing *(mandatory)*
 
 The users of this feature are the product designers at Freudenberg ("user" below). They work
@@ -46,9 +51,9 @@ API; the material is unchanged afterwards.
 1. **Given** Anna is signed in, **When** she creates a material, **Then** the library shows
    it with Anna as owner, and she can edit and delete it.
 2. **Given** a material owned by Anna, **When** Bert opens the material library, **Then** he
-   sees the predefined materials and his own materials but not Anna's. **When** he turns on
-   "Show everyone's", **Then** he sees Anna's material with its values and Anna as owner, and
-   the only action offered for it is "copy".
+   sees the predefined materials, the materials without an owner and his own materials, but
+   not Anna's. **When** he turns on "Show everyone's", **Then** he sees Anna's material with
+   its values and Anna as owner, and the only action offered for it is "copy".
 3. **Given** a material owned by Anna, **When** Bert copies it, **Then** the copy belongs to
    Bert and he can edit and delete it.
 4. **Given** a material owned by Anna, **When** Bert assigns it to a part of a setup he owns,
@@ -80,9 +85,10 @@ through the API; the setup is unchanged afterwards.
 
 1. **Given** Anna is signed in, **When** she creates a setup, **Then** the setup list shows
    it with Anna as owner, and she can change everything in it.
-2. **Given** a setup owned by Anna, **When** Bert opens the setup list, **Then** he sees only
-   his own setups. **When** he turns on "Show everyone's", **Then** he sees Anna's setup with
-   Anna as owner, and the only actions offered for it are "open" and "duplicate".
+2. **Given** a setup owned by Anna, **When** Bert opens the setup list, **Then** he sees his own
+   setups and the setups without an owner, but not Anna's. **When** he turns on "Show
+   everyone's", **Then** he sees Anna's setup with Anna as owner, and the only actions offered
+   for it are "open" and "duplicate".
 3. **Given** a setup owned by Anna, **When** Bert opens it, **Then** every input is shown
    read-only, the screen says that the setup belongs to Anna, and it offers to duplicate it.
 4. **Given** a setup owned by Anna, **When** Bert tries any change to it through the API
@@ -181,8 +187,13 @@ Bert's setups to Anna and check that only that setup changed owner.
   …), because names stay unique across the library.
 - **Two owners have the same display name**: both are shown with that name. Display names are
   chosen by the administrator and are not unique (spec 004). This is accepted.
-- **A new user opens the setup list**: it is empty because they own nothing yet. The screen
-  says so and points to "Show everyone's" and to creating a setup (REQ-OW-036).
+- **A new user opens the setup list**: it shows only the setups without an owner, if there
+  are any, because they own nothing yet. The screen says that they have no setups of their own
+  and points to "Show everyone's" and to creating a setup (REQ-OW-036).
+- **Right after the deploy of this feature**: no item has an owner yet (REQ-OW-006). The
+  default view still shows every existing setup and material, read-only, so nobody sees an
+  empty list before the administrator runs the transfer. Once an item is transferred, it
+  appears in the default view of its new owner only.
 - **Bert duplicates Anna's setup while "Show everyone's" is on**: the duplicate belongs to
   Bert, so it also appears when he turns the switch off.
 - **An item without an owner is shown**: it says "no owner" instead of a name. It offers only
@@ -268,9 +279,11 @@ contacts, and any input added to setups by later features.
 - **REQ-OW-034**: If the system refuses a change as forbidden, then the screen shall show the
   error message at the place of the action and show the item's current state again.
 - **REQ-OW-035**: When a user opens the material library, the setup list or the material choice
-  for a part, the screen shall show only the items that user owns, plus the predefined
-  materials, and shall offer a "Show everyone's" switch. While the switch is on, the screen
-  shall show every item (REQ-OW-010).
+  for a part, the screen shall show only the items that user owns, the items without an owner
+  and the predefined materials, and shall offer a "Show everyone's" switch. While the switch is
+  on, the screen shall show every item (REQ-OW-010). The screen shall tell the user's own items
+  by the flag of REQ-OW-014 and items without an owner by REQ-OW-013, never by an account ID
+  (REQ-OW-050); the list operations of the API keep returning every item.
 - **REQ-OW-036**: While the list shown under REQ-OW-035 contains no items the user owns, the
   screen shall say so and point to creating an item and to the "Show everyone's" switch.
 
@@ -382,8 +395,9 @@ contacts, and any input added to setups by later features.
   signed-in user, which matches "everyone can read". Simulation runs and results (issues #45,
   #46) belong to a setup. Their specs must apply this rule to them: anyone can read them, and
   only the setup's owner may start or delete them.
-- **Duplicating a setup** (REQ-SI-006, issue #38) is not built yet. REQ-OW-003 and REQ-OW-011
-  define who owns the duplicate and who may duplicate, so issue #38 implements them.
+- **Duplicating a setup** (REQ-SI-006) exists since pull request #37 (`duplicateSetup`). This
+  feature adds REQ-OW-003 and REQ-OW-011 to it: the duplicate belongs to the user who made it,
+  and every signed-in user may duplicate any setup.
 - **Projects** (grouping setups) remain a later feature (spec 003).
 - **Specs 003 and 004 are updated in the same pull request**:
   - spec 003: the assumption "No authentication yet", REQ-SI-002, REQ-SI-036 and the key

@@ -156,8 +156,12 @@ def delete_setup(setup_id: UUID) -> Response:
     status_code=201,
     response_model=SetupDetail,
     responses={
-        409: {"description": "The source setup has a geometry that is still being processed."},
         **problem_responses(404, 409, 422),
+        # After the general entries, which would replace it; the Problem schema is kept.
+        409: {
+            **problem_responses(409)[409],
+            "description": "The source setup has a geometry that is still being processed.",
+        },
     },
 )
 def duplicate_setup(setup_id: UUID, data: SetupDuplicateInput | None = None) -> SetupDetail:

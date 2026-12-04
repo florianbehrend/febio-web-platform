@@ -528,3 +528,8 @@ green CI and one human approval, and is reviewed by the reviewer agent.
   - T096, T097: open on purpose; they are tasks for people. The two facts of T097 are in
     the docstring of `simulation_setup/__init__.py` and in the description of pull
     request 6.
+  - T089, T090 (review of pull request 37): the largest dimension is stated with four
+    decimals and never rounded up, in the API's message and in the Mesh step, so the
+    stated value is itself accepted (REQ-SI-072).
+  - T085 (review of pull request 37): the 409 of `duplicateSetup` keeps its own
+    description in `backend/openapi.json`.

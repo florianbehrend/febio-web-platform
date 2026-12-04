@@ -3477,7 +3477,7 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "The source setup has a geometry that is still being processed."
           },
           "422": {
             "content": {

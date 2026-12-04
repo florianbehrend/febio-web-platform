@@ -297,3 +297,14 @@ def test_req_si_060_contact_bodies_are_as_designed(
         assert schemas[name]["properties"]["friction_coefficient"]["minimum"] == 0
     contacts = schemas["SetupDetail"]["properties"]["contacts"]
     assert contacts["items"] == {"$ref": "#/components/schemas/ContactView"}
+
+
+def test_req_si_008_the_duplicate_conflict_says_why_in_the_description(
+    generated: dict[str, Any],
+) -> None:
+    """The 409 keeps its own text and the Problem schema (review of pull request 37)."""
+    conflict = generated["paths"]["/api/v1/setups/{setup_id}/duplicate"]["post"]["responses"]["409"]
+    assert "still being processed" in conflict["description"]
+    assert conflict["content"]["application/problem+json"]["schema"] == {
+        "$ref": "#/components/schemas/Problem"
+    }

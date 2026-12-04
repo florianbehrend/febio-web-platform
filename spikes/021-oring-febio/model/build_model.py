@@ -386,8 +386,9 @@ def build(wedge_deg: float, mu: float, n: int, m: int, a_frac: float, hmax: floa
         w("\t\t\t</Control>")
 
     # step 1 (t 0..1), housing parked: t 0..0.5 the seating moves out and resolves the
-    # interference; t 0.5..1 the spring ground moves down and pulls the O-ring onto the lower
-    # groove flank. Step 2 (t 1..2): the housing travels 4 mm.
+    # interference; t 0.5..1 the O-grid core is moved down RING_TO_FLANK (displacement
+    # control) onto the lower groove flank. Step 2 (t 1..2): the core constraint is released,
+    # the weak springs hold the ring on the flank, and the housing travels 4 mm.
     w("\t<Step>")
     w('\t\t<step id="1" name="interference_and_seat">')
     control(40, 0.025)

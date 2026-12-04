@@ -69,8 +69,16 @@ groove bottom. The O-ring starts centred in the groove, with 0.3 mm play to each
   compliance is negligible.
 - **O-ring mesh:** an O-grid hex8 mesh (a 12 × 12 inner square plus four blocks of 12 × 6),
   with one element through the wedge. That gives 432 hex8 and 914 nodes. Elements are 0.06
-  to 0.10 mm in-plane and 0.43 mm circumferential, within the 0.1 / 0.5 mm limits of the
-  setup.
+  to 0.10 mm in-plane and 0.43 mm circumferential.
+  - Freudenberg's setup sheet for this case gives direction-dependent sizes for the O-ring:
+    about 0.1 mm in-plane and about 0.5 mm circumferential. The mesh meets both.
+  - Spec 003's reference setup (`spec.md`, "Maximum mesh size") keeps a single value per
+    part, 0.1 mm for the O-Ring, and the 0.43 mm circumferential size exceeds that.
+  - That is acceptable here: the problem is axisymmetric, so one element through the wedge
+    is enough, and refining the in-plane mesh barely changes the result (see "Is the model
+    right?").
+  - Whether "maximum mesh size" applies in every direction is open for #42 (see the end of
+    this note).
 - **Material:** 50 Shore A as provisional Neo-Hooke from spec 003 research R12 (C10 =
   0.409 MPa, K = 81.6 MPa). It is entered as uncoupled `Mooney-Rivlin` with c2 = 0, so FEBio
   uses the 3-field hex8 formulation and avoids volumetric locking. Densities are set but
@@ -140,7 +148,7 @@ by a few hundredths of a newton between runs (OpenMP).
 | Parts and motion | The part with the groove (y −119 to −115) is the fixed seating. The part with the bore (y −115.48 to −111) is the housing; it gets the −4.0 mm travel and slides down over the O-ring. After 4 mm its top is flush with the seating top. The section pictures above show the sequence. |
 | Inputs in the `.feb` | μ in both contact pairs, rubber C10 0.409 / K 81.6 MPa, travel −4.0 mm on the housing body. |
 | Force scaling (wedge ×120) and material | After step 1 the ring is stretched by 1.32 % in hoop. Thin-ring theory (T = E·A·ε, radial resultant T·α on the wedge) gives 0.00299 N; FEBio's seating reaction is 0.00310 N (**+3.5 %**). |
-| Equilibrium | The housing and seating axial reactions balance to within about 5 % at the peak (the rest is springs and penalty contact). |
+| Equilibrium | The housing and seating axial reactions on the O-ring balance to within 2.5 % at the peak and 1 to 8 % between 2 and 3.5 mm. At 4.0 mm they are 0.67 N against 1.08 N. The springs explain only 0.05 N of that. The remaining 0.4 N is about 1 % of the 36 N radial force, which fits the solver's convergence tolerance: energy and displacement norms, with the residual check off (`rtol` 0). So the small axial forces at the end of travel carry about ±0.4 N of uncertainty; a tighter `rtol` would reduce it. This does not affect the peak or the ×2. |
 | Mechanics | The ratio of axial to radial housing force is 0.27 while the 15° chamfer acts (tan 15° = 0.27, plus μ) and 0.18 on the blend into the bore. The radial force at full mounting is 35.8 N over the circumference. |
 | Squeeze vs empirical | At full mounting the squeeze is 21 % (gland depth 1.168 mm against a stretched section of 1.481 mm). Lindley's O-ring formula with the same E gives 0.46 N/mm, about 25 N. FEBio's 35.8 N is 1.4× that. Lindley assumes free bulging between flat plates, while here the ring is confined by the groove, so the two are the same order of magnitude but not an exact match. |
 | Mesh | 1,200 instead of 432 hex8: the peak changes by less than 0.3 % (4.03 N) and the radial force by +1.6 %. |
@@ -173,6 +181,9 @@ force:
 | `model/build_model.py` | generates the `.feb` for a given wedge angle and friction |
 | `model/read_logs.py`, `model/plot_curves.py` | extract the curve as CSV, draw the SVG |
 | `model/plot_section.py`, `section_mu0.01.svg` | draw the deformed section at several travels |
+| `model/checks/extract_profiles.py` | section the IGES solids; the source of the profile constants in `build_model.py` |
+| `model/checks/check_geometry.py` | model nodes against the IGES surfaces, and which inputs are wired where |
+| `model/checks/check_mechanics.py` | thin-ring scaling, equilibrium, axial/radial ratio, and Lindley, from a run's logs |
 | `runs/mu0.01/`, `runs/mu0.05/` | generated inputs (`.feb`) and curves (`curve_*.csv`); raw logs and `.xplt` are git-ignored |
 | `force_displacement.svg` | the chart above |
 
@@ -191,7 +202,20 @@ for mu in 0.01 0.05; do
 done
 python model/plot_curves.py runs/mu0.01/curve_mu0.01.csv runs/mu0.05/curve_mu0.05.csv > force_displacement.svg
 python model/plot_section.py runs/mu0.01 > section_mu0.01.svg
+
+# checks (the IGES file is not in the repository; pass its path)
+python model/checks/check_mechanics.py runs/mu0.01
+(cd ../../backend && uv run python -I ../spikes/021-oring-febio/model/checks/extract_profiles.py /path/to/CAD_oring_assembly.iges)
+(cd ../../backend && uv run python -I ../spikes/021-oring-febio/model/checks/check_geometry.py \
+   /path/to/CAD_oring_assembly.iges ../spikes/021-oring-febio/runs/mu0.01/oring_mu0.01.feb)
+
+# mesh study: 1,200 instead of 432 hex8 (run it like the cases above)
+python model/build_model.py --mu 0.01 --n 20 --m 10 --out runs/mesh_fine
 ```
+
+The `3D-Model-circular.igs` comparison used the same generator with only the `HOUSING`
+profile replaced by `(r, y), (r, y), (r, y), (r, y)`,
+read from that file with `extract_profiles.py`.
 
 On Git Bash for Windows, prefix `docker run` with `MSYS_NO_PATHCONV=1` and mount
 `"$(pwd -W):/work"`.
@@ -215,7 +239,13 @@ On Git Bash for Windows, prefix `docker run` with `MSYS_NO_PATHCONV=1` and mount
 - **#42 (spike 2):**
   - The interference ramp (seating translated along the bisector) and the pre-seating on the
     flank both work and can be generated for other designs.
-  - Mesher choice and a mesh convergence study are still open.
+  - The mesher choice is still open. In-plane refinement is checked (above). There is no
+    study of the circumferential direction yet.
+  - Decide how "maximum mesh size" applies:
+    - spec 003 stores one value per part (O-Ring 0.1 mm);
+    - Freudenberg's sheet distinguishes in-plane (0.1 mm) and circumferential (0.5 mm);
+    - spec 003 excludes automatic symmetries, so a product mesh of the full 3D ring with
+      0.1 mm in every direction would be very large.
 - **#43 (FEBio in Docker):**
   - Version 4.13 builds cleanly from source under MIT.
   - Decide on MKL/Pardiso. It would allow a non-symmetric contact stiffness, which friction

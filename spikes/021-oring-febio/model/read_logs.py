@@ -44,7 +44,9 @@ def main() -> None:
         travel = HOUSING_Y0 - rh[0][1]
         force = -rh[0][2] * scale
         uy = ((rp[0][2] - ORING_YC) + (rp[1][2] - ORING_YC)) / 2
-        spring = k_total * (uy + ground * ground_curve(t)) * scale * -1
+        # spring stretch = ring displacement minus ground displacement (-ground * curve);
+        # positive stretch = tension = the spring pulls the ring down
+        spring = k_total * (uy + ground * ground_curve(t)) * scale
         print(f"{t:.5f},{travel:.4f},{force:.4f},{spring:.4f},{rp[0][2]:.4f},{rp[1][1]:.4f}")
 
 

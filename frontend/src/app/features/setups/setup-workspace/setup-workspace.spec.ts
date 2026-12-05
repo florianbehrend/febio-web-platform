@@ -251,6 +251,23 @@ describe('SetupWorkspace', () => {
     expect(document.activeElement).toBe(link);
   });
 
+  it('REQ-SI-103: "Next" opened in a new tab does not move the focus later', async () => {
+    await open('loads', readySetup());
+    const next = footer().querySelector('a:last-of-type') as HTMLElement;
+    next.addEventListener('click', (event) => event.preventDefault()); // no new tab in the test
+    next.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/loads`);
+
+    // A step opened in the step bar afterwards leaves the focus on its link.
+    const link = el.querySelector<HTMLElement>('nav[aria-label="Steps"] li:nth-child(5) a');
+    link?.focus();
+    link?.click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/mesh`);
+    expect(document.activeElement).toBe(link);
+  });
+
   it('REQ-SI-093: the Mesh and Readiness steps have their own screens', async () => {
     await open('mesh', readySetup());
     expect(el.querySelector('app-mesh-step')).not.toBeNull();

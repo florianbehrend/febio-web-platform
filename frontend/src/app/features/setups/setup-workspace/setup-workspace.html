@@ -115,7 +115,7 @@
               <a
                 mat-stroked-button
                 [routerLink]="['/setups', setup.setup_id, previous.id]"
-                (click)="headingNext()"
+                (click)="headingNext($event)"
               >
                 <mat-icon aria-hidden="true">arrow_back</mat-icon>
                 Back: {{ previous.label }}
@@ -127,7 +127,7 @@
                 <a
                   mat-flat-button
                   [routerLink]="['/setups', setup.setup_id, next.id]"
-                  (click)="headingNext()"
+                  (click)="headingNext($event)"
                 >
                   Next: {{ next.label }}
                   <mat-icon iconPositionEnd aria-hidden="true">arrow_forward</mat-icon>

@@ -134,6 +134,30 @@ describe('ReadinessStep', () => {
     expect(links(group('warning')).length).toBe(1);
   });
 
+  function mainAction(): HTMLAnchorElement | null {
+    return el.querySelector<HTMLAnchorElement>('a[data-main-action]');
+  }
+
+  it('REQ-SI-101: a ready setup offers one main action, back to the list of setups', async () => {
+    await open({ ready: true, findings: [NO_CONTACTS] });
+    expect(el.querySelectorAll('[data-main-action]').length).toBe(1);
+    expect([text(mainAction()), mainAction()?.getAttribute('href')]).toEqual([
+      'Back to setups',
+      '/setups',
+    ]);
+  });
+
+  it('REQ-SI-102: a setup that is not ready offers the first blocking finding as the main action', async () => {
+    await open({ ready: false, findings: [NO_MATERIAL, NO_FIXATION, UNUSED] });
+    expect(el.querySelectorAll('[data-main-action]').length).toBe(1);
+    expect(text(mainAction())).toBe('Fix: Materials');
+    expect(mainAction()?.getAttribute('href')).toBe(`/setups/${SETUP_ID}/materials`);
+    mainAction()?.click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/materials`);
+    expect(store.selectedPartId()).toBe(PARTS[2].part_id);
+  });
+
   it('REQ-SI-087: selecting a finding opens its step and selects its part', async () => {
     await open({ ready: false, findings: [NO_MATERIAL, NO_FIXATION] });
     const [material] = links(group('blocking'));

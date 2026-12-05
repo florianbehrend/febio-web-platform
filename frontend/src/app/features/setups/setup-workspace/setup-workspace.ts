@@ -105,9 +105,14 @@ export class SetupWorkspace {
     });
   }
 
-  /** "Back" or "Next" was used: once the step is shown, focus its heading (REQ-SI-103). */
-  protected headingNext(): void {
-    this.focusHeading = true;
+  /**
+   * "Back" or "Next" was used: once the step is shown, focus its heading (REQ-SI-103). Only
+   * for a plain click, the one `RouterLink` navigates on: a click that opens a new tab
+   * changes no step here, and the flag would wait for the next step opened some other way.
+   */
+  protected headingNext(event: MouseEvent): void {
+    this.focusHeading =
+      event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
   }
 
   private focusStepHeading(): void {

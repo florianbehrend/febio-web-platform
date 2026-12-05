@@ -164,7 +164,9 @@ describe('SetupWorkspace', () => {
 
   it('REQ-SI-087: a finding opens its step and selects its part in the part list', async () => {
     await open('readiness', readySetup({ readiness: NOT_READY }));
-    const [material] = [...el.querySelectorAll<HTMLAnchorElement>('app-readiness-step a')];
+    const [material] = [
+      ...el.querySelectorAll<HTMLAnchorElement>('app-readiness-step [data-findings] a'),
+    ];
     expect(text(material)).toContain(NO_MATERIAL.message);
 
     material.click();
@@ -173,6 +175,80 @@ describe('SetupWorkspace', () => {
     expect(el.querySelector('app-materials-step')).not.toBeNull();
     expect(selectedRow()).toBe('Assembly.3');
     expect(el.querySelector('.steps a[aria-current="step"]')?.textContent).toContain('Materials');
+  });
+
+  function footer(): HTMLElement {
+    return el.querySelector('nav[aria-label="Previous and next step"]') as HTMLElement;
+  }
+
+  /** The text of a control without the names of its icons. */
+  function label(node: Element): string {
+    const copy = node.cloneNode(true) as Element;
+    copy.querySelectorAll('mat-icon').forEach((icon) => icon.remove());
+    return text(copy);
+  }
+
+  function footerLinks(): [string, string | null][] {
+    return [...footer().querySelectorAll('a')].map((a) => [label(a), a.getAttribute('href')]);
+  }
+
+  it('REQ-SI-097: every step ends with links to the step before and after it, by name', async () => {
+    await open('loads', readySetup());
+    expect(footerLinks()).toEqual([
+      ['Back: Materials', `/setups/${SETUP_ID}/materials`],
+      ['Next: Interactions', `/setups/${SETUP_ID}/interactions`],
+    ]);
+    // The footer is the last thing in the step panel.
+    expect(el.querySelector('.panel')?.lastElementChild).toBe(footer());
+  });
+
+  it('REQ-SI-097: the first step has no "Back" and the last step no "Next"', async () => {
+    await open('geometry', readySetup());
+    expect(footerLinks()).toEqual([['Next: Materials', `/setups/${SETUP_ID}/materials`]]);
+    await harness.navigateByUrl(`/setups/${SETUP_ID}/readiness`);
+    await settle();
+    expect(footerLinks()).toEqual([['Back: Mesh', `/setups/${SETUP_ID}/mesh`]]);
+  });
+
+  it('REQ-SI-099: without a geometry "Next" is shown as not available, with the reason', async () => {
+    await open('geometry', emptySetup());
+    expect(footerLinks()).toEqual([]);
+    const next = footer().querySelector('[aria-disabled="true"]') as HTMLElement;
+    expect(text(next)).toBe('Next: Materials');
+    const reason = document.getElementById(next.getAttribute('aria-describedby') ?? '');
+    expect(text(reason)).toBe('Upload a geometry first.');
+  });
+
+  it('REQ-SI-100: a link beside the name of the setup opens the list of setups', async () => {
+    await open('mesh', readySetup());
+    const crumb = el.querySelector('.head nav[aria-label="Breadcrumb"] a');
+    expect([text(crumb), crumb?.getAttribute('href')]).toEqual(['Setups', '/setups']);
+  });
+
+  it('REQ-SI-103: "Next" and "Back" move the focus to the heading of the opened step', async () => {
+    await open('loads', readySetup());
+    (footer().querySelector('a:last-of-type') as HTMLElement).click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/interactions`);
+    expect(document.activeElement?.tagName).toBe('H2');
+    expect(text(document.activeElement)).toBe('Interactions');
+
+    (footer().querySelector('a') as HTMLElement).click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/loads`);
+    expect(text(document.activeElement)).toBe('Loads');
+    // The step bar still marks the current step.
+    expect(text(el.querySelector('nav[aria-label="Steps"] [aria-current="step"]'))).toBe('Loads');
+  });
+
+  it('REQ-SI-103: a step opened in the step bar leaves the focus where it is', async () => {
+    await open('loads', readySetup());
+    const link = el.querySelector<HTMLElement>('nav[aria-label="Steps"] li:nth-child(5) a');
+    link?.focus();
+    link?.click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/mesh`);
+    expect(document.activeElement).toBe(link);
   });
 
   it('REQ-SI-093: the Mesh and Readiness steps have their own screens', async () => {

@@ -3,9 +3,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
+  viewChild,
   viewChildren,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -29,7 +32,8 @@ import { ReadinessStep } from '../steps/readiness-step';
 
 /**
  * One open setup: its name, the steps, the part list and the 3D preview
- * (contracts/ui-screens.md; REQ-SI-024 to REQ-SI-027, REQ-SI-086, REQ-SI-093 to REQ-SI-095).
+ * (contracts/ui-screens.md; REQ-SI-024 to REQ-SI-027, REQ-SI-086, REQ-SI-093 to REQ-SI-095,
+ * REQ-SI-097 to REQ-SI-100, REQ-SI-103).
  */
 @Component({
   selector: 'app-setup-workspace',
@@ -60,7 +64,11 @@ export class SetupWorkspace {
   protected readonly store = inject(SetupStore);
   private readonly dialog = inject(MatDialog);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true });
+  private readonly injector = inject(Injector);
   private readonly rows = viewChildren<ElementRef<HTMLElement>>('row');
+  private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
+  /** Set by "Back" and "Next": the heading of the step they open gets the focus. */
+  private focusHeading = false;
 
   protected readonly steps = SETUP_STEPS;
   protected readonly heldStiffExplanation = HELD_STIFF_EXPLANATION;
@@ -69,6 +77,12 @@ export class SetupWorkspace {
     const step = this.params().get('step') ?? undefined;
     return isSetupStep(step) ? step : 'geometry';
   });
+  /** The steps before and after the current one, for the step footer (REQ-SI-097). */
+  protected readonly previous = computed(() => SETUP_STEPS[this.stepIndex() - 1] ?? null);
+  protected readonly next = computed(() => SETUP_STEPS[this.stepIndex() + 1] ?? null);
+  private readonly stepIndex = computed(() =>
+    SETUP_STEPS.findIndex((item) => item.id === this.step()),
+  );
   /** Number of findings that keep the setup from being ready. */
   protected readonly toFix = computed(
     () =>
@@ -82,6 +96,26 @@ export class SetupWorkspace {
 
   constructor() {
     effect(() => this.store.load(this.setupId()));
+    effect(() => {
+      this.step();
+      if (this.focusHeading) {
+        this.focusHeading = false;
+        afterNextRender(() => this.focusStepHeading(), { injector: this.injector });
+      }
+    });
+  }
+
+  /** "Back" or "Next" was used: once the step is shown, focus its heading (REQ-SI-103). */
+  protected headingNext(): void {
+    this.focusHeading = true;
+  }
+
+  private focusStepHeading(): void {
+    const heading = this.panel()?.nativeElement.querySelector('h2');
+    if (heading) {
+      heading.tabIndex = -1; // focusable by script, not a tab stop
+      heading.focus();
+    }
   }
 
   protected rename(): void {

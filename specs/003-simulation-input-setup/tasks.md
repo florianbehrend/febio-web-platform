@@ -286,6 +286,20 @@ reload.
 
 ---
 
+## Phase 11: Dismissing a failed upload (found in the T096 walk-through)
+
+**Purpose**: A failed upload no longer stays as a red error for good: it is a neutral note
+while the previous geometry is still in use, and the designer can dismiss it
+(REQ-SI-104 to REQ-SI-106).
+
+- [x] T102 Spec first: REQ-SI-104 to REQ-SI-106, US1 acceptance scenario 7 and the clarification of 2026-12-06 in `spec.md`; the lifecycle rule "Dismiss a failed upload" in `data-model.md`; `dismissGeometryImport` in `contracts/openapi.yaml`; the Geometry step in `contracts/ui-screens.md`.
+- [x] T103 [P] Integration tests first, in `backend/tests/integration/test_geometry_import.py`: REQ-SI-105 dismissing a failed upload clears `geometry_import`, keeps geometry, parts and inputs, removes the failed file, and is still cleared after a new read; also for a setup without a previous geometry; without a pending upload the call changes nothing; REQ-SI-106 409 while processing, and the upload is still pending; 404 for an unknown setup; a late job of a dismissed upload discards its work.
+- [x] T104 [P] Component tests first, in `frontend/src/app/features/setups/steps/geometry-step.spec.ts`: REQ-SI-104 the failure is a note (not an alert) with the file name and "previous geometry is still in use" when the setup has a geometry, and an alert when it has none; REQ-SI-105 "Dismiss" calls the endpoint and the message is gone; an error of the dismissal is shown at the message.
+- [x] T105 Implement `dismiss_failed_import(setup_id)` in `backend/src/febio_platform/simulation_setup/internal/service.py` (lock pattern of the upload, see data-model.md) and the endpoint `dismissGeometryImport`; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`; make T103 and the contract test pass.
+- [x] T106 Implement the note, the alert and "Dismiss" in `frontend/src/app/features/setups/steps/geometry-step.*` and `dismissImport()` in `setup.store.ts`; make T104 pass.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase dependencies

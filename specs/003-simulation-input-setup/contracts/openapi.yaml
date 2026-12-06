@@ -209,6 +209,30 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
 
+  /api/v1/setups/{setup_id}/geometry-import:
+    parameters:
+      - $ref: "#/components/parameters/SetupId"
+    delete:
+      tags: [geometry]
+      operationId: dismissGeometryImport
+      summary: Dismiss a failed upload (REQ-SI-105, REQ-SI-106)
+      description: >
+        Removes the failed upload from the setup, so that `geometry_import` is `null`
+        afterwards. The setup's geometry, parts and inputs stay. Without a pending upload
+        nothing changes, so the call can be repeated.
+      responses:
+        "200":
+          description: The setup after the dismissal.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SetupDetail" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409":
+          description: The upload is still being processed (REQ-SI-106).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
   /api/v1/geometries/{geometry_id}/preview:
     get:
       tags: [geometry]

@@ -1,0 +1,157 @@
+# Release a version (spec 007; docs/releasing.md). Runs when a tag vMAJOR.MINOR.PATCH is pushed,
+# or by hand for an existing tag, for example to finish a run that failed half-way.
+# Every check comes before the first publishing step (REQ-RL-005). The images are not rebuilt:
+# the images built for the tagged commit on main get the version as an extra tag, as a carbon
+# copy with the same digest (REQ-RL-010, research R1). Then the GitHub release is created with
+# the changelog section as its text, and the version is deployed to staging (REQ-RL-020).
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to release, e.g. v0.1.0
+        required: true
+
+# One release at a time; a second one waits (REQ-RL-006).
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    name: Check and publish the release
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.meta.outputs.commit }}
+      tag: ${{ steps.meta.outputs.tag }}
+    env:
+      # Through the environment, never interpolated into a script (the input is free text).
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          # All branches, so the tagged commit can be compared with main.
+          fetch-depth: 0
+
+      - name: Version, commit and registry (REQ-RL-001)
+        id: meta
+        run: |
+          version="$(python3 .github/ci/release.py tag "$TAG")"
+          commit="$(git rev-parse "refs/tags/$TAG^{commit}")"
+          {
+            echo "version=$version"
+            echo "tag=$TAG"
+            echo "commit=$commit"
+            echo "registry=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: The tagged commit is on main (REQ-RL-002)
+        env:
+          COMMIT: ${{ steps.meta.outputs.commit }}
+        run: |
+          if ! git merge-base --is-ancestor "$COMMIT" origin/main; then
+            echo "::error::$TAG points to $COMMIT, which is not on main. Releases are cut from main: delete the tag and tag a commit of main."
+            exit 1
+          fi
+
+      - name: The changelog has a section for the version (REQ-RL-003)
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: python3 .github/ci/release.py notes "$VERSION" CHANGELOG.md "$RUNNER_TEMP/notes.md"
+
+      - name: Is the version already released? (REQ-RL-012)
+        id: existing
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::notice::$TAG is already released; the release and its images are left unchanged."
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: The images of the commit exist (REQ-RL-004)
+        env:
+          REGISTRY: ${{ steps.meta.outputs.registry }}
+          COMMIT: ${{ steps.meta.outputs.commit }}
+        run: |
+          for name in febio-backend febio-frontend; do
+            if ! docker buildx imagetools inspect "$REGISTRY/$name:sha-$COMMIT" > /dev/null; then
+              echo "::error::$name:sha-$COMMIT does not exist; deploy that commit to staging first (Actions, 'Deploy staging', 'Run workflow' with the commit), then run this release again."
+              exit 1
+            fi
+          done
+
+      - name: Publish the images under the version (REQ-RL-010)
+        if: steps.existing.outputs.released != 'true'
+        env:
+          REGISTRY: ${{ steps.meta.outputs.registry }}
+          COMMIT: ${{ steps.meta.outputs.commit }}
+        run: |
+          digest() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}'; }
+          for name in febio-backend febio-frontend; do
+            source="$REGISTRY/$name:sha-$COMMIT"
+            target="$REGISTRY/$name:$TAG"
+            # A version tag that exists already must point to this commit's image.
+            if docker buildx imagetools inspect "$target" > /dev/null 2>&1 \
+              && [[ "$(digest "$target")" != "$(digest "$source")" ]]; then
+              echo "::error::$target exists and is not the image of $COMMIT."
+              exit 1
+            fi
+            # A carbon copy of the manifest: same digest, nothing pulled or built (research R1).
+            docker buildx imagetools create --prefer-index=false --tag "$target" "$source"
+            if [[ "$(digest "$target")" != "$(digest "$source")" ]]; then
+              echo "::error::$target has another digest than $source (SC-004)."
+              exit 1
+            fi
+            echo "$target = $(digest "$target")"
+          done
+
+      - name: Create the release with the changelog section (REQ-RL-011)
+        if: steps.existing.outputs.released != 'true'
+        run: gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: Staging is not set up yet (REQ-RL-022)
+        if: vars.STAGING_HOST == ''
+        run: echo "::notice::STAGING_HOST is not set (spec 005, quickstart S8-S9); the release is published, the deployment is skipped."
+
+      - name: Summary (User Story 1)
+        env:
+          REGISTRY: ${{ steps.meta.outputs.registry }}
+          COMMIT: ${{ steps.meta.outputs.commit }}
+        run: |
+          {
+            echo "### $TAG"
+            echo "- Commit: \`$COMMIT\`"
+            echo "- Images: \`$REGISTRY/febio-backend:$TAG\`, \`$REGISTRY/febio-frontend:$TAG\`"
+            echo "- Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
+            echo "- Staging: deployed by the job \"Deploy the release to staging\""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The existing deployment: migrations first, smoke test, image clean-up (REQ-DP-032 to
+  # REQ-DP-036). It waits for any running merge deployment (REQ-RL-023).
+  deploy:
+    name: Deploy the release to staging
+    needs: release
+    uses: ./.github/workflows/deploy-staging.yml
+    with:
+      ref: ${{ needs.release.outputs.commit }}
+      image_tag: ${{ needs.release.outputs.tag }}
+    secrets: inherit

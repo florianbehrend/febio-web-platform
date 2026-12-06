@@ -57,6 +57,9 @@ jobs:
               - 'frontend/Dockerfile'
               - '.github/workflows/deploy-staging.yml'
               - '.github/workflows/backup-staging.yml'
+              # Releases (spec 007): the changelog format check and the release workflow tests.
+              - 'CHANGELOG.md'
+              - '.github/workflows/release.yml'
 
   lint:
     name: Lint, types, imports

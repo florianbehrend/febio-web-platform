@@ -143,6 +143,13 @@ gcloud storage ls gs://<BACKUP_BUCKET>/backups/        # pick a timestamp
 The one-time set-up (VM, domain, bucket, access, GitHub environment) and the validation
 scenarios are in [quickstart.md](specs/005-staging-deployment/quickstart.md).
 
+## Releases
+
+What each version contains is in [CHANGELOG.md](CHANGELOG.md). A release is cut by pushing a
+tag `vX.Y.Z` on a commit of `main`; the workflow publishes that commit's images under the
+version, creates the GitHub release and deploys it to staging. The steps, the versioning rule
+and what to do when a release fails are in [docs/releasing.md](docs/releasing.md) (spec 007).
+
 ## Run the checks
 
 ```bash

@@ -1,9 +1,10 @@
 # Build the images and deploy them to the staging VM (spec 005, research R4-R6; ADR-012).
 # Runs on every merge to main and by hand ("Run workflow", optionally with a commit, tag or
-# branch). The SSH secrets live in the GitHub Environment "staging"; STAGING_HOST and
+# branch). The release workflow calls it with a version tag, whose images already exist, so
+# nothing is built (spec 007, REQ-RL-020). The SSH secrets live in the GitHub Environment "staging"; STAGING_HOST and
 # STAGING_URL are repository variables (specs/005-staging-deployment/contracts/deployment.md).
 # If removing old image versions fails, the run fails, so the package quota does not fill up
-# unnoticed; the deployment itself has finished by then.
+# unnoticed; the deployment itself has finished by then (REQ-RL-031).
 name: Deploy staging
 
 on:
@@ -15,12 +16,16 @@ on:
         description: Commit, tag or branch to deploy
         required: false
         default: main
-
-# One deployment at a time; a second run waits (REQ-DP-034). Backups have their own group;
-# deploy.sh and backup.sh exclude each other on the VM (flock).
-concurrency:
-  group: deploy-staging
-  cancel-in-progress: false
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to deploy
+        type: string
+        required: true
+      image_tag:
+        description: Existing image tag to deploy instead of building, e.g. v0.1.0
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -34,6 +39,13 @@ jobs:
     # are available.
     if: vars.STAGING_HOST != ''
     runs-on: ubuntu-latest
+    # One deployment at a time, also when the release workflow calls this one; a second run
+    # waits (REQ-DP-034, REQ-RL-023). On the job: a workflow-level group of a called workflow
+    # would join the caller's run. Backups have their own group; deploy.sh and backup.sh
+    # exclude each other on the VM (flock).
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
     environment:
       name: staging
       url: https://${{ vars.STAGING_URL }}
@@ -44,10 +56,13 @@ jobs:
 
       - name: Commit, image tag and registry
         id: meta
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
         run: |
           commit="$(git rev-parse HEAD)"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "tag=sha-$commit" >> "$GITHUB_OUTPUT"
+          # A release deploys its version tag; otherwise the commit's images are built.
+          echo "tag=${IMAGE_TAG:-sha-$commit}" >> "$GITHUB_OUTPUT"
           echo "registry=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v4
@@ -61,6 +76,7 @@ jobs:
       # Private packages (ADR-012). provenance off: no extra untagged attestation versions
       # that would count against the package quota.
       - name: Build and push the backend image
+        if: inputs.image_tag == ''
         uses: docker/build-push-action@v7
         with:
           context: backend
@@ -75,6 +91,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=backend
 
       - name: Build and push the frontend image
+        if: inputs.image_tag == ''
         uses: docker/build-push-action@v7
         with:
           context: frontend
@@ -141,19 +158,26 @@ jobs:
             fi
           done
 
-      # Keep the running and the previous version only (ADR-012: 2 GB package quota).
-      # actions/delete-package-versions has no Node.js 24 release yet (v5 runs on node20,
-      # issue #35); the runner forces Node.js 24 and prints a deprecation warning here.
-      - name: Keep two backend image versions
-        uses: actions/delete-package-versions@v5
+      # Keep every released version and the two newest other versions (REQ-RL-030; ADR-012:
+      # 2 GB package quota). The script comes from this workflow's commit, so a deployment of
+      # an older commit that predates it still cleans up (research R3).
+      - uses: actions/checkout@v7
         with:
-          package-name: febio-backend
-          package-type: container
-          min-versions-to-keep: 2
+          ref: ${{ github.workflow_sha }}
+          path: .ci
+          sparse-checkout: .github/ci
 
-      - name: Keep two frontend image versions
-        uses: actions/delete-package-versions@v5
-        with:
-          package-name: febio-frontend
-          package-type: container
-          min-versions-to-keep: 2
+      - name: Remove old image versions, keep releases (REQ-RL-030, REQ-RL-031)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          for name in febio-backend febio-frontend; do
+            versions="$(gh api --paginate "/users/$OWNER/packages/container/$name/versions" --jq '.[]')"
+            ids="$(printf '%s\n' "$versions" | python3 .ci/.github/ci/prune_images.py)"
+            for id in $ids; do
+              gh api --silent -X DELETE "/users/$OWNER/packages/container/$name/versions/$id"
+              echo "deleted $name version $id"
+            done
+          done

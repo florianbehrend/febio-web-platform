@@ -19,6 +19,7 @@ from febio_platform.simulation_setup.internal.errors import (
     ContactExists,
     ContactNotFound,
     ContactPartUnknown,
+    DismissConflict,
     DuplicateConflict,
     LoadConflict,
     MaterialUnknown,
@@ -226,6 +227,35 @@ def upload_setup_geometry(setup_id: UUID, file: UploadFile, replace: bool = Fals
         raise ProblemError(
             503, "Service Unavailable", "The job queue is unreachable. Try again later."
         ) from None
+
+
+@router.delete(
+    "/{setup_id}/geometry-import",
+    operation_id="dismissGeometryImport",
+    tags=["geometry"],
+    summary="Dismiss a failed upload (REQ-SI-105, REQ-SI-106)",
+    description=(
+        "Removes the failed upload from the setup, so that `geometry_import` is `null` "
+        "afterwards. The setup's geometry, parts and inputs stay. Without a pending upload "
+        "nothing changes, so the call can be repeated."
+    ),
+    response_model=SetupDetail,
+    responses={
+        **problem_responses(404, 409, 422),
+        # After the general entries, which would replace it; the Problem schema is kept.
+        409: {
+            **problem_responses(409)[409],
+            "description": "The upload is still being processed (REQ-SI-106).",
+        },
+    },
+)
+def dismiss_geometry_import(setup_id: UUID) -> SetupDetail:
+    try:
+        return service.dismiss_failed_import(setup_id)
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+    except DismissConflict as exc:
+        raise ProblemError(409, "Conflict", str(exc)) from None
 
 
 @router.patch(

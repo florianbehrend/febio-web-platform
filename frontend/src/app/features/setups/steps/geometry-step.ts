@@ -51,8 +51,22 @@ export class GeometryStep {
   protected readonly pendingImport = computed(() => this.store.setup()?.geometry_import ?? null);
   /** No new file while one is being sent or processed. */
   protected readonly locked = computed(() => this.store.saving() || this.store.processing());
+  /** The failed upload with its reason, or null (REQ-SI-016, REQ-SI-029). */
+  protected readonly failedUpload = computed(() => {
+    const reason = this.store.importFailure();
+    return reason === null ? null : { file: this.pendingImport()?.original_filename ?? '', reason };
+  });
+  /** A failure is only an error while the setup has no geometry to go on with (REQ-SI-104). */
+  protected readonly failureIsNote = computed(
+    () => this.failedUpload() !== null && this.geometry() !== null,
+  );
+  /** Why the last dismissal was refused (REQ-SI-106). */
+  protected readonly dismissError = signal('');
   protected readonly alert = computed(
-    () => this.uploadError() || (this.store.importFailure() ?? ''),
+    () =>
+      this.uploadError() ||
+      this.dismissError() ||
+      (this.failureIsNote() ? '' : (this.store.importFailure() ?? '')),
   );
 
   protected browse(): void {
@@ -82,6 +96,12 @@ export class GeometryStep {
     }
   }
 
+  protected async dismiss(): Promise<void> {
+    this.dismissError.set('');
+    const errors = await this.store.dismissImport();
+    this.dismissError.set(errors?.formError ?? '');
+  }
+
   private async upload(file: File): Promise<void> {
     if (file.size > MAX_UPLOAD_BYTES) {
       // The server would refuse it too; do not send it first (REQ-SI-013).
@@ -93,6 +113,7 @@ export class GeometryStep {
       return;
     }
     this.uploadError.set('');
+    this.dismissError.set('');
     const errors = await this.store.upload(file, replace);
     this.uploadError.set(errors ? (errors.formError ?? errors.fieldErrors['file'] ?? '') : '');
   }

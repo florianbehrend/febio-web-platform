@@ -17,6 +17,10 @@ class DuplicateConflict(Exception):
     """The setup cannot be duplicated in its current state (REQ-SI-008). Readable message."""
 
 
+class DismissConflict(Exception):
+    """The upload cannot be dismissed while it is processed (REQ-SI-106). Readable message."""
+
+
 class PartNameTaken(ValueError):
     """Another part of the setup already has this name (REQ-SI-023)."""
 

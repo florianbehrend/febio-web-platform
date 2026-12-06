@@ -72,6 +72,12 @@ describe('ApiClient (ADR-009)', () => {
       ]);
     });
 
+    it('REQ-SI-105: dismisses a failed upload with DELETE on the import of the setup', () => {
+      api.dismissGeometryImport(ID).subscribe();
+      const request = http.expectOne(`/api/v1/setups/${ID}/geometry-import`);
+      expect(request.request.method).toBe('DELETE');
+    });
+
     it('uploads the file as multipart and sends replace only when asked (REQ-SI-018)', () => {
       const file = new File(['ISO-10303-21;'], 'seal.step');
 

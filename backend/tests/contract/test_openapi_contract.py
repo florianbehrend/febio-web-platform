@@ -115,6 +115,8 @@ SI_OPERATIONS = {
     # user story 5: readiness and duplicate
     "getSetupReadiness",
     "duplicateSetup",
+    # dismissing a failed upload (REQ-SI-105, REQ-SI-106)
+    "dismissGeometryImport",
 }
 
 #: Design schema name -> generated schema name, for the schemas that exist so far.

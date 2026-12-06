@@ -116,6 +116,11 @@ export class SetupStore {
     );
   }
 
+  /** Remove a failed upload; the setup keeps its geometry and inputs (REQ-SI-105). */
+  dismissImport(): Promise<FormErrors | null> {
+    return this.change(this.api.dismissGeometryImport(this.id()), (setup) => this.show(setup));
+  }
+
   /** The readiness report names parts, so the setup is read again after a rename. */
   renamePart(partId: string, name: string): Promise<FormErrors | null> {
     return this.changePart(this.api.updatePart(this.id(), partId, { name }));

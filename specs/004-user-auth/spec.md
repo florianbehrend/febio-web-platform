@@ -452,11 +452,13 @@ MUST be referenced by commits, tests and pull requests (Principle I).
   part of this feature and can be added later as an alternative way to sign in.
 - **Sign-in name** is the user's e-mail address or another unique name chosen by the
   administrator. The platform sends no e-mails.
-- **One kind of user.** Every signed-in user may do everything the API offers. The
-  administrator role exists only as access to the account commands on the server, not as a
-  role in the app. Roles and permissions are out of scope.
-- **Ownership is out of scope.** Setups, materials and jobs stay visible to and editable by
-  every signed-in user, as in spec 003. A later feature attaches them to accounts.
+- **One kind of user.** Every signed-in user may do everything the API offers, except where
+  spec 006 limits changes to the owner. The administrator role exists only as access to the
+  account commands on the server, not as a role in the app. Roles and permissions are out of
+  scope.
+- **Ownership** (replaced by spec 006 for setups and materials): every signed-in user sees
+  all setups and materials, but only the owner may change or delete them. Jobs stay visible
+  to every signed-in user.
 - **Rate limiting slows down rather than locks.** Accounts are never locked permanently by
   failed attempts, so an attacker cannot lock out a genuine user for longer than the window.
 - **Password rules** follow current guidance for user-chosen passwords: a minimum length and

@@ -57,7 +57,22 @@ domain), `<bucket>` (backup bucket name), `<owner>` (GitHub owner).
   private key) and `STAGING_SSH_KNOWN_HOSTS` (`ssh-keyscan <ip>`); repository variables
   `STAGING_HOST` and `STAGING_URL` (set last: they switch the workflows on); Billing: budgets for Packages and Actions at USD 0 with "stop usage".
 - **S10 Monitoring**: an uptime check on `https://<domain>/api/v1/health` every 5 minutes and
-  an alert policy with one e-mail notification channel per team member (REQ-DP-050, 051).
+  an alert policy with one e-mail notification channel per team member (REQ-DP-050, 051):
+
+  ```bash
+  gcloud beta monitoring channels create --display-name="febio staging: <name>" \
+    --type=email --channel-labels=email_address=<address>          # once per member
+  gcloud monitoring uptime create febio-staging-health --resource-type=uptime-url \
+    --resource-labels=host=<domain>,project_id=<project> --protocol=https --port=443 \
+    --path=/api/v1/health --validate-ssl=true --period=5 --timeout=10 --status-codes=200 \
+    --regions=europe,usa-oregon,asia-pacific
+  ```
+
+  The alert policy ("febio staging down") fires when `uptime_check/check_passed` is false
+  from more than one region for 5 minutes (`REDUCE_COUNT_FALSE` > 1, 600 s alignment) and
+  notifies all channels; create it in the console (Monitoring → Uptime checks → the check →
+  *Create alert*) or with the Monitoring API (`POST v3/projects/<project>/alertPolicies`).
+  Add a member's channel to the policy when they join.
 
 ## First deployment
 

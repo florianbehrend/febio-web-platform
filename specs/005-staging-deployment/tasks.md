@@ -261,7 +261,7 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
 - [x] T032 [US4] Add the exact `gcloud monitoring uptime create` and alert-policy commands
   (or console steps) to quickstart S10 in `specs/005-staging-deployment/quickstart.md` and to
   the README "Staging" section, with the 5-minute period and one e-mail channel per member
-- [ ] T033 [US4] (owner) Create the uptime check and alert policy (quickstart S10)
+- [x] T033 [US4] (owner) Create the uptime check and alert policy (quickstart S10)
 - [ ] T034 [US4] (owner, team) Run quickstart V7 and record the date and result in the README
 
 ---
@@ -285,7 +285,7 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
 
 ## Phase 8: First deployment and validation (owner + team)
 
-- [ ] T038 (owner) Quickstart S1–S6: budget alerts, static IP, VM, firewall, Docker, DNS A
+- [x] T038 (owner) Quickstart S1–S6: budget alerts, static IP, VM, firewall, Docker, DNS A
   record for the Student Pack domain, backup bucket with 7-day lifecycle
 - [ ] T039 Run `deploy-staging.yml` by hand; create the first accounts; quickstart V1–V3
 - [ ] T040 Quickstart V4 (failed migration) unless T019 runs in CI

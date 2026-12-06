@@ -343,6 +343,9 @@ order of the readiness findings and the report for a setup without geometry are 
 - **Status (2026-12-04, end of spec 003)**: the provided files are **not in the
   repository**; every automated test uses generated files (below). The question to
   Freudenberg is still open (T002). Nothing in the code depends on the answer.
+- **2026-12-06**: the question is part of the consolidated message to Freudenberg (#17).
+  The quickstart walk-through (T096) used the generated stand-ins, so SC-002 with the
+  provided files was not repeated by hand.
 - **First decision, not carried out**: The six provided files used by SC-002 are committed
   under `backend/tests/fixtures/geometry/` (about 1.4 MB in total) and reused by the
   Playwright tests.

@@ -217,6 +217,39 @@ test.describe('US1: upload a geometry and name its parts', () => {
     await expect(page.getByRole('button', { name: 'Upload again' })).toBeVisible();
   });
 
+  for (const theme of ['light', 'dark'] as const) {
+    test(`REQ-SI-104, REQ-SI-105: a failed upload beside a geometry is a note that can be dismissed (${theme})`, async ({
+      page,
+    }) => {
+      await presetPreference(page, theme);
+      await stubSetupApi(page, {
+        exists: true,
+        name: 'O-ring seal',
+        hasGeometry: true,
+        filename: 'assembly.step',
+        pendingFile: 'open.igs',
+        failure: 'The file contains surfaces that do not form a closed part.',
+      });
+      await page.goto(`/setups/${SETUP_ID}/geometry`);
+      const note = page.getByRole('status').filter({ hasText: 'open.igs' });
+      await expect(note).toContainText('do not form a closed part');
+      await expect(note).toContainText('previous geometry is still in use');
+      await expect(page.getByRole('alert').filter({ hasText: 'closed part' })).toHaveCount(0);
+      await expect(viewer(page)).toHaveAttribute('data-loaded', 'true', { timeout: 20_000 });
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze();
+      expect(results.violations).toEqual([]);
+
+      await page.getByRole('button', { name: 'Dismiss' }).click();
+      await expect(page.getByText('do not form a closed part')).toHaveCount(0);
+      await page.reload();
+      await expect(viewer(page)).toHaveAttribute('data-loaded', 'true', { timeout: 20_000 });
+      await expect(page.getByText('do not form a closed part')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Replace file' })).toBeVisible();
+    });
+  }
+
   test('REQ-SI-018: replacing a geometry needs a confirmation', async ({ page }) => {
     const api = await stubSetupApi(page, {
       exists: true,

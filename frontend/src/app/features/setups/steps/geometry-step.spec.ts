@@ -168,6 +168,62 @@ describe('GeometryStep', () => {
     expect(fileInput().disabled).toBe(false);
   });
 
+  function button(label: string): HTMLButtonElement | undefined {
+    return [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
+  }
+
+  const REASON = 'The file contains surfaces that do not form a closed part.';
+
+  it('REQ-SI-104: with a previous geometry, a failed upload is a neutral note, not an alert', async () => {
+    await open(readySetup({ geometry_import: pendingImport('failed', REASON) }));
+    const note = el.querySelector('.failed-upload.note');
+    expect(note?.getAttribute('role')).toBe('status');
+    expect(note?.textContent).toContain('seal.step');
+    expect(note?.textContent).toContain(REASON);
+    expect(note?.textContent).toContain('previous geometry is still in use');
+    expect(el.querySelector('.upload [role="alert"]')?.textContent?.trim()).toBe('');
+    expect(button('Dismiss')).toBeTruthy();
+  });
+
+  it('REQ-SI-104: without a previous geometry, a failed upload stays an alert and can be dismissed', async () => {
+    await open(emptySetup({ geometry_import: pendingImport('failed', REASON) }));
+    expect(el.querySelector('.failed-upload.note')).toBeNull();
+    expect(el.querySelector('.upload [role="alert"]')?.textContent).toContain(REASON);
+    expect(button('Dismiss')).toBeTruthy();
+  });
+
+  it('REQ-SI-105: "Dismiss" removes the failed upload, and the message is gone', async () => {
+    await open(readySetup({ geometry_import: pendingImport('failed', REASON) }));
+    button('Dismiss')?.click();
+    const request = await sent(`${URL}/geometry-import`);
+    expect(request.request.method).toBe('DELETE');
+    request.flush(readySetup());
+    await settle();
+    expect(el.querySelector('.failed-upload')).toBeNull();
+    expect(el.textContent).not.toContain(REASON);
+    expect(button('Dismiss')).toBeUndefined();
+    expect(button('Replace file')).toBeTruthy();
+  });
+
+  it('REQ-SI-106: a refused dismissal shows the reason and keeps the message', async () => {
+    await open(readySetup({ geometry_import: pendingImport('failed', REASON) }));
+    button('Dismiss')?.click();
+    const detail = 'The uploaded file of this setup is still being processed.';
+    (await sent(`${URL}/geometry-import`)).flush(
+      { title: 'Conflict', status: 409, detail },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    expect(el.querySelector('.upload [role="alert"]')?.textContent).toContain(detail);
+    expect(el.querySelector('.failed-upload.note')?.textContent).toContain(REASON);
+  });
+
+  it('shows no dismiss action without a failed upload', async () => {
+    await open(readySetup());
+    expect(el.querySelector('.failed-upload')).toBeNull();
+    expect(button('Dismiss')).toBeUndefined();
+  });
+
   it('shows the file of the current geometry', async () => {
     await open(readySetup());
     const info = el.querySelector('.file-info')?.textContent ?? '';

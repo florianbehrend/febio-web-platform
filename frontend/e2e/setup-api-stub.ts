@@ -560,6 +560,25 @@ export async function stubSetupApi(
     return route.fulfill({ status: 202, json: detail(state) });
   });
 
+  // Registered after the upload route, whose pattern also matches this path.
+  await page.route('**/api/v1/setups/*/geometry-import', (route) => {
+    const state = setupOf(route);
+    if (!state) {
+      return noSetup(route);
+    }
+    if (state.pollsLeft !== null && state.failure === null) {
+      return route.fulfill(
+        problem(
+          409,
+          'Conflict',
+          'The uploaded file of this setup is still being processed. Wait until it has finished.',
+        ),
+      );
+    }
+    Object.assign(state, { pollsLeft: null, pendingFile: null, failure: null });
+    return route.fulfill({ status: 200, json: detail(state) });
+  });
+
   await page.route('**/api/v1/setups/*/parts/*', (route) => {
     const state = setupOf(route);
     if (!state) {

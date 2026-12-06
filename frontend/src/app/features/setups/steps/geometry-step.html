@@ -45,6 +45,31 @@
     }
 
     <p class="alert" role="alert">{{ alert() }}</p>
+
+    @if (failedUpload(); as failed) {
+      <div
+        class="failed-upload"
+        [class.note]="failureIsNote()"
+        [attr.role]="failureIsNote() ? 'status' : null"
+      >
+        @if (failureIsNote()) {
+          <mat-icon aria-hidden="true">info</mat-icon>
+          <span>
+            The last upload, <strong>{{ failed.file }}</strong>, failed: {{ failed.reason }} The
+            previous geometry is still in use.
+          </span>
+        }
+        <button
+          mat-button
+          type="button"
+          aria-label="Dismiss the failed upload"
+          [disabled]="store.saving()"
+          (click)="dismiss()"
+        >
+          Dismiss
+        </button>
+      </div>
+    }
   </div>
 
   @if (geometry(); as file) {

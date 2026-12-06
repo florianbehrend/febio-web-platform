@@ -55,6 +55,14 @@ models (`Models v1`: `3D-Model-circular`; `Models v2`: `CAD_oring_assembly`).
   one after the other, and the later one is refused if the result would break a rule
   (REQ-SI-096).
 
+### Session 2026-12-06 (quickstart walk-through, T096)
+
+- Q: A failed upload stays as a red error on the Geometry step, also after a reload and
+  after leaving the setup, although the previous geometry is still in use. Should it? →
+  A: No. The failure is shown in red only while the setup has no usable geometry;
+  otherwise it is a neutral note. Either way the designer can dismiss it, and it stays
+  dismissed (REQ-SI-104 to REQ-SI-106).
+
 ## User Scenarios & Testing *(mandatory)*
 
 The user of this feature is a product designer at Freudenberg who knows the component and its
@@ -95,6 +103,11 @@ after reloading the page.
 6. **Given** a setup with a processed geometry, **When** the designer uploads the provided
    `3D-Model-circular.stp` instead, **Then** after confirmation the old geometry and all
    inputs that referred to its parts are replaced by the parts of the new file.
+7. **Given** a setup with a processed geometry, **When** the designer uploads the provided
+   `3D-Model-circular.igs` and its processing fails, **Then** the setup shows a neutral
+   note naming the file and the reason and saying that the previous geometry is still in
+   use; **When** they dismiss the note, **Then** it is gone, also after a reload, and the
+   parts and inputs are unchanged.
 
 ---
 
@@ -384,6 +397,16 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   has started, then the system shall show the setup's geometry as "failed" with the reason
   that processing did not finish in time, shall keep the setup's previous geometry and
   inputs, and shall let the user upload again.
+- **REQ-SI-104**: While a setup has a failed upload (REQ-SI-016, REQ-SI-029) and still has
+  a previous geometry, the input screens shall show the failure as a neutral note, not as
+  an error, that names the file and the reason and says that the previous geometry is
+  still in use. While the setup has no previous geometry, the failure stays an error.
+- **REQ-SI-105**: When the user dismisses a failed upload, the system shall stop showing
+  that failure, also after a reload, shall leave the setup's geometry, parts and inputs
+  unchanged, and shall delete the failed upload's file.
+- **REQ-SI-106**: If the user dismisses an upload of a setup while that upload is still
+  being processed, then the system shall refuse with a message to wait until processing
+  has finished, and shall leave the upload and the setup unchanged.
 - **REQ-SI-017**: The system shall treat uploaded files as untrusted data: it shall store
   them under a name it generates itself, shall use the original file name only as display
   text, and shall never execute content of an uploaded file.

@@ -468,3 +468,140 @@ def test_req_si_009_orphan_folders_are_removed_when_a_worker_starts(
     assert stored_folders(storage_dir) == sorted([kept, young_orphan])
     assert [e["count"] for e in log_capture if e.get("event") == "geometry_orphans_removed"] == [1]
     assert geometry.remove_orphan_files() == 0
+
+
+# ------------------------------------------------------- dismissing a failed upload
+
+
+def _dismiss(api: TestClient, setup_id: str) -> Any:
+    return api.delete(f"/api/v1/setups/{setup_id}/geometry-import")
+
+
+def test_req_si_105_dismissing_a_failed_upload_keeps_geometry_parts_and_inputs(
+    api: TestClient,
+    storage_dir: Path,
+    fixture_file: Files,
+    run_jobs: RunJobs,
+    log_capture: list[dict[str, object]],
+) -> None:
+    setup_id = _imported(api, fixture_file, run_jobs)
+    part = get_setup(api, setup_id)["parts"][2]
+    part_url = f"/api/v1/setups/{setup_id}/parts/{part['part_id']}"
+    assert api.patch(part_url, json={"name": "O-Ring"}).status_code == 200
+    fixation = {"x": True, "y": True, "z": True}
+    assert api.put(f"{part_url}/fixation", json=fixation).status_code == 200
+    kept = get_setup(api, setup_id)
+
+    assert upload(api, setup_id, fixture_file("open_surfaces.igs"), replace=True).status_code == 202
+    run_jobs()
+    assert get_setup(api, setup_id)["geometry_import"]["status"] == "failed"
+    assert count(Geometry) == 2 and len(stored_folders(storage_dir)) == 2
+
+    response = _dismiss(api, setup_id)
+    assert response.status_code == 200, response.text
+    dismissed = response.json()
+    assert dismissed["geometry_import"] is None
+    assert dismissed["geometry"] == kept["geometry"]
+    assert dismissed["parts"] == kept["parts"]
+    # Also after a new read (a reload of the page), and the failed file is gone.
+    assert get_setup(api, setup_id)["geometry_import"] is None
+    assert count(Geometry) == 1
+    assert stored_folders(storage_dir) == [kept["geometry"]["geometry_id"]]
+    changes = [e["change"] for e in log_capture if e.get("event") == "setup_changed"]
+    assert changes[-1] == "failed_upload_dismissed"
+
+
+def test_req_si_105_dismissing_the_only_upload_leaves_a_setup_without_geometry(
+    api: TestClient, storage_dir: Path, fixture_file: Files, run_jobs: RunJobs
+) -> None:
+    setup_id = _imported(api, fixture_file, run_jobs, "wire_only.step")
+    assert get_setup(api, setup_id)["geometry_import"]["status"] == "failed"
+
+    response = _dismiss(api, setup_id)
+    assert response.status_code == 200
+    setup = response.json()
+    assert setup["geometry"] is None and setup["geometry_import"] is None and setup["parts"] == []
+    assert count(Geometry) == 0 and stored_folders(storage_dir) == []
+    # The designer can upload again without confirming a replacement.
+    assert upload(api, setup_id, fixture_file("assembly.step")).status_code == 202
+
+
+def test_req_si_105_dismissing_without_a_failed_upload_changes_nothing(
+    api: TestClient, fixture_file: Files, run_jobs: RunJobs
+) -> None:
+    setup_id = _imported(api, fixture_file, run_jobs)
+    before = get_setup(api, setup_id)
+
+    for _ in range(2):
+        response = _dismiss(api, setup_id)
+        assert response.status_code == 200
+        assert response.json() == before
+    assert count(Geometry) == 1
+
+
+def test_req_si_106_dismissing_while_processing_is_refused(
+    api: TestClient, storage_dir: Path, fixture_file: Files
+) -> None:
+    setup_id = create_setup(api)
+    assert upload(api, setup_id, fixture_file("assembly.step")).status_code == 202
+
+    response = _dismiss(api, setup_id)
+    assert response.status_code == 409
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert "still being processed" in response.json()["detail"]
+    assert get_setup(api, setup_id)["geometry_import"]["status"] == "processing"
+    assert count(Geometry) == 1 and len(stored_folders(storage_dir)) == 1
+
+
+def test_req_si_106_an_upload_that_starts_in_between_is_not_dismissed(
+    api: TestClient,
+    fixture_file: Files,
+    run_jobs: RunJobs,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The import state is read before the lock; under the lock the upload is another one."""
+    setup_id = _imported(api, fixture_file, run_jobs, "wire_only.step")
+    stale = service._pending_state(uuid.UUID(setup_id))  # the failed upload
+    assert upload(api, setup_id, fixture_file("assembly.step")).status_code == 202
+    monkeypatch.setattr(service, "_pending_state", lambda _setup_id: stale)
+
+    response = _dismiss(api, setup_id)
+    assert response.status_code == 409
+    assert get_setup(api, setup_id)["geometry_import"]["status"] == "processing"
+    assert count(Geometry) == 1
+
+
+def test_req_si_105_dismissing_a_timed_out_upload_discards_its_late_job(
+    api: TestClient,
+    storage_dir: Path,
+    fixture_file: Files,
+    run_jobs: RunJobs,
+    monkeypatch: pytest.MonkeyPatch,
+    log_capture: list[dict[str, object]],
+) -> None:
+    setup_id = _imported(api, fixture_file, run_jobs)
+    kept = get_setup(api, setup_id)
+    assert upload(api, setup_id, fixture_file("assembly.iges"), replace=True).status_code == 202
+    later = datetime.now(UTC) + timedelta(seconds=601)
+    monkeypatch.setattr(service, "utcnow", lambda: later)
+    assert get_setup(api, setup_id)["geometry_import"]["status"] == "failed"
+
+    assert _dismiss(api, setup_id).status_code == 200
+
+    # Only now a worker runs the job of the dismissed upload: it changes nothing.
+    monkeypatch.setattr(service, "utcnow", lambda: datetime.now(UTC))
+    (job_id,) = run_jobs()
+    assert job_status(job_id) == "succeeded"
+    after = get_setup(api, setup_id)
+    assert after["geometry_import"] is None
+    assert after["geometry"] == kept["geometry"] and after["parts"] == kept["parts"]
+    assert stored_folders(storage_dir) == [kept["geometry"]["geometry_id"]]
+    reasons = [e["reason"] for e in log_capture if e.get("event") == "geometry_import_discarded"]
+    assert reasons == ["geometry_deleted"]
+
+
+def test_req_si_105_dismissing_for_an_unknown_setup(api: TestClient) -> None:
+    setup_id = str(uuid.uuid4())
+    response = _dismiss(api, setup_id)
+    assert response.status_code == 404
+    assert response.json()["detail"] == f"Setup {setup_id} does not exist."

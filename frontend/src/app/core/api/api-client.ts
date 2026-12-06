@@ -73,6 +73,14 @@ export class ApiClient {
   }
 
   /**
+   * `dismissGeometryImport`: removes a failed upload; the geometry, parts and inputs stay
+   * (REQ-SI-105). 409 while the upload is still being processed (REQ-SI-106).
+   */
+  dismissGeometryImport(setupId: string): Observable<ApiSchemas['SetupDetail']> {
+    return this.http.delete<ApiSchemas['SetupDetail']>(`${setupPath(setupId)}/geometry-import`);
+  }
+
+  /**
    * `uploadSetupGeometry`: 202 with the setup in state "processing". `replace` confirms that
    * an existing geometry and everything entered for its parts may be discarded (REQ-SI-018).
    */

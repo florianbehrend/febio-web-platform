@@ -27,6 +27,7 @@ from febio_platform.simulation_setup.internal.errors import (
     ContactExists,
     ContactNotFound,
     ContactPartUnknown,
+    DismissConflict,
     DuplicateConflict,
     LoadConflict,
     MaterialUnknown,
@@ -716,6 +717,41 @@ def _pending_state(setup_id: uuid.UUID) -> _PendingState:
     return _PendingState(
         geometry_id, pending is not None and pending.status is ImportStatus.PROCESSING
     )
+
+
+DISMISS_WHILE_PROCESSING_MESSAGE = (
+    "The uploaded file of this setup is still being processed. Wait until it has finished."
+)
+
+
+def dismiss_failed_import(setup_id: uuid.UUID) -> SetupDetail:
+    """Remove a failed upload from the setup (REQ-SI-105, REQ-SI-106).
+
+    The setup's geometry, parts and inputs stay. Without a pending upload nothing changes.
+    Raises ``SetupNotFound``, and ``DismissConflict`` while the upload is being processed.
+
+    As for an upload, the import state is read before the setup is locked (see
+    ``_pending_state``); under the lock a changed ``pending_geometry_id`` means that an
+    upload started or ended in between, and the request is refused. A job of the dismissed
+    upload that still runs later finds that it is no longer pending and discards its work.
+    """
+    seen = _pending_state(setup_id)
+    with session_scope() as s:
+        setup = repo.lock_setup(s, setup_id)
+        if setup is None:
+            raise SetupNotFound(str(setup_id))
+        dismissed = setup.pending_geometry_id
+        if dismissed is None:
+            pass  # nothing to dismiss, also when an import ended in between
+        elif seen.processing or dismissed != seen.geometry_id:
+            raise DismissConflict(DISMISS_WHILE_PROCESSING_MESSAGE)
+        else:
+            setup.pending_geometry_id = None
+            repo.touch(setup)
+    if dismissed is not None:
+        delete_geometry_if_unused(dismissed)
+        log.info("setup_changed", setup_id=str(setup_id), change="failed_upload_dismissed")
+    return get_setup(setup_id)
 
 
 def start_geometry_upload(

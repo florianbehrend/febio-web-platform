@@ -259,9 +259,11 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
 **Independent test**: quickstart V7.
 
 - [x] T032 [US4] Add the exact `gcloud monitoring uptime create` and alert-policy commands
-  (or console steps) to quickstart S10 in `specs/005-staging-deployment/quickstart.md` and to
-  the README "Staging" section, with the 5-minute period and one e-mail channel per member
-- [x] T033 [US4] (owner) Create the uptime check and alert policy (quickstart S10)
+  (or console steps) to quickstart S10 in `specs/005-staging-deployment/quickstart.md`, with a
+  pointer from the README "Staging" section, with the 5-minute period and one e-mail channel
+  per member
+- [x] T033 [US4] (owner) Create the uptime check and alert policy (quickstart S10); one
+  channel (owner) so far, members' channels are added with T036
 - [ ] T034 [US4] (owner, team) Run quickstart V7 and record the date and result in the README
 
 ---
@@ -278,7 +280,8 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
   `docker compose -f compose.yaml -f compose.prod.yaml exec api python -m
   febio_platform.app.accounts …` (REQ-DP-061, REQ-DP-062)
 - [ ] T036 [US5] (owner) Grant team members the IAM roles (quickstart S7); create the `deploy`
-  user, `/opt/febio/.env` and the GitHub Environment `staging` (S8, S9)
+  user, `/opt/febio/.env` and the GitHub Environment `staging` (S8, S9); add each member's
+  e-mail channel to the alert policy (S10)
 - [ ] T037 [US5] (team) Run quickstart V8 with a second member
 
 ---

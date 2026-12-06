@@ -13,8 +13,8 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
   :func:`upload_too_large_detail` let the composition root limit the upload's request body.
 
 Parts with a fixation or a movement are "held stiff" (research R13). Material copies are
-stored as C10/C01/K in MPa and density in kg/m³ and must be converted for the solver
-(research R11).
+stored as E/ν (linear elastic) or C10/C01/K (Neo-Hooke, Mooney-Rivlin) in MPa and density
+in kg/m³, and must be converted for the solver (research R11).
 
 Uses ``geometry``, ``materials`` and ``jobs`` through their public surface only.
 Everything in ``internal/`` is private (ADR-006).

@@ -2,11 +2,13 @@
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any, cast
 
 import structlog
-from sqlalchemy import delete, func, select
+from sqlalchemy import CursorResult, delete, func, select, update
 from sqlalchemy.orm import Session
 
+from febio_platform.core.ownership import FromAccount, OwnerSource, SingleItem, Unowned
 from febio_platform.simulation_setup.internal.errors import NotSetupOwner, SetupNotFound
 from febio_platform.simulation_setup.internal.models import (
     Contact,
@@ -82,6 +84,28 @@ def create_setup(session: Session, name: str, owner_id: uuid.UUID) -> Setup:
     session.flush()
     session.refresh(setup)
     return setup
+
+
+def transfer_setups(session: Session, to: uuid.UUID, source: OwnerSource) -> int:
+    """Give the setups that ``source`` selects to ``to``; return how many (REQ-OW-040).
+
+    One ``UPDATE``, which locks each row it changes, so a change waiting on a setup's lock
+    sees the new owner afterwards (REQ-OW-024). Setups that already belong to ``to`` count
+    too. Leaves ``updated_at`` alone: the inputs did not change.
+    """
+    statement = update(Setup).values(owner_id=to)
+    match source:
+        case FromAccount(account_id=account_id):
+            statement = statement.where(Setup.owner_id == account_id)
+        case Unowned():
+            statement = statement.where(Setup.owner_id.is_(None))
+        case SingleItem(item_id=item_id):
+            statement = statement.where(Setup.id == item_id)
+    result = cast(
+        CursorResult[Any],
+        session.execute(statement.execution_options(synchronize_session=False)),
+    )
+    return result.rowcount
 
 
 def touch(setup: Setup) -> None:

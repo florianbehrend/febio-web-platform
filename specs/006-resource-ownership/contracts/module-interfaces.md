@@ -16,8 +16,7 @@ def display_names(account_ids: Collection[UUID]) -> dict[UUID, str]:
     """Display names of the given accounts, active or not. Unknown IDs are absent.
     One query. Used by features to show an owner (REQ-OW-013)."""
 
-@dataclass(frozen=True)
-class AccountRef:
+class AccountRef(BaseModel):  # frozen, like CurrentAccount
     account_id: UUID
     is_active: bool
 

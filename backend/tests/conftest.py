@@ -110,15 +110,29 @@ TEST_ACCOUNT = CurrentAccount(
 )
 
 
-def sign_in_as_test_account(app: FastAPI) -> FastAPI:
-    """Make every request to ``app`` count as signed in as ``TEST_ACCOUNT``."""
+#: A second signed-in account for router tests of spec 006 (not the owner).
+OTHER_ACCOUNT = CurrentAccount(
+    account_id=uuid.UUID(int=3),
+    sign_in_name="other@example.com",
+    display_name="Other User",
+    session_id=uuid.UUID(int=4),
+)
+
+
+def sign_in_as(app: FastAPI, account: CurrentAccount) -> FastAPI:
+    """Make every request to ``app`` count as signed in as ``account``."""
 
     def signed_in(request: Request) -> CurrentAccount:
-        request.state.account = TEST_ACCOUNT
-        return TEST_ACCOUNT
+        request.state.account = account
+        return account
 
     app.dependency_overrides[identity.require_session] = signed_in
     return app
+
+
+def sign_in_as_test_account(app: FastAPI) -> FastAPI:
+    """Make every request to ``app`` count as signed in as ``TEST_ACCOUNT``."""
+    return sign_in_as(app, TEST_ACCOUNT)
 
 
 @pytest.fixture

@@ -300,6 +300,18 @@ while the previous geometry is still in use, and the designer can dismiss it
 
 ---
 
+## Phase 10: Moving through a setup (issue #54)
+
+**Purpose**: Go through the six steps and back to the list of setups without the step bar
+and without the app header (REQ-SI-097 to REQ-SI-103). Frontend only; no API change.
+
+- [x] T098 Spec first: REQ-SI-097 to REQ-SI-103 in `spec.md` and the step footer, the breadcrumb and the main action of the Readiness step in `contracts/ui-screens.md`.
+- [x] T099 [P] Component tests first, in `frontend/src/app/features/setups/setup-workspace/setup-workspace.spec.ts` (REQ-SI-097, REQ-SI-099, REQ-SI-100, REQ-SI-103) and `frontend/src/app/features/setups/steps/readiness-step.spec.ts` (REQ-SI-101, REQ-SI-102).
+- [x] T100 [P] Playwright tests first, in `frontend/e2e/setup-navigation.spec.ts`: forward through all six steps and back to the list, back by keyboard, the footer in view on a long step (REQ-SI-098), no geometry, the first thing to fix. Extend the focus-order test in `frontend/e2e/a11y-contrast.spec.ts` (REQ-SI-095).
+- [x] T101 Implement the breadcrumb, the step footer and the focus move in `frontend/src/app/features/setups/setup-workspace/` and the main action in `frontend/src/app/features/setups/steps/readiness-step.*`.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase dependencies
@@ -461,8 +473,15 @@ green CI and one human approval, and is reviewed by the reviewer agent.
     the only place that may know API paths (ADR-009, the ESLint rule of REQ-SI-091). What
     the library and the Materials step share is in `material-format.ts` (labels, units,
     parameters per model) and `material-values.ts` (values with units).
-  - T063, T064: the model and material selects are native `<select>` elements inside a
-    Material form field (`matNativeControl`).
+  - T063, T064: the model and material selects are Material selects (`mat-select`), as are
+    the axis select of T071 and the part selects of T077. They were native `<select>` elements
+    (`matNativeControl`) until issue #63: the browser draws the option list of a native
+    select, and Firefox drew it near-black on black in dark mode (REQ-FE-011). A Material
+    select draws its list from the theme, the same in every browser. A closed select still
+    takes the first letters of an entry (REQ-SI-095). Material picks that entry only after a
+    short pause and drops the letters on focus loss, so every select uses the directive
+    `appCommitTypeahead` (`core/forms/commit-typeahead.ts`): letters typed just before Tab
+    still pick the entry, as with a native select.
   - T064: a part's material is removed with the button "Remove material", not with an
     entry of the select.
   - T033, resolved (#28, pull request #29): the Playwright test "REQ-SI-024 to 026: the

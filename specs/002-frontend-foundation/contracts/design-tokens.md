@@ -16,7 +16,11 @@ Every screen and component, now and later, MUST follow this contract (REQ-FE-012
 
 ## Rules
 
-1. Use an Angular Material component when one exists, before building a custom one.
+1. Controls come from Angular Material or from our own components, so that every part of them is drawn by the page from the theme (REQ-FE-011, REQ-FE-012):
+   - Use the dedicated Angular Material component when one exists (`mat-select`, `mat-checkbox`, `mat-datepicker`, …).
+   - Where none fits, build an app component from the Angular CDK and the theme tokens.
+   - Use a native HTML control directly only where the browser draws nothing of it outside the theme. Text and number fields with `matInput` qualify. The option list of `<select>` and the pickers of `<input type="date">`, `"time"` or `"color"` do not, also not with `matNativeControl`: the browser draws them, and in Firefox's dark mode a native option list was near-black on black (issue #63).
+   - Dialogs of the operating system, such as the file chooser, are exempt when the control on the page is our own (for example a visually hidden `<input type="file">` behind a drop zone).
 2. There are no literal colours (hex, named, `rgb()`/`hsl()`/…) outside `_theme*.scss`. Stylelint fails otherwise (REQ-FE-013).
 3. Colours always come in `--mat-sys-*` pairs (`surface` + `on-surface`, …). This keeps contrast valid in both themes (REQ-FE-011).
 4. Spacing uses `--app-space-*` only. There are no magic pixel margins or paddings.

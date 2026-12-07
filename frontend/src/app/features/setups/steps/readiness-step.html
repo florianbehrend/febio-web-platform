@@ -10,6 +10,19 @@
         <span>Not ready for simulation: {{ toFix() }} to fix</span>
       }
     </p>
+    <p class="main-action">
+      @if (report.ready) {
+        <a mat-flat-button data-main-action routerLink="/setups">Back to setups</a>
+      } @else if (firstBlocking(); as first) {
+        <a
+          mat-flat-button
+          data-main-action
+          [routerLink]="['/setups', store.setup()?.setup_id, first.step]"
+          (click)="opened(first)"
+          >Fix: {{ stepLabel(first) }}</a
+        >
+      }
+    </p>
     @if (report.ready && !groups().length) {
       <p class="hint">Everything a simulation needs has been entered.</p>
     }

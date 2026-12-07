@@ -3,6 +3,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { CommitTypeahead } from '../../../core/forms/commit-typeahead';
 import { FormErrors } from '../../../core/api/problem';
 import { Contact, Part, SetupStore } from '../setup.store';
 import { parseNumber } from './vector-input';
@@ -26,7 +28,14 @@ interface Row {
  */
 @Component({
   selector: 'app-interactions-step',
-  imports: [MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule],
+  imports: [
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatSelectModule,
+    CommitTypeahead,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './interactions-step.html',
   styleUrl: './interactions-step.scss',
@@ -87,8 +96,8 @@ export class InteractionsStep {
     this.adding.set(false);
   }
 
-  protected chooseA(event: Event): void {
-    this.partA.set((event.target as HTMLSelectElement).value);
+  protected chooseA(partId: string): void {
+    this.partA.set(partId);
     if (!this.secondOptions().some((p) => p.part_id === this.partB())) {
       this.partB.set('');
     }
@@ -97,8 +106,8 @@ export class InteractionsStep {
     }
   }
 
-  protected chooseB(event: Event): void {
-    this.partB.set((event.target as HTMLSelectElement).value);
+  protected chooseB(partId: string): void {
+    this.partB.set(partId);
   }
 
   protected typeFriction(event: Event): void {

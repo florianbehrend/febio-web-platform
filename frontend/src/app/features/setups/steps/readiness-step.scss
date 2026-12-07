@@ -27,6 +27,21 @@ h3 {
   color: var(--mat-sys-on-surface-variant);
 }
 
+// The button keeps its own width instead of filling the row.
+.main-action {
+  display: flex;
+
+  &:empty {
+    display: none;
+  }
+
+  // A ring that can be seen with the keyboard, as on the links around it (REQ-SI-095).
+  a:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
 .verdict {
   display: flex;
   align-items: center;

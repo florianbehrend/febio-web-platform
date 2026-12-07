@@ -1,4 +1,4 @@
-import { Page } from '@playwright/test';
+import { Locator, Page, expect } from '@playwright/test';
 
 export const STORAGE_KEY = 'febio.theme-preference';
 
@@ -72,4 +72,27 @@ export async function shownTheme(page: Page): Promise<'light' | 'dark'> {
     const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
     return luminance < 0.5 ? 'dark' : 'light';
   });
+}
+
+/** The open option list of a Material select (rendered in the overlay, not in the field). */
+export function openPanel(page: Page): Locator {
+  return page.locator('.mat-mdc-select-panel');
+}
+
+/** Open a Material select and pick the option with exactly this text. */
+export async function chooseOption(select: Locator, option: string): Promise<void> {
+  const page = select.page();
+  await select.click();
+  await openPanel(page).getByRole('option', { name: option, exact: true }).click();
+  await expect(openPanel(page)).toHaveCount(0);
+}
+
+/** The option texts a Material select offers; the panel is closed again afterwards. */
+export async function optionTexts(select: Locator): Promise<string[]> {
+  const page = select.page();
+  await select.click();
+  const texts = (await openPanel(page).getByRole('option').allTextContents()).map((t) => t.trim());
+  await page.keyboard.press('Escape');
+  await expect(openPanel(page)).toHaveCount(0);
+  return texts;
 }

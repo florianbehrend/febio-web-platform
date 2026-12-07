@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { stubSignedIn } from './helpers';
+import { chooseOption, stubSignedIn } from './helpers';
 import { SETUP_ID, SetupApiStub, stubSetupApi } from './setup-api-stub';
 
 /**
@@ -54,9 +54,7 @@ async function assignMaterials(page: Page) {
     ['Seating', 'Steel'],
     ['O-Ring', 'Rubber 50 Shore A'],
   ]) {
-    await page
-      .getByLabel(`Material for ${part}`, { exact: true })
-      .selectOption({ label: material });
+    await chooseOption(page.getByLabel(`Material for ${part}`, { exact: true }), material);
     await expect(page.locator('app-materials-step [data-part]', { hasText: part })).toContainText(
       material,
     );
@@ -72,7 +70,7 @@ async function enterLoads(page: Page) {
     await expect(fixed.getByLabel(direction)).toBeEnabled(); // the save has ended
   }
   const movement = page.getByRole('group', { name: 'Movement of Housing', exact: true });
-  await movement.getByLabel('Axis').selectOption('-y');
+  await chooseOption(movement.getByLabel('Axis'), '−y');
   await movement.getByLabel('Distance').fill('4.0');
   await movement.getByLabel('Distance').press('Enter');
   await expect(movement).toContainText('4 mm in −y');
@@ -82,8 +80,8 @@ async function addContacts(page: Page, friction: string) {
   await step(page, 'Interactions').click();
   for (const other of ['Housing', 'Seating']) {
     await page.getByRole('button', { name: 'Add contact' }).click();
-    await page.getByLabel('First part').selectOption({ label: 'O-Ring' });
-    await page.getByLabel('Second part').selectOption({ label: other });
+    await chooseOption(page.getByLabel('First part'), 'O-Ring');
+    await chooseOption(page.getByLabel('Second part'), other);
     await page.getByLabel('Coefficient of friction').fill(friction);
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(page.locator('app-interactions-step form')).toHaveCount(0);
@@ -322,22 +320,31 @@ test.describe('REQ-SI-095: the inputs can be entered with the keyboard alone', (
     await expect(page.getByRole('listbox', { name: 'Parts' }).getByRole('option')).toHaveCount(3);
     const keys = page.keyboard;
 
-    // Materials: a native select takes the first letters of an entry.
+    // Materials: a closed select takes the first letters of an entry.
     await tabTo(page, step(page, 'Materials'));
+    // The library must have been read before letters can pick from it. Waiting for the
+    // response, not by opening the list: an opened list leaves its first entry active, and
+    // typing that entry's first letter would then not choose it.
+    const library = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/v1/materials') && response.request().method() === 'GET',
+    );
     await keys.press('Enter');
     await expect(page).toHaveURL(`/setups/${SETUP_ID}/materials`);
+    await library;
     for (const [part, letters, material] of [
       ['Housing', 'St', 'Steel'],
       ['Seating', 'St', 'Steel'],
       ['O-Ring', 'Ru', 'Rubber 50 Shore A'],
     ]) {
       const select = page.getByLabel(`Material for ${part}`, { exact: true });
-      // The library has been read and no save is running: the select can take the keys.
-      await expect(select.locator('option', { hasText: material })).toHaveCount(1);
+      // No save is running: the select can take the keys.
       await expect(select).toBeEnabled();
       await tabTo(page, select);
+      // Tab at once: letters typed just before leaving still pick the entry.
       await keys.type(letters);
       await keys.press('Tab');
+      await expect(select).toHaveText(material);
       await expect
         .poll(() => stored(api).parts.find((p) => p.name === part)?.material)
         .toBe(material);
@@ -385,6 +392,7 @@ test.describe('REQ-SI-095: the inputs can be entered with the keyboard alone', (
       await tabTo(page, page.getByLabel('First part'));
       await keys.type('O');
       await tabTo(page, page.getByLabel('Second part'));
+      await expect(page.getByLabel('First part')).toHaveText('O-Ring');
       await keys.type(letter);
       await tabTo(page, page.getByLabel('Coefficient of friction'));
       await keys.type('0.05');

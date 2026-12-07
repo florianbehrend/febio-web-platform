@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { Page } from '@playwright/test';
 
 export const STORAGE_KEY = 'febio.theme-preference';
@@ -72,4 +73,27 @@ export async function shownTheme(page: Page): Promise<'light' | 'dark'> {
     const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
     return luminance < 0.5 ? 'dark' : 'light';
   });
+}
+
+/**
+ * Axe rules that crash Firefox's content process ("Page crashed"), so they run in the
+ * other browsers only (#65). `aria-input-field-name` crashes while computing the name of
+ * the Parts list (`ul[role=listbox][aria-labelledby]`) once one of its options is
+ * selected. The list does have a name ("Parts"), and Chromium checks the rule.
+ */
+const CRASHING_RULES: Record<string, string[]> = {
+  firefox: ['aria-input-field-name'],
+};
+
+/** WCAG 2.1 A and AA violations of the page, as rule IDs with the elements they concern. */
+export async function wcagViolations(page: Page) {
+  const browser = page.context().browser()?.browserType().name() ?? '';
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .disableRules(CRASHING_RULES[browser] ?? [])
+    .analyze();
+  return results.violations.map((v) => ({
+    rule: v.id,
+    nodes: v.nodes.map((n) => n.target.join(' ')),
+  }));
 }

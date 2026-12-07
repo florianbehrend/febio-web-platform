@@ -102,8 +102,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
-      - name: Install Chromium for Playwright
-        run: npx playwright install --with-deps chromium
+      - name: Install Chromium, Firefox and WebKit for Playwright
+        run: npx playwright install --with-deps chromium firefox webkit
       - name: Theme behaviour, deep links, axe WCAG 2.1 AA in light and dark
         run: npm run e2e
       - name: Upload Playwright report and traces

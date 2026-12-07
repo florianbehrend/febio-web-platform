@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
-import { Page, expect, test } from '@playwright/test';
-import { presetPreference, shownTheme, stubSignedIn } from './helpers';
+import { expect, test } from '@playwright/test';
+import { presetPreference, shownTheme, stubSignedIn, wcagViolations } from './helpers';
 import { SETUP_ID, referenceCase, stubSetupApi } from './setup-api-stub';
 
 const STEPS = ['geometry', 'materials', 'loads', 'interactions', 'mesh', 'readiness'];
@@ -18,17 +17,6 @@ test.beforeEach(async ({ page }) => {
   await stubSignedIn(page);
 });
 
-/** WCAG 2.1 A and AA violations of the page. */
-async function violations(page: Page) {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  return results.violations.map((v) => ({
-    rule: v.id,
-    nodes: v.nodes.map((n) => n.target.join(' ')),
-  }));
-}
-
 for (const theme of themes) {
   for (const route of routes) {
     test(`REQ-FE-011: WCAG 2.1 AA, zero violations on ${route} in ${theme} theme`, async ({
@@ -45,7 +33,7 @@ for (const theme of themes) {
       }
       expect(await shownTheme(page)).toBe(theme);
 
-      expect(await violations(page)).toEqual([]);
+      expect(await wcagViolations(page)).toEqual([]);
     });
   }
 
@@ -63,7 +51,7 @@ for (const theme of themes) {
     await page.goto(`/setups/${SETUP_ID}/readiness`);
     await expect(page.locator('[data-findings="blocking"] a')).toHaveCount(5);
     await expect(page.locator('[data-findings="warning"] a')).toHaveCount(4);
-    expect(await violations(page)).toEqual([]);
+    expect(await wcagViolations(page)).toEqual([]);
 
     // A mesh size that is refused shows its reason in the error colour.
     await page.goto(`/setups/${SETUP_ID}/mesh`);
@@ -71,7 +59,7 @@ for (const theme of themes) {
     await field.fill('99');
     await field.press('Enter');
     await expect(page.getByText('Enter at most 21.84 mm')).toBeVisible();
-    expect(await violations(page)).toEqual([]);
+    expect(await wcagViolations(page)).toEqual([]);
   });
 }
 

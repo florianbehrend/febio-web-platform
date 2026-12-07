@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { SetupStore } from '../setup.store';
@@ -15,11 +16,12 @@ const STEP_LABELS: Record<string, string> = Object.fromEntries(
  * Step 6 of a setup: whether it is ready for simulation and, if not, what is missing
  * (contracts/ui-screens.md; REQ-SI-080 to REQ-SI-088). Every finding leads to the step
  * where it is fixed (REQ-SI-087). The report is part of the setup the store holds, so it
- * changes with every saved input (REQ-SI-086).
+ * changes with every saved input (REQ-SI-086). One main action ends the flow: back to the
+ * list when the setup is ready, otherwise to the first thing to fix (REQ-SI-101, REQ-SI-102).
  */
 @Component({
   selector: 'app-readiness-step',
-  imports: [RouterLink, MatIconModule],
+  imports: [RouterLink, MatButtonModule, MatIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './readiness-step.html',
   styleUrl: './readiness-step.scss',
@@ -47,6 +49,11 @@ export class ReadinessStep {
   });
   protected readonly toFix = computed(
     () => this.report()?.findings.filter((f) => f.severity === 'blocking').length ?? 0,
+  );
+
+  /** What the main action of a setup that is not ready leads to (REQ-SI-102). */
+  protected readonly firstBlocking = computed(
+    () => this.report()?.findings.find((f) => f.severity === 'blocking') ?? null,
   );
 
   protected stepLabel(finding: Finding): string {

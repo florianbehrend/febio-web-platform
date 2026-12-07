@@ -598,6 +598,26 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   the other, so that every rule of this specification holds for what is stored, and shall
   refuse the later one with the reason if it would break a rule.
 
+**Moving through a setup** (issue #54)
+
+- **REQ-SI-097**: While a setup is open, the input screens shall show, at the end of the
+  current step, a control that opens the previous step and a control that opens the next
+  step, each named after the step it opens. The first step has no control for a previous
+  step and the last step none for a next step.
+- **REQ-SI-098**: While the user scrolls within a step, the controls of REQ-SI-097 shall
+  stay visible.
+- **REQ-SI-099**: While a setup's geometry is not "ready", the input screens shall show the
+  control for the next step as not available and say that a geometry is needed first.
+- **REQ-SI-100**: While a setup is open, the input screens shall show, beside the setup's
+  name, a link that opens the list of setups.
+- **REQ-SI-101**: While the readiness step shows a setup that is ready, the input screens
+  shall offer one main action that opens the list of setups.
+- **REQ-SI-102**: While the readiness step shows a setup that is not ready, the input
+  screens shall offer one main action that opens the place where the first blocking finding
+  can be fixed.
+- **REQ-SI-103**: When a user opens a step with a control of REQ-SI-097, the input screens
+  shall move the keyboard focus to the heading of that step.
+
 ### Key Entities
 
 - **Setup**: One simulation the designer is preparing. Has a name, an owner (spec 006), at

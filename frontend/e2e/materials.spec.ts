@@ -1,5 +1,5 @@
 import { Page, expect, test } from '@playwright/test';
-import { presetPreference, stubSignedIn, wcagViolations } from './helpers';
+import { chooseOption, presetPreference, stubSignedIn, wcagViolations } from './helpers';
 import { SETUP_ID, stubSetupApi } from './setup-api-stub';
 
 const WITH_GEOMETRY = { exists: true, name: 'O-ring seal', hasGeometry: true, filename: 'a.step' };
@@ -17,7 +17,7 @@ async function createNbr(page: Page) {
   await page.getByRole('button', { name: 'New material' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill('NBR 70');
-  await dialog.getByLabel('Model').selectOption('neo_hooke');
+  await chooseOption(dialog.getByLabel('Model'), 'Neo-Hooke');
   await dialog.getByLabel('Density').fill('1250');
   await dialog.getByLabel('From Shore A hardness').check();
   await dialog.getByLabel('Hardness', { exact: true }).fill('70');
@@ -66,7 +66,7 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
     await page.goto('/materials');
     await page.getByRole('button', { name: 'New material' }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Model').selectOption('neo_hooke');
+    await chooseOption(dialog.getByLabel('Model'), 'Neo-Hooke');
     await dialog.getByLabel('From Shore A hardness').check();
 
     // REQ-SI-042: outside 30 to 90 nothing is estimated and the range is stated.
@@ -110,10 +110,8 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
     // Assign it to the third part; the first gets steel, the second stays without.
     await page.goto(`/setups/${SETUP_ID}/materials`);
     await expect(partCard(page, 0)).toContainText('No material assigned'); // REQ-SI-047
-    await page.getByLabel('Material for Assembly.3').selectOption({ label: 'NBR 70' });
-    await page
-      .getByLabel('Material for Assembly', { exact: true })
-      .selectOption({ label: 'Steel' });
+    await chooseOption(page.getByLabel('Material for Assembly.3'), 'NBR 70');
+    await chooseOption(page.getByLabel('Material for Assembly', { exact: true }), 'Steel');
     const seal = partCard(page, 2);
     await expect(seal).toContainText('NBR 70');
     await expect(seal).toContainText('C10 0.92 MPa');
@@ -151,7 +149,7 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
     await page.goto('/materials');
     await createNbr(page);
     await page.goto(`/setups/${SETUP_ID}/materials`);
-    await page.getByLabel('Material for Assembly.2').selectOption({ label: 'NBR 70' });
+    await chooseOption(page.getByLabel('Material for Assembly.2'), 'NBR 70');
     await expect(partCard(page, 1)).toContainText('NBR 70');
 
     await page.goto('/materials');
@@ -182,7 +180,7 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
       await page.getByRole('button', { name: 'Cancel' }).click();
 
       await page.goto(`/setups/${SETUP_ID}/materials`);
-      await page.getByLabel('Material for Assembly.3').selectOption({ label: 'NBR 70' });
+      await chooseOption(page.getByLabel('Material for Assembly.3'), 'NBR 70');
       await expect(partCard(page, 2)).toContainText('NBR 70');
       expect(await wcagViolations(page)).toEqual([]);
     });

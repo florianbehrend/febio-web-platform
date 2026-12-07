@@ -75,10 +75,11 @@ test('REQ-SI-095: focus order follows the workspace layout and the focus is visi
   await page.goto(`/setups/${SETUP_ID}/readiness`);
   await expect(page.locator('[data-findings="blocking"] a')).toHaveCount(5);
 
-  // Tab from the name of the setup: the chip, the six steps, then the findings in order.
+  // Tab from the name of the setup: the chip, the six steps, the main action, then the
+  // findings in order.
   await page.getByRole('button', { name: 'Rename setup' }).focus();
   const seen: string[] = [];
-  for (let presses = 0; presses < 9; presses += 1) {
+  for (let presses = 0; presses < 10; presses += 1) {
     await page.keyboard.press('Tab');
     const focused = await page.evaluate(() => {
       const element = document.activeElement as HTMLElement;
@@ -103,6 +104,7 @@ test('REQ-SI-095: focus order follows the workspace layout and the focus is visi
     'Mesh',
     'Readiness',
   ]);
-  expect(seen[7]).toContain('Assembly has no material.');
-  expect(seen[8]).toContain('Assembly.2 has no material.');
+  expect(seen[7]).toBe('Fix: Materials'); // REQ-SI-102
+  expect(seen[8]).toContain('Assembly has no material.');
+  expect(seen[9]).toContain('Assembly.2 has no material.');
 });

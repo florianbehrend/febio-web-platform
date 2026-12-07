@@ -461,8 +461,12 @@ green CI and one human approval, and is reviewed by the reviewer agent.
     the only place that may know API paths (ADR-009, the ESLint rule of REQ-SI-091). What
     the library and the Materials step share is in `material-format.ts` (labels, units,
     parameters per model) and `material-values.ts` (values with units).
-  - T063, T064: the model and material selects are native `<select>` elements inside a
-    Material form field (`matNativeControl`).
+  - T063, T064: the model and material selects are Material selects (`mat-select`), as are
+    the axis select of T071 and the part selects of T077. They were native `<select>` elements
+    (`matNativeControl`) until issue #63: the browser draws the option list of a native
+    select, and Firefox drew it near-black on black in dark mode (REQ-FE-011). A Material
+    select draws its list from the theme, the same in every browser. A closed select still
+    takes the first letters of an entry (REQ-SI-095).
   - T064: a part's material is removed with the button "Remove material", not with an
     entry of the select.
   - T033, resolved (#28, pull request #29): the Playwright test "REQ-SI-024 to 026: the

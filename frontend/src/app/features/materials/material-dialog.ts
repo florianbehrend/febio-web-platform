@@ -19,6 +19,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import type { ApiSchemas } from '../../core/api/api-client';
@@ -70,6 +71,7 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
+    MatSelectModule,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -91,11 +93,11 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
 
         <mat-form-field appearance="outline">
           <mat-label>Model</mat-label>
-          <select matNativeControl name="model" formControlName="model">
+          <mat-select name="model" formControlName="model">
             @for (model of models; track model) {
-              <option [value]="model">{{ modelLabels[model] }}</option>
+              <mat-option [value]="model">{{ modelLabels[model] }}</mat-option>
             }
-          </select>
+          </mat-select>
         </mat-form-field>
 
         <mat-form-field appearance="outline" hideRequiredMarker>

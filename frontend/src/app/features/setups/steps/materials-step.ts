@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
+import { MatSelect, MatSelectModule } from '@angular/material/select';
 import { ApiClient } from '../../../core/api/api-client';
 import { MODEL_LABELS, Material, hardnessLabel } from '../../materials/material-format';
 import { MaterialValues } from '../../materials/material-values';
@@ -21,7 +21,7 @@ import { Part, SetupStore } from '../setup.store';
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
-    MatInputModule,
+    MatSelectModule,
     MaterialValues,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -59,7 +59,7 @@ export class MaterialsStep {
       : '';
   }
 
-  protected async choose(part: Part, select: HTMLSelectElement): Promise<void> {
+  protected async choose(part: Part, select: MatSelect): Promise<void> {
     if (select.value) {
       await this.assign(part, select.value);
     }

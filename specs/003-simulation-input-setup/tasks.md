@@ -466,7 +466,10 @@ green CI and one human approval, and is reviewed by the reviewer agent.
     (`matNativeControl`) until issue #63: the browser draws the option list of a native
     select, and Firefox drew it near-black on black in dark mode (REQ-FE-011). A Material
     select draws its list from the theme, the same in every browser. A closed select still
-    takes the first letters of an entry (REQ-SI-095).
+    takes the first letters of an entry (REQ-SI-095). Material picks that entry only after a
+    short pause and drops the letters on focus loss, so every select uses the directive
+    `appCommitTypeahead` (`core/forms/commit-typeahead.ts`): letters typed just before Tab
+    still pick the entry, as with a native select.
   - T064: a part's material is removed with the button "Remove material", not with an
     entry of the select.
   - T033, resolved (#28, pull request #29): the Playwright test "REQ-SI-024 to 026: the

@@ -14,6 +14,7 @@ import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { CommitTypeahead } from '../../../core/forms/commit-typeahead';
 
 export interface Vector {
   x: number;
@@ -107,6 +108,7 @@ function fieldsFor(stored: Vector | null, previousMode: Mode | undefined): Field
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    CommitTypeahead,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(keydown.enter)': 'enter($event)' },

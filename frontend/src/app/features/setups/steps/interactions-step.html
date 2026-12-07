@@ -72,6 +72,7 @@
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>First part</mat-label>
           <mat-select
+            appCommitTypeahead
             name="part_a_id"
             aria-describedby="new-contact-error"
             [value]="partA()"
@@ -86,6 +87,7 @@
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Second part</mat-label>
           <mat-select
+            appCommitTypeahead
             name="part_b_id"
             aria-describedby="new-contact-error"
             [disabled]="partA() === ''"

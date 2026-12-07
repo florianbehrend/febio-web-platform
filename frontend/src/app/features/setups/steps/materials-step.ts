@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelect, MatSelectModule } from '@angular/material/select';
+import { CommitTypeahead } from '../../../core/forms/commit-typeahead';
 import { ApiClient } from '../../../core/api/api-client';
 import { MODEL_LABELS, Material, hardnessLabel } from '../../materials/material-format';
 import { MaterialValues } from '../../materials/material-values';
@@ -22,6 +23,7 @@ import { Part, SetupStore } from '../setup.store';
     MatFormFieldModule,
     MatIconModule,
     MatSelectModule,
+    CommitTypeahead,
     MaterialValues,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,

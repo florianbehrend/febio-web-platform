@@ -20,6 +20,7 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { CommitTypeahead } from '../../core/forms/commit-typeahead';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import type { ApiSchemas } from '../../core/api/api-client';
@@ -72,6 +73,7 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    CommitTypeahead,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -93,7 +95,7 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
 
         <mat-form-field appearance="outline">
           <mat-label>Model</mat-label>
-          <mat-select name="model" formControlName="model">
+          <mat-select appCommitTypeahead name="model" formControlName="model">
             @for (model of models; track model) {
               <mat-option [value]="model">{{ modelLabels[model] }}</mat-option>
             }

@@ -341,10 +341,10 @@ test.describe('REQ-SI-095: the inputs can be entered with the keyboard alone', (
       // No save is running: the select can take the keys.
       await expect(select).toBeEnabled();
       await tabTo(page, select);
+      // Tab at once: letters typed just before leaving still pick the entry.
       await keys.type(letters);
-      // As a user does: tab on once the select shows the entry the letters picked.
-      await expect(select).toHaveText(material);
       await keys.press('Tab');
+      await expect(select).toHaveText(material);
       await expect
         .poll(() => stored(api).parts.find((p) => p.name === part)?.material)
         .toBe(material);
@@ -391,10 +391,9 @@ test.describe('REQ-SI-095: the inputs can be entered with the keyboard alone', (
       await keys.press('Enter');
       await tabTo(page, page.getByLabel('First part'));
       await keys.type('O');
-      await expect(page.getByLabel('First part')).toHaveText('O-Ring');
       await tabTo(page, page.getByLabel('Second part'));
+      await expect(page.getByLabel('First part')).toHaveText('O-Ring');
       await keys.type(letter);
-      await expect(page.getByLabel('Second part')).not.toHaveText('Choose a part…');
       await tabTo(page, page.getByLabel('Coefficient of friction'));
       await keys.type('0.05');
       await keys.press('Enter');

@@ -5,6 +5,8 @@ import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import type { ApiSchemas } from '../../core/api/api-client';
+import { chooseOption, shownValue } from '../../testing/mat-select';
+import { MODEL_LABELS } from './material-format';
 import { MaterialDialog, MaterialDialogData } from './material-dialog';
 import { EPDM, NBR, validationProblem } from './testing/material-fixtures';
 
@@ -88,9 +90,7 @@ describe('MaterialDialog', () => {
   }
 
   async function choose(model: ApiSchemas['MaterialModel']) {
-    const select = control<HTMLSelectElement>('model');
-    select.value = model;
-    select.dispatchEvent(new Event('change'));
+    await chooseOption(fixture, control<HTMLElement>('model'), MODEL_LABELS[model]);
     await settle();
   }
 
@@ -118,7 +118,7 @@ describe('MaterialDialog', () => {
   it('REQ-SI-033: shows exactly the fields of the chosen model', async () => {
     await open();
     const visible = () => PARAMETERS.filter(shown);
-    expect(control<HTMLSelectElement>('model').value).toBe('linear_elastic');
+    expect(await shownValue(fixture, control('model'))).toBe('Linear elastic');
     expect(visible()).toEqual(['youngs_modulus_mpa', 'poissons_ratio']);
     await choose('neo_hooke');
     expect(visible()).toEqual(['c10_mpa', 'bulk_modulus_mpa']);
@@ -164,7 +164,7 @@ describe('MaterialDialog', () => {
   it('REQ-SI-036: editing starts from the stored values and replaces the material', async () => {
     await open(EPDM);
     expect(control('name').value).toBe('EPDM');
-    expect(control<HTMLSelectElement>('model').value).toBe('mooney_rivlin');
+    expect(await shownValue(fixture, control('model'))).toBe('Mooney-Rivlin');
     expect(control('c01_mpa').value).toBe('0.08');
     await type('c10_mpa', '0.35');
     await save();

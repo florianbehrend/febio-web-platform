@@ -20,18 +20,16 @@
     @if (fields().mode === 'axis') {
       <mat-form-field appearance="outline" subscriptSizing="dynamic" class="axis">
         <mat-label>Axis</mat-label>
-        <select
-          matNativeControl
+        <mat-select
           name="axis"
           [aria-describedby]="errorId"
-          (change)="set('axis', $event)"
+          [value]="fields().axis"
+          (selectionChange)="setValue('axis', $event.value)"
         >
           @for (axis of axes; track axis.value) {
-            <option [value]="axis.value" [selected]="axis.value === fields().axis">
-              {{ axis.label }}
-            </option>
+            <mat-option [value]="axis.value">{{ axis.label }}</mat-option>
           }
-        </select>
+        </mat-select>
       </mat-form-field>
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ amountLabel() }}</mat-label>

@@ -4,6 +4,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { CommitTypeahead } from '../../../core/forms/commit-typeahead';
 import { FormErrors } from '../../../core/api/problem';
 import { Contact, Part, SetupStore } from '../setup.store';
 import { parseNumber } from './vector-input';
@@ -27,7 +28,14 @@ interface Row {
  */
 @Component({
   selector: 'app-interactions-step',
-  imports: [MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule],
+  imports: [
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatSelectModule,
+    CommitTypeahead,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './interactions-step.html',
   styleUrl: './interactions-step.scss',

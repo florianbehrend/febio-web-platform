@@ -21,6 +21,7 @@
       <mat-form-field appearance="outline" subscriptSizing="dynamic" class="axis">
         <mat-label>Axis</mat-label>
         <mat-select
+          appCommitTypeahead
           name="axis"
           [aria-describedby]="errorId"
           [value]="fields().axis"

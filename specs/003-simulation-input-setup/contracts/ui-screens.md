@@ -1,6 +1,7 @@
 # Contract: Input Screens
 
-**Requirements**: REQ-SI-024 to REQ-SI-027, REQ-SI-086, REQ-SI-087, REQ-SI-091 to REQ-SI-095
+**Requirements**: REQ-SI-024 to REQ-SI-027, REQ-SI-086, REQ-SI-087, REQ-SI-091 to REQ-SI-095,
+REQ-SI-097 to REQ-SI-103
 
 All screens follow the styling contract of spec 002
 ([design-tokens.md](../../002-frontend-foundation/contracts/design-tokens.md)): Angular
@@ -24,13 +25,30 @@ gains two links: "Setups" and "Materials".
 
 ```text
 ┌ header: app title · Setups · Materials ·············· theme toggle ┐
-├ setup name (editable) ······················ readiness chip ───────┤
+├ Setups › setup name (editable) ·············· readiness chip ───────┤
 ├ steps: 1 Geometry  2 Materials  3 Loads  4 Interactions  5 Mesh  6 Readiness ┤
 ├───────────────────────────────┬────────────────────────────────────┤
 │ step panel (forms, lists)     │ 3D preview (shared by all steps)   │
 │ + part list                   │ axes indicator · reset view        │
+│ ← Back: …        Next: … →    │                                    │
 └───────────────────────────────┴────────────────────────────────────┘
 ```
+
+- "Setups" before the setup name is a link to `/setups`, in a `nav` labelled "Breadcrumb"
+  (REQ-SI-100).
+- The step footer is the last thing in the step panel, in a `nav` labelled "Previous and
+  next step". It holds "Back: <step>" and "Next: <step>" (REQ-SI-097). Geometry has no
+  "Back", Readiness no "Next". The footer sticks to the bottom edge of the window while
+  the panel is longer than the window (REQ-SI-098).
+- Without a geometry, "Next: Materials" is shown as an unavailable link (`role="link"`,
+  `aria-disabled="true"`) and is described by "Upload a geometry first." (REQ-SI-099). The
+  steps of the step bar that are not available yet use the same markup.
+- After "Back" or "Next" the focus is on the `h2` of the opened step (REQ-SI-103). The
+  step bar keeps `aria-current="step"`. A step opened in the step bar leaves the focus on
+  its link. Only a completed navigation started by "Back" or "Next" moves the focus: one
+  that is cancelled, or opened in a new tab, leaves it where it is.
+- "Back", "Next" and the main action of the Readiness step show an outline when they have
+  the keyboard focus, like the links around them (REQ-SI-095).
 
 - The part list and the 3D preview stay visible in every step, so a part can always be
   identified. Below 960 px width the preview moves above the panel.
@@ -62,7 +80,7 @@ preview canvas has `role="img"` and a label listing the part names.
 | Loads | Per part: fixation (three checkboxes x, y, z), movement and force (toggle "axis + distance" / "components"; units shown). Parts with a fixation or movement show the chip "held stiff" with an explanation tooltip (REQ-SI-057). | On blur or Enter per field group, after client-side checks. |
 | Interactions | List of contacts (part A, part B, friction); "add contact" with two part selects that exclude the same part and existing pairs; warning text above 1. | On add; friction on blur or Enter. |
 | Mesh | Per part: maximum mesh size in mm, with the default pre-filled and the part's largest dimension as the upper limit ("At most … mm"). | On blur or Enter, after client-side checks. |
-| Readiness | "Ready for simulation" or "Not ready for simulation: n to fix", then the findings grouped by severity: "To fix" (blocking) and "Worth a second look" (warnings, also shown for a ready setup). Each finding is a link that names its step; selecting it navigates to `finding.step` and selects `finding.part_id`, or marks the contact `finding.contact_id` in the Interactions step (REQ-SI-087). | — |
+| Readiness | "Ready for simulation" or "Not ready for simulation: n to fix", then the findings grouped by severity: "To fix" (blocking) and "Worth a second look" (warnings, also shown for a ready setup). Each finding is a link that names its step; selecting it navigates to `finding.step` and selects `finding.part_id`, or marks the contact `finding.contact_id` in the Interactions step (REQ-SI-087). One main action below the verdict: "Back to setups" when ready (REQ-SI-101), otherwise "Fix: <step of the first blocking finding>", which does what selecting that finding does (REQ-SI-102). | — |
 
 ## Material library screen
 

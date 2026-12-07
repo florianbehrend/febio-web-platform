@@ -3,7 +3,8 @@
 Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``):
 
 - :func:`get_setup` returns the full view of a setup (parts with material, loads and mesh
-  size, contacts, import state, readiness);
+  size, contacts, import state, readiness, owner); ``viewer`` is the signed-in account and
+  decides only ``may_change`` (spec 006);
 - :func:`evaluate_readiness` is the deterministic readiness check; a later feature that
   runs a simulation reads ``get_setup(...).readiness`` before it submits a run;
 - :func:`register_job_types` registers the ``geometry_import`` job; the composition root

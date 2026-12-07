@@ -16,9 +16,11 @@
       <header class="head">
         <div class="title">
           <h1>{{ setup.name }}</h1>
-          <button mat-icon-button type="button" aria-label="Rename setup" (click)="rename()">
-            <mat-icon aria-hidden="true">edit</mat-icon>
-          </button>
+          @if (!store.readOnly()) {
+            <button mat-icon-button type="button" aria-label="Rename setup" (click)="rename()">
+              <mat-icon aria-hidden="true">edit</mat-icon>
+            </button>
+          }
         </div>
         @if (store.partsEnabled()) {
           <a
@@ -33,6 +35,22 @@
           </a>
         }
       </header>
+
+      @if (store.readOnly()) {
+        <section class="read-only" data-read-only aria-label="Read-only setup">
+          <mat-icon aria-hidden="true">lock</mat-icon>
+          <p>
+            @if (setup.owner_display_name; as owner) {
+              This setup belongs to {{ owner }}.
+            } @else {
+              This setup has no owner.
+            }
+            You can look at everything. To change it, duplicate it.
+          </p>
+          <button mat-flat-button type="button" (click)="duplicate()">Duplicate</button>
+          <p class="error" role="alert">{{ duplicateError() }}</p>
+        </section>
+      }
 
       <nav aria-label="Steps">
         <ol class="steps">

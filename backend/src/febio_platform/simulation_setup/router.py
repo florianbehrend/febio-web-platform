@@ -90,8 +90,8 @@ def upload_too_large_detail() -> str:
     summary="List all setups, newest change first (REQ-SI-002)",
     response_model=list[SetupSummary],
 )
-def list_setups() -> list[SetupSummary]:
-    return service.list_setups()
+def list_setups(account: SignedIn) -> list[SetupSummary]:
+    return service.list_setups(viewer=account.account_id)
 
 
 @router.post(
@@ -119,9 +119,9 @@ def create_setup(data: SetupNameInput, account: SignedIn) -> SetupDetail:
     response_model=SetupDetail,
     responses=problem_responses(404, 422),
 )
-def read_setup(setup_id: UUID) -> SetupDetail:
+def read_setup(setup_id: UUID, account: SignedIn) -> SetupDetail:
     try:
-        return service.get_setup(setup_id)
+        return service.get_setup(setup_id, viewer=account.account_id)
     except SetupNotFound:
         _setup_not_found(setup_id)
 
@@ -204,9 +204,9 @@ def duplicate_setup(
     response_model=ReadinessReport,
     responses=problem_responses(404, 422),
 )
-def read_setup_readiness(setup_id: UUID) -> ReadinessReport:
+def read_setup_readiness(setup_id: UUID, account: SignedIn) -> ReadinessReport:
     try:
-        return service.get_readiness(setup_id)
+        return service.get_readiness(setup_id, viewer=account.account_id)
     except SetupNotFound:
         _setup_not_found(setup_id)
 

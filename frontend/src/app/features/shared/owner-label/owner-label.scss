@@ -1,0 +1,13 @@
+.label {
+  display: inline-block;
+  padding: 0 var(--app-space-2);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-full);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-medium);
+  white-space: nowrap;
+
+  &.none {
+    font-style: italic;
+  }
+}

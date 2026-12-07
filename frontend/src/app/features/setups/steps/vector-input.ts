@@ -119,6 +119,8 @@ export class VectorInput {
   readonly error = input('');
   /** True while a change of the setup is being saved; an entry made then is saved after it. */
   readonly busy = input(false);
+  /** The setup may not be changed (REQ-OW-033): the fields only show the stored value. */
+  readonly readOnly = input(false);
 
   readonly save = output<Vector>();
   readonly remove = output<void>();
@@ -185,6 +187,9 @@ export class VectorInput {
   }
 
   protected commit(): void {
+    if (this.readOnly()) {
+      return;
+    }
     if (this.busy()) {
       // Not dropped: checked and saved as soon as the running save has ended (REQ-SI-094).
       this.waiting = true;

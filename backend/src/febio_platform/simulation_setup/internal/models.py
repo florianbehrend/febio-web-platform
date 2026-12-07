@@ -47,6 +47,13 @@ class Setup(Base):
         ForeignKey("geometry.id", ondelete="RESTRICT", name="fk_setup_pending_geometry"),
         nullable=True,
     )
+    #: The account that may change the setup (spec 006, REQ-OW-002); ``None`` = no owner.
+    #: A foreign key to identity's table by name, like ``geometry_id`` (research R1).
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("account.id", ondelete="RESTRICT", name="fk_setup_owner"),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -58,6 +65,7 @@ class Setup(Base):
         CheckConstraint("char_length(name) BETWEEN 1 AND 100", name="ck_setup_name_length"),
         Index("ix_setup_geometry_id", "geometry_id"),
         Index("ix_setup_pending_geometry_id", "pending_geometry_id"),
+        Index("ix_setup_owner_id", "owner_id"),
     )
 
 

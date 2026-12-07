@@ -8,12 +8,15 @@ public surface, but this module never imports a feature.
 The composition root adds routers only with :func:`include_protected` or
 :func:`include_public` and calls :func:`assert_all_routes_protected` at the end of
 ``create_app``. Later features get the signed-in account with
-``Depends(identity.current_account)``.
+``Depends(identity.current_account)``. Features that show or check an item's owner use
+:func:`display_names`; the ownership transfer command uses :func:`find_account` (spec 006).
 """
 
 from febio_platform.identity.internal.accounts import (
     create_account,
     deactivate_account,
+    display_names,
+    find_account,
     list_accounts,
     reactivate_account,
     set_password,
@@ -37,6 +40,7 @@ from febio_platform.identity.internal.protection import (
 from febio_platform.identity.router import public_router, router
 from febio_platform.identity.schemas import (
     AccountRecord,
+    AccountRef,
     AccountView,
     ChangePasswordRequest,
     CurrentAccount,
@@ -48,6 +52,7 @@ __all__ = [
     "PUBLIC_OPERATION_IDS",
     "AccountNotFound",
     "AccountRecord",
+    "AccountRef",
     "AccountView",
     "ChangePasswordRequest",
     "CrossSiteRequestMiddleware",
@@ -62,6 +67,8 @@ __all__ = [
     "create_account",
     "current_account",
     "deactivate_account",
+    "display_names",
+    "find_account",
     "include_protected",
     "include_public",
     "init_password_hashing",

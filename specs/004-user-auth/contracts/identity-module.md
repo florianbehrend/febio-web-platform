@@ -39,12 +39,14 @@ entry (REQ-AU-063) and raise the errors below.
 
 | Name | Kind | Purpose |
 |---|---|---|
-| `current_account(request: Request) -> CurrentAccount` | FastAPI dependency | The signed-in account of a protected request. For the ownership feature; nothing uses it yet besides `identity` |
+| `current_account(request: Request) -> CurrentAccount` | FastAPI dependency | The signed-in account of a protected request. Used by the ownership feature (spec 006) |
+| `display_names(account_ids: Collection[UUID]) -> dict[UUID, str]` | function | Display names of the given accounts, active or not; unknown IDs are absent; one query. Shows an item's owner (spec 006, REQ-OW-013) |
+| `find_account(sign_in_name: str) -> AccountRef` | function | The account with this sign-in name, normalised as for sign-in; raises `AccountNotFound`. For the ownership transfer command (spec 006, REQ-OW-042). Logs nothing |
 
 ## Schemas (`identity/schemas.py`)
 
 `SignInRequest`, `ChangePasswordRequest`, `AccountView`, `SessionView` (API, see
-[openapi.yaml](openapi.yaml)); `CurrentAccount`, `AccountRecord` (internal views, see
+[openapi.yaml](openapi.yaml)); `CurrentAccount`, `AccountRecord`, `AccountRef` (spec 006: `account_id`, `is_active`) (internal views, see
 [data-model.md](../data-model.md)).
 
 ## Errors (exported from `identity`)

@@ -40,11 +40,13 @@ gains two links: "Setups" and "Materials".
   next step". It holds "Back: <step>" and "Next: <step>" (REQ-SI-097). Geometry has no
   "Back", Readiness no "Next". The footer sticks to the bottom edge of the window while
   the panel is longer than the window (REQ-SI-098).
-- Without a geometry, "Next: Materials" is shown as not available (`aria-disabled`) and is
-  described by "Upload a geometry first." (REQ-SI-099).
+- Without a geometry, "Next: Materials" is shown as an unavailable link (`role="link"`,
+  `aria-disabled="true"`) and is described by "Upload a geometry first." (REQ-SI-099). The
+  steps of the step bar that are not available yet use the same markup.
 - After "Back" or "Next" the focus is on the `h2` of the opened step (REQ-SI-103). The
   step bar keeps `aria-current="step"`. A step opened in the step bar leaves the focus on
-  its link.
+  its link. Only a completed navigation started by "Back" or "Next" moves the focus: one
+  that is cancelled, or opened in a new tab, leaves it where it is.
 - "Back", "Next" and the main action of the Readiness step show an outline when they have
   the keyboard focus, like the links around them (REQ-SI-095).
 

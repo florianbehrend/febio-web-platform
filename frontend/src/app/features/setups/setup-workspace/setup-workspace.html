@@ -50,7 +50,7 @@
                   >{{ item.label }}</a
                 >
               } @else {
-                <span aria-disabled="true">{{ item.label }}</span>
+                <span role="link" aria-disabled="true">{{ item.label }}</span>
               }
             </li>
           }
@@ -115,7 +115,7 @@
               <a
                 mat-stroked-button
                 [routerLink]="['/setups', setup.setup_id, previous.id]"
-                (click)="headingNext($event)"
+                [state]="focusHeadingState"
               >
                 <mat-icon aria-hidden="true">arrow_back</mat-icon>
                 Back: {{ previous.label }}
@@ -127,14 +127,19 @@
                 <a
                   mat-flat-button
                   [routerLink]="['/setups', setup.setup_id, next.id]"
-                  (click)="headingNext($event)"
+                  [state]="focusHeadingState"
                 >
                   Next: {{ next.label }}
                   <mat-icon iconPositionEnd aria-hidden="true">arrow_forward</mat-icon>
                 </a>
               } @else {
                 <span id="next-step-reason" class="hint">Upload a geometry first.</span>
-                <span class="unavailable" aria-disabled="true" aria-describedby="next-step-reason">
+                <span
+                  class="unavailable"
+                  role="link"
+                  aria-disabled="true"
+                  aria-describedby="next-step-reason"
+                >
                   Next: {{ next.label }}
                 </span>
               }

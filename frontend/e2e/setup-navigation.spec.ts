@@ -86,11 +86,9 @@ test.describe('Moving through a setup', () => {
   test('REQ-SI-099: without a geometry "Next" is not available and says why', async ({ page }) => {
     await stubSetupApi(page, { exists: true, name: 'New setup' });
     await page.goto(`/setups/${SETUP_ID}/geometry`);
-    await expect(footer(page).getByRole('link')).toHaveCount(0);
-    await expect(footer(page).getByText('Next: Materials')).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    await expect(footer(page).getByRole('link', { disabled: false })).toHaveCount(0);
+    // Announced as an unavailable link (REQ-SI-095, review of pull request 57).
+    await expect(footer(page).getByRole('link', { disabled: true })).toHaveText('Next: Materials');
     await expect(footer(page)).toContainText('Upload a geometry first.');
   });
 

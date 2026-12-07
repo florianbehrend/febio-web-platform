@@ -217,6 +217,21 @@ describe('SetupWorkspace', () => {
     expect(text(next)).toBe('Next: Materials');
     const reason = document.getElementById(next.getAttribute('aria-describedby') ?? '');
     expect(text(reason)).toBe('Upload a geometry first.');
+    // aria-disabled counts only on an element with a role (review of pull request 57).
+    expect(next.getAttribute('role')).toBe('link');
+  });
+
+  it('REQ-SI-099, REQ-SI-095: steps that are not available yet are announced as unavailable links', async () => {
+    await open('geometry', emptySetup());
+    const unavailable = [...el.querySelectorAll('nav[aria-label="Steps"] [aria-disabled="true"]')];
+    expect(unavailable.map((item) => text(item))).toEqual([
+      'Materials',
+      'Loads',
+      'Interactions',
+      'Mesh',
+      'Readiness',
+    ]);
+    expect(unavailable.every((item) => item.getAttribute('role') === 'link')).toBe(true);
   });
 
   it('REQ-SI-100: a link beside the name of the setup opens the list of setups', async () => {
@@ -265,6 +280,19 @@ describe('SetupWorkspace', () => {
     link?.click();
     await settle();
     expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/mesh`);
+    expect(document.activeElement).toBe(link);
+  });
+
+  it('REQ-SI-103: a "Next" whose navigation is cancelled does not move the focus later', async () => {
+    await open('loads', readySetup());
+    const router = TestBed.inject(Router);
+    const link = el.querySelector<HTMLElement>('nav[aria-label="Steps"] li:nth-child(5) a');
+    link?.focus();
+    // "Next" starts a navigation that a second one, as from the step bar, cancels at once.
+    (footer().querySelector('a:last-of-type') as HTMLElement).click();
+    void router.navigateByUrl(`/setups/${SETUP_ID}/mesh`);
+    await settle();
+    expect(router.url).toBe(`/setups/${SETUP_ID}/mesh`);
     expect(document.activeElement).toBe(link);
   });
 

@@ -16,7 +16,15 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    {
+      name: 'firefox',
+      use: {
+        ...devices['Desktop Firefox'],
+        // Headless Firefox on a machine without a GPU (the CI runners) blocklists the
+        // software renderer, so WebGL is off and the 3D preview never loads (#65).
+        launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true } },
+      },
+    },
     // Stands in for Safari, one of the supported browsers (spec 002, #64, #65).
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],

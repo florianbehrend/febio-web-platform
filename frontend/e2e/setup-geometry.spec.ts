@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { Page, expect, test } from '@playwright/test';
-import { presetPreference, shownTheme, stubSignedIn } from './helpers';
+import { presetPreference, shownTheme, stubSignedIn, wcagViolations } from './helpers';
 import { BODY_IDS, SETUP_ID, stubSetupApi } from './setup-api-stub';
 
 const STEP_FILE = {
@@ -236,10 +235,7 @@ test.describe('US1: upload a geometry and name its parts', () => {
       await expect(note).toContainText('previous geometry is still in use');
       await expect(page.getByRole('alert').filter({ hasText: 'closed part' })).toHaveCount(0);
       await expect(viewer(page)).toHaveAttribute('data-loaded', 'true', { timeout: 20_000 });
-      const results = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-        .analyze();
-      expect(results.violations).toEqual([]);
+      expect(await wcagViolations(page)).toEqual([]);
 
       await page.getByRole('button', { name: 'Dismiss' }).click();
       await expect(page.getByText('do not form a closed part')).toHaveCount(0);
@@ -328,15 +324,7 @@ test.describe('US1: upload a geometry and name its parts', () => {
           await expect(viewer(page)).toHaveAttribute('data-loaded', 'true', { timeout: 20_000 });
         }
         expect(await shownTheme(page)).toBe(theme);
-        const results = await new AxeBuilder({ page })
-          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-          .analyze();
-        expect(
-          results.violations.map((v) => ({
-            rule: v.id,
-            nodes: v.nodes.map((n) => n.target.join(' ')),
-          })),
-        ).toEqual([]);
+        expect(await wcagViolations(page)).toEqual([]);
       }
     });
   }

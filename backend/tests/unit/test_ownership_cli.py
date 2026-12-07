@@ -240,3 +240,34 @@ def test_req_ow_052_refusal_is_a_warning_without_target_when_not_found(
 
 def _events_text(stderr: str) -> str:
     return "".join(line for line in stderr.splitlines() if line.startswith("{"))
+
+
+@pytest.mark.parametrize(
+    ("argv", "outcome", "source"),
+    [
+        (["--to", "nobody@example.com", "--from", "old@example.com"], "target_not_found", "old"),
+        (["--to", "old@example.com", "--from", "anna@example.com"], "target_inactive", "anna"),
+        (["--to", "anna@example.com", "--from", "nobody@example.com"], "source_not_found", None),
+        (
+            ["--to", "anna@example.com", "--from", "old@example.com", "--only", "materials"],
+            "materials_pending",
+            None,
+        ),
+    ],
+    ids=["target-missing", "target-inactive", "source-missing", "only-materials"],
+)
+def test_req_ow_052_from_runs_always_log_the_source(
+    argv: list[str],
+    outcome: str,
+    source: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    FakeDatabase(monkeypatch)
+    assert _run(argv) == 1
+    err = capsys.readouterr().err
+    (event,) = [e for e in _events(err) if e["event"] == "ownership_transferred"]
+    assert event["outcome"] == outcome
+    ids = {"old": OLD.account_id, "anna": ANNA.account_id}
+    assert event["source"] == (f"account:{ids[source]}" if source else "account:unknown")
+    assert "nobody@example.com" not in _events_text(err)

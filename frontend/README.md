@@ -26,6 +26,8 @@ Angular 22 + Angular Material single-page app. Spec: [`specs/002-frontend-founda
 | `npm run check`                   | lint + lint:styles + format:check + typecheck + api:check + test:ci (the CI gate)                                                                                  |
 
 `npm run e2e` runs every test in Chromium, Firefox and WebKit. For one browser: `npx playwright test --project=chromium`.
+Headless Firefox has no WebGL, so the tests with the 3D preview fail there; on Linux without a
+display run `PLAYWRIGHT_FIREFOX_HEADED=1 xvfb-run --auto-servernum npm run e2e`, as CI does.
 
 ### Docker
 
@@ -40,12 +42,12 @@ The app is served by unprivileged nginx on port 8080. Every app URL falls back t
 
 [`.github/workflows/frontend-ci.yml`](../.github/workflows/frontend-ci.yml) runs on every pull request and on pushes to `main`. Its jobs run only when `frontend/**` or the workflow itself changed; otherwise they are skipped, which counts as passed. Every Monday at 06:00 UTC it also runs the `audit` job alone, so new advisories show up without a code change.
 
-| Job      | What it runs                                                                                                                |
-| -------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `check`  | `npm ci` + `npm run check` on the Node version from `.nvmrc`; uploads `coverage/`                                           |
-| `audit`  | `npm audit --audit-level=high` (fails on high or critical advisories, dev dependencies included) and `npm audit signatures` |
-| `e2e`    | `npx playwright install --with-deps chromium firefox webkit` + `npm run e2e`; uploads report and traces on failure          |
-| `docker` | `docker build`, then a smoke test that `/` and a deep link return the app                                                   |
+| Job      | What it runs                                                                                                                        |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `check`  | `npm ci` + `npm run check` on the Node version from `.nvmrc`; uploads `coverage/`                                                   |
+| `audit`  | `npm audit --audit-level=high` (fails on high or critical advisories, dev dependencies included) and `npm audit signatures`         |
+| `e2e`    | `npx playwright install --with-deps chromium firefox webkit` + `npm run e2e` under `xvfb-run`; uploads report and traces on failure |
+| `docker` | `docker build`, then a smoke test that `/` and a deep link return the app                                                           |
 
 Run `npm run check` and `npm run e2e` locally before pushing to catch the same failures.
 

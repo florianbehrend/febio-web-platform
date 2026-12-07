@@ -2,7 +2,7 @@ import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core'
 import { Observable, firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import type { ApiSchemas } from '../../core/api/api-client';
-import { FormErrors, isNotFound, toFormErrors } from '../../core/api/problem';
+import { FormErrors, isForbidden, isNotFound, toFormErrors } from '../../core/api/problem';
 
 export type SetupDetail = ApiSchemas['SetupDetail'];
 export type Part = ApiSchemas['PartView'];
@@ -47,6 +47,11 @@ export class SetupStore {
   readonly contacts = computed(() => this.detail()?.contacts ?? []);
   /** Inputs that refer to parts are offered only while there is a geometry (REQ-SI-027). */
   readonly partsEnabled = computed(() => this.detail()?.geometry != null);
+  /**
+   * The user may look at the setup but not change it (REQ-OW-033): it belongs to someone
+   * else or to no one. Also true while nothing is loaded.
+   */
+  readonly readOnly = computed(() => this.detail()?.may_change !== true);
   readonly processing = computed(() => this.detail()?.geometry_import?.status === 'processing');
   /** The reason of a failed import, or null (REQ-SI-016). */
   readonly importFailure = computed(() => {
@@ -273,6 +278,11 @@ export class SetupStore {
       apply(await firstValueFrom(request));
       return null;
     } catch (error) {
+      if (isForbidden(error)) {
+        // Ownership has moved: read the setup again, so the screen becomes read-only
+        // (REQ-OW-034).
+        this.refresh();
+      }
       return toFormErrors(error);
     } finally {
       this.pending.update((n) => n - 1);

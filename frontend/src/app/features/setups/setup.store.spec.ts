@@ -6,6 +6,7 @@ import {
   PARTS,
   SETUP_ID,
   emptySetup,
+  othersSetup,
   pendingImport,
   processingSetup,
   readySetup,
@@ -224,5 +225,34 @@ describe('SetupStore', () => {
     request.flush(readySetup({ name: 'Seal v2' }));
     expect(await renamed).toBeNull();
     expect(store.setup()?.name).toBe('Seal v2');
+  });
+
+  it('REQ-OW-033: the setup is read-only unless the user may change it', () => {
+    expect(store.readOnly()).toBe(true); // nothing loaded yet
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(readySetup());
+    expect(store.readOnly()).toBe(false);
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(othersSetup());
+    expect(store.readOnly()).toBe(true);
+  });
+
+  it('REQ-OW-034: a change refused as forbidden returns the reason and reads the setup again', async () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(readySetup());
+    const refused = store.renameSetup('Mine now');
+    http.expectOne(URL).flush(
+      {
+        status: 403,
+        title: 'Forbidden',
+        detail: 'Only the owner of this setup can change it. Duplicate it to make your own copy.',
+      },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    expect((await refused)?.formError).toContain('Only the owner of this setup');
+    // Ownership moved meanwhile: the new answer makes the workspace read-only.
+    http.expectOne(URL).flush(othersSetup());
+    expect(store.readOnly()).toBe(true);
+    expect(store.setup()?.name).toBe('O-ring seal');
   });
 });

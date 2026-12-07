@@ -1359,9 +1359,29 @@
             ],
             "description": "The latest upload that has not been taken over (processing or failed); null otherwise. Inputs that refer to parts are offered only while `geometry` is not null (REQ-SI-027)."
           },
+          "may_change": {
+            "description": "True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.",
+            "title": "May Change",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "owner_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Display name of the owner; null when the setup has no owner (setups from before spec 006 that were not transferred). REQ-OW-013.",
+            "examples": [
+              "Anna Schmidt"
+            ],
+            "title": "Owner Display Name"
           },
           "parts": {
             "items": {
@@ -1392,7 +1412,9 @@
           "parts",
           "readiness",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "owner_display_name",
+          "may_change"
         ],
         "title": "SetupDetail",
         "type": "object"
@@ -1456,9 +1478,29 @@
             ],
             "title": "Geometry Filename"
           },
+          "may_change": {
+            "description": "True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.",
+            "title": "May Change",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "owner_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Display name of the owner; null when the setup has no owner (setups from before spec 006 that were not transferred). REQ-OW-013.",
+            "examples": [
+              "Anna Schmidt"
+            ],
+            "title": "Owner Display Name"
           },
           "part_count": {
             "title": "Part Count",
@@ -1485,7 +1527,9 @@
           "ready",
           "part_count",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "owner_display_name",
+          "may_change"
         ],
         "title": "SetupSummary",
         "type": "object"

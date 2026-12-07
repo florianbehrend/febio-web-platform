@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Page, Route } from '@playwright/test';
-import { problem } from './helpers';
+import { ANNA, problem } from './helpers';
 
 /**
  * A small in-memory stand-in for the setup and geometry API (spec 003 contracts/openapi.yaml),
@@ -156,6 +156,10 @@ interface State {
   uploads: { filename: string; replace: boolean }[];
   materials: Material[];
   contacts: Contact[];
+  /** Display name of the owner; null for a setup without an owner (spec 006). */
+  owner: string | null;
+  /** The signed-in user owns the setup and may change it (REQ-OW-014). */
+  mine: boolean;
 }
 
 function newParts(): Part[] {
@@ -326,7 +330,12 @@ function detail(state: State) {
     readiness: readiness(state),
     created_at: '2026-12-03T10:00:00Z',
     updated_at: now,
+    ...ownership(state),
   };
+}
+
+function ownership(state: State) {
+  return { owner_display_name: state.owner, may_change: state.mine && state.owner !== null };
 }
 
 function summary(state: State) {
@@ -338,6 +347,7 @@ function summary(state: State) {
     geometry_filename: state.hasGeometry ? state.filename : null,
     created_at: '2026-12-03T10:00:00Z',
     updated_at: '2026-12-03T10:05:00Z',
+    ...ownership(state),
   };
 }
 
@@ -408,6 +418,8 @@ export interface SetupApiStub {
 export async function stubSetupApi(
   page: Page,
   initial: Partial<State> = {},
+  /** Display name of the signed-in user, who owns what they create or duplicate. */
+  viewer: string = ANNA.display_name,
 ): Promise<SetupApiStub> {
   const state: State = {
     setupId: SETUP_ID,
@@ -422,6 +434,8 @@ export async function stubSetupApi(
     uploads: [],
     materials: predefinedMaterials(),
     contacts: [],
+    owner: viewer,
+    mine: true,
     ...initial,
   };
 
@@ -441,7 +455,7 @@ export async function stubSetupApi(
   await page.route('**/api/v1/setups', (route) => {
     if (route.request().method() === 'POST') {
       const name = String(route.request().postDataJSON().name ?? '').trim();
-      Object.assign(state, { exists: true, name });
+      Object.assign(state, { exists: true, name, owner: viewer, mine: true });
       return route.fulfill({ status: 201, json: detail(state) });
     }
     // Newest first: a copy is listed above its original.
@@ -454,6 +468,15 @@ export async function stubSetupApi(
     const state = setupOf(route);
     if (!state) {
       return noSetup(route);
+    }
+    if (method !== 'GET' && !ownership(state).may_change) {
+      return route.fulfill(
+        problem(
+          403,
+          'Forbidden',
+          'Only the owner of this setup can change it. Duplicate it to make your own copy.',
+        ),
+      );
     }
     if (method === 'DELETE') {
       state.exists = false;
@@ -504,6 +527,9 @@ export async function stubSetupApi(
       ...source,
       setupId: `11111111-1111-4111-8111-00000000000${copies}`,
       name,
+      // The copy belongs to whoever made it (REQ-OW-003).
+      owner: viewer,
+      mine: true,
       // A failed upload is not copied.
       pendingFile: null,
       failure: null,

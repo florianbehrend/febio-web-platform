@@ -68,6 +68,8 @@ def _detail(with_geometry: bool = False) -> SetupDetail:
         readiness=ReadinessReport(ready=False, findings=[]),
         created_at=NOW,
         updated_at=NOW,
+        owner_display_name="Test User",
+        may_change=True,
     )
     return detail.model_copy(update={"readiness": simulation_setup.evaluate_readiness(detail)})
 
@@ -114,14 +116,21 @@ def test_req_si_001_002_endpoints_return_what_the_service_gives(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     summary = SetupSummary(
-        setup_id=SETUP_ID, name="Seal", ready=False, part_count=0, created_at=NOW, updated_at=NOW
+        setup_id=SETUP_ID,
+        name="Seal",
+        ready=False,
+        part_count=0,
+        created_at=NOW,
+        updated_at=NOW,
+        owner_display_name="Test User",
+        may_change=True,
     )
     calls: list[tuple[object, ...]] = []
-    monkeypatch.setattr(service, "list_setups", lambda: [summary])
+    monkeypatch.setattr(service, "list_setups", lambda viewer: [summary])
     monkeypatch.setattr(
         service, "create_setup", lambda name, actor: calls.append((name, actor)) or _detail()
     )
-    monkeypatch.setattr(service, "get_setup", lambda setup_id: _detail())
+    monkeypatch.setattr(service, "get_setup", lambda setup_id, viewer: _detail())
     monkeypatch.setattr(
         service,
         "rename_setup",
@@ -337,7 +346,7 @@ def test_req_si_080_readiness_endpoint_answers(
 ) -> None:
     url = f"/api/v1/setups/{SETUP_ID}/readiness"
     report = _detail().readiness
-    monkeypatch.setattr(service, "get_setup", lambda setup_id: _detail())
+    monkeypatch.setattr(service, "get_setup", lambda setup_id, viewer: _detail())
     response = client.get(url)
     assert response.status_code == 200
     assert response.json() == report.model_dump(mode="json")

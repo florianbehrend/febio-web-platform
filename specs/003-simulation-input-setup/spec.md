@@ -342,7 +342,8 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-001**: When a user creates a setup with a name, the system shall store the setup
   and show it in the list of setups.
 - **REQ-SI-002**: The system shall let the user list, open, rename and delete setups. Renaming
-  and deleting are limited to setups the user owns (spec 006, REQ-OW-021).
+  and deleting are limited to setups the user owns, and each setup shows its owner (spec 006,
+  REQ-OW-013, REQ-OW-021).
 - **REQ-SI-003**: If a user creates or renames a setup with an empty name or a name longer
   than 100 characters, then the system shall refuse it and state the reason.
 - **REQ-SI-004**: When a user confirms the deletion of a setup, the system shall remove the

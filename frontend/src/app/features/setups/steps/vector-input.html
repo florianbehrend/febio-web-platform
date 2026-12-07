@@ -26,6 +26,7 @@
           name="axis"
           [aria-describedby]="errorId"
           [value]="fields().axis"
+          [disabled]="readOnly()"
           (selectionChange)="setValue('axis', $event.value)"
         >
           @for (axis of axes; track axis.value) {

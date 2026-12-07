@@ -12,7 +12,7 @@ import {
   viewChildren,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink, RouterLinkActive } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -29,6 +29,9 @@ import { LoadsStep } from '../steps/loads-step';
 import { MaterialsStep } from '../steps/materials-step';
 import { MeshStep } from '../steps/mesh-step';
 import { ReadinessStep } from '../steps/readiness-step';
+
+/** Navigation state key set by "Back" and "Next" (REQ-SI-103). */
+const FOCUS_HEADING = 'focusHeading';
 
 /**
  * One open setup: its name, the steps, the part list and the 3D preview
@@ -67,8 +70,13 @@ export class SetupWorkspace {
   private readonly injector = inject(Injector);
   private readonly rows = viewChildren<ElementRef<HTMLElement>>('row');
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
-  /** Set by "Back" and "Next": the heading of the step they open gets the focus. */
-  private focusHeading = false;
+  private readonly router = inject(Router);
+  /**
+   * Navigation state of "Back" and "Next": the heading of the step they open gets the focus
+   * (REQ-SI-103). Read from the navigation that completed, so a cancelled one or a click that
+   * opens a new tab leaves nothing behind (review of pull request 57).
+   */
+  protected readonly focusHeadingState = { [FOCUS_HEADING]: true };
 
   protected readonly steps = SETUP_STEPS;
   protected readonly heldStiffExplanation = HELD_STIFF_EXPLANATION;
@@ -97,22 +105,13 @@ export class SetupWorkspace {
   constructor() {
     effect(() => this.store.load(this.setupId()));
     effect(() => {
-      this.step();
-      if (this.focusHeading) {
-        this.focusHeading = false;
+      // Only a navigation started here by "Back" or "Next"; not the browser's back button,
+      // which restores the state of an earlier entry.
+      const navigation = this.router.lastSuccessfulNavigation();
+      if (navigation?.trigger === 'imperative' && navigation.extras.state?.[FOCUS_HEADING]) {
         afterNextRender(() => this.focusStepHeading(), { injector: this.injector });
       }
     });
-  }
-
-  /**
-   * "Back" or "Next" was used: once the step is shown, focus its heading (REQ-SI-103). Only
-   * for a plain click, the one `RouterLink` navigates on: a click that opens a new tab
-   * changes no step here, and the flag would wait for the next step opened some other way.
-   */
-  protected headingNext(event: MouseEvent): void {
-    this.focusHeading =
-      event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
   }
 
   private focusStepHeading(): void {

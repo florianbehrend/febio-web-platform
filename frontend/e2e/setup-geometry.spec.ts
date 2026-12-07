@@ -56,10 +56,15 @@ test.describe('US1: upload a geometry and name its parts', () => {
 
     // REQ-SI-027, REQ-SI-093: steps 2 to 6 are not offered before there is a geometry.
     const steps = page.getByRole('navigation', { name: 'Steps' });
-    await expect(steps.getByRole('link')).toHaveText([/Geometry/]);
-    for (const name of ['Materials', 'Loads', 'Interactions', 'Mesh', 'Readiness']) {
-      await expect(steps.getByText(name)).toHaveAttribute('aria-disabled', 'true');
-    }
+    // The others are announced as unavailable links (REQ-SI-095, review of pull request 57).
+    await expect(steps.getByRole('link', { disabled: false })).toHaveText([/Geometry/]);
+    await expect(steps.getByRole('link', { disabled: true })).toHaveText([
+      'Materials',
+      'Loads',
+      'Interactions',
+      'Mesh',
+      'Readiness',
+    ]);
     await expect(viewer(page)).toHaveAttribute('data-loaded', 'false');
 
     await fileInput(page).setInputFiles(STEP_FILE);

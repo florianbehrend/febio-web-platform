@@ -104,8 +104,13 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Install Chromium, Firefox and WebKit for Playwright
         run: npx playwright install --with-deps chromium firefox webkit
+      - name: Virtual display and software OpenGL for Firefox's 3D preview
+        run: sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri
       - name: Theme behaviour, deep links, axe WCAG 2.1 AA in light and dark
-        run: npm run e2e
+        # Headless Firefox has no WebGL, so Firefox runs with a window on a virtual display.
+        run: xvfb-run --auto-servernum npm run e2e
+        env:
+          PLAYWRIGHT_FIREFOX_HEADED: '1'
       - name: Upload Playwright report and traces
         if: failure()
         uses: actions/upload-artifact@v7

@@ -5,13 +5,13 @@ already received file in FastAPI's thread pool.
 """
 
 from collections.abc import Callable
-from typing import NoReturn
+from typing import Annotated, NoReturn
 from uuid import UUID
 
-from fastapi import APIRouter, Response, UploadFile
+from fastapi import APIRouter, Depends, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 
-from febio_platform import geometry, jobs
+from febio_platform import geometry, identity, jobs
 from febio_platform.core.config import get_settings
 from febio_platform.core.errors import ProblemError, problem_responses
 from febio_platform.simulation_setup.internal import service
@@ -24,6 +24,7 @@ from febio_platform.simulation_setup.internal.errors import (
     LoadConflict,
     MaterialUnknown,
     MeshSizeTooLarge,
+    NotSetupOwner,
     PartNameTaken,
     PartNotFound,
     SetupNotFound,
@@ -48,6 +49,13 @@ from febio_platform.simulation_setup.schemas import (
 
 router = APIRouter(prefix="/api/v1/setups")
 
+#: The signed-in account; its ID is the ``actor`` of every change (spec 006).
+SignedIn = Annotated[identity.CurrentAccount, Depends(identity.current_account)]
+
+NOT_OWNER_MESSAGE = (
+    "Only the owner of this setup can change it. Duplicate it to make your own copy."
+)
+
 #: Path of the upload endpoint as a pattern, for the request-body limit set up in ``app``.
 UPLOAD_PATH_PATTERN = r"^/api/v1/setups/(?P<setup_id>[^/]+)/geometry$"
 
@@ -58,6 +66,11 @@ def _setup_not_found(setup_id: UUID) -> NoReturn:
 
 def _part_not_found(setup_id: UUID, part_id: UUID) -> NoReturn:
     raise ProblemError(404, "Not Found", f"Setup {setup_id} has no part {part_id}.") from None
+
+
+def _not_owner() -> NoReturn:
+    """The answer to a change by someone who does not own the setup (REQ-OW-021, research R4)."""
+    raise ProblemError(403, "Forbidden", NOT_OWNER_MESSAGE) from None
 
 
 def _megabytes(size_bytes: int) -> str:
@@ -90,8 +103,8 @@ def list_setups() -> list[SetupSummary]:
     response_model=SetupDetail,
     responses=problem_responses(422),
 )
-def create_setup(data: SetupNameInput) -> SetupDetail:
-    return service.create_setup(data.name)
+def create_setup(data: SetupNameInput, account: SignedIn) -> SetupDetail:
+    return service.create_setup(data.name, actor=account.account_id)
 
 
 @router.get(
@@ -117,15 +130,17 @@ def read_setup(setup_id: UUID) -> SetupDetail:
     "/{setup_id}",
     operation_id="renameSetup",
     tags=["setups"],
-    summary="Rename a setup (REQ-SI-002, REQ-SI-003)",
+    summary="Rename a setup (REQ-SI-002, REQ-SI-003, REQ-OW-021)",
     response_model=SetupDetail,
-    responses=problem_responses(404, 422),
+    responses=problem_responses(403, 404, 422),
 )
-def rename_setup(setup_id: UUID, data: SetupNameInput) -> SetupDetail:
+def rename_setup(setup_id: UUID, data: SetupNameInput, account: SignedIn) -> SetupDetail:
     try:
-        return service.rename_setup(setup_id, data.name)
+        return service.rename_setup(setup_id, data.name, actor=account.account_id)
     except SetupNotFound:
         _setup_not_found(setup_id)
+    except NotSetupOwner:
+        _not_owner()
 
 
 @router.delete(
@@ -134,13 +149,15 @@ def rename_setup(setup_id: UUID, data: SetupNameInput) -> SetupDetail:
     tags=["setups"],
     summary="Delete a setup with its inputs and, if unused elsewhere, its geometry (REQ-SI-004)",
     status_code=204,
-    responses=problem_responses(404, 422),
+    responses=problem_responses(403, 404, 422),
 )
-def delete_setup(setup_id: UUID) -> Response:
+def delete_setup(setup_id: UUID, account: SignedIn) -> Response:
     try:
-        service.delete_setup(setup_id)
+        service.delete_setup(setup_id, actor=account.account_id)
     except SetupNotFound:
         _setup_not_found(setup_id)
+    except NotSetupOwner:
+        _not_owner()
     return Response(status_code=204)
 
 
@@ -165,9 +182,13 @@ def delete_setup(setup_id: UUID) -> Response:
         },
     },
 )
-def duplicate_setup(setup_id: UUID, data: SetupDuplicateInput | None = None) -> SetupDetail:
+def duplicate_setup(
+    setup_id: UUID, account: SignedIn, data: SetupDuplicateInput | None = None
+) -> SetupDetail:
     try:
-        return service.duplicate_setup(setup_id, None if data is None else data.name)
+        return service.duplicate_setup(
+            setup_id, None if data is None else data.name, actor=account.account_id
+        )
     except SetupNotFound:
         _setup_not_found(setup_id)
     except DuplicateConflict as exc:
@@ -205,14 +226,20 @@ def read_setup_readiness(setup_id: UUID) -> ReadinessReport:
     response_model=SetupDetail,
     responses={
         202: {"description": "File accepted; import queued."},
-        **problem_responses(404, 409, 413, 415, 422, 503),
+        **problem_responses(403, 404, 409, 413, 415, 422, 503),
     },
 )
-def upload_setup_geometry(setup_id: UUID, file: UploadFile, replace: bool = False) -> SetupDetail:
+def upload_setup_geometry(
+    setup_id: UUID, file: UploadFile, account: SignedIn, replace: bool = False
+) -> SetupDetail:
     try:
-        return service.start_geometry_upload(setup_id, file.filename or "", file.file, replace)
+        return service.start_geometry_upload(
+            setup_id, file.filename or "", file.file, replace, actor=account.account_id
+        )
     except SetupNotFound:
         _setup_not_found(setup_id)
+    except NotSetupOwner:
+        _not_owner()
     except UploadConflict as exc:
         raise ProblemError(409, "Conflict", str(exc)) from None
     except (geometry.UnsupportedFormat, geometry.ContentMismatch) as exc:
@@ -241,7 +268,7 @@ def upload_setup_geometry(setup_id: UUID, file: UploadFile, replace: bool = Fals
     ),
     response_model=SetupDetail,
     responses={
-        **problem_responses(404, 409, 422),
+        **problem_responses(403, 404, 409, 422),
         # After the general entries, which would replace it; the Problem schema is kept.
         409: {
             **problem_responses(409)[409],
@@ -249,11 +276,13 @@ def upload_setup_geometry(setup_id: UUID, file: UploadFile, replace: bool = Fals
         },
     },
 )
-def dismiss_geometry_import(setup_id: UUID) -> SetupDetail:
+def dismiss_geometry_import(setup_id: UUID, account: SignedIn) -> SetupDetail:
     try:
-        return service.dismiss_failed_import(setup_id)
+        return service.dismiss_failed_import(setup_id, actor=account.account_id)
     except SetupNotFound:
         _setup_not_found(setup_id)
+    except NotSetupOwner:
+        _not_owner()
     except DismissConflict as exc:
         raise ProblemError(409, "Conflict", str(exc)) from None
 
@@ -267,15 +296,17 @@ def dismiss_geometry_import(setup_id: UUID) -> SetupDetail:
         "(REQ-SI-022, REQ-SI-023, REQ-SI-071, REQ-SI-072)"
     ),
     response_model=PartView,
-    responses=problem_responses(404, 422),
+    responses=problem_responses(403, 404, 422),
 )
-def update_part(setup_id: UUID, part_id: UUID, change: PartUpdate) -> PartView:
+def update_part(setup_id: UUID, part_id: UUID, change: PartUpdate, account: SignedIn) -> PartView:
     try:
-        return service.update_part(setup_id, part_id, change)
+        return service.update_part(setup_id, part_id, change, actor=account.account_id)
     except SetupNotFound:
         _setup_not_found(setup_id)
     except PartNotFound:
         _part_not_found(setup_id, part_id)
+    except NotSetupOwner:
+        _not_owner()
     except PartNameTaken as exc:
         raise RequestValidationError(
             [{"loc": ("body", "name"), "msg": str(exc), "type": "value_error"}]
@@ -296,15 +327,21 @@ def update_part(setup_id: UUID, part_id: UUID, change: PartUpdate) -> PartView:
         "current library values (REQ-SI-049)."
     ),
     response_model=PartView,
-    responses=problem_responses(404, 422),
+    responses=problem_responses(403, 404, 422),
 )
-def assign_part_material(setup_id: UUID, part_id: UUID, data: MaterialAssignmentInput) -> PartView:
+def assign_part_material(
+    setup_id: UUID, part_id: UUID, data: MaterialAssignmentInput, account: SignedIn
+) -> PartView:
     try:
-        return service.assign_material(setup_id, part_id, data.material_id)
+        return service.assign_material(
+            setup_id, part_id, data.material_id, actor=account.account_id
+        )
     except SetupNotFound:
         _setup_not_found(setup_id)
     except PartNotFound:
         _part_not_found(setup_id, part_id)
+    except NotSetupOwner:
+        _not_owner()
     except MaterialUnknown:
         raise RequestValidationError(
             [
@@ -323,15 +360,17 @@ def assign_part_material(setup_id: UUID, part_id: UUID, data: MaterialAssignment
     tags=["parts"],
     summary="Remove the material from a part (REQ-SI-046)",
     response_model=PartView,
-    responses=problem_responses(404, 422),
+    responses=problem_responses(403, 404, 422),
 )
-def remove_part_material(setup_id: UUID, part_id: UUID) -> PartView:
+def remove_part_material(setup_id: UUID, part_id: UUID, account: SignedIn) -> PartView:
     try:
-        return service.remove_material(setup_id, part_id)
+        return service.remove_material(setup_id, part_id, actor=account.account_id)
     except SetupNotFound:
         _setup_not_found(setup_id)
     except PartNotFound:
         _part_not_found(setup_id, part_id)
+    except NotSetupOwner:
+        _not_owner()
 
 
 def _part_change(setup_id: UUID, part_id: UUID, change: Callable[[], PartView]) -> PartView:
@@ -342,6 +381,8 @@ def _part_change(setup_id: UUID, part_id: UUID, change: Callable[[], PartView]) 
         _setup_not_found(setup_id)
     except PartNotFound:
         _part_not_found(setup_id, part_id)
+    except NotSetupOwner:
+        _not_owner()
     except LoadConflict as exc:
         raise ProblemError(409, "Conflict", str(exc)) from None
 
@@ -353,10 +394,14 @@ def _part_change(setup_id: UUID, part_id: UUID, change: Callable[[], PartView]) 
     summary="Fix a part in x, y and/or z (REQ-SI-050, REQ-SI-054)",
     description="Replaces an earlier fixation of the part (REQ-SI-059).",
     response_model=PartView,
-    responses=problem_responses(404, 409, 422),
+    responses=problem_responses(403, 404, 409, 422),
 )
-def set_part_fixation(setup_id: UUID, part_id: UUID, data: Fixation) -> PartView:
-    return _part_change(setup_id, part_id, lambda: service.set_fixation(setup_id, part_id, data))
+def set_part_fixation(setup_id: UUID, part_id: UUID, data: Fixation, account: SignedIn) -> PartView:
+    return _part_change(
+        setup_id,
+        part_id,
+        lambda: service.set_fixation(setup_id, part_id, data, actor=account.account_id),
+    )
 
 
 @router.delete(
@@ -365,10 +410,14 @@ def set_part_fixation(setup_id: UUID, part_id: UUID, data: Fixation) -> PartView
     tags=["parts"],
     summary="Remove the fixation (REQ-SI-055)",
     response_model=PartView,
-    responses=problem_responses(404, 422),
+    responses=problem_responses(403, 404, 422),
 )
-def remove_part_fixation(setup_id: UUID, part_id: UUID) -> PartView:
-    return _part_change(setup_id, part_id, lambda: service.remove_fixation(setup_id, part_id))
+def remove_part_fixation(setup_id: UUID, part_id: UUID, account: SignedIn) -> PartView:
+    return _part_change(
+        setup_id,
+        part_id,
+        lambda: service.remove_fixation(setup_id, part_id, actor=account.account_id),
+    )
 
 
 @router.put(
@@ -381,10 +430,14 @@ def remove_part_fixation(setup_id: UUID, part_id: UUID) -> PartView:
         "in that direction (REQ-SI-057). Replaces an earlier movement (REQ-SI-059)."
     ),
     response_model=PartView,
-    responses=problem_responses(404, 409, 422),
+    responses=problem_responses(403, 404, 409, 422),
 )
-def set_part_movement(setup_id: UUID, part_id: UUID, data: Movement) -> PartView:
-    return _part_change(setup_id, part_id, lambda: service.set_movement(setup_id, part_id, data))
+def set_part_movement(setup_id: UUID, part_id: UUID, data: Movement, account: SignedIn) -> PartView:
+    return _part_change(
+        setup_id,
+        part_id,
+        lambda: service.set_movement(setup_id, part_id, data, actor=account.account_id),
+    )
 
 
 @router.delete(
@@ -393,10 +446,14 @@ def set_part_movement(setup_id: UUID, part_id: UUID, data: Movement) -> PartView
     tags=["parts"],
     summary="Remove the prescribed movement (REQ-SI-055)",
     response_model=PartView,
-    responses=problem_responses(404, 422),
+    responses=problem_responses(403, 404, 422),
 )
-def remove_part_movement(setup_id: UUID, part_id: UUID) -> PartView:
-    return _part_change(setup_id, part_id, lambda: service.remove_movement(setup_id, part_id))
+def remove_part_movement(setup_id: UUID, part_id: UUID, account: SignedIn) -> PartView:
+    return _part_change(
+        setup_id,
+        part_id,
+        lambda: service.remove_movement(setup_id, part_id, actor=account.account_id),
+    )
 
 
 @router.put(
@@ -406,10 +463,14 @@ def remove_part_movement(setup_id: UUID, part_id: UUID) -> PartView:
     summary="Put a force on a part in N (REQ-SI-052, REQ-SI-053)",
     description="Replaces an earlier force of the part (REQ-SI-059).",
     response_model=PartView,
-    responses=problem_responses(404, 422),
+    responses=problem_responses(403, 404, 422),
 )
-def set_part_force(setup_id: UUID, part_id: UUID, data: Force) -> PartView:
-    return _part_change(setup_id, part_id, lambda: service.set_force(setup_id, part_id, data))
+def set_part_force(setup_id: UUID, part_id: UUID, data: Force, account: SignedIn) -> PartView:
+    return _part_change(
+        setup_id,
+        part_id,
+        lambda: service.set_force(setup_id, part_id, data, actor=account.account_id),
+    )
 
 
 @router.delete(
@@ -418,10 +479,14 @@ def set_part_force(setup_id: UUID, part_id: UUID, data: Force) -> PartView:
     tags=["parts"],
     summary="Remove the force (REQ-SI-055)",
     response_model=PartView,
-    responses=problem_responses(404, 422),
+    responses=problem_responses(403, 404, 422),
 )
-def remove_part_force(setup_id: UUID, part_id: UUID) -> PartView:
-    return _part_change(setup_id, part_id, lambda: service.remove_force(setup_id, part_id))
+def remove_part_force(setup_id: UUID, part_id: UUID, account: SignedIn) -> PartView:
+    return _part_change(
+        setup_id,
+        part_id,
+        lambda: service.remove_force(setup_id, part_id, actor=account.account_id),
+    )
 
 
 def _contact_not_found(setup_id: UUID, contact_id: UUID) -> NoReturn:
@@ -439,13 +504,15 @@ def _contact_not_found(setup_id: UUID, contact_id: UUID) -> NoReturn:
     ),
     status_code=201,
     response_model=ContactView,
-    responses=problem_responses(404, 409, 422),
+    responses=problem_responses(403, 404, 409, 422),
 )
-def create_contact(setup_id: UUID, data: ContactInput) -> ContactView:
+def create_contact(setup_id: UUID, data: ContactInput, account: SignedIn) -> ContactView:
     try:
-        return service.create_contact(setup_id, data)
+        return service.create_contact(setup_id, data, actor=account.account_id)
     except SetupNotFound:
         _setup_not_found(setup_id)
+    except NotSetupOwner:
+        _not_owner()
     except ContactExists as exc:
         raise ProblemError(409, "Conflict", str(exc)) from None
     except ContactPartUnknown as exc:
@@ -467,15 +534,21 @@ def create_contact(setup_id: UUID, data: ContactInput) -> ContactView:
     tags=["contacts"],
     summary="Change the coefficient of friction (REQ-SI-063)",
     response_model=ContactView,
-    responses=problem_responses(404, 422),
+    responses=problem_responses(403, 404, 422),
 )
-def update_contact(setup_id: UUID, contact_id: UUID, data: ContactUpdate) -> ContactView:
+def update_contact(
+    setup_id: UUID, contact_id: UUID, data: ContactUpdate, account: SignedIn
+) -> ContactView:
     try:
-        return service.update_contact(setup_id, contact_id, data.friction_coefficient)
+        return service.update_contact(
+            setup_id, contact_id, data.friction_coefficient, actor=account.account_id
+        )
     except SetupNotFound:
         _setup_not_found(setup_id)
     except ContactNotFound:
         _contact_not_found(setup_id, contact_id)
+    except NotSetupOwner:
+        _not_owner()
 
 
 @router.delete(
@@ -484,13 +557,15 @@ def update_contact(setup_id: UUID, contact_id: UUID, data: ContactUpdate) -> Con
     tags=["contacts"],
     summary="Remove a contact (REQ-SI-063)",
     status_code=204,
-    responses=problem_responses(404, 422),
+    responses=problem_responses(403, 404, 422),
 )
-def delete_contact(setup_id: UUID, contact_id: UUID) -> Response:
+def delete_contact(setup_id: UUID, contact_id: UUID, account: SignedIn) -> Response:
     try:
-        service.delete_contact(setup_id, contact_id)
+        service.delete_contact(setup_id, contact_id, actor=account.account_id)
     except SetupNotFound:
         _setup_not_found(setup_id)
     except ContactNotFound:
         _contact_not_found(setup_id, contact_id)
+    except NotSetupOwner:
+        _not_owner()
     return Response(status_code=204)

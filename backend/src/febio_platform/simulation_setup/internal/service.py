@@ -277,39 +277,37 @@ def list_setups() -> list[SetupSummary]:
     return summaries
 
 
-def create_setup(name: str) -> SetupDetail:
+def create_setup(name: str, *, actor: uuid.UUID) -> SetupDetail:
+    """A new empty setup that belongs to ``actor`` (REQ-SI-001, REQ-OW-002)."""
     with session_scope() as s:
-        setup = repo.create_setup(s, name)
-    log.info("setup_changed", setup_id=str(setup.id), change="created")
+        setup = repo.create_setup(s, name, owner_id=actor)
+    log.info("setup_changed", setup_id=str(setup.id), change="created", account_id=str(actor))
     return _detail(setup, _Inputs())
 
 
-def rename_setup(setup_id: uuid.UUID, name: str) -> SetupDetail:
+def rename_setup(setup_id: uuid.UUID, name: str, *, actor: uuid.UUID) -> SetupDetail:
+    """Raises ``SetupNotFound``, ``NotSetupOwner`` (REQ-OW-021)."""
     with session_scope() as s:
-        setup = repo.lock_setup(s, setup_id)
-        if setup is None:
-            raise SetupNotFound(str(setup_id))
+        setup = repo.lock_setup_for_change(s, setup_id, actor)
         setup.name = name
         repo.touch(setup)
-    log.info("setup_changed", setup_id=str(setup_id), change="renamed")
+    log.info("setup_changed", setup_id=str(setup_id), change="renamed", account_id=str(actor))
     return get_setup(setup_id)
 
 
-def delete_setup(setup_id: uuid.UUID) -> None:
+def delete_setup(setup_id: uuid.UUID, *, actor: uuid.UUID) -> None:
     """Delete the setup with its inputs and, if unused elsewhere, its geometries.
 
     Answers at once even while an import is running: the worker later finds no row and
-    discards its work (REQ-SI-004, REQ-SI-009).
+    discards its work (REQ-SI-004, REQ-SI-009). Raises ``SetupNotFound``, ``NotSetupOwner``.
     """
     with session_scope() as s:
-        setup = repo.lock_setup(s, setup_id)
-        if setup is None:
-            raise SetupNotFound(str(setup_id))
+        setup = repo.lock_setup_for_change(s, setup_id, actor)
         geometry_ids = (setup.geometry_id, setup.pending_geometry_id)
         s.delete(setup)
     for geometry_id in geometry_ids:
         delete_geometry_if_unused(geometry_id)
-    log.info("setup_changed", setup_id=str(setup_id), change="deleted")
+    log.info("setup_changed", setup_id=str(setup_id), change="deleted", account_id=str(actor))
 
 
 DUPLICATE_WHILE_PROCESSING_MESSAGE = (
@@ -318,7 +316,7 @@ DUPLICATE_WHILE_PROCESSING_MESSAGE = (
 )
 
 
-def duplicate_setup(setup_id: uuid.UUID, name: str | None) -> SetupDetail:
+def duplicate_setup(setup_id: uuid.UUID, name: str | None, *, actor: uuid.UUID) -> SetupDetail:
     """Create an independent copy of the setup with all its inputs (REQ-SI-006, REQ-SI-007).
 
     The copy uses the same geometry; the file is not stored twice. An upload that has not
@@ -330,6 +328,9 @@ def duplicate_setup(setup_id: uuid.UUID, name: str | None) -> SetupDetail:
     The source row is locked first, so a deletion of the source at the same moment runs
     before or after. The copy's reference to the geometry is a foreign key: a deletion of
     the source afterwards cannot remove the geometry (REQ-SI-096).
+
+    Every signed-in user may duplicate any setup; the copy belongs to ``actor``
+    (REQ-OW-003, REQ-OW-011).
     """
     # Read before the setup is locked (see ``_pending_state``).
     seen = _pending_state(setup_id)
@@ -341,7 +342,9 @@ def duplicate_setup(setup_id: uuid.UUID, name: str | None) -> SetupDetail:
             # Processing, or an upload started or ended since the state was read.
             raise DuplicateConflict(DUPLICATE_WHILE_PROCESSING_MESSAGE)
         inputs = _read_inputs(s, setup_id)
-        copy = repo.create_setup(s, name or copy_name(source.name, repo.setup_names(s)))
+        copy = repo.create_setup(
+            s, name or copy_name(source.name, repo.setup_names(s)), owner_id=actor
+        )
         copy.geometry_id = source.geometry_id
         new_id = {part.id: uuid.uuid4() for part in inputs.parts}
         s.add_all(
@@ -390,7 +393,11 @@ def duplicate_setup(setup_id: uuid.UUID, name: str | None) -> SetupDetail:
             )
         copy_id = copy.id
     log.info(
-        "setup_changed", setup_id=str(copy_id), change="duplicated", source_setup_id=str(setup_id)
+        "setup_changed",
+        setup_id=str(copy_id),
+        change="duplicated",
+        source_setup_id=str(setup_id),
+        account_id=str(actor),
     )
     return get_setup(copy_id)
 
@@ -404,12 +411,14 @@ def _largest_dimensions(setup_id: uuid.UUID) -> dict[uuid.UUID, float]:
     return {} if current is None else {body.id: max(body.extents) for body in current.bodies}
 
 
-def update_part(setup_id: uuid.UUID, part_id: uuid.UUID, change: PartUpdate) -> PartView:
+def update_part(
+    setup_id: uuid.UUID, part_id: uuid.UUID, change: PartUpdate, *, actor: uuid.UUID
+) -> PartView:
     """Rename a part and/or set its maximum mesh size; nothing is stored if one is refused.
 
     Names are unique within a setup, ignoring letter case (REQ-SI-023). The mesh size may be
     at most the part's largest dimension (REQ-SI-072). Raises ``SetupNotFound``,
-    ``PartNotFound``, ``PartNameTaken``, ``MeshSizeTooLarge``.
+    ``PartNotFound``, ``NotSetupOwner``, ``PartNameTaken``, ``MeshSizeTooLarge``.
     """
     # Read before the setup is locked, as in ``assign_material``. If the geometry is replaced
     # in between, the part no longer exists and the request ends with ``PartNotFound``.
@@ -422,6 +431,7 @@ def update_part(setup_id: uuid.UUID, part_id: uuid.UUID, change: PartUpdate) -> 
         part = repo.get_part(s, setup_id, part_id)
         if part is None:
             raise PartNotFound(str(part_id))
+        repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
         if change.name is not None:
             if repo.part_name_taken(s, setup_id, change.name, except_part_id=part_id):
                 raise PartNameTaken("Another part of this setup already has this name.")
@@ -440,7 +450,13 @@ def update_part(setup_id: uuid.UUID, part_id: uuid.UUID, change: PartUpdate) -> 
             changes.append("mesh_size_set")
         repo.touch(setup)
     for name in changes:
-        log.info("setup_changed", setup_id=str(setup_id), change=name, part_id=str(part_id))
+        log.info(
+            "setup_changed",
+            setup_id=str(setup_id),
+            change=name,
+            part_id=str(part_id),
+            account_id=str(actor),
+        )
     return _part_view(setup_id, part_id)
 
 
@@ -451,12 +467,16 @@ def _part_view(setup_id: uuid.UUID, part_id: uuid.UUID) -> PartView:
     raise PartNotFound(str(part_id))
 
 
-def assign_material(setup_id: uuid.UUID, part_id: uuid.UUID, material_id: uuid.UUID) -> PartView:
+def assign_material(
+    setup_id: uuid.UUID, part_id: uuid.UUID, material_id: uuid.UUID, *, actor: uuid.UUID
+) -> PartView:
     """Copy the library material's current values into the part (REQ-SI-045, REQ-SI-048).
 
     The part keeps its copy when the library material is changed or deleted later
     (REQ-SI-038). Assigning the material the part already came from updates the copy
-    (REQ-SI-049). Raises ``SetupNotFound``, ``PartNotFound``, ``MaterialUnknown``.
+    (REQ-SI-049). Raises ``SetupNotFound``, ``PartNotFound``, ``NotSetupOwner``,
+    ``MaterialUnknown``. Any material of the library may be assigned, whoever owns it
+    (REQ-OW-012).
     """
     # Read before the setup is locked: the library uses its own session, and a request must
     # not hold the lock and one connection while it waits for a second connection.
@@ -471,6 +491,7 @@ def assign_material(setup_id: uuid.UUID, part_id: uuid.UUID, material_id: uuid.U
         part = repo.get_part(s, setup_id, part_id)
         if part is None:
             raise PartNotFound(str(part_id))
+        repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
         if material is None:  # reported after an unknown setup or part
             raise MaterialUnknown(str(material_id))
         part.material_snapshot = {
@@ -484,15 +505,19 @@ def assign_material(setup_id: uuid.UUID, part_id: uuid.UUID, material_id: uuid.U
         part.material_source_version = material.version
         repo.touch(setup)
     log.info(
-        "setup_changed", setup_id=str(setup_id), change="material_assigned", part_id=str(part_id)
+        "setup_changed",
+        setup_id=str(setup_id),
+        change="material_assigned",
+        part_id=str(part_id),
+        account_id=str(actor),
     )
     return _part_view(setup_id, part_id)
 
 
-def remove_material(setup_id: uuid.UUID, part_id: uuid.UUID) -> PartView:
+def remove_material(setup_id: uuid.UUID, part_id: uuid.UUID, *, actor: uuid.UUID) -> PartView:
     """Leave the part without a material (REQ-SI-046).
 
-    Raises ``SetupNotFound``, ``PartNotFound``.
+    Raises ``SetupNotFound``, ``PartNotFound``, ``NotSetupOwner``.
     """
     with session_scope() as s:
         setup = repo.lock_setup(s, setup_id)
@@ -501,12 +526,17 @@ def remove_material(setup_id: uuid.UUID, part_id: uuid.UUID) -> PartView:
         part = repo.get_part(s, setup_id, part_id)
         if part is None:
             raise PartNotFound(str(part_id))
+        repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
         part.material_snapshot = None
         part.material_source_id = None
         part.material_source_version = None
         repo.touch(setup)
     log.info(
-        "setup_changed", setup_id=str(setup_id), change="material_removed", part_id=str(part_id)
+        "setup_changed",
+        setup_id=str(setup_id),
+        change="material_removed",
+        part_id=str(part_id),
+        account_id=str(actor),
     )
     return _part_view(setup_id, part_id)
 
@@ -516,11 +546,13 @@ def _change_part(
     part_id: uuid.UUID,
     change: str,
     apply: Callable[[Session, SetupPart], None],
+    actor: uuid.UUID,
 ) -> PartView:
     """Lock the setup, apply a change to one of its parts, log it, return the part.
 
     The lock comes first and ``apply`` reads what it checks afterwards, so two changes of
-    one setup run one after the other (REQ-SI-096). Raises ``SetupNotFound``, ``PartNotFound``.
+    one setup run one after the other (REQ-SI-096). Raises ``SetupNotFound``, ``PartNotFound``,
+    then ``NotSetupOwner`` (REQ-OW-023, REQ-OW-024).
     """
     with session_scope() as s:
         setup = repo.lock_setup(s, setup_id)
@@ -529,13 +561,22 @@ def _change_part(
         part = repo.get_part(s, setup_id, part_id)
         if part is None:
             raise PartNotFound(str(part_id))
+        repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
         apply(s, part)
         repo.touch(setup)
-    log.info("setup_changed", setup_id=str(setup_id), change=change, part_id=str(part_id))
+    log.info(
+        "setup_changed",
+        setup_id=str(setup_id),
+        change=change,
+        part_id=str(part_id),
+        account_id=str(actor),
+    )
     return _part_view(setup_id, part_id)
 
 
-def set_fixation(setup_id: uuid.UUID, part_id: uuid.UUID, data: Fixation) -> PartView:
+def set_fixation(
+    setup_id: uuid.UUID, part_id: uuid.UUID, data: Fixation, *, actor: uuid.UUID
+) -> PartView:
     """Fix the part in the given directions; replaces an earlier fixation (REQ-SI-050).
 
     Raises ``LoadConflict`` if the part has a prescribed movement in one of them (REQ-SI-054).
@@ -552,10 +593,12 @@ def set_fixation(setup_id: uuid.UUID, part_id: uuid.UUID, data: Fixation) -> Par
             s.add(row)
         row.fix_x, row.fix_y, row.fix_z = data.x, data.y, data.z
 
-    return _change_part(setup_id, part_id, "fixation_set", apply)
+    return _change_part(setup_id, part_id, "fixation_set", apply, actor)
 
 
-def set_movement(setup_id: uuid.UUID, part_id: uuid.UUID, data: Movement) -> PartView:
+def set_movement(
+    setup_id: uuid.UUID, part_id: uuid.UUID, data: Movement, *, actor: uuid.UUID
+) -> PartView:
     """Prescribe the movement of the whole part; replaces an earlier one (REQ-SI-051).
 
     Raises ``LoadConflict`` if the part is fixed in a direction it would move in (REQ-SI-054).
@@ -572,10 +615,12 @@ def set_movement(setup_id: uuid.UUID, part_id: uuid.UUID, data: Movement) -> Par
             s.add(row)
         row.dx_mm, row.dy_mm, row.dz_mm = data.dx_mm, data.dy_mm, data.dz_mm
 
-    return _change_part(setup_id, part_id, "movement_set", apply)
+    return _change_part(setup_id, part_id, "movement_set", apply, actor)
 
 
-def set_force(setup_id: uuid.UUID, part_id: uuid.UUID, data: Force) -> PartView:
+def set_force(
+    setup_id: uuid.UUID, part_id: uuid.UUID, data: Force, *, actor: uuid.UUID
+) -> PartView:
     """Put a force on the part; replaces an earlier one (REQ-SI-052). Never a conflict."""
 
     def apply(s: Session, part: SetupPart) -> None:
@@ -585,7 +630,7 @@ def set_force(setup_id: uuid.UUID, part_id: uuid.UUID, data: Force) -> PartView:
             s.add(row)
         row.fx_n, row.fy_n, row.fz_n = data.fx_n, data.fy_n, data.fz_n
 
-    return _change_part(setup_id, part_id, "force_set", apply)
+    return _change_part(setup_id, part_id, "force_set", apply, actor)
 
 
 def _remove_load(
@@ -593,41 +638,49 @@ def _remove_load(
     part_id: uuid.UUID,
     model: type[orm.Fixation | orm.PrescribedMovement | orm.Force],
     change: str,
+    actor: uuid.UUID,
 ) -> PartView:
     """Remove a load; a part without one stays as it is (REQ-SI-055)."""
     return _change_part(
-        setup_id, part_id, change, lambda s, part: repo.delete_load(s, model, part.id)
+        setup_id, part_id, change, lambda s, part: repo.delete_load(s, model, part.id), actor
     )
 
 
-def remove_fixation(setup_id: uuid.UUID, part_id: uuid.UUID) -> PartView:
-    return _remove_load(setup_id, part_id, orm.Fixation, "fixation_removed")
+def remove_fixation(setup_id: uuid.UUID, part_id: uuid.UUID, *, actor: uuid.UUID) -> PartView:
+    return _remove_load(setup_id, part_id, orm.Fixation, "fixation_removed", actor)
 
 
-def remove_movement(setup_id: uuid.UUID, part_id: uuid.UUID) -> PartView:
-    return _remove_load(setup_id, part_id, orm.PrescribedMovement, "movement_removed")
+def remove_movement(setup_id: uuid.UUID, part_id: uuid.UUID, *, actor: uuid.UUID) -> PartView:
+    return _remove_load(setup_id, part_id, orm.PrescribedMovement, "movement_removed", actor)
 
 
-def remove_force(setup_id: uuid.UUID, part_id: uuid.UUID) -> PartView:
-    return _remove_load(setup_id, part_id, orm.Force, "force_removed")
+def remove_force(setup_id: uuid.UUID, part_id: uuid.UUID, *, actor: uuid.UUID) -> PartView:
+    return _remove_load(setup_id, part_id, orm.Force, "force_removed", actor)
 
 
 CONTACT_EXISTS_MESSAGE = "These two parts already have a contact. Change its friction instead."
 
 
-def _contact_logged(setup_id: uuid.UUID, contact_id: uuid.UUID, change: str) -> None:
-    log.info("setup_changed", setup_id=str(setup_id), change=change, contact_id=str(contact_id))
+def _contact_logged(
+    setup_id: uuid.UUID, contact_id: uuid.UUID, change: str, actor: uuid.UUID
+) -> None:
+    log.info(
+        "setup_changed",
+        setup_id=str(setup_id),
+        change=change,
+        contact_id=str(contact_id),
+        account_id=str(actor),
+    )
 
 
-def create_contact(setup_id: uuid.UUID, data: ContactInput) -> ContactView:
+def create_contact(setup_id: uuid.UUID, data: ContactInput, *, actor: uuid.UUID) -> ContactView:
     """Define a contact between two different parts of the setup (REQ-SI-060, REQ-SI-061).
 
-    Raises ``SetupNotFound``, ``ContactPartUnknown`` and ``ContactExists``.
+    Raises ``SetupNotFound``, ``NotSetupOwner``, ``ContactPartUnknown`` and ``ContactExists``.
+    The parts are input, not the item, so a wrong part is a 422 after the owner check.
     """
     with session_scope() as s:
-        setup = repo.lock_setup(s, setup_id)
-        if setup is None:
-            raise SetupNotFound(str(setup_id))
+        setup = repo.lock_setup_for_change(s, setup_id, actor)
         unknown = [
             name
             for name, part_id in (("part_a_id", data.part_a_id), ("part_b_id", data.part_b_id))
@@ -655,16 +708,16 @@ def create_contact(setup_id: uuid.UUID, data: ContactInput) -> ContactView:
             raise
         repo.touch(setup)
         view = _contact_view(row)
-    _contact_logged(setup_id, view.contact_id, "contact_created")
+    _contact_logged(setup_id, view.contact_id, "contact_created", actor)
     return view
 
 
 def update_contact(
-    setup_id: uuid.UUID, contact_id: uuid.UUID, friction_coefficient: float
+    setup_id: uuid.UUID, contact_id: uuid.UUID, friction_coefficient: float, *, actor: uuid.UUID
 ) -> ContactView:
     """Change the coefficient of friction (REQ-SI-063).
 
-    Raises ``SetupNotFound``, ``ContactNotFound``.
+    Raises ``SetupNotFound``, ``ContactNotFound``, ``NotSetupOwner``.
     """
     with session_scope() as s:
         setup = repo.lock_setup(s, setup_id)
@@ -673,15 +726,19 @@ def update_contact(
         row = repo.get_contact(s, setup_id, contact_id)
         if row is None:
             raise ContactNotFound(str(contact_id))
+        repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
         row.friction_coefficient = friction_coefficient
         repo.touch(setup)
         view = _contact_view(row)
-    _contact_logged(setup_id, contact_id, "contact_updated")
+    _contact_logged(setup_id, contact_id, "contact_updated", actor)
     return view
 
 
-def delete_contact(setup_id: uuid.UUID, contact_id: uuid.UUID) -> None:
-    """Remove a contact (REQ-SI-063). Raises ``SetupNotFound``, ``ContactNotFound``."""
+def delete_contact(setup_id: uuid.UUID, contact_id: uuid.UUID, *, actor: uuid.UUID) -> None:
+    """Remove a contact (REQ-SI-063).
+
+    Raises ``SetupNotFound``, ``ContactNotFound``, ``NotSetupOwner``.
+    """
     with session_scope() as s:
         setup = repo.lock_setup(s, setup_id)
         if setup is None:
@@ -689,9 +746,10 @@ def delete_contact(setup_id: uuid.UUID, contact_id: uuid.UUID) -> None:
         row = repo.get_contact(s, setup_id, contact_id)
         if row is None:
             raise ContactNotFound(str(contact_id))
+        repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
         s.delete(row)
         repo.touch(setup)
-    _contact_logged(setup_id, contact_id, "contact_deleted")
+    _contact_logged(setup_id, contact_id, "contact_deleted", actor)
 
 
 @dataclass(frozen=True)
@@ -724,11 +782,12 @@ DISMISS_WHILE_PROCESSING_MESSAGE = (
 )
 
 
-def dismiss_failed_import(setup_id: uuid.UUID) -> SetupDetail:
+def dismiss_failed_import(setup_id: uuid.UUID, *, actor: uuid.UUID) -> SetupDetail:
     """Remove a failed upload from the setup (REQ-SI-105, REQ-SI-106).
 
     The setup's geometry, parts and inputs stay. Without a pending upload nothing changes.
-    Raises ``SetupNotFound``, and ``DismissConflict`` while the upload is being processed.
+    Raises ``SetupNotFound``, ``NotSetupOwner``, and ``DismissConflict`` while the upload is
+    being processed.
 
     As for an upload, the import state is read before the setup is locked (see
     ``_pending_state``); under the lock a changed ``pending_geometry_id`` means that an
@@ -737,9 +796,7 @@ def dismiss_failed_import(setup_id: uuid.UUID) -> SetupDetail:
     """
     seen = _pending_state(setup_id)
     with session_scope() as s:
-        setup = repo.lock_setup(s, setup_id)
-        if setup is None:
-            raise SetupNotFound(str(setup_id))
+        setup = repo.lock_setup_for_change(s, setup_id, actor)
         dismissed = setup.pending_geometry_id
         if dismissed is None:
             pass  # nothing to dismiss, also when an import ended in between
@@ -750,28 +807,34 @@ def dismiss_failed_import(setup_id: uuid.UUID) -> SetupDetail:
             repo.touch(setup)
     if dismissed is not None:
         delete_geometry_if_unused(dismissed)
-        log.info("setup_changed", setup_id=str(setup_id), change="failed_upload_dismissed")
+        log.info(
+            "setup_changed",
+            setup_id=str(setup_id),
+            change="failed_upload_dismissed",
+            account_id=str(actor),
+        )
     return get_setup(setup_id)
 
 
 def start_geometry_upload(
-    setup_id: uuid.UUID, filename: str, stream: BinaryIO, replace: bool
+    setup_id: uuid.UUID, filename: str, stream: BinaryIO, replace: bool, *, actor: uuid.UUID
 ) -> SetupDetail:
     """Store an uploaded file for the setup and queue its import (REQ-SI-014, REQ-SI-018).
 
     The previous geometry and the inputs that refer to it stay until the new one is ready.
-    Raises ``SetupNotFound``, ``UploadConflict``, the geometry module's upload errors, and
-    ``jobs.QueueUnavailable`` (then nothing was stored).
+    Raises ``SetupNotFound``, ``NotSetupOwner`` (before anything is stored), ``UploadConflict``,
+    the geometry module's upload errors, and ``jobs.QueueUnavailable`` (then nothing was
+    stored).
     """
     structlog.contextvars.bind_contextvars(setup_id=str(setup_id))
     try:
-        return _start_geometry_upload(setup_id, filename, stream, replace)
+        return _start_geometry_upload(setup_id, filename, stream, replace, actor)
     finally:
         structlog.contextvars.unbind_contextvars("setup_id")
 
 
 def _start_geometry_upload(
-    setup_id: uuid.UUID, filename: str, stream: BinaryIO, replace: bool
+    setup_id: uuid.UUID, filename: str, stream: BinaryIO, replace: bool, actor: uuid.UUID
 ) -> SetupDetail:
     from febio_platform.simulation_setup.internal.import_job import GeometryImportParams
 
@@ -780,9 +843,8 @@ def _start_geometry_upload(
     seen = _pending_state(setup_id)
     try:
         with session_scope() as s:
-            setup = repo.lock_setup(s, setup_id)
-            if setup is None:
-                raise SetupNotFound(str(setup_id))
+            # The owner is checked before the file is stored (REQ-OW-021).
+            setup = repo.lock_setup_for_change(s, setup_id, actor)
             previous_pending = setup.pending_geometry_id
             if seen.processing or previous_pending != seen.geometry_id:
                 # Processing, or another upload started or ended since the state was read.
@@ -810,14 +872,17 @@ def _start_geometry_upload(
         )
     except jobs.QueueUnavailable:
         with session_scope() as s:
-            setup = repo.lock_setup(s, setup_id)
-            if setup is not None and setup.pending_geometry_id == new_id:
-                setup.pending_geometry_id = previous_pending
+            # Undoes this request's own change, so the owner is not checked again.
+            locked = repo.lock_setup(s, setup_id)
+            if locked is not None and locked.pending_geometry_id == new_id:
+                locked.pending_geometry_id = previous_pending
         delete_geometry_if_unused(new_id)
         raise
     geometry.attach_job(new_id, job.job_id)
     # The earlier upload had failed; its files are no longer needed. A job of it that still
     # runs later finds that it is no longer pending and discards its work.
     delete_geometry_if_unused(previous_pending)
-    log.info("setup_changed", setup_id=str(setup_id), change="geometry_uploaded")
+    log.info(
+        "setup_changed", setup_id=str(setup_id), change="geometry_uploaded", account_id=str(actor)
+    )
     return get_setup(setup_id)

@@ -91,18 +91,7 @@ def _transfer(args: argparse.Namespace, fields: dict[str, Any]) -> str:
     if args.only == "materials":
         raise Refused("materials_pending", MATERIALS_LATER)
 
-    try:
-        target = identity.find_account(args.to)
-    except identity.AccountNotFound:
-        message = f"No account with this sign-in name: {args.to}."
-        raise Refused("target_not_found", message) from None
-    fields["target_account_id"] = str(target.account_id)
-    if not target.is_active:
-        raise Refused(
-            "target_inactive",
-            f"The account {args.to} is deactivated. Reactivate it or choose another account.",
-        )
-
+    # The source first, so that every later refusal logs it (REQ-OW-052).
     source: OwnerSource
     if args.from_account is not None:
         try:
@@ -118,6 +107,18 @@ def _transfer(args: argparse.Namespace, fields: dict[str, Any]) -> str:
         source = SingleItem(args.item)
     else:
         source = Unowned()
+
+    try:
+        target = identity.find_account(args.to)
+    except identity.AccountNotFound:
+        message = f"No account with this sign-in name: {args.to}."
+        raise Refused("target_not_found", message) from None
+    fields["target_account_id"] = str(target.account_id)
+    if not target.is_active:
+        raise Refused(
+            "target_inactive",
+            f"The account {args.to} is deactivated. Reactivate it or choose another account.",
+        )
 
     with session_scope() as session:
         setups = simulation_setup.transfer_setups(
@@ -150,7 +151,9 @@ def main(argv: Sequence[str] | None = None, stdin: TextIO | None = None) -> int:
     configure_logging(load_settings_or_exit(), "cli", stream=sys.stderr)
 
     fields: dict[str, Any] = {"only": args.only or "all", "materials": 0, "setups": 0}
-    if args.item is not None:
+    if args.from_account is not None:
+        fields["source"] = "account:unknown"  # until the account is found; never its name
+    elif args.item is not None:
         fields["source"] = f"item:{args.item}"
     elif args.unowned:
         fields["source"] = "unowned"

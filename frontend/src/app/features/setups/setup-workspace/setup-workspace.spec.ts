@@ -362,9 +362,7 @@ describe('SetupWorkspace', () => {
      */
     function usable(): string[] {
       const step = el.querySelector('.panel > :first-child') as HTMLElement;
-      return [
-        ...step.querySelectorAll<HTMLElement>('input, select, textarea, button, mat-select'),
-      ]
+      return [...step.querySelectorAll<HTMLElement>('input, select, textarea, button, mat-select')]
         .filter(
           // A control in a disabled fieldset matches :disabled without its own attribute.
           (control) =>

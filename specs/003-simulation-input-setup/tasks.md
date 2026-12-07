@@ -300,6 +300,18 @@ while the previous geometry is still in use, and the designer can dismiss it
 
 ---
 
+## Phase 10: Moving through a setup (issue #54)
+
+**Purpose**: Go through the six steps and back to the list of setups without the step bar
+and without the app header (REQ-SI-097 to REQ-SI-103). Frontend only; no API change.
+
+- [x] T098 Spec first: REQ-SI-097 to REQ-SI-103 in `spec.md` and the step footer, the breadcrumb and the main action of the Readiness step in `contracts/ui-screens.md`.
+- [x] T099 [P] Component tests first, in `frontend/src/app/features/setups/setup-workspace/setup-workspace.spec.ts` (REQ-SI-097, REQ-SI-099, REQ-SI-100, REQ-SI-103) and `frontend/src/app/features/setups/steps/readiness-step.spec.ts` (REQ-SI-101, REQ-SI-102).
+- [x] T100 [P] Playwright tests first, in `frontend/e2e/setup-navigation.spec.ts`: forward through all six steps and back to the list, back by keyboard, the footer in view on a long step (REQ-SI-098), no geometry, the first thing to fix. Extend the focus-order test in `frontend/e2e/a11y-contrast.spec.ts` (REQ-SI-095).
+- [x] T101 Implement the breadcrumb, the step footer and the focus move in `frontend/src/app/features/setups/setup-workspace/` and the main action in `frontend/src/app/features/setups/steps/readiness-step.*`.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase dependencies

@@ -101,6 +101,52 @@ h2 {
   gap: var(--app-space-5);
 }
 
+.crumb {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--app-space-1);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-title-medium);
+
+  a {
+    color: var(--mat-sys-primary);
+  }
+}
+
+// Stays at the lower edge of the window while the panel is longer than it (REQ-SI-098).
+.step-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2) var(--app-space-3);
+  padding: var(--app-space-3) 0;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  background-color: var(--mat-sys-surface);
+
+  .spacer {
+    flex: 1;
+  }
+
+  // A ring that can be seen with the keyboard, as on the step links (REQ-SI-095).
+  a:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+
+  .unavailable {
+    padding: var(--app-space-2) var(--app-space-4);
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: var(--mat-sys-corner-full);
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-label-large);
+    cursor: not-allowed;
+  }
+}
+
 .preview {
   position: sticky;
   top: calc(var(--app-layout-header-height) + var(--app-space-4));

@@ -235,7 +235,10 @@ referenced by commits, tests and pull requests (Principle I).
 - **REQ-RL-022**: While the staging instance is not set up (spec 005, quickstart S8 and S9), the
   release run shall skip the deployment, say so in the run, and still succeed.
 - **REQ-RL-023**: A release deployment and a staging deployment shall never run at the same time
-  (REQ-DP-034).
+  (REQ-DP-034). Waiting for each other shall never prevent a commit's images from being built.
+- **REQ-RL-024**: If `main` has moved past the tagged commit when the release run reaches the
+  deployment, then the release run shall skip the deployment, say so in the run, and still
+  succeed, so that staging never goes back to an older version.
 
 **Keeping images**
 

@@ -54,6 +54,10 @@ test.describe("US2: another user's setup is read-only", () => {
       page.locator('app-loads-step input:enabled:not([aria-disabled="true"])'),
     ).toHaveCount(0);
     await expect(page.locator('app-loads-step select:enabled')).toHaveCount(0);
+    // mat-select is not a native control: the disabled fieldset does not reach it.
+    await expect(page.locator('app-loads-step mat-select:not([aria-disabled="true"])')).toHaveCount(
+      0,
+    );
     await expect(page.getByRole('button', { name: /^Remove/ })).toHaveCount(0);
     // Part selection still works.
     const option = page.getByRole('listbox', { name: 'Parts' }).getByRole('option').nth(2);
@@ -61,7 +65,7 @@ test.describe("US2: another user's setup is read-only", () => {
     await expect(option).toHaveAttribute('aria-selected', 'true');
     expect(await violations(page)).toEqual([]);
 
-    await page.getByRole('link', { name: 'Interactions' }).click();
+    await page.getByRole('link', { name: 'Interactions', exact: true }).click();
     await expect(page.getByLabel(/^Friction between/).first()).toBeDisabled();
     await expect(page.getByRole('button', { name: /Add contact|Delete contact/ })).toHaveCount(0);
     expect(await violations(page)).toEqual([]);

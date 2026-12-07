@@ -356,10 +356,15 @@ describe('SetupWorkspace', () => {
       return el.querySelector<HTMLElement>('[data-read-only]');
     }
 
-    /** Form controls and buttons of the open step that are still usable. */
+    /**
+     * Form controls and buttons of the open step that are still usable. `mat-select` is not a
+     * native control, so a disabled fieldset does not disable it: it must say so itself.
+     */
     function usable(): string[] {
       const step = el.querySelector('.panel > :first-child') as HTMLElement;
-      return [...step.querySelectorAll<HTMLElement>('input, select, textarea, button')]
+      return [
+        ...step.querySelectorAll<HTMLElement>('input, select, textarea, button, mat-select'),
+      ]
         .filter(
           // A control in a disabled fieldset matches :disabled without its own attribute.
           (control) =>

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-04
 
-**Status**: Draft
+**Status**: Approved (plan approved 2026-12-07)
 
 **Input**: User description: "Ownership over resources. Now that sign-in exists (spec 004), decide and implement who may see, change and delete user-created materials (issue #27, REQ-SI-036) and setups (issue #41). Both follow the same rule. Everything must remain secure."
 

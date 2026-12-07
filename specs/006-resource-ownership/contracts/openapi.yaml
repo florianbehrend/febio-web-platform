@@ -1,0 +1,108 @@
+openapi: 3.1.0
+info:
+  title: FEBio Web Platform API — changes for spec 006 (resource ownership)
+  version: 0.6.0
+  description: |
+    Design contract for the changes this feature makes to the API of spec 003. It lists only
+    what changes; everything else is as in specs/003-simulation-input-setup/contracts/openapi.yaml.
+
+    1. `SetupSummary`, `SetupDetail` and `MaterialView` gain `owner_display_name` and
+       `may_change` (REQ-OW-013, REQ-OW-014). No account ID or sign-in name is returned
+       (REQ-OW-050).
+    2. Every operation in `x-owner-only-operations` answers `403` with Problem Details when the
+       signed-in account does not own the item (REQ-OW-020 to REQ-OW-022). It answers `404`
+       first when the item does not exist (REQ-OW-023).
+    3. The operations in `x-open-to-every-user` stay open to every signed-in user; the new item
+       belongs to the caller (REQ-OW-003, REQ-OW-011, REQ-OW-061).
+    4. No operation accepts an owner in its body: unknown fields answer `422` (REQ-OW-004).
+    5. No new operation and no new query parameter: list operations keep returning every item
+       (REQ-OW-010, REQ-OW-035).
+
+    Checked by backend/tests/contract/test_ownership_coverage.py (PR 1: setups; PR 2: materials).
+
+x-open-to-every-user:
+  - createMaterial
+  - copyMaterial
+  - estimateNeoHookeFromHardness
+  - createSetup
+  - duplicateSetup
+
+x-owner-only-operations:
+  setups: # PR 1
+    - renameSetup
+    - deleteSetup
+    - uploadSetupGeometry
+    - dismissGeometryImport
+    - updatePart
+    - assignPartMaterial
+    - removePartMaterial
+    - setPartFixation
+    - removePartFixation
+    - setPartMovement
+    - removePartMovement
+    - setPartForce
+    - removePartForce
+    - createContact
+    - updateContact
+    - deleteContact
+  materials: # PR 2
+    - updateMaterial
+    - deleteMaterial
+
+paths: {}
+
+components:
+  schemas:
+    OwnershipFields:
+      description: Added to SetupSummary, SetupDetail and MaterialView (allOf).
+      type: object
+      required: [owner_display_name, may_change]
+      properties:
+        owner_display_name:
+          description: >-
+            Display name of the owner. `null` when the item has no owner: items from before
+            spec 006 that the administrator has not transferred, and predefined materials
+            (REQ-OW-013).
+          oneOf:
+            - type: string
+            - type: 'null'
+          examples: [Anna Schmidt]
+        may_change:
+          description: >-
+            True exactly when the signed-in account owns the item, so that it may change and
+            delete it (REQ-OW-014). Always false for predefined materials and items without an
+            owner.
+          type: boolean
+
+    Problem:
+      description: As in specs/001-backend-foundation/contracts/openapi.yaml.
+      type: object
+
+  responses:
+    NotOwner:
+      description: The signed-in account does not own the item (REQ-OW-020, REQ-OW-021).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            setup:
+              value:
+                type: about:blank
+                title: Forbidden
+                status: 403
+                detail: >-
+                  Only the owner of this setup can change it. Duplicate it to make your own
+                  copy.
+                instance: /api/v1/setups/3f0c…/parts/9a1e…/fixation
+                request_id: 4b7f…
+            material:
+              value:
+                type: about:blank
+                title: Forbidden
+                status: 403
+                detail: >-
+                  Only the owner of this material can change it. Copy it to make your own
+                  version.
+                instance: /api/v1/materials/7d2b…
+                request_id: 4b7f…

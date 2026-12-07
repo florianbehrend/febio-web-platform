@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { Page, expect, test } from '@playwright/test';
-import { presetPreference, stubSignedIn } from './helpers';
+import { chooseOption, optionTexts, presetPreference, stubSignedIn } from './helpers';
 import { SETUP_ID, stubSetupApi } from './setup-api-stub';
 
 const WITH_GEOMETRY = { exists: true, name: 'O-ring seal', hasGeometry: true, filename: 'a.step' };
@@ -35,7 +35,7 @@ async function enterReferenceLoads(page: Page) {
   await group(page, 'Fixed directions of Assembly.2').getByLabel('y').check();
   await expect(partCard(page, 1)).toContainText('Fixed in y');
   const movement = group(page, 'Movement of Assembly');
-  await movement.getByLabel('Axis').selectOption('-y');
+  await chooseOption(movement.getByLabel('Axis'), '−y');
   await movement.getByLabel('Distance').fill('4.0');
   await movement.getByLabel('Distance').press('Enter');
   await expect(partCard(page, 0)).toContainText('4 mm in −y');
@@ -43,8 +43,8 @@ async function enterReferenceLoads(page: Page) {
 
 async function addContact(page: Page, first: string, second: string, friction: string) {
   await page.getByRole('button', { name: 'Add contact' }).click();
-  await page.getByLabel('First part').selectOption({ label: first });
-  await page.getByLabel('Second part').selectOption({ label: second });
+  await chooseOption(page.getByLabel('First part'), first);
+  await chooseOption(page.getByLabel('Second part'), second);
   await page.getByLabel('Coefficient of friction').fill(friction);
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.locator('app-interactions-step form')).toHaveCount(0);
@@ -85,7 +85,7 @@ test.describe('US3 and US4: loads and contacts', () => {
     await page.reload();
     await expect(partCard(page, 1)).toContainText('Fixed in y');
     await expect(group(page, 'Fixed directions of Assembly.2').getByLabel('y')).toBeChecked();
-    await expect(group(page, 'Movement of Assembly').getByLabel('Axis')).toHaveValue('-y');
+    await expect(group(page, 'Movement of Assembly').getByLabel('Axis')).toHaveText('−y');
     await expect(group(page, 'Movement of Assembly').getByLabel('Distance')).toHaveValue('4');
   });
 
@@ -127,14 +127,14 @@ test.describe('US3 and US4: loads and contacts', () => {
 
     // The seating is fixed in y: a movement in y is refused, one in x is accepted.
     const movement = group(page, 'Movement of Assembly.2');
-    await movement.getByLabel('Axis').selectOption('+y');
+    await chooseOption(movement.getByLabel('Axis'), '+y');
     await movement.getByLabel('Distance').fill('1');
     await movement.getByLabel('Distance').press('Enter');
     await expect(partCard(page, 1)).toContainText(
       'The part is fixed in y. It cannot have a prescribed movement in that direction.',
     );
     await expect(partCard(page, 1)).toContainText('No movement');
-    await movement.getByLabel('Axis').selectOption('+x');
+    await chooseOption(movement.getByLabel('Axis'), '+x');
     await movement.getByLabel('Distance').press('Enter');
     await expect(partCard(page, 1)).toContainText('1 mm in +x');
     await expect(partCard(page, 1)).not.toContainText('cannot have');
@@ -163,12 +163,12 @@ test.describe('US3 and US4: loads and contacts', () => {
 
     // REQ-SI-061: the pair that exists is not offered again; a negative value is flagged.
     await page.getByRole('button', { name: 'Add contact' }).click();
-    await page.getByLabel('First part').selectOption({ label: 'Assembly.3' });
-    await expect(page.getByLabel('Second part').locator('option')).toHaveText([
+    await chooseOption(page.getByLabel('First part'), 'Assembly.3');
+    expect(await optionTexts(page.getByLabel('Second part'))).toEqual([
       'Choose a part…',
       'Assembly.2',
     ]);
-    await page.getByLabel('Second part').selectOption({ label: 'Assembly.2' });
+    await chooseOption(page.getByLabel('Second part'), 'Assembly.2');
     await page.getByLabel('Coefficient of friction').fill('-0.1');
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(page.locator('app-interactions-step form')).toContainText(
@@ -206,7 +206,7 @@ test.describe('US3 and US4: loads and contacts', () => {
       await enterReferenceLoads(page);
       await group(page, 'Force of Assembly.3').getByRole('radio', { name: 'Components' }).click();
       const blocked = group(page, 'Movement of Assembly.2');
-      await blocked.getByLabel('Axis').selectOption('+y');
+      await chooseOption(blocked.getByLabel('Axis'), '+y');
       await blocked.getByLabel('Distance').fill('1');
       await blocked.getByLabel('Distance').press('Enter');
       await expect(partCard(page, 1)).toContainText('cannot have');

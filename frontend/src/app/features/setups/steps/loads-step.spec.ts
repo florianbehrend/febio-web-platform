@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import type { ApiSchemas } from '../../../core/api/api-client';
+import { chooseOption, shownValue } from '../../../testing/mat-select';
 import { SetupStore } from '../setup.store';
 import { PARTS, SETUP_ID, readySetup } from '../testing/setup-fixtures';
 import { LoadsStep } from './loads-step';
@@ -87,14 +88,19 @@ describe('LoadsStep', () => {
     ) as HTMLInputElement;
   }
 
-  function field(index: number, kind: Kind, name: string): HTMLInputElement | HTMLSelectElement {
+  function field(index: number, kind: Kind, name: string): HTMLInputElement {
     return group(index, kind).querySelector(`[name="${name}"]`) as HTMLInputElement;
   }
 
+  /** Type into a field, or choose the option with this text in a select. */
   async function type(index: number, kind: Kind, name: string, value: string) {
     const input = field(index, kind, name);
-    input.value = value;
-    input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input'));
+    if (input.tagName === 'MAT-SELECT') {
+      await chooseOption(fixture, input, value);
+    } else {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
     await settle();
   }
 
@@ -177,7 +183,7 @@ describe('LoadsStep', () => {
   it('REQ-SI-051: axis −y and a distance of 4.0 send the movement in mm', async () => {
     await open();
     expect(text(group(1, 'movement'))).toContain('mm');
-    await type(1, 'movement', 'axis', '-y');
+    await type(1, 'movement', 'axis', '−y');
     await type(1, 'movement', 'amount', '4.0');
     await leave(1, 'movement');
     const request = await answer(1, 'movement', [{}, { movement: DOWN }]);
@@ -185,7 +191,7 @@ describe('LoadsStep', () => {
     expect(request.body).toEqual({ dx_mm: 0, dy_mm: -4, dz_mm: 0 });
     // REQ-SI-056: the stored movement is listed with its direction, value and unit.
     expect(text(group(1, 'movement'))).toContain('4 mm in −y');
-    expect((field(1, 'movement', 'axis') as HTMLSelectElement).value).toBe('-y');
+    expect(await shownValue(fixture, field(1, 'movement', 'axis'))).toBe('−y');
     expect(field(1, 'movement', 'amount').value).toBe('4');
   });
 
@@ -240,7 +246,7 @@ describe('LoadsStep', () => {
 
   it('REQ-SI-054: the reason of a refused movement is shown at the part', async () => {
     await open(setupWith({ fixation: FIXED_Y }));
-    await type(0, 'movement', 'axis', '-y');
+    await type(0, 'movement', 'axis', '−y');
     await type(0, 'movement', 'amount', '4');
     await leave(0, 'movement');
     const detail =

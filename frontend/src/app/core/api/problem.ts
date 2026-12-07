@@ -73,3 +73,8 @@ export function toFormErrors(error: unknown): FormErrors {
 export function isNotFound(error: unknown): boolean {
   return error instanceof HttpErrorResponse && error.status === 404;
 }
+
+/** True for a 403 answer: only the owner may change the item (spec 006, REQ-OW-034). */
+export function isForbidden(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && error.status === 403;
+}

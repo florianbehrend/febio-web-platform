@@ -16,7 +16,7 @@ import structlog
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from febio_platform import geometry, jobs, materials
+from febio_platform import geometry, identity, jobs, materials
 from febio_platform.core.config import get_settings
 from febio_platform.core.db import session_scope
 from febio_platform.geometry import GeometryNotFound, GeometryStatus, GeometryView
@@ -179,7 +179,15 @@ def _contact_view(row: orm.Contact) -> ContactView:
     )
 
 
-def _detail(setup: Setup, inputs: _Inputs) -> SetupDetail:
+def _owner_names(setups: list[Setup]) -> dict[uuid.UUID, str]:
+    """Display names of the owners of these setups, in one query (REQ-OW-013)."""
+    return identity.display_names({setup.owner_id for setup in setups if setup.owner_id})
+
+
+def _detail(
+    setup: Setup, inputs: _Inputs, *, viewer: uuid.UUID, owner_names: dict[uuid.UUID, str]
+) -> SetupDetail:
+    """The full view of a setup as ``viewer`` sees it (REQ-OW-013, REQ-OW-014)."""
     parts = inputs.parts
     current = _geometry_or_none(setup.geometry_id)
     info = None
@@ -237,32 +245,40 @@ def _detail(setup: Setup, inputs: _Inputs) -> SetupDetail:
         readiness=ReadinessReport(ready=False, findings=[]),
         created_at=setup.created_at,
         updated_at=setup.updated_at,
+        # Never the owner's ID or sign-in name (REQ-OW-050).
+        owner_display_name=owner_names.get(setup.owner_id) if setup.owner_id else None,
+        may_change=setup.owner_id is not None and setup.owner_id == viewer,
     )
     return detail.model_copy(update={"readiness": evaluate_readiness(detail)})
 
 
-def get_readiness(setup_id: uuid.UUID) -> ReadinessReport:
+def get_readiness(setup_id: uuid.UUID, *, viewer: uuid.UUID) -> ReadinessReport:
     """The readiness report of a setup, the same as in its full view (REQ-SI-080)."""
-    return get_setup(setup_id).readiness
+    return get_setup(setup_id, viewer=viewer).readiness
 
 
-def get_setup(setup_id: uuid.UUID) -> SetupDetail:
-    """Full view of a setup with parts, import state and readiness."""
+def get_setup(setup_id: uuid.UUID, *, viewer: uuid.UUID) -> SetupDetail:
+    """Full view of a setup with parts, import state and readiness.
+
+    Every signed-in user may read every setup (REQ-OW-010); ``viewer`` only decides
+    ``may_change``.
+    """
     with session_scope() as s:
         setup = repo.get_setup(s, setup_id)
         if setup is None:
             raise SetupNotFound(str(setup_id))
         inputs = _read_inputs(s, setup_id)
-    return _detail(setup, inputs)
+    return _detail(setup, inputs, viewer=viewer, owner_names=_owner_names([setup]))
 
 
-def list_setups() -> list[SetupSummary]:
-    """All setups, newest change first (REQ-SI-002)."""
+def list_setups(*, viewer: uuid.UUID) -> list[SetupSummary]:
+    """All setups, whoever owns them, newest change first (REQ-SI-002, REQ-OW-010)."""
     with session_scope() as s:
         rows = [(setup, _read_inputs(s, setup.id)) for setup in repo.list_setups(s)]
+    names = _owner_names([setup for setup, _ in rows])
     summaries = []
     for setup, inputs in rows:
-        detail = _detail(setup, inputs)
+        detail = _detail(setup, inputs, viewer=viewer, owner_names=names)
         summaries.append(
             SetupSummary(
                 setup_id=detail.setup_id,
@@ -272,6 +288,8 @@ def list_setups() -> list[SetupSummary]:
                 geometry_filename=detail.geometry.original_filename if detail.geometry else None,
                 created_at=detail.created_at,
                 updated_at=detail.updated_at,
+                owner_display_name=detail.owner_display_name,
+                may_change=detail.may_change,
             )
         )
     return summaries
@@ -282,7 +300,7 @@ def create_setup(name: str, *, actor: uuid.UUID) -> SetupDetail:
     with session_scope() as s:
         setup = repo.create_setup(s, name, owner_id=actor)
     log.info("setup_changed", setup_id=str(setup.id), change="created", account_id=str(actor))
-    return _detail(setup, _Inputs())
+    return get_setup(setup.id, viewer=actor)
 
 
 def rename_setup(setup_id: uuid.UUID, name: str, *, actor: uuid.UUID) -> SetupDetail:
@@ -292,7 +310,7 @@ def rename_setup(setup_id: uuid.UUID, name: str, *, actor: uuid.UUID) -> SetupDe
         setup.name = name
         repo.touch(setup)
     log.info("setup_changed", setup_id=str(setup_id), change="renamed", account_id=str(actor))
-    return get_setup(setup_id)
+    return get_setup(setup_id, viewer=actor)
 
 
 def delete_setup(setup_id: uuid.UUID, *, actor: uuid.UUID) -> None:
@@ -399,7 +417,7 @@ def duplicate_setup(setup_id: uuid.UUID, name: str | None, *, actor: uuid.UUID) 
         source_setup_id=str(setup_id),
         account_id=str(actor),
     )
-    return get_setup(copy_id)
+    return get_setup(copy_id, viewer=actor)
 
 
 def _largest_dimensions(setup_id: uuid.UUID) -> dict[uuid.UUID, float]:
@@ -457,11 +475,11 @@ def update_part(
             part_id=str(part_id),
             account_id=str(actor),
         )
-    return _part_view(setup_id, part_id)
+    return _part_view(setup_id, part_id, actor)
 
 
-def _part_view(setup_id: uuid.UUID, part_id: uuid.UUID) -> PartView:
-    for view in get_setup(setup_id).parts:
+def _part_view(setup_id: uuid.UUID, part_id: uuid.UUID, viewer: uuid.UUID) -> PartView:
+    for view in get_setup(setup_id, viewer=viewer).parts:
         if view.part_id == part_id:
             return view
     raise PartNotFound(str(part_id))
@@ -511,7 +529,7 @@ def assign_material(
         part_id=str(part_id),
         account_id=str(actor),
     )
-    return _part_view(setup_id, part_id)
+    return _part_view(setup_id, part_id, actor)
 
 
 def remove_material(setup_id: uuid.UUID, part_id: uuid.UUID, *, actor: uuid.UUID) -> PartView:
@@ -538,7 +556,7 @@ def remove_material(setup_id: uuid.UUID, part_id: uuid.UUID, *, actor: uuid.UUID
         part_id=str(part_id),
         account_id=str(actor),
     )
-    return _part_view(setup_id, part_id)
+    return _part_view(setup_id, part_id, actor)
 
 
 def _change_part(
@@ -571,7 +589,7 @@ def _change_part(
         part_id=str(part_id),
         account_id=str(actor),
     )
-    return _part_view(setup_id, part_id)
+    return _part_view(setup_id, part_id, actor)
 
 
 def set_fixation(
@@ -813,7 +831,7 @@ def dismiss_failed_import(setup_id: uuid.UUID, *, actor: uuid.UUID) -> SetupDeta
             change="failed_upload_dismissed",
             account_id=str(actor),
         )
-    return get_setup(setup_id)
+    return get_setup(setup_id, viewer=actor)
 
 
 def start_geometry_upload(
@@ -885,4 +903,4 @@ def _start_geometry_upload(
     log.info(
         "setup_changed", setup_id=str(setup_id), change="geometry_uploaded", account_id=str(actor)
     )
-    return get_setup(setup_id)
+    return get_setup(setup_id, viewer=actor)

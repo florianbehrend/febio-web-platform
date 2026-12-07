@@ -1,4 +1,4 @@
-<fieldset (focusout)="focusLeft($event)">
+<fieldset [disabled]="readOnly()" (focusout)="focusLeft($event)">
   <legend>
     {{ label() }}
     @if (context()) {
@@ -10,6 +10,7 @@
     hideSingleSelectionIndicator
     [attr.aria-label]="label() + ' entered as'"
     [value]="fields().mode"
+    [disabled]="readOnly()"
     (change)="setMode($event.value)"
   >
     <mat-button-toggle value="axis">Axis + {{ amountLabel().toLowerCase() }}</mat-button-toggle>
@@ -69,7 +70,7 @@
 
   <p class="stored">
     <span>{{ summary() }}</span>
-    @if (stored()) {
+    @if (stored() && !readOnly()) {
       <button mat-button type="button" [disabled]="busy()" (click)="remove.emit()">
         Remove {{ label().toLowerCase() }}
       </button>

@@ -16,6 +16,19 @@ h1 {
   font: var(--mat-sys-headline-medium);
 }
 
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-4);
+}
+
+.no-own {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+}
+
 .message {
   min-height: 1lh;
   margin: 0;

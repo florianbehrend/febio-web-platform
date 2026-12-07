@@ -1,23 +1,37 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../../core/api/api-client';
 import type { ApiSchemas } from '../../../core/api/api-client';
-import { toFormErrors } from '../../../core/api/problem';
+import { isForbidden, toFormErrors } from '../../../core/api/problem';
+import { visibleItems } from '../../shared/own-items';
+import { OwnerLabel } from '../../shared/owner-label/owner-label';
 import { ConfirmDialog, ConfirmDialogData } from '../dialogs/confirm-dialog';
 import { NameDialog, NameDialogData } from '../dialogs/name-dialog';
 
 type SetupSummary = ApiSchemas['SetupSummary'];
 
-/** The list of simulation setups (REQ-SI-001, REQ-SI-002, REQ-SI-006). */
+/**
+ * The list of simulation setups (REQ-SI-001, REQ-SI-002, REQ-SI-006) with their owners
+ * (REQ-OW-032, REQ-OW-035, REQ-OW-036).
+ */
 @Component({
   selector: 'app-setup-list',
-  imports: [DatePipe, RouterLink, MatButtonModule, MatIconModule, MatProgressBarModule],
+  imports: [
+    DatePipe,
+    RouterLink,
+    MatButtonModule,
+    MatIconModule,
+    MatProgressBarModule,
+    MatSlideToggleModule,
+    OwnerLabel,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './setup-list.html',
   styleUrl: './setup-list.scss',
@@ -30,6 +44,16 @@ export class SetupList {
   protected readonly setups = signal<SetupSummary[] | null>(null);
   protected readonly failed = signal(false);
   protected readonly message = signal('');
+  /** "Show everyone's": off shows the user's own setups and those without an owner. */
+  protected readonly showEveryone = signal(false);
+  protected readonly visible = computed(() => {
+    const setups = this.setups();
+    return setups && visibleItems(setups, this.showEveryone());
+  });
+  /** No setup of the user's own is listed (REQ-OW-036). */
+  protected readonly noOwnItems = computed(
+    () => !this.showEveryone() && !(this.setups() ?? []).some((setup) => setup.may_change),
+  );
 
   constructor() {
     this.load();
@@ -74,6 +98,10 @@ export class SetupList {
             this.load();
             return null;
           } catch (error) {
+            if (isForbidden(error)) {
+              // The setup has another owner now: show it as it is (REQ-OW-034).
+              this.load();
+            }
             return toFormErrors(error);
           }
         },

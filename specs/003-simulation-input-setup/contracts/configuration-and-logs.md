@@ -53,7 +53,7 @@ content, full request bodies and storage paths outside `STORAGE_DIR` are never l
 | `geometry_import_discarded` | worker | info | `geometry_id`, `setup_id`, `reason` (`setup_deleted`, `superseded`, `geometry_deleted`), `job_id` | REQ-SI-009 |
 | `geometry_deleted` | api, worker | info | `geometry_id` | REQ-SI-004, REQ-SI-009, REQ-SI-018 |
 | `geometry_orphans_removed` | worker | info | `count` | REQ-SI-009 |
-| `setup_changed` | api | info | `setup_id`, `change` (for example `created`, `renamed`, `duplicated`, `deleted`, `part_renamed`, `mesh_size_set`, `material_assigned`, `fixation_set`, `contact_created`), `part_id` or `contact_id` if any, `source_setup_id` for `duplicated` (then `setup_id` is the copy), `request_id` | REQ-SI-094 |
+| `setup_changed` | api | info | `setup_id`, `account_id` (the acting account, spec 006 REQ-OW-053), `change` (for example `created`, `renamed`, `duplicated`, `deleted`, `part_renamed`, `mesh_size_set`, `material_assigned`, `fixation_set`, `contact_created`), `part_id` or `contact_id` if any, `source_setup_id` for `duplicated` (then `setup_id` is the copy), `request_id` | REQ-SI-094 |
 | `material_changed` | api | info | `material_id`, `change` (`created`, `updated`, `deleted`, `copied`), `request_id` | REQ-SI-036 |
 
 The original file name is user input: it is logged only in `geometry_upload_accepted`,

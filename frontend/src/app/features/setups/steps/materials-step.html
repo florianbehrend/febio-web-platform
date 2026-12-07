@@ -50,24 +50,20 @@
 
       <div class="choice">
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <select
-            matNativeControl
+          <mat-select
+            appCommitTypeahead
             #select
-            [attr.aria-label]="'Material for ' + part.name"
+            placeholder="Choose a material…"
+            [aria-label]="'Material for ' + part.name"
+            [value]="chosenId(part)"
             [disabled]="store.saving() || store.readOnly()"
             (focus)="store.select(part.part_id)"
-            (change)="choose(part, select)"
+            (selectionChange)="choose(part, select)"
           >
-            <option value="" disabled [selected]="chosenId(part) === ''">Choose a material…</option>
             @for (material of library(); track material.material_id) {
-              <option
-                [value]="material.material_id"
-                [selected]="material.material_id === chosenId(part)"
-              >
-                {{ material.name }}
-              </option>
+              <mat-option [value]="material.material_id">{{ material.name }}</mat-option>
             }
-          </select>
+          </mat-select>
         </mat-form-field>
         @if (part.material && !store.readOnly()) {
           <button mat-button type="button" [disabled]="store.saving()" (click)="remove(part)">

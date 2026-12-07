@@ -76,36 +76,34 @@
       <div class="fields">
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>First part</mat-label>
-          <select
-            matNativeControl
+          <mat-select
+            appCommitTypeahead
             name="part_a_id"
             aria-describedby="new-contact-error"
-            (change)="chooseA($event)"
+            [value]="partA()"
+            (selectionChange)="chooseA($event.value)"
           >
-            <option value="" [selected]="partA() === ''">Choose a part…</option>
+            <mat-option value="">Choose a part…</mat-option>
             @for (part of firstOptions(); track part.part_id) {
-              <option [value]="part.part_id" [selected]="part.part_id === partA()">
-                {{ part.name }}
-              </option>
+              <mat-option [value]="part.part_id">{{ part.name }}</mat-option>
             }
-          </select>
+          </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Second part</mat-label>
-          <select
-            matNativeControl
+          <mat-select
+            appCommitTypeahead
             name="part_b_id"
             aria-describedby="new-contact-error"
             [disabled]="partA() === ''"
-            (change)="chooseB($event)"
+            [value]="partB()"
+            (selectionChange)="chooseB($event.value)"
           >
-            <option value="" [selected]="partB() === ''">Choose a part…</option>
+            <mat-option value="">Choose a part…</mat-option>
             @for (part of secondOptions(); track part.part_id) {
-              <option [value]="part.part_id" [selected]="part.part_id === partB()">
-                {{ part.name }}
-              </option>
+              <mat-option [value]="part.part_id">{{ part.name }}</mat-option>
             }
-          </select>
+          </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic" class="friction">
           <mat-label>Coefficient of friction</mat-label>

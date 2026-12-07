@@ -15,6 +15,10 @@
     @if (store.setup(); as setup) {
       <header class="head">
         <div class="title">
+          <nav aria-label="Breadcrumb" class="crumb">
+            <a routerLink="/setups">Setups</a>
+            <mat-icon aria-hidden="true">chevron_right</mat-icon>
+          </nav>
           <h1>{{ setup.name }}</h1>
           @if (!store.readOnly()) {
             <button mat-icon-button type="button" aria-label="Rename setup" (click)="rename()">
@@ -64,7 +68,7 @@
                   >{{ item.label }}</a
                 >
               } @else {
-                <span aria-disabled="true">{{ item.label }}</span>
+                <span role="link" aria-disabled="true">{{ item.label }}</span>
               }
             </li>
           }
@@ -72,7 +76,7 @@
       </nav>
 
       <div class="columns">
-        <div class="panel">
+        <div class="panel" #panel>
           @if (step() === 'geometry') {
             <app-geometry-step />
           } @else if (step() === 'materials') {
@@ -123,6 +127,42 @@
               </p>
             }
           </section>
+
+          <nav aria-label="Previous and next step" class="step-footer">
+            @if (previous(); as previous) {
+              <a
+                mat-stroked-button
+                [routerLink]="['/setups', setup.setup_id, previous.id]"
+                [state]="focusHeadingState"
+              >
+                <mat-icon aria-hidden="true">arrow_back</mat-icon>
+                Back: {{ previous.label }}
+              </a>
+            }
+            <span class="spacer"></span>
+            @if (next(); as next) {
+              @if (store.partsEnabled()) {
+                <a
+                  mat-flat-button
+                  [routerLink]="['/setups', setup.setup_id, next.id]"
+                  [state]="focusHeadingState"
+                >
+                  Next: {{ next.label }}
+                  <mat-icon iconPositionEnd aria-hidden="true">arrow_forward</mat-icon>
+                </a>
+              } @else {
+                <span id="next-step-reason" class="hint">Upload a geometry first.</span>
+                <span
+                  class="unavailable"
+                  role="link"
+                  aria-disabled="true"
+                  aria-describedby="next-step-reason"
+                >
+                  Next: {{ next.label }}
+                </span>
+              }
+            }
+          </nav>
         </div>
 
         <app-model-viewer

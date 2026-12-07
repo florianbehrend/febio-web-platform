@@ -27,6 +27,19 @@
   hand-started and release deployments all use the job group `deploy-staging` and wait for each
   other (REQ-DP-034, REQ-RL-023). `release.yml` has its own workflow group `release`
   (REQ-RL-006).
+- **Build outside the group** (review of pull request 62): GitHub keeps only one pending job
+  per group and cancels the older pending one, also with `cancel-in-progress: false`. With
+  build and deployment in one grouped job, a release deployment could cancel a pending merge
+  deployment before its `sha-<commit>` images were built, and a later release of that commit
+  would fail REQ-RL-004. The images are therefore built in a job `build` without a group; only
+  the job `deploy` (SSH, `deploy.sh`, smoke test, clean-up) has the group. A cancelled
+  deployment still leaves its images.
+- **Only the head of main is deployed** (REQ-RL-024): a release deployment is only cancelled
+  by a newer merge, so by the time anyone re-runs it, `main` has moved on. Deploying the tag
+  then would put an older version back on staging (the smoke test passes, nobody notices), or
+  stop at `alembic upgrade head` with "Can't locate revision" when `main` has a newer
+  migration. The release job therefore compares the tagged commit with `origin/main` and
+  deploys only if they are equal; otherwise it says so and the next merge deploys `main`.
 - **Not set up yet**: the deploy job keeps `if: vars.STAGING_HOST != ''`; the release workflow
   adds a notice when the variable is missing (REQ-RL-022).
 

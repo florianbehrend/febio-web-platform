@@ -73,6 +73,25 @@ def test_req_dp_034_deploy_workflow_concurrency(
     assert backup["concurrency"] == {"group": "backup-staging", "cancel-in-progress": False}
 
 
+def test_req_rl_023_images_are_built_outside_the_deployment_group(
+    deploy: dict[str, Any],
+) -> None:
+    # GitHub keeps one pending job per group and cancels the older one. The build runs in its
+    # own job without the group, so a cancelled deployment still leaves the commit's images
+    # for a later release (review of pull request 62).
+    build = deploy["jobs"]["build"]
+    assert "concurrency" not in build
+    assert any(
+        str(step.get("uses", "")).startswith("docker/build-push-action") for step in build["steps"]
+    )
+    grouped = deploy["jobs"]["deploy"]
+    assert grouped["needs"] == "build"
+    assert not any(
+        str(step.get("uses", "")).startswith("docker/build-push-action")
+        for step in grouped["steps"]
+    )
+
+
 def test_req_dp_036_smoke_step(deploy: dict[str, Any]) -> None:
     smoke = [step for step in _steps(deploy) if "/api/v1/health" in step.get("run", "")]
     assert smoke, "no step calls the health endpoint"
@@ -94,6 +113,8 @@ def test_req_dp_060_secrets_only_from_environment(
 ) -> None:
     for workflow in (deploy, backup):
         for job in workflow["jobs"].values():
+            if "secrets.STAGING" not in yaml.safe_dump(job):
+                continue
             assert job["environment"] == "staging" or job["environment"]["name"] == "staging"
         text = _text(workflow)
         assert "secrets.STAGING_SSH_KEY" in text

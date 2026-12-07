@@ -32,23 +32,19 @@ permissions:
   packages: write
 
 jobs:
-  deploy:
-    name: Build and deploy to staging
+  # The build has no concurrency group: GitHub keeps only one pending job per group and
+  # cancels the older one, so a build in the grouped job could be lost and the commit's images
+  # would be missing for a later release (REQ-RL-023, review of pull request 62).
+  build:
+    name: Build the images
     # Skipped until the project owner has set up the VM (quickstart S8-S9). STAGING_HOST is a
     # repository variable: a job-level `if` is evaluated before the environment's variables
     # are available.
     if: vars.STAGING_HOST != ''
     runs-on: ubuntu-latest
-    # One deployment at a time, also when the release workflow calls this one; a second run
-    # waits (REQ-DP-034, REQ-RL-023). On the job: a workflow-level group of a called workflow
-    # would join the caller's run. Backups have their own group; deploy.sh and backup.sh
-    # exclude each other on the VM (flock).
-    concurrency:
-      group: deploy-staging
-      cancel-in-progress: false
-    environment:
-      name: staging
-      url: https://${{ vars.STAGING_URL }}
+    outputs:
+      commit: ${{ steps.meta.outputs.commit }}
+      tag: ${{ steps.meta.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -105,6 +101,26 @@ jobs:
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
 
+  deploy:
+    name: Deploy to staging
+    needs: build
+    runs-on: ubuntu-latest
+    # One deployment at a time, also when the release workflow calls this one; a second run
+    # waits (REQ-DP-034, REQ-RL-023). On the job: a workflow-level group of a called workflow
+    # would join the caller's run. Backups have their own group; deploy.sh and backup.sh
+    # exclude each other on the VM (flock).
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    environment:
+      name: staging
+      url: https://${{ vars.STAGING_URL }}
+    steps:
+      # The stack definition and scripts of the deployed commit.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+
       - name: SSH access to the VM
         env:
           SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
@@ -129,8 +145,8 @@ jobs:
           HOST: ${{ vars.STAGING_HOST }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          COMMIT: ${{ steps.meta.outputs.commit }}
+          TAG: ${{ needs.build.outputs.tag }}
+          COMMIT: ${{ needs.build.outputs.commit }}
         run: |
           printf '%s' "$TOKEN" | ssh "deploy@$HOST" \
             "cd /opt/febio && GHCR_USER='$ACTOR' ./scripts/deploy.sh '$TAG' '$COMMIT'"

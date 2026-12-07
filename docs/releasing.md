@@ -32,7 +32,9 @@ How to cut a release of the FEBio web platform (spec 007, REQ-RL-043). The relea
    - gives the commit's backend and frontend images the version tag, without rebuilding them
      (same digest);
    - creates the GitHub release `vX.Y.Z` with the changelog section as its text;
-   - deploys `vX.Y.Z` to staging (migrations first) and runs the smoke test.
+   - deploys `vX.Y.Z` to staging (migrations first) and runs the smoke test, but only if the
+     tagged commit is still the head of `main`. If `main` has moved on, the deployment is
+     skipped, so staging keeps the newer version.
 
 The run's summary lists the images, the release and the deployment. The next merge to `main`
 replaces the release on staging as usual; the released images stay in the registry.
@@ -47,6 +49,8 @@ replaces the release on staging as usual; the released images stay in the regist
 | "... sha-<commit> does not exist; deploy that commit to staging first" | The commit's images were not built yet, or were removed by the clean-up. | Wait for "Deploy staging", or start it by hand (Actions, "Deploy staging", "Run workflow" with the commit); then run "Release" by hand with the tag. |
 | "... exists and is not the image of ..." | The version tag already points to other images. | Do not reuse a version number; release the next patch version. |
 | A step after the images failed (release page, deployment) | For example a network error. | Run "Release" by hand with the same tag. Steps that are done are skipped; an existing release is left unchanged. |
+| The job "Deploy the release to staging" was cancelled | A merge deployment was queued after it; GitHub keeps only one waiting deployment. | Nothing to do: the release (images and release page) is complete, and the merge deploys the newer `main`. Do not re-run "Release" for the deployment; it would skip it anyway because `main` has moved on. |
+| "main has moved on since vX.Y.Z; ... the deployment is skipped" | A merge reached `main` before the release run got to the deployment. | Nothing to do; the release is complete and staging runs the newer `main`. |
 
 "Run by hand": Actions, "Release", "Run workflow", enter the tag (for example `v0.1.0`).
 

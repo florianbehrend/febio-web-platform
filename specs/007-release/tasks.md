@@ -39,6 +39,11 @@ Tests come first (Principle II): T002 to T004 are written and seen failing befor
 - [x] T010 `docs/releasing.md`, links from `README.md`; spec 005 retention assumption;
   `CHANGELOG.md` and `release.yml` in the backend CI path filter.
 
+- [x] T013 Review of pull request 62: build the images in a job outside the `deploy-staging`
+  group (REQ-RL-023); deploy a release only while its commit is the head of `main`
+  (REQ-RL-024); the run summary reports a skipped deployment (REQ-RL-022); contract tests and
+  `docs/releasing.md` recovery table.
+
 ## Phase 6: Release v0.1.0 (after merge, by a maintainer)
 
 - [ ] T011 Pull request that moves "Unreleased" to `[0.1.0] - <date>`; after its merge and

@@ -31,6 +31,7 @@ jobs:
     outputs:
       commit: ${{ steps.meta.outputs.commit }}
       tag: ${{ steps.meta.outputs.tag }}
+      current: ${{ steps.current.outputs.current }}
     env:
       # Through the environment, never interpolated into a script (the input is free text).
       TAG: ${{ inputs.tag || github.ref_name }}
@@ -132,24 +133,50 @@ jobs:
         if: vars.STAGING_HOST == ''
         run: echo "::notice::STAGING_HOST is not set (spec 005, quickstart S8-S9); the release is published, the deployment is skipped."
 
+      # A re-run after main has moved on would put an older version back on staging, or fail
+      # on a migration the old image does not know; the next merge deploys main (REQ-RL-024).
+      - name: Is the tagged commit still the head of main? (REQ-RL-024)
+        id: current
+        env:
+          COMMIT: ${{ steps.meta.outputs.commit }}
+        run: |
+          git fetch --quiet origin main
+          if [[ "$(git rev-parse origin/main)" == "$COMMIT" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main has moved on since $TAG; the release is published, the deployment is skipped so staging keeps the newer version."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Summary (User Story 1)
         env:
           REGISTRY: ${{ steps.meta.outputs.registry }}
           COMMIT: ${{ steps.meta.outputs.commit }}
+          STAGING_HOST: ${{ vars.STAGING_HOST }}
+          CURRENT: ${{ steps.current.outputs.current }}
         run: |
+          if [[ -z "$STAGING_HOST" ]]; then
+            staging="skipped, STAGING_HOST is not set (REQ-RL-022)"
+          elif [[ "$CURRENT" != "true" ]]; then
+            staging="skipped, main has moved on (REQ-RL-024)"
+          else
+            staging="deployed by the job \"Deploy the release to staging\""
+          fi
           {
             echo "### $TAG"
             echo "- Commit: \`$COMMIT\`"
             echo "- Images: \`$REGISTRY/febio-backend:$TAG\`, \`$REGISTRY/febio-frontend:$TAG\`"
             echo "- Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
-            echo "- Staging: deployed by the job \"Deploy the release to staging\""
+            echo "- Staging: $staging"
           } >> "$GITHUB_STEP_SUMMARY"
 
   # The existing deployment: migrations first, smoke test, image clean-up (REQ-DP-032 to
-  # REQ-DP-036). It waits for any running merge deployment (REQ-RL-023).
+  # REQ-DP-036). It waits for any running merge deployment (REQ-RL-023), and runs only while
+  # the tagged commit is the head of main (REQ-RL-024).
   deploy:
     name: Deploy the release to staging
     needs: release
+    if: needs.release.outputs.current == 'true'
     uses: ./.github/workflows/deploy-staging.yml
     with:
       ref: ${{ needs.release.outputs.commit }}

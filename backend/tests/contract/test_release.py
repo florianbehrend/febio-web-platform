@@ -242,6 +242,28 @@ def test_req_rl_022_missing_staging_is_reported(workflow: dict[str, Any]) -> Non
     assert "::notice::" in step
 
 
+def test_req_rl_022_024_summary_reports_a_skipped_deployment(workflow: dict[str, Any]) -> None:
+    # The summary said "deployed" even when the deployment was skipped (review of PR 62).
+    summary = next(
+        step
+        for step in workflow["jobs"]["release"]["steps"]
+        if step.get("name", "").startswith("Summary")
+    )
+    text = yaml.safe_dump(summary)
+    assert "STAGING_HOST" in text
+    assert "skipped" in text
+
+
+def test_req_rl_024_release_is_not_deployed_when_main_moved_on(workflow: dict[str, Any]) -> None:
+    # A re-run after main moved on would put an older version back on staging (review of PR 62).
+    release = workflow["jobs"]["release"]
+    assert "current" in release["outputs"]
+    current = next(step for step in release["steps"] if step.get("id") == "current")
+    assert "origin/main" in current["run"]
+    assert "::notice::" in current["run"]
+    assert "needs.release.outputs.current == 'true'" in workflow["jobs"]["deploy"]["if"]
+
+
 # --- Clean-up ---------------------------------------------------------------------------
 
 

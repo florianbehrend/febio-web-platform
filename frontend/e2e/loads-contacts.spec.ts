@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { Page, expect, test } from '@playwright/test';
-import { presetPreference, stubSignedIn } from './helpers';
+import { presetPreference, stubSignedIn, wcagViolations } from './helpers';
 import { SETUP_ID, stubSetupApi } from './setup-api-stub';
 
 const WITH_GEOMETRY = { exists: true, name: 'O-ring seal', hasGeometry: true, filename: 'a.step' };
@@ -17,17 +16,6 @@ function group(page: Page, name: string) {
 
 function contactRow(page: Page, index: number) {
   return page.locator('app-interactions-step [data-contact]').nth(index);
-}
-
-/** WCAG 2.1 A and AA violations of the page, as in the scans of the other screens. */
-async function violations(page: Page) {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  return results.violations.map((v) => ({
-    rule: v.id,
-    nodes: v.nodes.map((n) => n.target.join(' ')),
-  }));
 }
 
 /** The reference case: the seating is fixed, the housing moves 4 mm in −y. */
@@ -210,15 +198,15 @@ test.describe('US3 and US4: loads and contacts', () => {
       await blocked.getByLabel('Distance').fill('1');
       await blocked.getByLabel('Distance').press('Enter');
       await expect(partCard(page, 1)).toContainText('cannot have');
-      expect(await violations(page)).toEqual([]);
+      expect(await wcagViolations(page)).toEqual([]);
 
       await page.goto(INTERACTIONS);
-      expect(await violations(page)).toEqual([]);
+      expect(await wcagViolations(page)).toEqual([]);
       await addContact(page, 'Assembly', 'Assembly.3', '1.5');
       await page.getByRole('button', { name: 'Add contact' }).click();
       await page.getByRole('button', { name: 'Add', exact: true }).click();
       await expect(page.locator('app-interactions-step form')).toContainText('Choose two parts.');
-      expect(await violations(page)).toEqual([]);
+      expect(await wcagViolations(page)).toEqual([]);
     });
   }
 });

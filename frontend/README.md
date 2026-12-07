@@ -6,7 +6,7 @@ Angular 22 + Angular Material single-page app. Spec: [`specs/002-frontend-founda
 
 - Node 26 LTS (see `.nvmrc`), npm 11. Angular CLI 22 requires Node `^22.22.3`, `^24.15.0` or `>=26`; older patch releases such as 22.21 fail.
 - Docker (for the container image)
-- For the e2e tests, once: `npx playwright install chromium`
+- For the e2e tests, once: `npx playwright install chromium firefox webkit`
 
 ## Commands
 
@@ -25,6 +25,8 @@ Angular 22 + Angular Material single-page app. Spec: [`specs/002-frontend-founda
 | `npm run api:generate`            | Write `src/app/core/api/schema.d.ts` from `../backend/openapi.json`; `api:check` fails when the committed file differs                                             |
 | `npm run check`                   | lint + lint:styles + format:check + typecheck + api:check + test:ci (the CI gate)                                                                                  |
 
+`npm run e2e` runs every test in Chromium, Firefox and WebKit. For one browser: `npx playwright test --project=chromium`.
+
 ### Docker
 
 ```powershell
@@ -42,7 +44,7 @@ The app is served by unprivileged nginx on port 8080. Every app URL falls back t
 | -------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `check`  | `npm ci` + `npm run check` on the Node version from `.nvmrc`; uploads `coverage/`                                           |
 | `audit`  | `npm audit --audit-level=high` (fails on high or critical advisories, dev dependencies included) and `npm audit signatures` |
-| `e2e`    | `npx playwright install --with-deps chromium` + `npm run e2e`; uploads `playwright-report/` and traces on failure           |
+| `e2e`    | `npx playwright install --with-deps chromium firefox webkit` + `npm run e2e`; uploads report and traces on failure          |
 | `docker` | `docker build`, then a smoke test that `/` and a deep link return the app                                                   |
 
 Run `npm run check` and `npm run e2e` locally before pushing to catch the same failures.

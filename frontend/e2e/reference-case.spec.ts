@@ -298,11 +298,26 @@ test.describe('US5: the reference case, its readiness and a second variant', () 
 
 /** Press Tab until the element has the focus: how a keyboard user gets there. */
 async function tabTo(page: Page, target: Locator) {
+  // Like a keyboard user: Shift+Tab while the focus is below the target, Tab otherwise.
+  // Tab past the end of the page does not lead back to its top in every browser (Firefox
+  // keeps the focus near the end, #65), and a removed element leaves the focus on the body.
   for (let presses = 0; presses < 150; presses += 1) {
-    if (await target.evaluate((element) => element === document.activeElement)) {
+    const where = await target.evaluate((element) => {
+      const focused = document.activeElement;
+      if (focused === element) {
+        return 'here';
+      }
+      if (focused === null || focused === document.body) {
+        return 'lost';
+      }
+      return element.compareDocumentPosition(focused) & Node.DOCUMENT_POSITION_FOLLOWING
+        ? 'below'
+        : 'above';
+    });
+    if (where === 'here') {
       return;
     }
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(where === 'below' ? 'Shift+Tab' : 'Tab');
   }
   throw new Error('The element cannot be reached with Tab.');
 }

@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { Page, expect, test } from '@playwright/test';
-import { presetPreference, stubSignedIn } from './helpers';
+import { presetPreference, stubSignedIn, wcagViolations } from './helpers';
 import { SETUP_ID, stubSetupApi } from './setup-api-stub';
 
 const WITH_GEOMETRY = { exists: true, name: 'O-ring seal', hasGeometry: true, filename: 'a.step' };
@@ -11,17 +10,6 @@ function row(page: Page, name: string) {
 
 function partCard(page: Page, index: number) {
   return page.locator('app-materials-step [data-part]').nth(index);
-}
-
-/** WCAG 2.1 A and AA violations of the page, as in the scans of the other screens. */
-async function violations(page: Page) {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  return results.violations.map((v) => ({
-    rule: v.id,
-    nodes: v.nodes.map((n) => n.target.join(' ')),
-  }));
 }
 
 /** Quickstart Scenario 5, step 2: a Neo-Hooke material from a hardness of 70 Shore A. */
@@ -184,19 +172,19 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
       await stubSetupApi(page, WITH_GEOMETRY);
       await page.goto('/materials');
       await createNbr(page);
-      expect(await violations(page)).toEqual([]);
+      expect(await wcagViolations(page)).toEqual([]);
 
       await page.getByRole('button', { name: 'Edit NBR 70' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
       // The dialog fades in; half-transparent text would be measured as low contrast.
       await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
-      expect(await violations(page)).toEqual([]);
+      expect(await wcagViolations(page)).toEqual([]);
       await page.getByRole('button', { name: 'Cancel' }).click();
 
       await page.goto(`/setups/${SETUP_ID}/materials`);
       await page.getByLabel('Material for Assembly.3').selectOption({ label: 'NBR 70' });
       await expect(partCard(page, 2)).toContainText('NBR 70');
-      expect(await violations(page)).toEqual([]);
+      expect(await wcagViolations(page)).toEqual([]);
     });
   }
 });

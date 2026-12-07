@@ -93,8 +93,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
-    # One browser takes about 4 minutes; the limit stops a hung run early.
-    timeout-minutes: 20
+    # The tests take about 5 minutes per browser, but installing WebKit's system packages
+    # alone took 16 minutes once; the limit only has to stop a hung run.
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:

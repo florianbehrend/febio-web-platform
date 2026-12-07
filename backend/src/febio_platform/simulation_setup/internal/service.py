@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from febio_platform import geometry, identity, jobs, materials
 from febio_platform.core.config import get_settings
 from febio_platform.core.db import session_scope
+from febio_platform.core.ownership import OwnerSource
 from febio_platform.geometry import GeometryNotFound, GeometryStatus, GeometryView
 from febio_platform.simulation_setup.internal import loads
 from febio_platform.simulation_setup.internal import models as orm
@@ -293,6 +294,15 @@ def list_setups(*, viewer: uuid.UUID) -> list[SetupSummary]:
             )
         )
     return summaries
+
+
+def transfer_setups(*, session: Session, to: uuid.UUID, source: OwnerSource) -> int:
+    """Give the setups that ``source`` selects to ``to``, in the caller's transaction.
+
+    Returns the number of setups, which is 0 when a ``SingleItem`` names no setup. The
+    caller checks that ``to`` is an active account (spec 006, REQ-OW-040 to REQ-OW-042).
+    """
+    return repo.transfer_setups(session, to, source)
 
 
 def create_setup(name: str, *, actor: uuid.UUID) -> SetupDetail:

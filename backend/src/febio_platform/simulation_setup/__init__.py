@@ -5,6 +5,8 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
 - :func:`get_setup` returns the full view of a setup (parts with material, loads and mesh
   size, contacts, import state, readiness, owner); ``viewer`` is the signed-in account and
   decides only ``may_change`` (spec 006);
+- :func:`transfer_setups` gives setups another owner inside the caller's transaction; only
+  the ownership transfer command calls it (spec 006, REQ-OW-040);
 - :func:`evaluate_readiness` is the deterministic readiness check; a later feature that
   runs a simulation reads ``get_setup(...).readiness`` before it submits a run;
 - :func:`register_job_types` registers the ``geometry_import`` job; the composition root
@@ -24,7 +26,7 @@ Everything in ``internal/`` is private (ADR-006).
 from febio_platform.simulation_setup.internal.errors import SetupNotFound
 from febio_platform.simulation_setup.internal.import_job import register_job_types
 from febio_platform.simulation_setup.internal.readiness import evaluate_readiness
-from febio_platform.simulation_setup.internal.service import get_setup
+from febio_platform.simulation_setup.internal.service import get_setup, transfer_setups
 from febio_platform.simulation_setup.router import (
     UPLOAD_PATH_PATTERN,
     router,
@@ -38,5 +40,6 @@ __all__ = [
     "get_setup",
     "register_job_types",
     "router",
+    "transfer_setups",
     "upload_too_large_detail",
 ]

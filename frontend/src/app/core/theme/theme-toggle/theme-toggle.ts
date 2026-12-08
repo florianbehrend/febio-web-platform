@@ -31,7 +31,18 @@ interface ThemeOption {
     </mat-button-toggle-group>
   `,
   styles: `
+    mat-button-toggle-group {
+      display: flex;
+    }
+
+    mat-button-toggle {
+      flex: 1;
+    }
+
     mat-icon {
+      width: 18px;
+      height: 18px;
+      font-size: 18px;
       vertical-align: middle;
       margin-inline-end: var(--app-space-1);
     }

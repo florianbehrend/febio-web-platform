@@ -22,7 +22,11 @@ import { MatIconModule } from '@angular/material/icon';
       flex-direction: column;
       align-items: center;
       gap: var(--app-space-3);
-      padding-block: var(--app-space-8);
+      padding: var(--app-space-8) var(--app-space-5);
+      border: 1px solid var(--app-card-line);
+      border-radius: var(--mat-sys-corner-medium);
+      background-color: var(--app-card);
+      box-shadow: var(--app-card-shadow);
       text-align: center;
     }
 

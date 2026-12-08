@@ -1,14 +1,31 @@
-// Single source of truth for colours, type scale and density (REQ-FE-012).
+// Single source of truth for colours, type scale, shape and density (REQ-FE-012).
 // Contract: specs/002-frontend-foundation/contracts/design-tokens.md
+// Design language: specs/007-design-language/spec.md (issue 53).
 // `theme-type: color-scheme` makes Material emit every system colour as a CSS
 // `light-dark()` value. Which side is used is decided only by the `color-scheme`
 // property below (contracts/theme-preference.md):
 //   - no class        -> follows the OS (REQ-FE-001, REQ-FE-002, REQ-FE-008)
 //   - .theme-light    -> light (REQ-FE-004)
 //   - .theme-dark     -> dark  (REQ-FE-004)
-// To adopt brand colours later, run `ng generate @angular/material:theme-color`
-// and swap the palettes below for the generated ones. No other file changes (SC-006).
+// Every colour of the design language is written as `light-dark(light, dark)`, so it
+// follows the same switch (REQ-DL-017).
+@use 'sass:math';
 @use '@angular/material' as mat;
+
+$font: ('Inter Variable', 'Inter', system-ui, sans-serif);
+
+// The page background: an isometric triangle grid drawn as one exact tile, so the two
+// diagonal line sets and the vertical lines meet in common points (REQ-DL-003).
+// $w is the distance between neighbouring vertical lines; the triangle side is 2w/sqrt(3).
+@function grid-tile($line) {
+  $w: 42;
+  $h: math.div(math.round(math.div(2 * $w, math.sqrt(3)) * 1000), 1000);
+  $tw: 2 * $w;
+  $path: 'M0 0L#{$tw} #{$h}M0 #{$h}L#{$tw} 0M0 0V#{$h}M#{$w} 0V#{$h}M#{$tw} 0V#{$h}';
+
+  @return url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='#{$tw}' height='#{$h}' viewBox='0 0 #{$tw} #{$h}'><path d='#{$path}' stroke='#{$line}' stroke-width='1' fill='none'/></svg>")
+    0 0 / #{$tw}px #{$h}px;
+}
 
 html {
   color-scheme: light dark;
@@ -16,27 +33,111 @@ html {
   @include mat.theme(
     (
       color: (
-        primary: mat.$azure-palette,
-        tertiary: mat.$blue-palette,
+        primary: mat.$cyan-palette,
+        tertiary: mat.$orange-palette,
         theme-type: color-scheme,
       ),
       typography: (
-        plain-family: (
-          'Inter Variable',
-          'Inter',
-          system-ui,
-          sans-serif,
-        ),
-        brand-family: (
-          'Inter Variable',
-          'Inter',
-          system-ui,
-          sans-serif,
-        ),
+        plain-family: $font,
+        brand-family: $font,
       ),
       density: 0,
     )
   );
+
+  // The palette of spec 007 (REQ-DL-018: every pair meets REQ-FE-011).
+  @include mat.theme-overrides(
+    (
+      primary: light-dark(#00727a, #a3cfcb),
+      on-primary: light-dark(#fff, #0c2a2b),
+      primary-container: light-dark(#e3f1f1, #1e3537),
+      on-primary-container: light-dark(#172022, #e4ecec),
+      secondary-container: light-dark(#e3f1f1, #1e3537),
+      on-secondary-container: light-dark(#172022, #e4ecec),
+      background: light-dark(#f3f7f7, #11181a),
+      on-background: light-dark(#172022, #e4ecec),
+      surface: light-dark(#f3f7f7, #11181a),
+      on-surface: light-dark(#172022, #e4ecec),
+      on-surface-variant: light-dark(#4a585b, #9fb0b2),
+      surface-bright: light-dark(#fff, #1a2326),
+      surface-container-lowest: light-dark(#fff, #1a2326),
+      surface-container-low: light-dark(#fff, #1a2326),
+      surface-container: light-dark(#fff, #1a2326),
+      surface-container-high: light-dark(#e3f1f1, #232d30),
+      surface-container-highest: light-dark(#e3f1f1, #283335),
+      outline: light-dark(#7c8c8e, #75898b),
+      outline-variant: light-dark(#d9e4e4, #2a3639),
+
+      // REQ-DL-013: headings at semi-bold weight.
+      headline-medium-weight: 600,
+      headline-medium: 600 1.75rem / 2.25rem $font,
+      title-large-weight: 600,
+      title-large: 600 1.375rem / 1.75rem $font,
+      title-medium-weight: 600,
+      title-medium: 600 1rem / 1.5rem $font,
+
+      // REQ-DL-014: small 6 px (fields, menus), medium 10 px (cards), large 12 px (dialogs).
+      corner-extra-small: 6px,
+      corner-small: 6px,
+      corner-medium: 10px,
+      corner-large: 12px,
+      corner-extra-large: 12px,
+    )
+  );
+
+  // REQ-DL-014, REQ-DL-016: 8 px buttons; quiet secondary buttons; deep teal filled buttons.
+  @include mat.button-overrides(
+    (
+      filled-container-shape: 8px,
+      outlined-container-shape: 8px,
+      text-container-shape: 8px,
+      protected-container-shape: 8px,
+      tonal-container-shape: 8px,
+      filled-container-color: light-dark(#00727a, #2b6f73),
+      filled-label-text-color: #fff,
+      // Hover, focus and press darken the button, keeping white text above 4.5:1.
+      filled-state-layer-color: #002a2e,
+      filled-ripple-color: #002a2e29,
+      outlined-outline-color: light-dark(#c9d6d6, #3b4a4d),
+      text-label-text-color: var(--mat-sys-on-surface-variant),
+    )
+  );
+  @include mat.button-toggle-overrides(
+    (
+      shape: 8px,
+    )
+  );
+
+  // The theme control sits in the sidebar (REQ-DL-001): a compact size so its three
+  // options fit the sidebar's width.
+  app-theme-toggle {
+    @include mat.button-toggle-overrides(
+      (
+        height: 36px,
+        label-text-size: 0.8125rem,
+      )
+    );
+  }
+
+  // App colour tokens that Material does not have (contracts/design-tokens.md).
+  --app-page: light-dark(#f3f7f7, #11181a);
+  --app-card: light-dark(#fff, #1a2326);
+  --app-card-line: light-dark(#d9e4e4, #2a3639);
+  --app-card-shadow:
+    0 1px 2px light-dark(#0f4a4f0f, #00000040), 0 4px 14px light-dark(#0f4a4f0a, #0003);
+  --app-sidebar: light-dark(#fff, #141c1e);
+  --app-brand: light-dark(#0f4a4f, #1f3a3c);
+  --app-on-brand: #fff;
+  --app-nav-current: light-dark(#e3f1f1, #1e3537);
+
+  // The selected part (REQ-DL-008 to REQ-DL-010): honey, used for nothing else.
+  --app-selected-outline: light-dark(#c08410, #c4a066);
+  --app-selected-part: light-dark(#d9940f, #d9a440);
+  --app-viewer-part: light-dark(#b3c3c4, #6f8487);
+
+  // Images cannot use light-dark(); they are switched with the theme classes below.
+  --app-page-grid: #{grid-tile('%23e0eaea')};
+  --app-brand-mark: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'><path d='M17 2 31 10 17 18 3 10z' fill='%23f3c15f'/><path d='M3 10 17 18v14L3 24z' fill='%2300727a'/><path d='M31 10 17 18v14l14-8z' fill='%23159aa0'/></svg>");
 
   &.theme-light {
     color-scheme: light;
@@ -44,5 +145,21 @@ html {
 
   &.theme-dark {
     color-scheme: dark;
+
+    --app-page-grid: #{grid-tile('%231f2a2d')};
   }
+
+  @media (prefers-color-scheme: dark) {
+    &:not(.theme-light) {
+      --app-page-grid: #{grid-tile('%231f2a2d')};
+    }
+  }
+}
+
+// REQ-DL-015: the option list of a dropdown has square corners. Material 22.3 hard-codes
+// this radius (`0 0 4px 4px`) in the select's own styles and offers no token for it, so it
+// is the one documented exception to rule 5 of the design-tokens contract. The panel is
+// not inside `.cdk-overlay-container` in this version; this selector wins (issue 53).
+div.cdk-overlay-pane div.mat-mdc-select-panel {
+  border-radius: var(--mat-sys-corner-none);
 }

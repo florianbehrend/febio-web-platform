@@ -2,9 +2,10 @@
   position: relative;
   display: block;
   overflow: hidden;
-  border: 1px solid var(--mat-sys-outline-variant);
+  border: 1px solid var(--app-card-line);
   border-radius: var(--mat-sys-corner-medium);
-  background-color: var(--mat-sys-surface-container-low);
+  background-color: var(--app-card);
+  box-shadow: var(--app-card-shadow);
 }
 
 canvas {
@@ -26,7 +27,7 @@ canvas {
   place-items: center;
   margin: 0;
   padding: var(--app-space-5);
-  background-color: var(--mat-sys-surface-container-low);
+  background-color: var(--app-card);
   color: var(--mat-sys-on-surface-variant);
   text-align: center;
 }

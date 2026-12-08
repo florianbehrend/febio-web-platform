@@ -74,10 +74,12 @@ test.describe('Moving through a setup', () => {
     await page.goto(`/setups/${SETUP_ID}/loads`);
     const next = footer(page).getByRole('link', { name: 'Next: Interactions' });
     // The step is longer than the window: its heading and its end cannot both be in view.
-    const scrollable = await page.evaluate(
-      () => document.documentElement.scrollHeight > window.innerHeight + 200,
-    );
-    expect(scrollable).toBe(true);
+    // Polled, because the step renders after the setup has loaded (failed once in WebKit).
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 200),
+      )
+      .toBe(true);
     await expect(next).toBeInViewport({ ratio: 1 });
     await page.mouse.wheel(0, 300);
     await expect(next).toBeInViewport({ ratio: 1 });

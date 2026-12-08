@@ -99,30 +99,74 @@ export async function optionTexts(select: Locator): Promise<string[]> {
 }
 
 /**
- * Axe rules that crash Firefox's content process ("Page crashed"), so they run in the
- * other browsers only (#65). `aria-input-field-name` crashes while computing the name of
- * the Parts list (`ul[role=listbox][aria-labelledby]`) once one of its options is
- * selected. The list does have a name ("Parts"), and Chromium checks the rule.
- * Remove the entry once Firefox no longer crashes (#70).
+ * The ARIA element reflection properties (`element.ariaLabelledByElements` and the like).
+ * Firefox before 163 crashes its content process ("Page crashed") when one of them is read
+ * in the page after Playwright's own script read it in its separate world, which every
+ * `getByRole` or `getByLabel` that looks at the element does
+ * (https://bugzilla.mozilla.org/show_bug.cgi?id=2090055, #70). axe-core reads them first,
+ * for example in `aria-input-field-name` on the Parts list.
  */
-const CRASHING_RULES: Record<string, string[]> = {
-  firefox: ['aria-input-field-name'],
-};
+const ARIA_ELEMENT_REFLECTION = [
+  'ariaLabelledByElements',
+  'ariaDescribedByElements',
+  'ariaOwnsElements',
+  'ariaControlsElements',
+  'ariaFlowToElements',
+  'ariaDetailsElements',
+  'ariaErrorMessageElements',
+];
+
+/**
+ * While axe scans a Firefox page, the reflection properties read as `null` in the page, so
+ * axe uses the `aria-*` attributes instead. The app sets these relations only as attributes,
+ * so every rule still runs with the same result. Remove this once the Playwright Firefox
+ * build is 163 or later (`npx playwright --version`, then check the bundled Firefox).
+ */
+async function hideAriaElementReflection(page: Page, hide: boolean): Promise<void> {
+  await page.evaluate(
+    ([props, hideThem]) => {
+      const saved = window as unknown as { __e2eReflection?: Record<string, PropertyDescriptor> };
+      if (hideThem) {
+        saved.__e2eReflection = {};
+        for (const prop of props) {
+          const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, prop);
+          if (descriptor) {
+            saved.__e2eReflection[prop] = descriptor;
+            Object.defineProperty(Element.prototype, prop, { configurable: true, get: () => null });
+          }
+        }
+      } else {
+        for (const [prop, descriptor] of Object.entries(saved.__e2eReflection ?? {})) {
+          Object.defineProperty(Element.prototype, prop, descriptor);
+        }
+        delete saved.__e2eReflection;
+      }
+    },
+    [ARIA_ELEMENT_REFLECTION, hide] as const,
+  );
+}
 
 /**
  * WCAG 2.1 A and AA violations of the page, as rule IDs with the elements they concern.
  * `include` limits the scan to the elements matching this selector.
  */
 export async function wcagViolations(page: Page, include?: string) {
-  const browser = page.context().browser()?.browserType().name() ?? '';
+  const firefox = page.context().browser()?.browserType().name() === 'firefox';
   const builder = new AxeBuilder({ page });
   if (include) {
     builder.include(include);
   }
-  const results = await builder
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .disableRules(CRASHING_RULES[browser] ?? [])
-    .analyze();
+  if (firefox) {
+    await hideAriaElementReflection(page, true);
+  }
+  let results;
+  try {
+    results = await builder.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  } finally {
+    if (firefox) {
+      await hideAriaElementReflection(page, false);
+    }
+  }
   return results.violations.map((v) => ({
     rule: v.id,
     nodes: v.nodes.map((n) => n.target.join(' ')),

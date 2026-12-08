@@ -6,7 +6,8 @@
 Two parts: the one-time set-up (S), done by the Google Cloud project owner with a second team
 member watching, and the validation scenarios (V) that prove the requirements on the real
 instance. Placeholders: `<project>` (Google Cloud project ID), `<domain>` (Student Pack
-domain), `<bucket>` (backup bucket name), `<owner>` (GitHub owner).
+domain), `<bucket>` (backup bucket name), `<owner>` (GitHub owner), `<name>` and `<address>`
+(a team member's name and e-mail address).
 
 ## One-time set-up (project owner)
 
@@ -57,7 +58,33 @@ domain), `<bucket>` (backup bucket name), `<owner>` (GitHub owner).
   private key) and `STAGING_SSH_KNOWN_HOSTS` (`ssh-keyscan <ip>`); repository variables
   `STAGING_HOST` and `STAGING_URL` (set last: they switch the workflows on); Billing: budgets for Packages and Actions at USD 0 with "stop usage".
 - **S10 Monitoring**: an uptime check on `https://<domain>/api/v1/health` every 5 minutes and
-  an alert policy with one e-mail notification channel per team member (REQ-DP-050, 051).
+  an alert policy with one e-mail notification channel per team member (REQ-DP-050, 051):
+
+  ```bash
+  gcloud beta monitoring channels create --display-name="febio staging: <name>" \
+    --type=email --channel-labels=email_address=<address>          # once per member
+  gcloud monitoring uptime create febio-staging-health --resource-type=uptime-url \
+    --resource-labels=host=<domain>,project_id=<project> --protocol=https --port=443 \
+    --path=/api/v1/health --validate-ssl=true --period=5 --timeout=10 --status-codes=200 \
+    --regions=europe,usa-oregon,asia-pacific
+  ```
+
+  Then the alert policy "febio staging down", in the console (Monitoring → Uptime checks →
+  the check → *Create alert*) or with the Monitoring API
+  (`POST https://monitoring.googleapis.com/v3/projects/<project>/alertPolicies`), with these
+  settings:
+
+  | Field | Value |
+  | --- | --- |
+  | Metric | `monitoring.googleapis.com/uptime_check/check_passed`, filtered on the check's `check_id`: the generated ID from `gcloud monitoring uptime list-configs` (the display name plus a suffix), not the display name `febio-staging-health` |
+  | Per-series aligner | `ALIGN_NEXT_OLDER`, alignment period 600 s |
+  | Cross-series reducer | `REDUCE_COUNT_FALSE`, grouped by `resource.label.host` |
+  | Condition | `> 1` (fails from more than one region) for a duration of 300 s |
+  | Auto-close | 1800 s |
+  | Notification channels | every member's e-mail channel |
+
+  Worst case from failure to e-mail: 5 min period + 10 min alignment + 5 min duration ≈ 20 min,
+  within SC-005's 30 minutes. When a member joins (T036), add their channel to the policy.
 
 ## First deployment
 

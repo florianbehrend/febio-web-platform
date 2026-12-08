@@ -16,6 +16,8 @@ NODE24_MAJORS = {
     "actions/checkout": "v7",
     "actions/setup-node": "v7",
     "actions/upload-artifact": "v7",
+    # Playwright browsers and their system packages in the frontend e2e job (issue #65).
+    "actions/cache": "v6",
     "astral-sh/setup-uv": "v10",
     "dorny/paths-filter": "v4",
     "docker/setup-buildx-action": "v4",

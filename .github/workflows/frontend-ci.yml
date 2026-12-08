@@ -109,11 +109,34 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+      # Downloading the browser's system packages from the Ubuntu mirror took up to 19
+      # minutes for WebKit, so the downloaded .deb files are cached with the browser.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache the browser and its system packages
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/apt-archives
+          key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ steps.playwright.outputs.version }}
+      - name: Reuse the cached system packages
+        run: |
+          if compgen -G ~/apt-archives/'*.deb' > /dev/null; then
+            sudo cp ~/apt-archives/*.deb /var/cache/apt/archives/
+          fi
       - name: Install ${{ matrix.browser }} for Playwright
         run: npx playwright install --with-deps ${{ matrix.browser }}
       - name: Virtual display and software OpenGL for Firefox's 3D preview
         if: matrix.browser == 'firefox'
         run: sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri
+      - name: Keep the system packages for the cache
+        run: |
+          mkdir -p ~/apt-archives
+          if compgen -G '/var/cache/apt/archives/*.deb' > /dev/null; then
+            cp -u /var/cache/apt/archives/*.deb ~/apt-archives/
+          fi
       - name: Theme behaviour, deep links, axe WCAG 2.1 AA in light and dark
         # Headless Firefox has no WebGL, so Firefox runs with a window on a virtual display.
         run: |

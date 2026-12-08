@@ -103,6 +103,7 @@ export async function optionTexts(select: Locator): Promise<string[]> {
  * other browsers only (#65). `aria-input-field-name` crashes while computing the name of
  * the Parts list (`ul[role=listbox][aria-labelledby]`) once one of its options is
  * selected. The list does have a name ("Parts"), and Chromium checks the rule.
+ * Remove the entry once Firefox no longer crashes (#70).
  */
 const CRASHING_RULES: Record<string, string[]> = {
   firefox: ['aria-input-field-name'],

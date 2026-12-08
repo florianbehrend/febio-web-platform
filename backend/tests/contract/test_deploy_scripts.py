@@ -54,6 +54,15 @@ def test_req_dp_033_deploy_migrates_before_replacing_the_running_version() -> No
     assert migrate < start
 
 
+def test_req_dp_032_deploy_starts_the_database_before_migrating() -> None:
+    # `run --no-deps migrate` does not start db; on the first deployment of a VM no database is
+    # running yet and the migration fails with "failed to resolve host 'db'" (first staging run).
+    script = _text("deploy.sh")
+    database = script.index("docker compose up --detach --wait db")
+    migrate = script.index("docker compose run --rm --no-deps migrate")
+    assert database < migrate
+
+
 def test_req_dp_044_restore_empties_the_schema_before_restoring() -> None:
     # `pg_restore --clean` leaves tables of later migrations, whose foreign keys block the
     # restore (review of PR #32).

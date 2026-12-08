@@ -14,7 +14,23 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'firefox',
+      use: {
+        ...devices['Desktop Firefox'],
+        // Headless Firefox creates no WebGL context, so the 3D preview never loads (#65,
+        // https://bugzilla.mozilla.org/show_bug.cgi?id=1375585). CI sets
+        // PLAYWRIGHT_FIREFOX_HEADED and runs under xvfb-run; without a GPU, Firefox
+        // blocklists the software renderer unless WebGL is forced on.
+        headless: !process.env['PLAYWRIGHT_FIREFOX_HEADED'],
+        launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true } },
+      },
+    },
+    // Stands in for Safari, one of the supported browsers (spec 002, #64, #65).
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+  ],
   webServer: {
     command: 'npm run build && node scripts/serve-dist.mjs',
     env: { PORT: String(PORT) },

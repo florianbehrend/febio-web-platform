@@ -4,7 +4,7 @@
 
 **Input**: Feature specification from `specs/006-resource-ownership/spec.md`
 
-**Status**: Approved (2026-12-07)
+**Status**: Approved (2026-12-08, project owner, in the review of pull request 69)
 
 ## Summary
 

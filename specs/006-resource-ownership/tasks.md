@@ -192,7 +192,18 @@ show the user's own setups by default and turn read-only for others.
 - [x] T045 [P] Amend `specs/004-user-auth/spec.md` assumptions "One kind of user" and "Ownership is out of scope" (now "Ownership", pointing to spec 006)
 - [x] T046 [P] Update `AGENTS.md`. "Backend rules" gains: "Every service function that changes a setup or material locks the row and then checks the owner (`lock_*_for_change` / `check_owner`, spec 006)"; and "A new write operation under `/api/v1/setups` or `/api/v1/materials` needs an entry in `backend/tests/ownership_requests.py`". "Commands" gains the `app.ownership transfer` line
 - [x] T047 Run the full gates (`uv run ruff check . && uv run ruff format --check .`, `uv run mypy`, `uv run lint-imports`, `uv run pytest --cov`, `uv run pytest -m integration`, `npm run lint`, `npm run typecheck`, `npm run test:ci`, `npm run e2e`) and check coverage ≥ 70 % in both (REQ-OW-062)
-- [ ] T048 Walk through quickstart.md steps 1–3 and 5 on the local stack. In the PR description, reference REQ-OW-002–004, 010–014, 021–025, 032–036, 040–044, 050–053, 060–062, write "Closes #41", and add the deploy note: "after deploy run `transfer --unowned --only setups --to <account>`"
+- [x] T048 Walk through quickstart.md steps 1–3 and 5 on the local stack. In the PR description, reference REQ-OW-002–004, 010–014, 021–025, 032–036, 040–044, 050–053, 060–062, write "Closes #41", and add the deploy note: "after deploy run `transfer --unowned --only setups --to <account>`" — done 2026-12-08 by the project owner's session on the local Docker stack (generated
+  STEP stand-in, accounts anna and bert): step 1, a setup created on `main` before the
+  migration 0009 is in Bert's default list with "no owner" and opens read-only with "This setup
+  has no owner."; step 2, Bert sees "O-ring demo" only with "Show everyone's", owner Anna, only
+  Duplicate; all 15 inputs and 6 dropdowns of the Loads step are disabled in every step, the 3D
+  preview loads; `PUT …/fixation` as Bert answers 403 `application/problem+json` with the
+  Duplicate message, the setup is unchanged, and exactly one `ownership_refused` event names
+  Bert's account ID and no names; Duplicate in the banner opens an editable copy that is in
+  Bert's default list; step 3, the five transfer commands report their counts, the single item
+  moves alone, `--to` a deactivated account exits 1 with "Nothing was changed."; step 5, the
+  responses of the setup list, the setup and the material library contain neither Anna's
+  account ID nor her sign-in name, only "Anna".
 
 **Checkpoint**: PR 1 is ready for review.
 

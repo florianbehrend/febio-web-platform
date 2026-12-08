@@ -76,7 +76,7 @@ domain), `<bucket>` (backup bucket name), `<owner>` (GitHub owner), `<name>` and
 
   | Field | Value |
   | --- | --- |
-  | Metric | `monitoring.googleapis.com/uptime_check/check_passed`, filtered on the check's `check_id` |
+  | Metric | `monitoring.googleapis.com/uptime_check/check_passed`, filtered on the check's `check_id`: the generated ID from `gcloud monitoring uptime list-configs` (the display name plus a suffix), not the display name `febio-staging-health` |
   | Per-series aligner | `ALIGN_NEXT_OLDER`, alignment period 600 s |
   | Cross-series reducer | `REDUCE_COUNT_FALSE`, grouped by `resource.label.host` |
   | Condition | `> 1` (fails from more than one region) for a duration of 300 s |

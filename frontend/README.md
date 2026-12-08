@@ -30,6 +30,14 @@ Headless Firefox has no WebGL, so the tests with the 3D preview fail there; on L
 display run `PLAYWRIGHT_FIREFOX_HEADED=1 xvfb-run --auto-servernum npm run e2e -- --project=firefox`, as CI
 does.
 
+Tests whose result can depend on the browser (axe scans, keyboard and focus, theme, the 3D
+preview, dropdown overlays, sticky footer) carry the tag `@cross-browser`. CI runs them in
+Firefox and WebKit on every push to `main`; pull requests run Chromium only, to save Actions
+minutes; the weekly run (Mondays) and "Run workflow" on any branch run every test in all three
+browsers. Before merging a change that may behave differently per browser, start "Frontend CI"
+with "Run workflow" on its branch. A new test that checks such behaviour gets the tag:
+`test('REQ-…: …', { tag: '@cross-browser' }, async ({ page }) => …)`.
+
 ### Docker
 
 ```powershell
@@ -43,12 +51,12 @@ The app is served by unprivileged nginx on port 8080. Every app URL falls back t
 
 [`.github/workflows/frontend-ci.yml`](../.github/workflows/frontend-ci.yml) runs on every pull request and on pushes to `main`. Its jobs run only when `frontend/**` or the workflow itself changed; otherwise they are skipped, which counts as passed. Every Monday at 06:00 UTC it also runs the `audit` job alone, so new advisories show up without a code change.
 
-| Job      | What it runs                                                                                                                                                       |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `check`  | `npm ci` + `npm run check` on the Node version from `.nvmrc`; uploads `coverage/`                                                                                  |
-| `audit`  | `npm audit --audit-level=high` (fails on high or critical advisories, dev dependencies included) and `npm audit signatures`                                        |
-| `e2e`    | one job per browser (Chromium, Firefox, WebKit), in parallel: `npm run e2e -- --project=<browser>`, Firefox under `xvfb-run`; uploads report and traces on failure |
-| `docker` | `docker build`, then a smoke test that `/` and a deep link return the app                                                                                          |
+| Job      | What it runs                                                                                                                                                                                                                                          |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`  | `npm ci` + `npm run check` on the Node version from `.nvmrc`; uploads `coverage/`                                                                                                                                                                     |
+| `audit`  | `npm audit --audit-level=high` (fails on high or critical advisories, dev dependencies included) and `npm audit signatures`                                                                                                                           |
+| `e2e`    | one job per browser, in parallel: Chromium on pull requests; Chromium plus Firefox and WebKit (`@cross-browser` tests) on `main`; all tests in all three weekly and on "Run workflow". Firefox under `xvfb-run`; uploads report and traces on failure |
+| `docker` | `docker build`, then a smoke test that `/` and a deep link return the app                                                                                                                                                                             |
 
 Run `npm run check` and `npm run e2e` locally before pushing to catch the same failures.
 

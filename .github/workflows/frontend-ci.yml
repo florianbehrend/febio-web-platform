@@ -5,13 +5,20 @@ name: Frontend CI
 # A path filter under `on:` would skip the whole workflow on backend-only PRs, and required
 # checks that never report would then block those PRs forever. Jobs skipped by `if:` count as
 # passed for required status checks.
-# The weekly schedule runs only the dependency audit, so new advisories surface without a code change.
+#
+# Which browsers run the Playwright tests (issue #65; Actions minutes, review of PR 68):
+# - pull request: Chromium, all tests;
+# - push to main: Chromium all tests, Firefox and WebKit the tests tagged @cross-browser;
+# - weekly schedule and "Run workflow" (any branch): all tests in all three browsers.
+# The weekly schedule also runs the dependency audit, so new advisories surface without a
+# code change.
 on:
   pull_request:
   push:
     branches: [main]
   schedule:
     - cron: '0 6 * * 1' # Mondays 06:00 UTC
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,22 +34,44 @@ defaults:
 jobs:
   changes:
     name: Detect frontend changes
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: read
     outputs:
-      frontend: ${{ steps.filter.outputs.frontend }}
+      frontend: ${{ steps.scope.outputs.frontend }}
+      browsers: ${{ steps.scope.outputs.browsers }}
+      cross_browser_only: ${{ steps.scope.outputs.cross_browser_only }}
     steps:
       - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
       - uses: dorny/paths-filter@v4
         id: filter
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         with:
           filters: |
             frontend:
               - 'frontend/**'
               - '.github/workflows/frontend-ci.yml'
+      - name: Browsers and tests for this event
+        id: scope
+        working-directory: .
+        env:
+          EVENT: ${{ github.event_name }}
+          CHANGED: ${{ steps.filter.outputs.frontend }}
+        run: |
+          all='["chromium","firefox","webkit"]'
+          case "$EVENT" in
+            pull_request) frontend="$CHANGED"; browsers='["chromium"]'; only=false ;;
+            push)         frontend="$CHANGED"; browsers="$all"; only=true ;;
+            *)            frontend=true; browsers="$all"; only=false ;;
+          esac
+          {
+            echo "frontend=$frontend"
+            echo "browsers=$browsers"
+            echo "cross_browser_only=$only"
+          } >> "$GITHUB_OUTPUT"
+          echo "frontend=$frontend browsers=$browsers cross_browser_only=$only"
 
   check:
     name: Lint, types, format, unit tests and coverage
@@ -71,8 +100,8 @@ jobs:
   audit:
     name: Dependency audit (npm audit)
     needs: changes
-    # `!cancelled()` lets the job run on the schedule, where `changes` is skipped.
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || needs.changes.outputs.frontend == 'true') }}
+    # On the schedule and "Run workflow", `changes` reports the frontend as changed.
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -99,7 +128,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        browser: ${{ fromJSON(needs.changes.outputs.browsers) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -139,11 +168,20 @@ jobs:
           fi
       - name: Theme behaviour, deep links, axe WCAG 2.1 AA in light and dark
         # Headless Firefox has no WebGL, so Firefox runs with a window on a virtual display.
+        # On main, Firefox and WebKit run only the tests whose result can depend on the
+        # browser (tag @cross-browser); the weekly run covers the rest.
+        env:
+          BROWSER: ${{ matrix.browser }}
+          CROSS_BROWSER_ONLY: ${{ needs.changes.outputs.cross_browser_only }}
         run: |
-          if [ "${{ matrix.browser }}" = firefox ]; then
-            PLAYWRIGHT_FIREFOX_HEADED=1 xvfb-run --auto-servernum npm run e2e -- --project=firefox
+          args=(--project="$BROWSER")
+          if [ "$BROWSER" != chromium ] && [ "$CROSS_BROWSER_ONLY" = true ]; then
+            args+=(--grep @cross-browser)
+          fi
+          if [ "$BROWSER" = firefox ]; then
+            PLAYWRIGHT_FIREFOX_HEADED=1 xvfb-run --auto-servernum npm run e2e -- "${args[@]}"
           else
-            npm run e2e -- --project=${{ matrix.browser }}
+            npm run e2e -- "${args[@]}"
           fi
       - name: Upload Playwright report and traces
         if: failure()

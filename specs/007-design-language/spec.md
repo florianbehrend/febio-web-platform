@@ -85,6 +85,8 @@ requirements below (one accent, heading weights, control style).
 - No part is selected: no card, row or 3D part shows the honey colour.
 - The window is narrow (preview above the panel): the cards still cover all text; the Back
   and Next buttons may wrap onto two lines inside the step card.
+- The window is narrower than a tablet (for example a 375 px phone): the sidebar becomes a
+  bar across the top and the page keeps the full width (REQ-DL-022).
 - A long page scrolls: the Back/Next bar stays at the bottom edge of the step card and the
   content scrolls behind it without showing through.
 - The theme is "System" and the OS switches while the app is open: the grid, the sidebar and
@@ -130,6 +132,8 @@ notation. The colour values are in the palette table below; they are part of the
   ring in the primary (teal) colour, also inside the selected part's card.
 - **REQ-DL-012**: The app shall mark the current navigation item and the current step tab in
   the primary (teal) colour only.
+- **REQ-DL-021**: When the app shows a warning icon or warning text, it shall use the warning
+  colour, whose hue differs clearly from the honey colours (review of pull request 72).
 
 **Type, shape and controls**
 
@@ -140,6 +144,12 @@ notation. The colour values are in the palette table below; they are part of the
   square corners, taken from the theme's shape tokens (issue 53, comment on #63).
 - **REQ-DL-016**: The app shall show secondary (text and outlined) buttons in the muted text
   colour and a quiet outline, and filled buttons in the primary button colour.
+
+**Narrow windows**
+
+- **REQ-DL-022**: While the window is narrower than 720 px, the app shall show the sidebar as
+  a bar across the top of the window, and the page shall use the full window width without
+  horizontal scrolling (review of pull request 72).
 
 **Themes**
 
@@ -174,6 +184,7 @@ notation. The colour values are in the palette table below; they are part of the
 | Current navigation item fill | `#e3f1f1` | `#1e3537` |
 | Selected-part outline | `#c08410` | `#c4a066` |
 | Selected part in the 3D view | `#d9940f` | `#d9a440` |
+| Warning icon and text | `#005cbb` | `#abc7ff` |
 | Cube mark | `#f3c15f` top, `#00727a` and `#159aa0` sides | same |
 
 ### Key Entities
@@ -206,6 +217,6 @@ notation. The colour values are in the palette table below; they are part of the
 - The typeface stays Inter (already self-hosted); no new fonts or icon sets are added.
 - The sign-in and change-password pages already show their content on a card; they get the
   new colours and background but no new layout.
-- Mobile layouts beyond the existing narrow-window behaviour are out of scope.
+- Mobile layouts beyond the existing narrow-window behaviour and REQ-DL-022 are out of scope.
 - The cube mark is a brand mark, not an icon; the "no inline SVG icons" rule of the
   design-tokens contract does not apply to it, and the contract is updated to say so.

@@ -78,3 +78,49 @@
   margin: 0 auto;
   padding: var(--app-space-6) var(--app-space-5);
 }
+
+// A narrow window: the sidebar becomes a bar across the top, so the page keeps the full
+// width (REQ-DL-022).
+@media (width < 720px) {
+  :host {
+    flex-direction: column;
+  }
+
+  // Still sticky, like the old toolbar: the theme control stays in view while the page
+  // scrolls.
+  .app-header {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: var(--app-space-2);
+    width: auto;
+    height: auto;
+    padding: 0 var(--app-space-4) var(--app-space-3);
+    overflow: visible;
+    border-right: none;
+    border-bottom: 1px solid var(--app-card-line);
+  }
+
+  .app-title {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    gap: var(--app-space-3);
+    margin-bottom: var(--app-space-1);
+    padding: var(--app-space-3) var(--app-space-4);
+
+    &::before {
+      width: 28px;
+      height: 28px;
+      margin-bottom: 0;
+    }
+  }
+
+  .app-nav {
+    flex-direction: row;
+  }
+
+  .app-main {
+    width: 100%;
+    padding: var(--app-space-4) var(--app-space-3);
+  }
+}

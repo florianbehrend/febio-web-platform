@@ -28,4 +28,4 @@ Every screen and component, now and later, MUST follow this contract (REQ-FE-012
 4. Spacing uses `--app-space-*` only. There are no magic pixel margins or paddings.
 5. Component-level Material customisation uses the `mat.*-overrides()` mixins inside `_theme.scss`, never `::ng-deep` or internal Material class names. The one exception is the option list of `mat-select`: Material 22.3 hard-codes its corner radius and has no token for it, so `_theme.scss` sets it with a documented rule (REQ-DL-015).
 6. Text never sits directly on the page background: screens put their content on a surface (`--app-card` with `--app-card-line` and `--app-card-shadow`, a dialog, a menu or the sidebar) (REQ-DL-004).
-7. The honey colours (`--app-selected-outline`, `--app-selected-part`) mark only the selected part: an outline on its card or row, and its colour in the 3D view (REQ-DL-008 to REQ-DL-010).
+7. The honey colours (`--app-selected-outline`, `--app-selected-part`) mark only the selected part: an outline on its card or row, and its colour in the 3D view (REQ-DL-008 to REQ-DL-010). Warnings use `--mat-sys-tertiary`, a blue that is never close to honey (REQ-DL-021).

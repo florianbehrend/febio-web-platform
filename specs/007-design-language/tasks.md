@@ -27,4 +27,7 @@
 
 - [x] T010 Update `specs/002-frontend-foundation/contracts/design-tokens.md`.
 - [x] T011 Remove the issue 53 mockup files; run `npm run check` and the e2e tests.
+- [x] T013 Review of pull request 72: blue warning colour instead of orange (REQ-DL-021),
+  top bar in narrow windows (REQ-DL-022), interactions step in the REQ-DL-008 test; tests in
+  `design-language.spec.ts`.
 - [ ] T012 Human review of both themes in the pull request (SC-004).

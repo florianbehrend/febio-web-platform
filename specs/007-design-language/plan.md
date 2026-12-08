@@ -29,7 +29,7 @@ app tokens; the screens' SCSS only uses tokens. No new library.
 ### Tokens (`_theme.scss`)
 
 - `mat.theme` keeps building the full M3 token set (now from `mat.$cyan-palette` and
-  `mat.$orange-palette`). `mat.theme-overrides` then sets the palette of the spec exactly, each
+  `mat.$azure-palette`; tertiary is the blue warning colour of REQ-DL-021, never orange). `mat.theme-overrides` then sets the palette of the spec exactly, each
   value as `light-dark(light, dark)` so the existing theme switch (`color-scheme`) keeps working.
 - New app colour tokens, defined only in `_theme.scss`:
   `--app-page`, `--app-card`, `--app-card-line`, `--app-card-shadow`, `--app-sidebar`,

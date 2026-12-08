@@ -7,7 +7,7 @@ import { SETUP_ID, referenceCase, stubSetupApi } from './setup-api-stub';
 
 const themes = ['light', 'dark'] as const;
 const STEPS = ['geometry', 'materials', 'loads', 'interactions', 'mesh', 'readiness'];
-const PART_STEPS = ['geometry', 'materials', 'loads', 'mesh'];
+const PART_STEPS = ['geometry', 'materials', 'loads', 'interactions', 'mesh'];
 const ROUTES = ['/setups', '/materials', ...STEPS.map((s) => `/setups/${SETUP_ID}/${s}`)];
 
 test.beforeEach(async ({ page }) => {
@@ -262,3 +262,60 @@ test('REQ-DL-017: switching the theme changes the palette without a reload', asy
     lightGrid,
   );
 });
+
+/** Hue of an `rgb(...)` colour in degrees. */
+function hue(c: string): number {
+  const [r, g, b] = (c.match(/[\d.]+/g) ?? []).slice(0, 3).map((v) => Number(v) / 255);
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d === 0) return 0;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
+for (const theme of themes) {
+  test(`REQ-DL-010, REQ-DL-021: warnings are not drawn in honey (${theme})`, async ({ page }) => {
+    await open(page, `/setups/${SETUP_ID}/readiness`, theme);
+    const honey = hue(await token(page, '--app-selected-outline'));
+    const warning = await token(page, '--mat-sys-tertiary');
+    const distance = Math.abs(hue(warning) - honey);
+    expect(Math.min(distance, 360 - distance)).toBeGreaterThan(90);
+    expect(contrast(warning, await token(page, '--app-card'))).toBeGreaterThanOrEqual(4.5);
+
+    // No element outside the selected part shows a honey text colour.
+    const honeyColours = [
+      await token(page, '--app-selected-outline'),
+      await token(page, '--app-selected-part'),
+    ];
+    const offenders = await page.evaluate((honeyColours) => {
+      return [...document.querySelectorAll('body *')]
+        .filter((e) => !e.closest('.selected, [aria-selected="true"]'))
+        .filter((e) => honeyColours.includes(getComputedStyle(e).color))
+        .map((e) => e.tagName);
+    }, honeyColours);
+    expect(offenders).toEqual([]);
+  });
+
+  test(`REQ-DL-022: in a narrow window the sidebar becomes a top bar (${theme})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await open(page, `/setups/${SETUP_ID}/geometry`, theme);
+    const header = await page.locator('.app-header').boundingBox();
+    const main = await page.locator('.app-main').boundingBox();
+    expect(header?.x).toBe(0);
+    expect(header?.width).toBeGreaterThanOrEqual(374);
+    expect(main?.y).toBeGreaterThanOrEqual((header?.y ?? 0) + (header?.height ?? 0) - 1);
+    expect(main?.width).toBeGreaterThanOrEqual(374);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    // The bar stays at the top while the page scrolls.
+    await page.mouse.wheel(0, 600);
+    await expect(page.getByRole('radiogroup', { name: 'Colour theme' })).toBeInViewport({
+      ratio: 1,
+    });
+  });
+}

@@ -34,7 +34,7 @@ html {
     (
       color: (
         primary: mat.$cyan-palette,
-        tertiary: mat.$orange-palette,
+        tertiary: mat.$azure-palette,
         theme-type: color-scheme,
       ),
       typography: (
@@ -51,6 +51,8 @@ html {
       primary: light-dark(#00727a, #a3cfcb),
       on-primary: light-dark(#fff, #0c2a2b),
       primary-container: light-dark(#e3f1f1, #1e3537),
+      // Warnings: blue, so that honey stays reserved for the selected part (REQ-DL-021).
+      tertiary: light-dark(#005cbb, #abc7ff),
       on-primary-container: light-dark(#172022, #e4ecec),
       secondary-container: light-dark(#e3f1f1, #1e3537),
       on-secondary-container: light-dark(#172022, #e4ecec),

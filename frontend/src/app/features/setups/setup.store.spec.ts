@@ -255,4 +255,27 @@ describe('SetupStore', () => {
     expect(store.readOnly()).toBe(true);
     expect(store.setup()?.name).toBe('O-ring seal');
   });
+
+  it('REQ-OW-034: after a refusal as forbidden, the saves that wait are not sent', async () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(readySetup());
+    const running = store.setMeshSize(PARTS[0].part_id, 0.5);
+    const waiting = store.setMeshSize(PARTS[1].part_id, 0.7);
+    http.expectOne(`${URL}/parts/${PARTS[0].part_id}`).flush(
+      {
+        status: 403,
+        title: 'Forbidden',
+        detail: 'Only the owner of this setup can change it. Duplicate it to make your own copy.',
+      },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    const [first, second] = await Promise.all([running, waiting]);
+    expect(first?.forbidden).toBe(true);
+    // The waiting size gets the same answer and is never sent.
+    expect(second?.forbidden).toBe(true);
+    expect(second?.formError).toContain('Only the owner of this setup');
+    http.expectNone(`${URL}/parts/${PARTS[1].part_id}`);
+    http.expectOne(URL).flush(othersSetup());
+    expect(store.readOnly()).toBe(true);
+  });
 });

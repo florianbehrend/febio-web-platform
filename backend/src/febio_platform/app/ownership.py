@@ -121,6 +121,13 @@ def _transfer(args: argparse.Namespace, fields: dict[str, Any]) -> str:
         )
 
     with session_scope() as session:
+        # Again inside the transaction, with a shared lock: an account deactivated since
+        # the lookup gets nothing (REQ-OW-042).
+        if not identity.account_is_active(session=session, account_id=target.account_id):
+            raise Refused(
+                "target_inactive",
+                f"The account {args.to} is deactivated. Reactivate it or choose another account.",
+            )
         setups = simulation_setup.transfer_setups(
             session=session, to=target.account_id, source=source
         )

@@ -48,6 +48,11 @@ export class InteractionsStep {
   protected readonly partB = signal('');
   protected readonly friction = signal('');
   protected readonly formErrors = signal<Record<string, string>>({});
+  /**
+   * Why a new contact was refused because the setup changed owner. Shown outside the form,
+   * which disappears once the setup is read-only (REQ-OW-034).
+   */
+  protected readonly refusal = signal('');
   /** Why the last change of a contact was refused, by contact ID. */
   protected readonly rowErrors = signal<Record<string, string>>({});
   protected readonly highNote = HIGH_FRICTION_NOTE;
@@ -89,6 +94,7 @@ export class InteractionsStep {
     this.partB.set('');
     this.friction.set('');
     this.formErrors.set({});
+    this.refusal.set('');
     this.adding.set(true);
   }
 
@@ -133,7 +139,11 @@ export class InteractionsStep {
       part_b_id: this.partB(),
       friction_coefficient: value,
     });
-    if (refused) {
+    if (refused?.forbidden) {
+      this.adding.set(false);
+      this.formErrors.set({});
+      this.refusal.set(refused.formError ?? '');
+    } else if (refused) {
       const { friction_coefficient: friction, ...others } = refused.fieldErrors;
       const form = [refused.formError, ...Object.values(others)].filter(Boolean).join(' ');
       this.formErrors.set({

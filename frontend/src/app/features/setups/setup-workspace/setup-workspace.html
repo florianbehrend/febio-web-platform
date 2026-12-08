@@ -43,7 +43,8 @@
       @if (store.readOnly()) {
         <section class="read-only" data-read-only aria-label="Read-only setup">
           <mat-icon aria-hidden="true">lock</mat-icon>
-          <p>
+          <!-- A status, so it is announced when a refused change turns the setup read-only. -->
+          <p role="status">
             @if (setup.owner_display_name; as owner) {
               This setup belongs to {{ owner }}.
             } @else {

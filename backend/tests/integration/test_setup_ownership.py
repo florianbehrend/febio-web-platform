@@ -14,8 +14,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import update
 
-from febio_platform import identity
+from febio_platform import identity, simulation_setup
 from febio_platform.core.db import session_scope
+from febio_platform.core.ownership import SingleItem
 from febio_platform.simulation_setup.internal import repository as repo
 from febio_platform.simulation_setup.internal import service
 from febio_platform.simulation_setup.internal.errors import NotSetupOwner
@@ -239,3 +240,68 @@ def test_req_ow_024_change_waiting_on_lock_is_refused_after_transfer(
     after = get_setup(client_as("carla@example.com", "Carla Example"), str(setup_id))
     assert after["parts"] == before["parts"]
     assert after["owner_display_name"] == BERT
+
+
+def test_req_ow_024_change_waiting_on_the_transfer_command_is_refused(
+    api: TestClient, owned_setup: dict[str, str], client_as: ClientAs
+) -> None:
+    """As above, with the bulk UPDATE the transfer command really runs (review of PR 69)."""
+    client_as("bert@example.com", BERT)
+    setup_id = uuid.UUID(owned_setup["setup_id"])
+    part_id = uuid.UUID(owned_setup["part_id"])
+    anna = identity.find_account(TEST_SIGN_IN_NAME).account_id
+    bert = identity.find_account("bert@example.com").account_id
+    before = get_setup(api, str(setup_id))
+    locked, change_started = threading.Event(), threading.Event()
+    result: list[object] = []
+
+    def transfer() -> None:
+        with session_scope() as s:
+            moved = simulation_setup.transfer_setups(
+                session=s, to=bert, source=SingleItem(setup_id)
+            )
+            assert moved == 1
+            locked.set()
+            change_started.wait(timeout=10)
+            threading.Event().wait(0.3)  # the change is now waiting for the lock
+
+    def change() -> None:
+        locked.wait(timeout=10)
+        change_started.set()
+        try:
+            result.append(
+                service.set_fixation(
+                    setup_id, part_id, Fixation(x=True, y=False, z=False), actor=anna
+                )
+            )
+        except Exception as exc:  # the test looks at what was raised
+            result.append(exc)
+
+    threads = [threading.Thread(target=transfer), threading.Thread(target=change)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    [outcome] = result
+    assert isinstance(outcome, NotSetupOwner)
+    after = get_setup(client_as("carla@example.com", "Carla Example"), str(setup_id))
+    assert after["parts"] == before["parts"]
+    assert after["owner_display_name"] == BERT
+
+
+def test_req_ow_012_any_library_material_can_be_assigned_to_an_own_part(
+    owned_setup: dict[str, str], client_as: ClientAs
+) -> None:
+    """Bert duplicates Anna's setup and assigns a library material to a part of his copy."""
+    from febio_platform.materials import STEEL_ID
+
+    bert = client_as("bert@example.com", BERT)
+    copy = bert.post(f"/api/v1/setups/{owned_setup['setup_id']}/duplicate", json={})
+    assert copy.status_code == 201, copy.text
+    part_id = copy.json()["parts"][1]["part_id"]
+    assigned = bert.put(
+        f"/api/v1/setups/{copy.json()['setup_id']}/parts/{part_id}/material",
+        json={"material_id": str(STEEL_ID)},
+    )
+    assert assigned.status_code == 200, assigned.text

@@ -9,10 +9,12 @@ The composition root adds routers only with :func:`include_protected` or
 :func:`include_public` and calls :func:`assert_all_routes_protected` at the end of
 ``create_app``. Later features get the signed-in account with
 ``Depends(identity.current_account)``. Features that show or check an item's owner use
-:func:`display_names`; the ownership transfer command uses :func:`find_account` (spec 006).
+:func:`display_names`; the ownership transfer command uses :func:`find_account` and
+:func:`account_is_active` (spec 006).
 """
 
 from febio_platform.identity.internal.accounts import (
+    account_is_active,
     create_account,
     deactivate_account,
     display_names,
@@ -63,6 +65,7 @@ __all__ = [
     "PasswordRuleViolation",
     "SessionView",
     "SignInRequest",
+    "account_is_active",
     "assert_all_routes_protected",
     "create_account",
     "current_account",

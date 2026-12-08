@@ -29,7 +29,7 @@ no owner only from `owner_display_name === null` (REQ-OW-035). They never see an
 | "Show everyone's" switch | In the header next to "New setup" | REQ-OW-035 |
 | Row actions | `may_change`: rename, duplicate, delete. Otherwise: duplicate only. The name link opens the setup in both cases | REQ-OW-032 |
 | Empty own list (switch off, no item with `may_change`) | Text: "You have no setups of your own yet. Create one with "New setup", or turn on "Show everyone's" to see your colleagues' setups and duplicate one." Shown above any rows without an owner | REQ-OW-036 |
-| 403 on rename or delete | The Problem `detail` is shown in the page message (`role="alert"`), and the list reloads | REQ-OW-034 |
+| 403 on rename or delete | Rename: the Problem `detail` is shown in the rename dialog, at the place of the action. Delete: in the page message (`role="alert"`). In both cases the list reloads | REQ-OW-034 |
 
 ## Setup workspace (`/setups/:id`) — PR 1
 

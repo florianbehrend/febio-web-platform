@@ -42,6 +42,7 @@ entry (REQ-AU-063) and raise the errors below.
 | `current_account(request: Request) -> CurrentAccount` | FastAPI dependency | The signed-in account of a protected request. Used by the ownership feature (spec 006) |
 | `display_names(account_ids: Collection[UUID]) -> dict[UUID, str]` | function | Display names of the given accounts, active or not; unknown IDs are absent; one query. Shows an item's owner (spec 006, REQ-OW-013) |
 | `find_account(sign_in_name: str) -> AccountRef` | function | The account with this sign-in name, normalised as for sign-in; raises `AccountNotFound`. For the ownership transfer command (spec 006, REQ-OW-042). Logs nothing |
+| `account_is_active(*, session: Session, account_id: UUID) -> bool` | function | Whether the account exists and is active, read with a shared row lock in the caller's transaction, so it is not deactivated before the caller commits. For the ownership transfer command (spec 006, REQ-OW-042). Logs nothing |
 
 ## Schemas (`identity/schemas.py`)
 

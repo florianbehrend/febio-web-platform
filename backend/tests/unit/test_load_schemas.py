@@ -205,5 +205,5 @@ def test_req_si_056_a_setup_without_geometry_lists_no_parts_and_no_contacts() ->
 
     now = datetime.now(UTC)
     setup = orm.Setup(id=uuid.uuid4(), name="Seal", created_at=now, updated_at=now)
-    detail = service._detail(setup, service._Inputs())
+    detail = service._detail(setup, service._Inputs(), viewer=uuid.uuid4(), owner_names={})
     assert (detail.parts, detail.contacts) == ([], [])

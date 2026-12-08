@@ -4,6 +4,7 @@ import os
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from alembic import command
@@ -163,3 +164,74 @@ def run_jobs(api: TestClient) -> Callable[[], list[uuid.UUID]]:
         return queued
 
     return run
+
+
+ClientAs = Callable[[str, str], TestClient]
+
+
+@pytest.fixture
+def client_as(api: TestClient, make_account: MakeAccount) -> ClientAs:
+    """Create another account and return an API client signed in as it (spec 006).
+
+    ``api`` stays signed in as ``anna@example.com``; this gives the second user, e.g. Bert.
+    """
+
+    def make(sign_in_name: str, display_name: str) -> TestClient:
+        make_account(sign_in_name, OTHER_TEST_PASSWORD, display_name)
+        client = TestClient(create_app(make_settings()), raise_server_exceptions=False)
+        client.cookies.set("febio_session", open_session(sign_in_name), path="/api")
+        return client
+
+    return make
+
+
+@pytest.fixture
+def owned_setup(
+    api: TestClient,
+    fixture_file: Callable[[str], Path],
+    run_jobs: Callable[[], list[uuid.UUID]],
+) -> dict[str, str]:
+    """A setup of ``api``'s account with every kind of input (tests/ownership_requests.py).
+
+    Three parts: ``part_id`` has a material and is fixed in x, y and z; ``other_part_id``
+    moves -4 mm in y; ``third_part_id`` has a force; ``contact_id`` joins the first two.
+    """
+    from febio_platform.materials import RUBBER_50_SHORE_A_ID
+
+    def ok(response: Any, status: int = 200) -> dict[str, Any]:
+        assert response.status_code == status, response.text
+        body: dict[str, Any] = response.json()
+        return body
+
+    setup_id = ok(api.post("/api/v1/setups", json={"name": "O-ring demo"}), 201)["setup_id"]
+    with fixture_file("assembly.step").open("rb") as handle:
+        ok(
+            api.post(
+                f"/api/v1/setups/{setup_id}/geometry",
+                files={"file": ("assembly.step", handle, "application/octet-stream")},
+            ),
+            202,
+        )
+    run_jobs()
+    parts = [part["part_id"] for part in ok(api.get(f"/api/v1/setups/{setup_id}"))["parts"]]
+    assert len(parts) >= 3, parts
+    first, second, third = parts[:3]
+    base = f"/api/v1/setups/{setup_id}/parts"
+    ok(api.put(f"{base}/{first}/material", json={"material_id": str(RUBBER_50_SHORE_A_ID)}))
+    ok(api.put(f"{base}/{first}/fixation", json={"x": True, "y": True, "z": True}))
+    ok(api.put(f"{base}/{second}/movement", json={"dx_mm": 0, "dy_mm": -4.0, "dz_mm": 0}))
+    ok(api.put(f"{base}/{third}/force", json={"fx_n": 0, "fy_n": -1.0, "fz_n": 0}))
+    contact = ok(
+        api.post(
+            f"/api/v1/setups/{setup_id}/contacts",
+            json={"part_a_id": first, "part_b_id": second, "friction_coefficient": 0.05},
+        ),
+        201,
+    )
+    return {
+        "setup_id": setup_id,
+        "part_id": first,
+        "other_part_id": second,
+        "third_part_id": third,
+        "contact_id": contact["contact_id"],
+    }

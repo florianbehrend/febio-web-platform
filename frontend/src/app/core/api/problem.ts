@@ -16,6 +16,8 @@ export interface FormErrors {
   /** Message per field, keyed by the field path without `body.` (`name`, `parameters.c10_mpa`). */
   fieldErrors: Record<string, string>;
   formError: string | null;
+  /** Set when the API refused the change because the user is not the owner (REQ-OW-034). */
+  forbidden?: boolean;
 }
 
 interface FieldError {
@@ -72,4 +74,9 @@ export function toFormErrors(error: unknown): FormErrors {
 /** True for a 404 answer: the thing the user opened does not exist (any more). */
 export function isNotFound(error: unknown): boolean {
   return error instanceof HttpErrorResponse && error.status === 404;
+}
+
+/** True for a 403 answer: only the owner may change the item (spec 006, REQ-OW-034). */
+export function isForbidden(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && error.status === 403;
 }

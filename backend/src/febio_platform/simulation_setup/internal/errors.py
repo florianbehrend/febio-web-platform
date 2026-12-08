@@ -52,3 +52,7 @@ class ContactPartUnknown(LookupError):
         super().__init__(", ".join(fields))
         #: The input fields that name a part of another setup or no part at all.
         self.fields = fields
+
+
+class NotSetupOwner(Exception):
+    """The actor does not own the setup (REQ-OW-021, REQ-OW-022)."""

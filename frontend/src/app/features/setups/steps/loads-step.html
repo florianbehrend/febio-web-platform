@@ -25,7 +25,7 @@
                 [name]="'fix-' + direction"
                 [checked]="part.fixation?.[direction] ?? false"
                 [aria-describedby]="'fixation-error-' + part.part_id"
-                [disabled]="store.saving()"
+                [disabled]="store.saving() || store.readOnly()"
                 disabledInteractive
                 (change)="fix(part, direction, $event)"
                 >{{ direction }}</mat-checkbox
@@ -49,6 +49,7 @@
         [value]="movement(part)"
         [error]="error(part, 'movement')"
         [busy]="store.saving()"
+        [readOnly]="store.readOnly()"
         (focusin)="store.select(part.part_id)"
         (save)="setMovement(part, $event)"
         (remove)="removeMovement(part)"
@@ -64,6 +65,7 @@
         [value]="force(part)"
         [error]="error(part, 'force')"
         [busy]="store.saving()"
+        [readOnly]="store.readOnly()"
         (focusin)="store.select(part.part_id)"
         (save)="setForce(part, $event)"
         (remove)="removeForce(part)"

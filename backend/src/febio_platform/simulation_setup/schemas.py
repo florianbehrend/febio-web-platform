@@ -320,6 +320,19 @@ class SetupSummary(BaseModel):
     geometry_filename: str | None = None
     created_at: datetime
     updated_at: datetime
+    owner_display_name: str | None = Field(
+        description=(
+            "Display name of the owner; null when the setup has no owner (setups from before "
+            "spec 006 that were not transferred). REQ-OW-013."
+        ),
+        examples=["Anna Schmidt"],
+    )
+    may_change: bool = Field(
+        description=(
+            "True exactly when the signed-in account owns the setup and may change and delete "
+            "it (REQ-OW-014). Always false for a setup without an owner."
+        ),
+    )
 
 
 class SetupDetail(BaseModel):
@@ -342,3 +355,16 @@ class SetupDetail(BaseModel):
     readiness: ReadinessReport
     created_at: datetime
     updated_at: datetime
+    owner_display_name: str | None = Field(
+        description=(
+            "Display name of the owner; null when the setup has no owner (setups from before "
+            "spec 006 that were not transferred). REQ-OW-013."
+        ),
+        examples=["Anna Schmidt"],
+    )
+    may_change: bool = Field(
+        description=(
+            "True exactly when the signed-in account owns the setup and may change and delete "
+            "it (REQ-OW-014). Always false for a setup without an owner."
+        ),
+    )

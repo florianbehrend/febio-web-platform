@@ -27,6 +27,10 @@
     } @else if (store.saving()) {
       <p class="status">Sending the file…</p>
       <mat-progress-bar mode="indeterminate" aria-label="Sending the geometry file" />
+    } @else if (store.readOnly()) {
+      @if (!geometry()) {
+        <p class="status">No geometry file has been uploaded.</p>
+      }
     } @else {
       <mat-icon class="upload-icon" aria-hidden="true">upload_file</mat-icon>
       <p class="status">
@@ -59,15 +63,17 @@
             previous geometry is still in use.
           </span>
         }
-        <button
-          mat-button
-          type="button"
-          aria-label="Dismiss the failed upload"
-          [disabled]="store.saving()"
-          (click)="dismiss()"
-        >
-          Dismiss
-        </button>
+        @if (!store.readOnly()) {
+          <button
+            mat-button
+            type="button"
+            aria-label="Dismiss the failed upload"
+            [disabled]="store.saving()"
+            (click)="dismiss()"
+          >
+            Dismiss
+          </button>
+        }
       </div>
     }
   </div>
@@ -103,6 +109,7 @@
             autocomplete="off"
             spellcheck="false"
             [value]="part.name"
+            [disabled]="store.readOnly()"
             [attr.aria-label]="'Name of part ' + part.name"
             [attr.aria-invalid]="nameErrors()[part.part_id] ? 'true' : null"
             (focus)="store.select(part.part_id)"

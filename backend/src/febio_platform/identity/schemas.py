@@ -74,3 +74,15 @@ class AccountRecord(BaseModel):
     is_active: bool
     created_at: datetime
     last_sign_in_at: datetime | None
+
+
+class AccountRef(BaseModel):
+    """An account found by sign-in name, for the ownership transfer (spec 006, REQ-OW-042).
+
+    Carries no sign-in name and no display name (REQ-OW-050, REQ-OW-052).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    account_id: UUID
+    is_active: bool

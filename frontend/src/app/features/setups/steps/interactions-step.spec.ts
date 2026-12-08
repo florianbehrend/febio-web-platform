@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { chooseOption, optionTexts } from '../../../testing/mat-select';
 import { SetupStore } from '../setup.store';
-import { PARTS, SETUP_ID, readySetup } from '../testing/setup-fixtures';
+import { PARTS, SETUP_ID, othersSetup, readySetup } from '../testing/setup-fixtures';
 import { InteractionsStep } from './interactions-step';
 
 const URL = `/api/v1/setups/${SETUP_ID}`;
@@ -226,6 +226,29 @@ describe('InteractionsStep', () => {
     await settle();
     expect(text(form())).toContain(detail);
     expect(el.querySelector('form')).not.toBeNull();
+  });
+
+  it('REQ-OW-034: a new contact refused because the setup changed owner keeps its message', async () => {
+    await open();
+    button('Add contact')?.click();
+    await settle();
+    await set('part_a_id', RING);
+    await set('part_b_id', HOUSING);
+    await set('friction_coefficient', '0.05');
+    await submit();
+    const detail =
+      'Only the owner of this setup can change it. Duplicate it to make your own copy.';
+    (await sent(CONTACTS_URL)).flush(
+      { type: 'about:blank', title: 'Forbidden', status: 403, detail },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    await settle();
+    // The setup is read again and is now read-only: the form goes, the message stays.
+    (await sent(URL)).flush(othersSetup());
+    await settle();
+    expect(el.querySelector('form')).toBeNull();
+    expect(text(el.querySelector('#contact-refusal'))).toBe(detail);
+    expect(el.querySelector('#contact-refusal')?.getAttribute('role')).toBe('alert');
   });
 
   it('REQ-SI-062: the warning is shown above 1, in the form and in the list', async () => {

@@ -77,100 +77,102 @@ test.describe('US1: upload a geometry and name its parts', () => {
     await expect(page.getByText('assembly.step')).toBeVisible();
   });
 
-  test('REQ-SI-024 to 026: the preview shows the model, the selection and the axes', async ({
-    page,
-  }) => {
-    // The model may take up to 20 s to load and the click loop up to 7 × 2 s when every point
-    // misses; with three times the default timeout a miss ends at `expect(picked)`, not in a
-    // timeout (#28).
-    test.slow();
-    await stubSetupApi(page, {
-      exists: true,
-      name: 'O-ring seal',
-      hasGeometry: true,
-      filename: 'assembly.step',
-    });
-    await page.goto(`/setups/${SETUP_ID}/geometry`);
-    await expect(viewer(page)).toHaveAttribute('data-loaded', 'true', { timeout: 20_000 });
-    await expect(viewer(page)).toHaveAttribute('data-selected-body', '');
+  test(
+    'REQ-SI-024 to 026: the preview shows the model, the selection and the axes',
+    { tag: '@cross-browser' },
+    async ({ page }) => {
+      // The model may take up to 20 s to load and the click loop up to 7 × 2 s when every point
+      // misses; with three times the default timeout a miss ends at `expect(picked)`, not in a
+      // timeout (#28).
+      test.slow();
+      await stubSetupApi(page, {
+        exists: true,
+        name: 'O-ring seal',
+        hasGeometry: true,
+        filename: 'assembly.step',
+      });
+      await page.goto(`/setups/${SETUP_ID}/geometry`);
+      await expect(viewer(page)).toHaveAttribute('data-loaded', 'true', { timeout: 20_000 });
+      await expect(viewer(page)).toHaveAttribute('data-selected-body', '');
 
-    const canvas = viewer(page).getByRole('img', { name: /3D preview/ });
-    await expect(canvas).toHaveAccessibleName(
-      '3D preview of the parts Assembly, Assembly.2, Assembly.3',
-    );
-    await expect(viewer(page).getByLabel('Axes of the model: x, y, z')).toBeVisible();
+      const canvas = viewer(page).getByRole('img', { name: /3D preview/ });
+      await expect(canvas).toHaveAccessibleName(
+        '3D preview of the parts Assembly, Assembly.2, Assembly.3',
+      );
+      await expect(viewer(page).getByLabel('Axes of the model: x, y, z')).toBeVisible();
 
-    // The list selects in the preview …
-    await partRows(page).nth(1).click();
-    await expect(viewer(page)).toHaveAttribute('data-selected-body', BODY_IDS[1]);
-    await expect(partRows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+      // The list selects in the preview …
+      await partRows(page).nth(1).click();
+      await expect(viewer(page)).toHaveAttribute('data-selected-body', BODY_IDS[1]);
+      await expect(partRows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
 
-    // … Escape clears it …
-    await page.keyboard.press('Escape');
-    await expect(viewer(page)).toHaveAttribute('data-selected-body', '');
+      // … Escape clears it …
+      await page.keyboard.press('Escape');
+      await expect(viewer(page)).toHaveAttribute('data-selected-body', '');
 
-    // … the keyboard works without the preview (REQ-SI-095) …
-    await partRows(page).first().focus();
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
-    await expect(viewer(page)).toHaveAttribute('data-selected-body', BODY_IDS[1]);
-    await page.keyboard.press('Escape');
-    await expect(viewer(page)).toHaveAttribute('data-selected-body', '');
+      // … the keyboard works without the preview (REQ-SI-095) …
+      await partRows(page).first().focus();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await expect(viewer(page)).toHaveAttribute('data-selected-body', BODY_IDS[1]);
+      await page.keyboard.press('Escape');
+      await expect(viewer(page)).toHaveAttribute('data-selected-body', '');
 
-    // … and a click on the model in the preview selects a row. The selection reaches the
-    // attribute after the next change detection, not with the click itself, so each point
-    // waits for it; reading it at once failed on a busy machine (#28).
-    const box = (await canvas.boundingBox())!;
-    let picked = false;
-    for (const [fx, fy] of [
-      [0.5, 0.5],
-      [0.5, 0.4],
-      [0.5, 0.6],
-      [0.35, 0.5],
-      [0.65, 0.5],
-      [0.3, 0.45],
-      [0.7, 0.55],
-    ]) {
-      await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
-      picked = await expect(viewer(page))
-        .not.toHaveAttribute('data-selected-body', '', { timeout: 2_000 })
-        .then(() => true)
-        .catch(() => false);
-      if (picked) {
-        break;
+      // … and a click on the model in the preview selects a row. The selection reaches the
+      // attribute after the next change detection, not with the click itself, so each point
+      // waits for it; reading it at once failed on a busy machine (#28).
+      const box = (await canvas.boundingBox())!;
+      let picked = false;
+      for (const [fx, fy] of [
+        [0.5, 0.5],
+        [0.5, 0.4],
+        [0.5, 0.6],
+        [0.35, 0.5],
+        [0.65, 0.5],
+        [0.3, 0.45],
+        [0.7, 0.55],
+      ]) {
+        await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+        picked = await expect(viewer(page))
+          .not.toHaveAttribute('data-selected-body', '', { timeout: 2_000 })
+          .then(() => true)
+          .catch(() => false);
+        if (picked) {
+          break;
+        }
       }
-    }
-    expect(picked).toBe(true);
-    await expect(
-      page.getByRole('listbox', { name: 'Parts' }).locator('[aria-selected="true"]'),
-    ).toHaveCount(1);
+      expect(picked).toBe(true);
+      await expect(
+        page.getByRole('listbox', { name: 'Parts' }).locator('[aria-selected="true"]'),
+      ).toHaveCount(1);
 
-    // A drag turns the view and does not change the selection.
-    const before = await viewer(page).getAttribute('data-selected-body');
-    await page.mouse.move(box.x + 20, box.y + 20);
-    await page.mouse.down();
-    await page.mouse.move(box.x + 120, box.y + 80, { steps: 5 });
-    await page.mouse.up();
-    await expect(viewer(page)).toHaveAttribute('data-selected-body', before!);
-    await viewer(page).getByRole('button', { name: 'Reset view' }).click();
+      // A drag turns the view and does not change the selection.
+      const before = await viewer(page).getAttribute('data-selected-body');
+      await page.mouse.move(box.x + 20, box.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 120, box.y + 80, { steps: 5 });
+      await page.mouse.up();
+      await expect(viewer(page)).toHaveAttribute('data-selected-body', before!);
+      await viewer(page).getByRole('button', { name: 'Reset view' }).click();
 
-    // Below 960 px the preview moves above the panel; its overlays stay inside it.
-    await page.setViewportSize({ width: 700, height: 1000 });
-    const frame = (await viewer(page).boundingBox())!;
-    const axes = (await viewer(page).getByLabel('Axes of the model: x, y, z').boundingBox())!;
-    expect(axes.y).toBeGreaterThanOrEqual(frame.y);
-    expect(axes.y + axes.height).toBeLessThanOrEqual(frame.y + frame.height);
-    const heading = (await page
-      .getByRole('heading', { level: 2, name: 'Geometry' })
-      .boundingBox())!;
-    expect(frame.y + frame.height).toBeLessThanOrEqual(heading.y); // above the panel, not over it
-    expect(frame.y).toBeLessThan(
-      (await page.getByRole('listbox', { name: 'Parts' }).boundingBox())!.y,
-    );
-    await expect(page.getByRole('radiogroup', { name: 'Colour theme' })).toBeInViewport({
-      ratio: 1,
-    });
-  });
+      // Below 960 px the preview moves above the panel; its overlays stay inside it.
+      await page.setViewportSize({ width: 700, height: 1000 });
+      const frame = (await viewer(page).boundingBox())!;
+      const axes = (await viewer(page).getByLabel('Axes of the model: x, y, z').boundingBox())!;
+      expect(axes.y).toBeGreaterThanOrEqual(frame.y);
+      expect(axes.y + axes.height).toBeLessThanOrEqual(frame.y + frame.height);
+      const heading = (await page
+        .getByRole('heading', { level: 2, name: 'Geometry' })
+        .boundingBox())!;
+      expect(frame.y + frame.height).toBeLessThanOrEqual(heading.y); // above the panel, not over it
+      expect(frame.y).toBeLessThan(
+        (await page.getByRole('listbox', { name: 'Parts' }).boundingBox())!.y,
+      );
+      await expect(page.getByRole('radiogroup', { name: 'Colour theme' })).toBeInViewport({
+        ratio: 1,
+      });
+    },
+  );
 
   test('REQ-SI-022, REQ-SI-023, SC-006: a part name is kept after a reload; a taken name is refused', async ({
     page,
@@ -222,33 +224,35 @@ test.describe('US1: upload a geometry and name its parts', () => {
   });
 
   for (const theme of ['light', 'dark'] as const) {
-    test(`REQ-SI-104, REQ-SI-105: a failed upload beside a geometry is a note that can be dismissed (${theme})`, async ({
-      page,
-    }) => {
-      await presetPreference(page, theme);
-      await stubSetupApi(page, {
-        exists: true,
-        name: 'O-ring seal',
-        hasGeometry: true,
-        filename: 'assembly.step',
-        pendingFile: 'open.igs',
-        failure: 'The file contains surfaces that do not form a closed part.',
-      });
-      await page.goto(`/setups/${SETUP_ID}/geometry`);
-      const note = page.getByRole('status').filter({ hasText: 'open.igs' });
-      await expect(note).toContainText('do not form a closed part');
-      await expect(note).toContainText('previous geometry is still in use');
-      await expect(page.getByRole('alert').filter({ hasText: 'closed part' })).toHaveCount(0);
-      await expect(viewer(page)).toHaveAttribute('data-loaded', 'true', { timeout: 20_000 });
-      expect(await wcagViolations(page)).toEqual([]);
+    test(
+      `REQ-SI-104, REQ-SI-105: a failed upload beside a geometry is a note that can be dismissed (${theme})`,
+      { tag: '@cross-browser' },
+      async ({ page }) => {
+        await presetPreference(page, theme);
+        await stubSetupApi(page, {
+          exists: true,
+          name: 'O-ring seal',
+          hasGeometry: true,
+          filename: 'assembly.step',
+          pendingFile: 'open.igs',
+          failure: 'The file contains surfaces that do not form a closed part.',
+        });
+        await page.goto(`/setups/${SETUP_ID}/geometry`);
+        const note = page.getByRole('status').filter({ hasText: 'open.igs' });
+        await expect(note).toContainText('do not form a closed part');
+        await expect(note).toContainText('previous geometry is still in use');
+        await expect(page.getByRole('alert').filter({ hasText: 'closed part' })).toHaveCount(0);
+        await expect(viewer(page)).toHaveAttribute('data-loaded', 'true', { timeout: 20_000 });
+        expect(await wcagViolations(page)).toEqual([]);
 
-      await page.getByRole('button', { name: 'Dismiss' }).click();
-      await expect(page.getByText('do not form a closed part')).toHaveCount(0);
-      await page.reload();
-      await expect(viewer(page)).toHaveAttribute('data-loaded', 'true', { timeout: 20_000 });
-      await expect(page.getByText('do not form a closed part')).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Replace file' })).toBeVisible();
-    });
+        await page.getByRole('button', { name: 'Dismiss' }).click();
+        await expect(page.getByText('do not form a closed part')).toHaveCount(0);
+        await page.reload();
+        await expect(viewer(page)).toHaveAttribute('data-loaded', 'true', { timeout: 20_000 });
+        await expect(page.getByText('do not form a closed part')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Replace file' })).toBeVisible();
+      },
+    );
   }
 
   test('REQ-SI-018: replacing a geometry needs a confirmation', async ({ page }) => {
@@ -312,25 +316,27 @@ test.describe('US1: upload a geometry and name its parts', () => {
   });
 
   for (const theme of ['light', 'dark'] as const) {
-    test(`REQ-FE-011: no accessibility violations on the setup screens in ${theme} theme`, async ({
-      page,
-    }) => {
-      await presetPreference(page, theme);
-      await stubSetupApi(page, {
-        exists: true,
-        name: 'O-ring seal',
-        hasGeometry: true,
-        filename: 'assembly.step',
-      });
-      for (const route of ['/setups', `/setups/${SETUP_ID}/geometry`]) {
-        await page.goto(route);
-        await page.waitForLoadState('networkidle');
-        if (route !== '/setups') {
-          await expect(viewer(page)).toHaveAttribute('data-loaded', 'true', { timeout: 20_000 });
+    test(
+      `REQ-FE-011: no accessibility violations on the setup screens in ${theme} theme`,
+      { tag: '@cross-browser' },
+      async ({ page }) => {
+        await presetPreference(page, theme);
+        await stubSetupApi(page, {
+          exists: true,
+          name: 'O-ring seal',
+          hasGeometry: true,
+          filename: 'assembly.step',
+        });
+        for (const route of ['/setups', `/setups/${SETUP_ID}/geometry`]) {
+          await page.goto(route);
+          await page.waitForLoadState('networkidle');
+          if (route !== '/setups') {
+            await expect(viewer(page)).toHaveAttribute('data-loaded', 'true', { timeout: 20_000 });
+          }
+          expect(await shownTheme(page)).toBe(theme);
+          expect(await wcagViolations(page)).toEqual([]);
         }
-        expect(await shownTheme(page)).toBe(theme);
-        expect(await wcagViolations(page)).toEqual([]);
-      }
-    });
+      },
+    );
   }
 });

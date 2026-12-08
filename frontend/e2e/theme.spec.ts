@@ -5,7 +5,7 @@ test.beforeEach(async ({ page }) => {
   await stubSignedIn(page);
 });
 
-test.describe('US1: comfortable theme out of the box', () => {
+test.describe('US1: comfortable theme out of the box', { tag: '@cross-browser' }, () => {
   test('REQ-FE-001: dark OS -> dark theme', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/theme-demo');
@@ -34,7 +34,7 @@ test.describe('US1: comfortable theme out of the box', () => {
   });
 });
 
-test.describe('US2: choose and keep a theme', () => {
+test.describe('US2: choose and keep a theme', { tag: '@cross-browser' }, () => {
   test('REQ-FE-003/004/005/006: choose Light on a dark OS, keep it after reload, back to System', async ({
     page,
   }) => {

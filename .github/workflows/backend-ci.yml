@@ -57,6 +57,9 @@ jobs:
               - 'frontend/Dockerfile'
               - '.github/workflows/deploy-staging.yml'
               - '.github/workflows/backup-staging.yml'
+              # test_workflow_actions.py reads every workflow: a new action in the frontend
+              # workflow must be checked too (review of pull request 68).
+              - '.github/workflows/frontend-ci.yml'
 
   lint:
     name: Lint, types, imports

@@ -27,40 +27,42 @@ function contrast(a: Rgba, b: Rgba): number {
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`REQ-FE-011: the option list of a dropdown has AA contrast in ${theme} theme (issue #63)`, async ({
-    page,
-  }) => {
-    await stubSignedIn(page);
-    await stubSetupApi(page, referenceCase());
-    await presetPreference(page, theme);
-    await page.goto(`/setups/${SETUP_ID}/materials`);
+  test(
+    `REQ-FE-011: the option list of a dropdown has AA contrast in ${theme} theme (issue #63)`,
+    { tag: '@cross-browser' },
+    async ({ page }) => {
+      await stubSignedIn(page);
+      await stubSetupApi(page, referenceCase());
+      await presetPreference(page, theme);
+      await page.goto(`/setups/${SETUP_ID}/materials`);
 
-    const select = page.getByRole('combobox', { name: 'Material for O-Ring', exact: true });
-    await select.click();
-    const panel = openPanel(page);
-    await expect(panel.getByRole('option')).not.toHaveCount(0);
+      const select = page.getByRole('combobox', { name: 'Material for O-Ring', exact: true });
+      await select.click();
+      const panel = openPanel(page);
+      await expect(panel.getByRole('option')).not.toHaveCount(0);
 
-    const look = await panel.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return {
-        background: style.backgroundColor,
-        options: [...element.querySelectorAll<HTMLElement>('[role="option"]')].map((option) => ({
-          text: option.textContent?.trim() ?? '',
-          color: getComputedStyle(option.querySelector('.mdc-list-item__primary-text') ?? option)
-            .color,
-        })),
-      };
-    });
+      const look = await panel.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          background: style.backgroundColor,
+          options: [...element.querySelectorAll<HTMLElement>('[role="option"]')].map((option) => ({
+            text: option.textContent?.trim() ?? '',
+            color: getComputedStyle(option.querySelector('.mdc-list-item__primary-text') ?? option)
+              .color,
+          })),
+        };
+      });
 
-    const background = parse(look.background);
-    expect(background[3], 'opaque list background').toBe(1);
-    for (const option of look.options) {
-      expect(
-        contrast(parse(option.color), background),
-        `contrast of "${option.text}" (${option.color} on ${look.background})`,
-      ).toBeGreaterThanOrEqual(4.5);
-    }
+      const background = parse(look.background);
+      expect(background[3], 'opaque list background').toBe(1);
+      for (const option of look.options) {
+        expect(
+          contrast(parse(option.color), background),
+          `contrast of "${option.text}" (${option.color} on ${look.background})`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
 
-    expect(await wcagViolations(page, '.mat-mdc-select-panel')).toEqual([]);
-  });
+      expect(await wcagViolations(page, '.mat-mdc-select-panel')).toEqual([]);
+    },
+  );
 }

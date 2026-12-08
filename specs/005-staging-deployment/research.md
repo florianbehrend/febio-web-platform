@@ -118,10 +118,12 @@ a private repository and cannot be made private again).
   out, writes the commit to `/opt/febio/DEPLOYED_COMMIT` (REQ-DP-035) and removes dangling and
   more than 7-day-old unused images (REQ-DP-052).
 
-**Migrations**: `deploy.sh` first runs `docker compose run --rm --no-deps migrate` with the new
-image, and only if that succeeds starts the new version with `up -d --wait`. CI showed that a
-plain `up` removes the running `api` before a failing `migrate` has finished, so the instance
-would be down after a failed migration. Alembic runs the upgrade in one PostgreSQL transaction,
+**Migrations**: `deploy.sh` first starts `db` alone (`up -d --wait db`; on the first deployment
+of a VM nothing runs yet, and `--no-deps` would not start it), then runs
+`docker compose run --rm --no-deps migrate` with the new image, and only if that succeeds
+starts the new version with `up -d --wait`. CI showed that a plain `up` removes the running
+`api` before a failing `migrate` has finished, so the instance would be down after a failed
+migration. Alembic runs the upgrade in one PostgreSQL transaction,
 so a failed migration leaves the schema as it was, and the running version keeps serving
 (REQ-DP-032, REQ-DP-033). `test_failed_migration.py` checks exactly this step.
 

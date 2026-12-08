@@ -116,11 +116,14 @@ const ARIA_ELEMENT_REFLECTION = [
   'ariaErrorMessageElements',
 ];
 
+/** Firefox versions before this one need `hideAriaElementReflection` (bug 2090055). */
+const FIREFOX_REFLECTION_FIXED = 163;
+
 /**
- * While axe scans a Firefox page, the reflection properties read as `null` in the page, so
- * axe uses the `aria-*` attributes instead. The app sets these relations only as attributes,
- * so every rule still runs with the same result. Remove this once the Playwright Firefox
- * build is 163 or later (`npx playwright --version`, then check the bundled Firefox).
+ * While axe scans a page in Firefox before 163, the reflection properties read as `null` in
+ * the page, so axe uses the `aria-*` attributes instead. The app sets these relations only as
+ * attributes, so every rule still runs with the same result. From Firefox 163 the workaround
+ * turns itself off; delete it once Playwright's Firefox is 163 or later.
  */
 async function hideAriaElementReflection(page: Page, hide: boolean): Promise<void> {
   await page.evaluate(
@@ -151,21 +154,29 @@ async function hideAriaElementReflection(page: Page, hide: boolean): Promise<voi
  * `include` limits the scan to the elements matching this selector.
  */
 export async function wcagViolations(page: Page, include?: string) {
-  const firefox = page.context().browser()?.browserType().name() === 'firefox';
+  const browser = page.context().browser();
+  const hideReflection =
+    browser?.browserType().name() === 'firefox' &&
+    Number.parseInt(browser.version(), 10) < FIREFOX_REFLECTION_FIXED;
   const builder = new AxeBuilder({ page });
   if (include) {
     builder.include(include);
   }
-  if (firefox) {
+  if (hideReflection) {
     await hideAriaElementReflection(page, true);
   }
   let results;
   try {
     results = await builder.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-  } finally {
-    if (firefox) {
-      await hideAriaElementReflection(page, false);
+  } catch (error) {
+    // The page may have crashed or closed: report the scan's error, not the restore's.
+    if (hideReflection) {
+      await hideAriaElementReflection(page, false).catch(() => undefined);
     }
+    throw error;
+  }
+  if (hideReflection) {
+    await hideAriaElementReflection(page, false);
   }
   return results.violations.map((v) => ({
     rule: v.id,

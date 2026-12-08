@@ -29,7 +29,10 @@ class FakeDatabase:
         self.moved = moved
         self.calls: list[tuple[uuid.UUID, OwnerSource]] = []
         self.material_ids: set[uuid.UUID] = set()
+        # Accounts deactivated after the lookup, before the transfer's transaction.
+        self.deactivated_meanwhile: set[uuid.UUID] = set()
         monkeypatch.setattr(ownership.identity, "find_account", self.find_account)
+        monkeypatch.setattr(ownership.identity, "account_is_active", self.account_is_active)
         monkeypatch.setattr(ownership.identity, "display_names", self.display_names)
         monkeypatch.setattr(ownership.simulation_setup, "transfer_setups", self.transfer)
         monkeypatch.setattr(ownership.materials, "get_material", self.get_material)
@@ -51,6 +54,11 @@ class FakeDatabase:
     @contextmanager
     def session_scope() -> Iterator[object]:
         yield object()
+
+    def account_is_active(self, *, session: object, account_id: uuid.UUID) -> bool:
+        if account_id in self.deactivated_meanwhile:
+            return False
+        return any(a.account_id == account_id and a.is_active for a in ACCOUNTS.values())
 
     def transfer(self, *, session: object, to: uuid.UUID, source: OwnerSource) -> int:
         self.calls.append((to, source))
@@ -271,3 +279,17 @@ def test_req_ow_052_from_runs_always_log_the_source(
     ids = {"old": OLD.account_id, "anna": ANNA.account_id}
     assert event["source"] == (f"account:{ids[source]}" if source else "account:unknown")
     assert "nobody@example.com" not in _events_text(err)
+
+
+def test_req_ow_042_target_deactivated_after_the_lookup_gets_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The target is checked again in the transfer's transaction (review of pull request 69).
+    db = FakeDatabase(monkeypatch)
+    db.deactivated_meanwhile.add(ANNA.account_id)
+    assert _run(["--to", "anna@example.com", "--unowned"]) == 1
+    assert db.calls == []
+    err = capsys.readouterr().err
+    assert "is deactivated" in _messages(err)
+    (event,) = [e for e in _events(err) if e["event"] == "ownership_transferred"]
+    assert event["outcome"] == "target_inactive"

@@ -43,6 +43,7 @@
           [aria-describedby]="errorId"
           autocomplete="off"
           [value]="fields().amount"
+          [disabled]="readOnly()"
           [attr.aria-invalid]="localError() || error() ? 'true' : null"
           (input)="set('amount', $event)"
         />
@@ -59,6 +60,7 @@
             [aria-describedby]="errorId"
             autocomplete="off"
             [value]="fields()[component]"
+            [disabled]="readOnly()"
             [attr.aria-invalid]="localError() || error() ? 'true' : null"
             (input)="set(component, $event)"
           />

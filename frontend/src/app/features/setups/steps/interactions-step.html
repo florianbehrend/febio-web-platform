@@ -70,6 +70,8 @@
     </div>
   }
 
+  <p class="error" role="alert" id="contact-refusal">{{ refusal() }}</p>
+
   @if (adding() && !store.readOnly()) {
     <form class="add" novalidate (submit)="add($event)">
       <h3>New contact</h3>

@@ -197,6 +197,19 @@ def find_account(sign_in_name: str) -> AccountRef:
     return AccountRef(account_id=row.id, is_active=row.is_active)
 
 
+def account_is_active(*, session: Session, account_id: uuid.UUID) -> bool:
+    """Whether the account exists and is active, read with a shared row lock (REQ-OW-042).
+
+    For the ownership transfer: called in the transfer's transaction, so the account cannot
+    be deactivated until the transfer has committed; a deactivation waits, or wins and the
+    transfer sees it.
+    """
+    active = session.execute(
+        select(Account.is_active).where(Account.id == account_id).with_for_update(read=True)
+    ).scalar_one_or_none()
+    return bool(active)
+
+
 def list_accounts() -> list[AccountRecord]:
     """All accounts ordered by sign-in name, without password data (REQ-AU-054)."""
     with _account_command("list"), session_scope() as db:

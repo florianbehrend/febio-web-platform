@@ -16,6 +16,8 @@ export interface FormErrors {
   /** Message per field, keyed by the field path without `body.` (`name`, `parameters.c10_mpa`). */
   fieldErrors: Record<string, string>;
   formError: string | null;
+  /** Set when the API refused the change because the user is not the owner (REQ-OW-034). */
+  forbidden?: boolean;
 }
 
 interface FieldError {

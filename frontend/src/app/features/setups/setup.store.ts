@@ -258,6 +258,13 @@ export class SetupStore {
     this.queue.delete(key);
   }
 
+  /** End every save that waits, without sending it, with the given answer. */
+  private dropQueued(answer: FormErrors): void {
+    const waiting = [...this.queue.values()];
+    this.queue.clear();
+    waiting.forEach((queued) => queued.done(answer));
+  }
+
   private runNext(): void {
     const next = this.queue.entries().next();
     if (this.saving() || next.done) {
@@ -279,9 +286,12 @@ export class SetupStore {
       return null;
     } catch (error) {
       if (isForbidden(error)) {
-        // Ownership has moved: read the setup again, so the screen becomes read-only
-        // (REQ-OW-034).
+        // Ownership has moved: read the setup again, so the screen becomes read-only, and
+        // send none of the saves that wait: each would be refused the same way (REQ-OW-034).
+        const refused = { ...toFormErrors(error), forbidden: true };
+        this.dropQueued(refused);
         this.refresh();
+        return refused;
       }
       return toFormErrors(error);
     } finally {

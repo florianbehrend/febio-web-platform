@@ -46,42 +46,48 @@ test.describe('Moving through a setup', () => {
     await expect(page).toHaveURL('/setups');
   });
 
-  test('REQ-SI-097, REQ-SI-100: back through the steps by keyboard, and to the list beside the name', async ({
-    page,
-  }) => {
-    await stubSetupApi(page, referenceCase());
-    await page.goto(`/setups/${SETUP_ID}/readiness`);
-    for (const name of [...STEPS].reverse().slice(1)) {
-      const back = footer(page).getByRole('link', { name: `Back: ${name}` });
-      await back.focus();
-      await page.keyboard.press('Enter');
-      await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeFocused();
-    }
-    await expect(page).toHaveURL(`/setups/${SETUP_ID}/geometry`);
+  test(
+    'REQ-SI-097, REQ-SI-100: back through the steps by keyboard, and to the list beside the name',
+    { tag: '@cross-browser' },
+    async ({ page }) => {
+      await stubSetupApi(page, referenceCase());
+      await page.goto(`/setups/${SETUP_ID}/readiness`);
+      for (const name of [...STEPS].reverse().slice(1)) {
+        const back = footer(page).getByRole('link', { name: `Back: ${name}` });
+        await back.focus();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeFocused();
+      }
+      await expect(page).toHaveURL(`/setups/${SETUP_ID}/geometry`);
 
-    await page
-      .getByRole('navigation', { name: 'Breadcrumb' })
-      .getByRole('link', { name: 'Setups' })
-      .click();
-    await expect(page).toHaveURL('/setups');
-  });
+      await page
+        .getByRole('navigation', { name: 'Breadcrumb' })
+        .getByRole('link', { name: 'Setups' })
+        .click();
+      await expect(page).toHaveURL('/setups');
+    },
+  );
 
-  test('REQ-SI-098: "Back" and "Next" stay in view on a step that is longer than the window', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 500 });
-    await stubSetupApi(page, referenceCase());
-    await page.goto(`/setups/${SETUP_ID}/loads`);
-    const next = footer(page).getByRole('link', { name: 'Next: Interactions' });
-    // The step is longer than the window: its heading and its end cannot both be in view.
-    const scrollable = await page.evaluate(
-      () => document.documentElement.scrollHeight > window.innerHeight + 200,
-    );
-    expect(scrollable).toBe(true);
-    await expect(next).toBeInViewport({ ratio: 1 });
-    await page.mouse.wheel(0, 300);
-    await expect(next).toBeInViewport({ ratio: 1 });
-  });
+  test(
+    'REQ-SI-098: "Back" and "Next" stay in view on a step that is longer than the window',
+    { tag: '@cross-browser' },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 500 });
+      await stubSetupApi(page, referenceCase());
+      await page.goto(`/setups/${SETUP_ID}/loads`);
+      const next = footer(page).getByRole('link', { name: 'Next: Interactions' });
+      // The step is longer than the window: its heading and its end cannot both be in view.
+      // Polled, because the step renders after the setup has loaded (failed once in WebKit).
+      await expect
+        .poll(() =>
+          page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 200),
+        )
+        .toBe(true);
+      await expect(next).toBeInViewport({ ratio: 1 });
+      await page.mouse.wheel(0, 300);
+      await expect(next).toBeInViewport({ ratio: 1 });
+    },
+  );
 
   test('REQ-SI-099: without a geometry "Next" is not available and says why', async ({ page }) => {
     await stubSetupApi(page, { exists: true, name: 'New setup' });

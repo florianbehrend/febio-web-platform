@@ -20,9 +20,11 @@
             <mat-icon aria-hidden="true">chevron_right</mat-icon>
           </nav>
           <h1>{{ setup.name }}</h1>
-          <button mat-icon-button type="button" aria-label="Rename setup" (click)="rename()">
-            <mat-icon aria-hidden="true">edit</mat-icon>
-          </button>
+          @if (!store.readOnly()) {
+            <button mat-icon-button type="button" aria-label="Rename setup" (click)="rename()">
+              <mat-icon aria-hidden="true">edit</mat-icon>
+            </button>
+          }
         </div>
         @if (store.partsEnabled()) {
           <a
@@ -56,6 +58,23 @@
           }
         </ol>
       </nav>
+
+      @if (store.readOnly()) {
+        <section class="read-only" data-read-only aria-label="Read-only setup">
+          <mat-icon aria-hidden="true">lock</mat-icon>
+          <!-- A status, so it is announced when a refused change turns the setup read-only. -->
+          <p role="status">
+            @if (setup.owner_display_name; as owner) {
+              This setup belongs to {{ owner }}.
+            } @else {
+              This setup has no owner.
+            }
+            You can look at everything. To change it, duplicate it.
+          </p>
+          <button mat-flat-button type="button" (click)="duplicate()">Duplicate</button>
+          <p class="error" role="alert">{{ duplicateError() }}</p>
+        </section>
+      }
 
       <div class="columns">
         <div class="panel" #panel>

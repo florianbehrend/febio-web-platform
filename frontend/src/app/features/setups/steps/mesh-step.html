@@ -21,6 +21,7 @@
             [attr.aria-invalid]="errors()[part.part_id] ? 'true' : null"
             [aria-describedby]="'mesh-limit-' + part.part_id + ' mesh-error-' + part.part_id"
             [value]="part.max_mesh_size_mm"
+            [disabled]="store.readOnly()"
             (focus)="store.select(part.part_id)"
             (blur)="save(part, size)"
             (keydown.enter)="save(part, size)"

@@ -6,6 +6,7 @@ import {
   PARTS,
   SETUP_ID,
   emptySetup,
+  othersSetup,
   pendingImport,
   processingSetup,
   readySetup,
@@ -224,5 +225,57 @@ describe('SetupStore', () => {
     request.flush(readySetup({ name: 'Seal v2' }));
     expect(await renamed).toBeNull();
     expect(store.setup()?.name).toBe('Seal v2');
+  });
+
+  it('REQ-OW-033: the setup is read-only unless the user may change it', () => {
+    expect(store.readOnly()).toBe(true); // nothing loaded yet
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(readySetup());
+    expect(store.readOnly()).toBe(false);
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(othersSetup());
+    expect(store.readOnly()).toBe(true);
+  });
+
+  it('REQ-OW-034: a change refused as forbidden returns the reason and reads the setup again', async () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(readySetup());
+    const refused = store.renameSetup('Mine now');
+    http.expectOne(URL).flush(
+      {
+        status: 403,
+        title: 'Forbidden',
+        detail: 'Only the owner of this setup can change it. Duplicate it to make your own copy.',
+      },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    expect((await refused)?.formError).toContain('Only the owner of this setup');
+    // Ownership moved meanwhile: the new answer makes the workspace read-only.
+    http.expectOne(URL).flush(othersSetup());
+    expect(store.readOnly()).toBe(true);
+    expect(store.setup()?.name).toBe('O-ring seal');
+  });
+
+  it('REQ-OW-034: after a refusal as forbidden, the saves that wait are not sent', async () => {
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(readySetup());
+    const running = store.setMeshSize(PARTS[0].part_id, 0.5);
+    const waiting = store.setMeshSize(PARTS[1].part_id, 0.7);
+    http.expectOne(`${URL}/parts/${PARTS[0].part_id}`).flush(
+      {
+        status: 403,
+        title: 'Forbidden',
+        detail: 'Only the owner of this setup can change it. Duplicate it to make your own copy.',
+      },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    const [first, second] = await Promise.all([running, waiting]);
+    expect(first?.forbidden).toBe(true);
+    // The waiting size gets the same answer and is never sent.
+    expect(second?.forbidden).toBe(true);
+    expect(second?.formError).toContain('Only the owner of this setup');
+    http.expectNone(`${URL}/parts/${PARTS[1].part_id}`);
+    http.expectOne(URL).flush(othersSetup());
+    expect(store.readOnly()).toBe(true);
   });
 });

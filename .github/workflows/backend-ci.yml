@@ -148,8 +148,8 @@ jobs:
       - name: No partner name in tracked files
         working-directory: .
         # The repository is public: the industry partner is named only as "project partner"
-        # (AGENTS.md, Workflow rule 8). The bracket keeps this line from matching itself.
-        run: "! git grep -n -i -I -E 'fr[e]udenberg'"
+        # (AGENTS.md, Workflow rule 8). The script compares hashes, so no file names the partner.
+        run: python3 .github/ci/check_partner_name.py
 
   e2e:
     name: End-to-end (Docker Compose)

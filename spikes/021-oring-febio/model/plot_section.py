@@ -12,9 +12,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from build_model import HOUSING, SEATING  # noqa: E402
+from geometry import PLOT_WINDOW  # noqa: E402
 
 TRAVELS = [0.0, 1.5, 2.0, 2.5, 3.0, 4.0]
-R0, R1, Y0, Y1 = 7.3, 9.4, -118.3, -115.5  # window in (r, y), mm
+R0, R1, Y0, Y1 = PLOT_WINDOW  # window in (r, y), mm
 PW, PH, GAP = 210, 280, 14  # panel size in px
 
 

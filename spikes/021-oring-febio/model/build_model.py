@@ -24,7 +24,18 @@ from pathlib import Path
 # contact profiles (r, y), loaded from a local file that is not in git (see geometry.py).
 # Seating: outer land, upper flank and fillet, groove bottom, lower fillet and flank, outer
 # land. Housing: part of the bottom face, 15 deg lead-in chamfer, blend into the bore.
-from geometry import HOUSING, ORING_R, ORING_RC, ORING_YC, SEATING  # noqa: E402
+from geometry import (  # noqa: E402
+    HOUSING,
+    HOUSING_COM_Y,
+    ORING_R,
+    ORING_RC,
+    ORING_YC,
+    RING_TO_FLANK,
+    SEAT_PULLBACK,
+    SEATING,
+    SEATING_COM_Y,
+    SPRING_GROUND_TRAVEL,
+)
 
 # ---------------------------------------------------------------- material (provisional)
 # 50 Shore A via Gent's relation, spec 003 research R12: C10 = 0.409 MPa, K = 81.6 MPa.
@@ -39,23 +50,22 @@ STEEL_DENSITY = 7.85e-9  # 7850 kg/m3 in t/mm3
 HOUSING_TRAVEL = 4.0  # mm in -y
 
 # Interference: the O-ring ID is smaller than the groove bottom diameter. The seating
-# starts SEAT_PULLBACK further inward (O-ring stress-free and clear of it) and moves out to its true position in step 1. In a small wedge, a translation along
-# the wedge bisector equals a radial expansion to within cos(wedge / 2).
-SEAT_PULLBACK = 0.14
+# starts SEAT_PULLBACK further inward (O-ring stress-free and clear of it) and moves out to
+# its true position in step 1. In a small wedge, a translation along the wedge bisector
+# equals a radial expansion to within cos(wedge / 2). SEAT_PULLBACK comes from geometry.py.
 
 # Seating the O-ring on the lower flank: when the housing chamfer reaches the O-ring it pushes
-# the ring down the groove (0.31 mm play to the lower flank after the stretch) against
-# friction only. A static solve cannot follow that slide (it failed at mu = 0.05; at
-# mu = 0.01 the ring reached the flank before the force rose). So step 1 moves the ring
-# core (inner square of the O-grid) down RING_TO_FLANK (displacement-controlled, 5 um overclosure on the flank). In
+# the ring down the groove (play to the lower flank after the stretch) against friction
+# only. A static solve cannot follow that slide (it failed at mu = 0.05; at mu = 0.01 the
+# ring reached the flank before the force rose). So step 1 moves the ring core (inner square
+# of the O-grid) down RING_TO_FLANK (displacement-controlled, 5 um overclosure on the flank,
+# from geometry.py). In
 # step 2 that constraint is released and weak axial springs to ground points that moved
 # SPRING_GROUND_TRAVEL down keep the ring on the flank. Their preload, about
 # SPRING_K_TOTAL * 0.035 per wedge (0.013 N over the circumference), goes into the flank,
 # not into the housing.
-RING_TO_FLANK = 0.315  # mm
 SPRING_K_TOTAL = 0.003  # N/mm per wedge
 SPRING_LENGTH = 5.0  # mm
-SPRING_GROUND_TRAVEL = 0.35  # mm
 
 
 def subdivide(profile: list[tuple[float, float]], hmax: float) -> list[tuple[float, float]]:
@@ -230,10 +240,10 @@ def build(wedge_deg: float, mu: float, n: int, m: int, a_frac: float, hmax: floa
     w(f"\t\t\t<density>{RUBBER_DENSITY}</density><c1>{RUBBER_C10}</c1><c2>0</c2><k>{RUBBER_K}</k>")
     w("\t\t</material>")
     w('\t\t<material id="2" name="seating" type="rigid body">')
-    w(f"\t\t\t<density>{STEEL_DENSITY}</density><E>{STEEL_E}</E><v>0.3</v><center_of_mass>0,-117,0</center_of_mass>")
+    w(f"\t\t\t<density>{STEEL_DENSITY}</density><E>{STEEL_E}</E><v>0.3</v><center_of_mass>0,{SEATING_COM_Y:g},0</center_of_mass>")
     w("\t\t</material>")
     w('\t\t<material id="3" name="housing" type="rigid body">')
-    w(f"\t\t\t<density>{STEEL_DENSITY}</density><E>{STEEL_E}</E><v>0.3</v><center_of_mass>0,-113,0</center_of_mass>")
+    w(f"\t\t\t<density>{STEEL_DENSITY}</density><E>{STEEL_E}</E><v>0.3</v><center_of_mass>0,{HOUSING_COM_Y:g},0</center_of_mass>")
     w("\t\t</material>")
     w("\t</Material>")
 

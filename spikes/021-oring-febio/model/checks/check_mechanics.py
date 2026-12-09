@@ -21,8 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from build_model import HOUSING, ORING_R, ORING_RC, ORING_YC, SEATING  # noqa: E402
-
-HOUSING_Y0 = -113.0  # housing centre of mass in build_model.py
+from geometry import HOUSING_COM_Y as HOUSING_Y0  # noqa: E402
 GROOVE_BOTTOM_R = min(r for r, _ in SEATING)
 
 

@@ -1,7 +1,7 @@
 """US1 reading CAD files with the kernel (REQ-SI-015, REQ-SI-016, REQ-SI-028, SC-002).
 
 The first group uses files generated for the test session. The second group checks the
-models Freudenberg provided and is skipped where they are not available
+models the project partner provided and is skipped where they are not available
 (tests/fixtures/geometry/README.md).
 """
 
@@ -186,7 +186,7 @@ def test_req_si_024_mirrored_placement_keeps_triangles_facing_outwards() -> None
 
 
 def test_sc_002_provided_oring_assembly_step() -> None:
-    bodies = read_bodies(reference_model("CAD_oring_assembly.step"), GeometryFormat.STEP)
+    bodies = read_bodies(reference_model("oring_assembly.step"), GeometryFormat.STEP)
     assert [round(b.volume_mm3, 1) for b in bodies] == pytest.approx([579.7, 775.0, 91.0], rel=0.01)
     expected = [(21.84, 4.48, 21.84), (17.29, 4.00, 17.29), (17.90, 1.50, 17.90)]
     for body, extents in zip(bodies, expected, strict=True):
@@ -196,13 +196,13 @@ def test_sc_002_provided_oring_assembly_step() -> None:
 
 
 def test_sc_002_provided_circular_model_step() -> None:
-    bodies = read_bodies(reference_model("3D-Model-circular.stp"), GeometryFormat.STEP)
+    bodies = read_bodies(reference_model("circular_model.stp"), GeometryFormat.STEP)
     assert len(bodies) == 3
     _assert_displayable(bodies)
 
 
 def test_sc_002_provided_oring_assembly_iges() -> None:
-    bodies = read_bodies(reference_model("CAD_oring_assembly.iges"), GeometryFormat.IGES)
+    bodies = read_bodies(reference_model("oring_assembly.iges"), GeometryFormat.IGES)
     assert len(bodies) == 3
     assert all(body.volume_mm3 > 0 for body in bodies)
     _assert_displayable(bodies)
@@ -210,9 +210,9 @@ def test_sc_002_provided_oring_assembly_iges() -> None:
 
 def test_sc_002_provided_circular_model_iges_has_open_surfaces() -> None:
     with pytest.raises(OpenSurfacesError):
-        read_bodies(reference_model("3D-Model-circular.igs"), GeometryFormat.IGES)
+        read_bodies(reference_model("circular_model.igs"), GeometryFormat.IGES)
 
 
 def test_sc_002_provided_file_with_step_name_but_other_content() -> None:
     with pytest.raises(UnreadableFileError):
-        read_bodies(reference_model("CAD_oring_assembly.stp"), GeometryFormat.STEP)
+        read_bodies(reference_model("oring_assembly.stp"), GeometryFormat.STEP)

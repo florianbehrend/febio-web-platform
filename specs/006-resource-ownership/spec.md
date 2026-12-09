@@ -26,7 +26,7 @@
 
 ## User Scenarios & Testing *(mandatory)*
 
-The users of this feature are the product designers at Freudenberg ("user" below). They work
+The users of this feature are the product designers at the project partner ("user" below). They work
 as a team and reuse each other's work. The administrator from spec 004 is the team member who
 runs the platform. Clients other than the screens are users too: scripts, and later agents
 that act for a signed-in user.

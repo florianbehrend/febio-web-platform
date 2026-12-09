@@ -1,8 +1,9 @@
 """Generate the FEBio 4.0 input for the O-ring mounting reference case (solver spike 1, #21).
 
-Geometry comes from Freudenberg's CAD_oring_assembly.iges (Example Model v2). The parts are
-solids of revolution about the y axis; the profiles below were read from the IGES file by
-sectioning each sewn solid with the plane z = 0 (see NOTES.md). Units: mm, N, MPa, t, s.
+Geometry comes from the project partner's example O-ring assembly (IGES). The parts are
+solids of revolution about the y axis; their profiles were read from the IGES file by
+sectioning each sewn solid with the plane z = 0 and are loaded from a local file that is not
+in git (geometry.py, NOTES.md). Units: mm, N, MPa, t, s.
 
 Idealisation: a 3D wedge of the O-ring (angle WEDGE_DEG) with symmetry on both cut planes;
 housing and seating are rigid shells on their contact profiles. The total mounting force is
@@ -18,57 +19,12 @@ import argparse
 import math
 from pathlib import Path
 
-# ---------------------------------------------------------------- geometry (from the IGES)
-# O-ring: circular section, centre radius 8.20 mm, diameter 1.50 mm (ID 14.90, OD 17.90).
-ORING_RC = 8.20
-ORING_YC = -116.778
-ORING_R = 0.75
-
-# Seating contact profile (r, y), traversed so that the outward normal is (-dy, dr):
-# outer land above the groove, upper flank, upper fillet, groove bottom (r = 7.57),
-# lower fillet, lower flank, outer land below the groove.
-SEATING = [
-    (8.6097, -115.0000),
-    (8.6160, -115.7189),
-    (7.8674, -115.7254),
-    (7.8390, -115.7270),
-    (7.8111, -115.7325),
-    (7.7832, -115.7382),
-    (7.7326, -115.7588),
-    (7.6865, -115.7882),
-    (7.6465, -115.8254),
-    (7.6139, -115.8693),
-    (7.5898, -115.9183),
-    (7.5750, -115.9710),
-    (7.5700, -116.0254),
-    (7.5700, -117.5306),
-    (7.5714, -117.5598),
-    (7.5890, -117.6354),
-    (7.6222, -117.6995),
-    (7.6697, -117.7537),
-    (7.7287, -117.7951),
-    (7.7959, -117.8213),
-    (7.8674, -117.8306),
-    (8.6345, -117.8373),
-    (8.6446, -119.0000),
-]
-
-# Housing contact profile (r, y), same normal convention: part of the bottom face,
-# 15 deg lead-in chamfer, blend into the bore, bore (slight draft) up to the top.
-HOUSING = [
-    (9.6000, -115.4818),
-    (9.0734, -115.4818),
-    (8.9398, -115.0000),
-    (8.9261, -114.9506),
-    (8.9245, -114.9450),
-    (8.8709, -114.7339),
-    (8.8265, -114.5202),
-    (8.7913, -114.3046),
-    (8.7657, -114.0877),
-    (8.7495, -113.8701),
-    (8.7429, -113.6524),
-    (8.7197, -111.0000),
-]
+# ---------------------------------------------------------------- geometry
+# O-ring section (centre ORING_RC, ORING_YC, radius ORING_R) and the seating and housing
+# contact profiles (r, y), loaded from a local file that is not in git (see geometry.py).
+# Seating: outer land, upper flank and fillet, groove bottom, lower fillet and flank, outer
+# land. Housing: part of the bottom face, 15 deg lead-in chamfer, blend into the bore.
+from geometry import HOUSING, ORING_R, ORING_RC, ORING_YC, SEATING  # noqa: E402
 
 # ---------------------------------------------------------------- material (provisional)
 # 50 Shore A via Gent's relation, spec 003 research R12: C10 = 0.409 MPa, K = 81.6 MPa.
@@ -82,9 +38,8 @@ STEEL_DENSITY = 7.85e-9  # 7850 kg/m3 in t/mm3
 
 HOUSING_TRAVEL = 4.0  # mm in -y
 
-# Interference: the O-ring ID (14.90) is smaller than the groove bottom (15.14), 0.12 mm in
-# radius. The seating starts SEAT_PULLBACK further inward (O-ring stress-free and clear of
-# it) and moves out to its true position in step 1. In a small wedge, a translation along
+# Interference: the O-ring ID is smaller than the groove bottom diameter. The seating
+# starts SEAT_PULLBACK further inward (O-ring stress-free and clear of it) and moves out to its true position in step 1. In a small wedge, a translation along
 # the wedge bisector equals a radial expansion to within cos(wedge / 2).
 SEAT_PULLBACK = 0.14
 

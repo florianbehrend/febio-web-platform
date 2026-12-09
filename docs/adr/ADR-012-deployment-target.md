@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-03
 decision-makers: FEBio Web Platform team (5 members)
 consulted: Claude Code (drafting agent, spike for issue #22)
-informed: Course supervisors, Freudenberg contact
+informed: Course supervisors, project partner contact
 ---
 
 # ADR-012: Deploy the Compose stack to one VM, with Caddy for HTTPS
@@ -32,7 +32,7 @@ HTTPS origin, run migrations on each release, keep PostgreSQL and `filedata` on 
 storage with backups, and later run long, CPU-bound FEBio jobs (minutes to an hour) in the
 worker.
 
-Freudenberg named Kubernetes and Azure App Service as possible platforms. The team will not pay
+The project partner named Kubernetes and Azure App Service as possible platforms. The team will not pay
 with its own money, and the Azure for Students credit of the person who drafted this has
 expired.
 
@@ -180,7 +180,7 @@ application changes.
   on the VM, never through a shared password. Nobody may upgrade the trial to a paid account.
 - Bad, because the Azure follow-up uses burstable B-series VMs: long solver runs use up CPU
   credits and are then throttled to the baseline.
-- Neutral, because Freudenberg mentioned Kubernetes and Azure App Service. The same images
+- Neutral, because the project partner mentioned Kubernetes and Azure App Service. The same images
   can later run on either; this ADR only decides the course deployment.
 
 ### Required changes (input for #23 staging and #24 release v0.1.0)
@@ -385,7 +385,7 @@ This decision is followed when:
 
 ### D. Kubernetes (AKS, EKS, or k3s on a VM)
 
-- Good, because it is a standard platform that Freudenberg mentioned, with jobs, volumes and
+- Good, because it is a standard platform that the project partner mentioned, with jobs, volumes and
   health checks.
 - Bad, because the team would write and maintain manifests or Helm charts parallel to
   `compose.yaml`: two descriptions of the same system. (Drivers 3, 4)
@@ -522,7 +522,7 @@ accounts keep the former 4 OCPU / 24 GB free (user reports only); LRZ prices.
 
 **Revisit this decision** when the solver spike (#21) settles how FEBio runs, if the chosen
 host becomes unavailable, or if the project continues after the course and needs an
-environment owned by Freudenberg.
+environment owned by the project partner.
 
 ## Appendix: spike measurements (2026-12-03)
 

@@ -3,7 +3,7 @@ status: accepted
 date: 2026-11-30
 decision-makers: FEBio Web Platform team (5 members)
 consulted: Claude Code (drafting agent)
-informed: Course supervisors, Freudenberg contact
+informed: Course supervisors, project partner contact
 ---
 
 # ADR-001: Use FastAPI as the backend web framework

@@ -145,6 +145,11 @@ jobs:
         run: >-
           docker run --rm -v "$GITHUB_WORKSPACE:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2
           git /repo --config /repo/.gitleaks.toml --redact --no-banner --verbose
+      - name: No partner name in tracked files
+        working-directory: .
+        # The repository is public: the industry partner is named only as "project partner"
+        # (AGENTS.md, Workflow rule 8). The bracket keeps this line from matching itself.
+        run: "! git grep -n -i -I -E 'fr[e]udenberg'"
 
   e2e:
     name: End-to-end (Docker Compose)

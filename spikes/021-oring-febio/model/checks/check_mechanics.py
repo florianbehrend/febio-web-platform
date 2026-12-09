@@ -20,10 +20,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from build_model import HOUSING, ORING_R, ORING_RC, ORING_YC  # noqa: E402
+from build_model import HOUSING, ORING_R, ORING_RC, ORING_YC, SEATING  # noqa: E402
 
 HOUSING_Y0 = -113.0  # housing centre of mass in build_model.py
-GROOVE_BOTTOM_R = 7.57
+GROOVE_BOTTOM_R = min(r for r, _ in SEATING)
 
 
 def blocks(path: Path) -> list[tuple[float, list[list[float]]]]:

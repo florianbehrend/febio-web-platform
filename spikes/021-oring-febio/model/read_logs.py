@@ -10,7 +10,7 @@ and r of its outermost probe point.
 import sys
 from pathlib import Path
 
-ORING_YC = -116.778
+from geometry import ORING_YC
 HOUSING_Y0 = -113.0
 
 

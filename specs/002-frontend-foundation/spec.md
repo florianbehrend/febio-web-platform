@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: User description: "Frontend foundation & theming: a TypeScript web frontend (in its own frontend/ subfolder) that gives the FEBio web platform a unified, consistent look. Users (product designers at Freudenberg, not simulation experts) get a light and a dark theme: on first visit the app follows the OS colour-scheme preference; the user can choose light, dark or system and the choice applies immediately to all UI and is restored on return. Both themes meet WCAG 2.1 AA contrast. Any app URL opened directly or reloaded loads that route. Non-functional: one single source of truth for colours, typography, spacing and icons so all future screens look the same; the frontend runs in Docker; lint, type checks and >=70% test coverage are enforced. Out of scope: page/site structure, navigation, real feature screens, backend integration."
+**Input**: User description: "Frontend foundation & theming: a TypeScript web frontend (in its own frontend/ subfolder) that gives the FEBio web platform a unified, consistent look. Users (product designers at the project partner, not simulation experts) get a light and a dark theme: on first visit the app follows the OS colour-scheme preference; the user can choose light, dark or system and the choice applies immediately to all UI and is restored on return. Both themes meet WCAG 2.1 AA contrast. Any app URL opened directly or reloaded loads that route. Non-functional: one single source of truth for colours, typography, spacing and icons so all future screens look the same; the frontend runs in Docker; lint, type checks and >=70% test coverage are enforced. Out of scope: page/site structure, navigation, real feature screens, backend integration."
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -131,6 +131,6 @@ Requirements use EARS notation. Each has a unique REQ-ID that commits, tests and
 - "Saved in the browser" means per browser and device; there is no user account yet, so preferences do not follow a user across devices.
 - The theme control's placement is temporary; it will move into the app's navigation once page structure is specified.
 - A small temporary demo view showing common interface elements (button, input, card, status tag, theme control) is acceptable to verify the theme, and will be replaced by real screens.
-- Brand colours: no official Freudenberg brand guideline is required for this foundation; a neutral, professional palette is chosen and can be changed later in one place (REQ-FE-012).
+- Brand colours: no official brand guideline of the project partner is required for this foundation; a neutral, professional palette is chosen and can be changed later in one place (REQ-FE-012).
 - Constitution constraints apply: frontend in TypeScript, frameworks chosen in the plan phase and documented as an ADR, only open-source dependencies whose licences allow commercial use.
 - Out of scope: page/site structure, navigation, real feature screens, authentication, backend/API integration, CI pipeline setup (the checks must be runnable locally; wiring them into CI is a separate change).

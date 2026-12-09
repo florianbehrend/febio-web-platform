@@ -240,7 +240,7 @@ with the REQ-ID.
 | REQ-SI-009 | integration | Delete a setup while its import is queued and while the worker is between "computed" and "finished" (handler paused in the test): 204 at once; afterwards no geometry row, no storage folder; the late handler succeeds with nothing imported |
 | REQ-SI-010 – 013 | unit (validation), integration | Extension matrix incl. upper case; the 699-byte `.stp` and `.x_t` rejected; empty and oversize rejected with the limit in the message; a body above the limit is cut off with 413 while it arrives, with and without `Content-Length`, and leaves no temporary or stored file |
 | REQ-SI-014 | integration | 202 in < 2 s; the kernel is never imported or called in the API process (handler spy, as REQ-BF-030) |
-| REQ-SI-015, 016, 028 | unit (kernel, real fixtures), integration | STEP files → 3 bodies with volumes within 1 % of measured values; `CAD_oring_assembly.iges` → 3 bodies with positive volume; `3D-Model-circular.igs` → failed "surfaces do not form a closed part"; failure keeps the previous geometry and inputs |
+| REQ-SI-015, 016, 028 | unit (kernel, real fixtures), integration | STEP files → 3 bodies with volumes within 1 % of measured values; `oring_assembly.iges` → 3 bodies with positive volume; `circular_model.igs` → failed "surfaces do not form a closed part"; failure keeps the previous geometry and inputs |
 | REQ-SI-029 | unit (import state), integration | State table of data-model.md row by row with a fake clock: queued job older than the limit → `failed` "did not finish in time"; geometry `ready` but not taken over + failed job → `failed`; a new upload is then accepted and the late job discards its work |
 | REQ-SI-017 | unit, integration | Stored path contains only UUIDs; file names with `../`, control characters and 300 characters are stored as text only |
 | REQ-SI-018, 019 | integration, Playwright | 409 without `replace`; after replacement old inputs are gone and old files deleted; file name, format, time shown |
@@ -329,8 +329,8 @@ Rules for the sequence:
 | API and worker act on the same upload at the same moment (delete during import, duplicate during delete, two tabs) | One rule per resource in data-model.md: setup row lock for every write, restricting foreign keys for geometry references, row-before-files order for deletes (REQ-SI-009, REQ-SI-096) |
 | Large or hostile uploads | Request body cut off at the limit while it arrives (ASGI middleware, research R4), exact cap when storing, and the nginx limit; signature check before storing; generated storage names; no authentication yet, so the stack must not be exposed publicly (as in spec 001) |
 | Gent formula constants quoted from memory | Task to verify against the source before coding; values pinned in a unit test |
-| Rubber parameters are estimates | Labelled "estimated from hardness"; replaced when Freudenberg's material list arrives |
-| Freudenberg's files in the repository | Ask before committing (research R17); generated fallback models otherwise |
+| Rubber parameters are estimates | Labelled "estimated from hardness"; replaced when the project partner's material list arrives |
+| The project partner's files in the repository | Ask before committing (research R17); generated fallback models otherwise |
 | WebGL in CI for Playwright | Chromium's software renderer; tests assert DOM state (`data-selected-body`), not pixels |
 | No frontend CI workflow yet | Inherited gap (issue #5); run `npm run check` and `npm run e2e` locally for each PR until it exists |
 | "Held stiff" must be honoured by the simulation feature | Defined in the spec (REQ-SI-057, REQ-SI-059); tell the owner of that feature |

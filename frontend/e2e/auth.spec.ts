@@ -69,30 +69,36 @@ test.describe('US1: sign in before using the platform', () => {
   });
 
   for (const theme of ['light', 'dark'] as const) {
-    test(`REQ-AU-036: the sign-in screen has no axe violations in ${theme} theme`, async ({
-      page,
-    }) => {
-      await stubSignIn(page, 'wrong');
-      await presetPreference(page, theme);
-      await page.goto('/sign-in');
-      // Include the error message in the check.
-      await signIn(page);
-      await expect(page.getByRole('alert')).not.toBeEmpty();
-      expect(await shownTheme(page)).toBe(theme);
+    test(
+      `REQ-AU-036: the sign-in screen has no axe violations in ${theme} theme`,
+      { tag: '@cross-browser' },
+      async ({ page }) => {
+        await stubSignIn(page, 'wrong');
+        await presetPreference(page, theme);
+        await page.goto('/sign-in');
+        // Include the error message in the check.
+        await signIn(page);
+        await expect(page.getByRole('alert')).not.toBeEmpty();
+        expect(await shownTheme(page)).toBe(theme);
 
-      expect(await wcagViolations(page)).toEqual([]);
-    });
+        expect(await wcagViolations(page)).toEqual([]);
+      },
+    );
   }
 
-  test('REQ-AU-036: the theme toggle works on the sign-in screen', async ({ page }) => {
-    await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto('/sign-in');
-    await page
-      .getByRole('radiogroup', { name: 'Colour theme' })
-      .getByRole('radio', { name: 'Dark' })
-      .click();
-    expect(await shownTheme(page)).toBe('dark');
-  });
+  test(
+    'REQ-AU-036: the theme toggle works on the sign-in screen',
+    { tag: '@cross-browser' },
+    async ({ page }) => {
+      await page.emulateMedia({ colorScheme: 'light' });
+      await page.goto('/sign-in');
+      await page
+        .getByRole('radiogroup', { name: 'Colour theme' })
+        .getByRole('radio', { name: 'Dark' })
+        .click();
+      expect(await shownTheme(page)).toBe('dark');
+    },
+  );
 });
 
 /**
@@ -192,17 +198,19 @@ test.describe('US3: stay signed in, sign out and change password', () => {
   });
 
   for (const theme of ['light', 'dark'] as const) {
-    test(`REQ-AU-036: the change-password screen has no axe violations in ${theme} theme`, async ({
-      page,
-    }) => {
-      await stubBackend(page);
-      await presetPreference(page, theme);
-      await page.goto('/account/password');
-      await fillChangePassword(page);
-      await expect(page.getByRole('alert')).not.toBeEmpty();
-      expect(await shownTheme(page)).toBe(theme);
+    test(
+      `REQ-AU-036: the change-password screen has no axe violations in ${theme} theme`,
+      { tag: '@cross-browser' },
+      async ({ page }) => {
+        await stubBackend(page);
+        await presetPreference(page, theme);
+        await page.goto('/account/password');
+        await fillChangePassword(page);
+        await expect(page.getByRole('alert')).not.toBeEmpty();
+        expect(await shownTheme(page)).toBe(theme);
 
-      expect(await wcagViolations(page)).toEqual([]);
-    });
+        expect(await wcagViolations(page)).toEqual([]);
+      },
+    );
   }
 });

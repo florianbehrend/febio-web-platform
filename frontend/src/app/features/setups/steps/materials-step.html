@@ -30,8 +30,8 @@
           <p class="note">
             <mat-icon aria-hidden="true">info</mat-icon>
             <span>The library version has changed. This part still uses the values above.</span>
-            @if (material.source_material_id; as sourceId) {
-              <button mat-button type="button" (click)="assign(part, sourceId)">
+            @if (material.source_material_id && !store.readOnly()) {
+              <button mat-button type="button" (click)="assign(part, material.source_material_id)">
                 Update to library version
               </button>
             }
@@ -56,7 +56,7 @@
             placeholder="Choose a material…"
             [aria-label]="'Material for ' + part.name"
             [value]="chosenId(part)"
-            [disabled]="store.saving()"
+            [disabled]="store.saving() || store.readOnly()"
             (focus)="store.select(part.part_id)"
             (selectionChange)="choose(part, select)"
           >
@@ -65,7 +65,7 @@
             }
           </mat-select>
         </mat-form-field>
-        @if (part.material) {
+        @if (part.material && !store.readOnly()) {
           <button mat-button type="button" [disabled]="store.saving()" (click)="remove(part)">
             Remove material
           </button>

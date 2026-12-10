@@ -15,7 +15,7 @@ the remaining one.
 
     cd backend
     uv run python -I ../spikes/021-oring-febio/model/checks/check_geometry.py \
-        path/to/CAD_oring_assembly.iges ../spikes/021-oring-febio/runs/mu0.01/oring_mu0.01.feb
+        path/to/oring_assembly.iges ../spikes/021-oring-febio/runs/mu0.01/oring_mu0.01.feb
 """
 
 import math

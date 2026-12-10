@@ -111,11 +111,12 @@ The platform runs on one Google Cloud VM (europe-west3) behind Caddy for HTTPS
 | Deploy | automatic on every merge to `main`, or Actions → **Deploy staging** → *Run workflow* (optionally with a commit, tag or branch). Migrations run before the new version starts. |
 | Which version runs | the latest successful *Deploy staging* run, or `cat /opt/febio/DEPLOYED_COMMIT` on the VM |
 | Backups | nightly (*Backup staging*, 02:30 UTC) into a Cloud Storage bucket, kept 7 days; a failed backup opens an issue labelled `ops` |
-| Monitoring | Cloud Monitoring uptime check every 5 minutes; e-mail to every team member |
+| Monitoring | Cloud Monitoring uptime check every 5 minutes; alert e-mail to every team member (owner only until T036; set-up: [quickstart S10](specs/005-staging-deployment/quickstart.md)) |
 
 **Access.** Each team member connects with their own Google identity (OS Login); the project
-owner grants `roles/compute.osAdminLogin` and `roles/compute.viewer`. Revoking one member removes
-only their access. The VM user `deploy` is for CI only.
+owner grants `roles/compute.osAdminLogin`, `roles/compute.viewer` and `roles/monitoring.editor`
+(quickstart S7). Revoking one member removes only their access. The VM user `deploy` is for CI
+only.
 
 ```bash
 gcloud compute ssh febio-staging --zone=europe-west3-a

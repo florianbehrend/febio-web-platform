@@ -113,6 +113,8 @@ def setup(
         readiness=ReadinessReport(ready=False, findings=[]),
         created_at=NOW,
         updated_at=NOW,
+        owner_display_name="Anna Example",
+        may_change=True,
     )
 
 

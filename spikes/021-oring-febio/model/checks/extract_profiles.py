@@ -1,6 +1,6 @@
-"""Print the profiles of the parts in a Freudenberg O-ring IGES file.
+"""Print the profiles of the parts in an O-ring assembly IGES file.
 
-This is how the SEATING / HOUSING / ORING_* constants in build_model.py were obtained. The
+This is how the profiles in the local geometry file (model/geometry.py) were obtained. The
 IGES faces are sewn into closed shells (tolerance 0.01 mm, as in spec 003 research R2), each
 shell becomes a solid, and each solid is cut with the plane z = 0. Every section edge on the
 x > 0 side is printed as 7 sample points (r = x, y). All parts are solids of revolution
@@ -9,7 +9,7 @@ about the y axis.
 Needs the CAD kernel (cadquery-ocp), which the backend environment has:
 
     cd backend
-    uv run python -I ../spikes/021-oring-febio/model/checks/extract_profiles.py path/to/CAD_oring_assembly.iges
+    uv run python -I ../spikes/021-oring-febio/model/checks/extract_profiles.py path/to/oring_assembly.iges
 
 The CAD file is not in the repository (#17, question 9); pass its path.
 """

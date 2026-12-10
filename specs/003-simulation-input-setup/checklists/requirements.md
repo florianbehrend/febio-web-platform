@@ -35,8 +35,8 @@
   spec): backend and frontend in one spec; whole parts only; 3D preview with highlighting.
 - File formats (STEP, IGES, Parasolid) and the names of the provided model files appear in
   the spec because they are the user's input data, not implementation choices.
-- Open points carried as assumptions, to be settled in planning or by Freudenberg:
-  - parameters of the predefined rubber (waiting for Freudenberg's material list);
+- Open points carried as assumptions, to be settled in planning or by the project partner:
+  - parameters of the predefined rubber (waiting for the project partner's material list);
   - whether the provided IGES files yield solid parts (SC-002 is then made exact);
   - whether a Parasolid reader with a commercial-use licence exists.
 - The spec still needs human approval before `/speckit-plan` (constitution Principle III).

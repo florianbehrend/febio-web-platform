@@ -10,7 +10,7 @@ Already decided by earlier features and reused unchanged: FastAPI, Celery + Valk
 PostgreSQL + SQLAlchemy + Alembic, structlog, uv/Ruff/mypy/pytest, import-linter (ADR-001 to
 ADR-006); Angular 22 + Angular Material (ADR 0001).
 
-Statements marked **measured** were checked on 2026-12-01 against the files Freudenberg
+Statements marked **measured** were checked on 2026-12-01 against the files the project partner
 provided. Statements marked **verify** are from general knowledge and must be confirmed by
 the task that implements them.
 
@@ -34,11 +34,11 @@ order of the readiness findings and the report for a setup without geometry are 
 
   | File | Result | Time |
   |------|--------|------|
-  | `CAD_oring_assembly.step` | 3 valid solids | read 0.04 s, triangulation 0.03 s |
-  | `3D-Model-circular.stp` | 3 valid solids | read 0.03 s |
-  | `CAD_oring_assembly.iges` | 0 solids; after sewing 3 closed shells → 3 solids | read 0.35 s |
-  | `3D-Model-circular.igs` | 0 solids; after sewing 2 closed shells + 1 open shell | read 0.02 s |
-  | `CAD_oring_assembly.stp` (699 bytes, not STEP) | reader returns failure | — |
+  | `oring_assembly.step` | 3 valid solids | read 0.04 s, triangulation 0.03 s |
+  | `circular_model.stp` | 3 valid solids | read 0.03 s |
+  | `oring_assembly.iges` | 0 solids; after sewing 3 closed shells → 3 solids | read 0.35 s |
+  | `circular_model.igs` | 0 solids; after sewing 2 closed shells + 1 open shell | read 0.02 s |
+  | `oring_assembly.stp` (699 bytes, not STEP) | reader returns failure | — |
 
   Part sizes in the v2 STEP file: 21.84 × 4.48 × 21.84 mm, 17.29 × 4.00 × 17.29 mm and
   17.90 × 1.50 × 17.90 mm (the O-ring, volume 91 mm³).
@@ -58,7 +58,7 @@ order of the readiness findings and the report for a setup without geometry are 
 
   - One system library had to be added: `libgl1`. Without it the import fails with
     `ImportError: libGL.so.1: cannot open shared object file`.
-  - `CAD_oring_assembly.step` read inside the arm64 container gives the same result as on
+  - `oring_assembly.step` read inside the arm64 container gives the same result as on
     macOS: 3 solids with volumes 579.7, 775.0 and 91.0 mm³.
   - `/data` exists in the image and is writable by user `app`.
   - **Size**: most of the growth is not the kernel. `cadquery-ocp` declares `vtk` as a
@@ -90,12 +90,12 @@ order of the readiness findings and the report for a setup without geometry are 
 - **Known limitation**: a hollow part given as surfaces only (outer skin and a separate
   inner cavity skin) is imported as two parts, and the outer part's volume includes the
   cavity. Solids with cavities in STEP files are not affected. Not handled in this feature.
-- **Rationale**: Measured above. Sewing `CAD_oring_assembly.iges` gives the same three parts
+- **Rationale**: Measured above. Sewing `oring_assembly.iges` gives the same three parts
   as the STEP file (volumes within 0.3 %), but one comes out inside-out (volume −581 mm³), so
-  orientation must be fixed. In `3D-Model-circular.igs` one part's surfaces do not close;
+  orientation must be fixed. In `circular_model.igs` one part's surfaces do not close;
   importing the other two would silently drop a part, which a non-expert could not notice.
 - **Alternatives considered**: import what closes and warn (rejected: silent data loss);
-  reject IGES entirely (rejected: the v2 file works, and Freudenberg provided the format);
+  reject IGES entirely (rejected: the v2 file works, and the project partner provided the format);
   try to heal open shells (rejected: unpredictable results).
 
 ## R3. Parasolid (`.x_t`)
@@ -111,7 +111,7 @@ order of the readiness findings and the report for a setup without geometry are 
   state that they cover only part of the format, and were not tried here. None of them is
   part of an established kernel. They are not used: a reader that silently drops or
   misreads geometry is worse for a simulation than a clear "export as STEP". Worth
-  re-evaluating if Freudenberg's designers can export only Parasolid.
+  re-evaluating if the project partner's designers can export only Parasolid.
 - **Alternatives considered**: commercial converters (violates the open-source constraint);
   a community `.x_t` parser converting to STEP (see above); asking users to convert (this
   is what the error message does).
@@ -250,7 +250,7 @@ order of the readiness findings and the report for a setup without geometry are 
   | `mooney_rivlin` | C10 [MPa] > 0; C01 [MPa] ≥ 0; bulk modulus K [MPa] > 0 |
 
   Every material also has a density [kg/m³] > 0.
-- **Rationale**: These are the models on Freudenberg's FEM slide. C10/C01/K is the common
+- **Rationale**: These are the models on the project partner's FEM slide. C10/C01/K is the common
   textbook and Abaqus-style parameterisation that designers meet in data sheets. The solver
   adapter converts to FEBio's own inputs later (FEBio's `neo-Hookean` takes E and ν, its
   `Mooney-Rivlin` takes c1, c2, k: **verify** in the simulation feature), and converts
@@ -291,7 +291,7 @@ order of the readiness findings and the report for a setup without geometry are 
 - **Limit of the formula**: source 1 states that the relation departs from measurements
   below 40 Shore A. The allowed input range stays 30 to 90 (REQ-SI-042); values from 30 to
   40 are less reliable. Whether the screen should say so is an open question for the spec.
-- The predefined rubber is replaced when Freudenberg's material list arrives.
+- The predefined rubber is replaced when the project partner's material list arrives.
 - **Alternatives considered**: a lookup table (same information, harder to cite); asking an
   LLM (forbidden as a first step by Principle IV, and unnecessary).
 
@@ -318,7 +318,7 @@ order of the readiness findings and the report for a setup without geometry are 
 - **Decision**: `default = round_to_2_significant_digits(smallest bounding-box extent / 10)`,
   never below 0.01 mm. For the reference O-ring (smallest extent 1.5 mm) this gives 0.15 mm.
 - **Rationale**: Deterministic, depends only on the part (REQ-SI-070), and lands in the
-  range of Freudenberg's example values (0.1 to 1.0 mm).
+  range of the project partner's example values (0.1 to 1.0 mm).
 
 ## R15. Readiness check
 
@@ -342,14 +342,14 @@ order of the readiness findings and the report for a setup without geometry are 
 
 - **Status (2026-12-04, end of spec 003)**: the provided files are **not in the
   repository**; every automated test uses generated files (below). The question to
-  Freudenberg is still open (T002). Nothing in the code depends on the answer.
-- **2026-12-06**: the question is part of the consolidated message to Freudenberg (#17).
+  the project partner is still open (T002). Nothing in the code depends on the answer.
+- **2026-12-06**: the question is part of the consolidated message to the project partner (#17).
   The quickstart walk-through (T096) used the generated stand-ins, so SC-002 with the
   provided files was not repeated by hand.
 - **First decision, not carried out**: The six provided files used by SC-002 are committed
   under `backend/tests/fixtures/geometry/` (about 1.4 MB in total) and reused by the
   Playwright tests.
-- **Open point for the team**: these are Freudenberg's files. Whether they may be stored
+- **Open point for the team**: these are the project partner's files. Whether they may be stored
   in the team's GitHub repository is not answered yet.
 - **Until then (2026-12-03)**: the files are **not committed**. The tests generate
   equivalent files with the kernel (`backend/tests/fixtures/geometry/generate.py`): two

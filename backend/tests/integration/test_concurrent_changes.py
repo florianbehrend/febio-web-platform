@@ -16,6 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
+from febio_platform import identity
 from febio_platform.core.db import session_scope
 from febio_platform.geometry.internal.models import Geometry
 from febio_platform.simulation_setup.internal import service
@@ -26,6 +27,7 @@ from febio_platform.simulation_setup.internal.errors import (
 )
 from febio_platform.simulation_setup.internal.models import Contact, Setup
 from febio_platform.simulation_setup.schemas import ContactInput, Fixation, Movement
+from tests.integration.conftest import TEST_SIGN_IN_NAME
 from tests.integration.geometry_helpers import count, get_setup, stored_folders
 from tests.integration.loads_helpers import load_url, part_ids, setup_with_three_parts
 
@@ -39,6 +41,12 @@ def setup_id(
     api: TestClient, fixture_file: Callable[[str], Path], run_jobs: Callable[[], list[uuid.UUID]]
 ) -> str:
     return setup_with_three_parts(api, fixture_file, run_jobs)
+
+
+@pytest.fixture
+def actor(api: TestClient) -> uuid.UUID:
+    """The signed-in account of ``api``, which owns the setups it creates (REQ-OW-002)."""
+    return identity.find_account(TEST_SIGN_IN_NAME).account_id
 
 
 def at_the_same_moment(*calls: Callable[[], Any]) -> list[Any]:
@@ -63,13 +71,17 @@ def at_the_same_moment(*calls: Callable[[], Any]) -> list[Any]:
 
 
 def test_req_si_096_a_fixation_and_a_movement_in_the_same_direction(
-    api: TestClient, setup_id: str
+    api: TestClient, setup_id: str, actor: uuid.UUID
 ) -> None:
     setup, target = uuid.UUID(setup_id), uuid.UUID(part_ids(api, setup_id)[0])
     for _ in range(ROUNDS):
         results = at_the_same_moment(
-            lambda: service.set_fixation(setup, target, Fixation(x=False, y=True, z=False)),
-            lambda: service.set_movement(setup, target, Movement(dx_mm=0, dy_mm=-4.0, dz_mm=0)),
+            lambda: service.set_fixation(
+                setup, target, Fixation(x=False, y=True, z=False), actor=actor
+            ),
+            lambda: service.set_movement(
+                setup, target, Movement(dx_mm=0, dy_mm=-4.0, dz_mm=0), actor=actor
+            ),
         )
         refused = [result for result in results if isinstance(result, Exception)]
         assert len(refused) == 1, results
@@ -81,16 +93,22 @@ def test_req_si_096_a_fixation_and_a_movement_in_the_same_direction(
             api.delete(load_url(setup_id, str(target), kind))
 
 
-def test_req_si_096_the_same_contact_pair_created_twice(api: TestClient, setup_id: str) -> None:
+def test_req_si_096_the_same_contact_pair_created_twice(
+    api: TestClient, setup_id: str, actor: uuid.UUID
+) -> None:
     setup = uuid.UUID(setup_id)
     housing, _, ring = (uuid.UUID(part_id) for part_id in part_ids(api, setup_id))
     for _ in range(ROUNDS):
         results = at_the_same_moment(
             lambda: service.create_contact(
-                setup, ContactInput(part_a_id=ring, part_b_id=housing, friction_coefficient=0.05)
+                setup,
+                ContactInput(part_a_id=ring, part_b_id=housing, friction_coefficient=0.05),
+                actor=actor,
             ),
             lambda: service.create_contact(
-                setup, ContactInput(part_a_id=housing, part_b_id=ring, friction_coefficient=0.01)
+                setup,
+                ContactInput(part_a_id=housing, part_b_id=ring, friction_coefficient=0.01),
+                actor=actor,
             ),
         )
         refused = [result for result in results if isinstance(result, Exception)]
@@ -111,6 +129,7 @@ def test_req_si_096_duplicate_while_the_original_is_deleted(
     fixture_file: Callable[[str], Path],
     run_jobs: Callable[[], list[uuid.UUID]],
     storage_dir: Path,
+    actor: uuid.UUID,
 ) -> None:
     """Either the duplicate finds no setup, or the copy keeps the geometry (REQ-SI-007)."""
     source = setup_with_three_parts(api, fixture_file, run_jobs)
@@ -118,7 +137,7 @@ def test_req_si_096_duplicate_while_the_original_is_deleted(
 
     def delete_after(delay_s: float, setup_id: str) -> None:
         time.sleep(delay_s)
-        service.delete_setup(uuid.UUID(setup_id))
+        service.delete_setup(uuid.UUID(setup_id), actor=actor)
 
     for round_number in range(20):
         geometry_id = get_setup(api, source)["geometry"]["geometry_id"]
@@ -126,7 +145,7 @@ def test_req_si_096_duplicate_while_the_original_is_deleted(
         # that starts with it always comes first. Later starts try the other orders too.
         delay_s = (round_number % 5) * 0.01
         duplicated, deleted = at_the_same_moment(
-            lambda source=source: service.duplicate_setup(uuid.UUID(source), None),
+            lambda source=source: service.duplicate_setup(uuid.UUID(source), None, actor=actor),
             lambda source=source, delay_s=delay_s: delete_after(delay_s, source),
         )
         assert deleted is None, deleted

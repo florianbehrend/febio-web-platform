@@ -46,6 +46,8 @@ export function emptySetup(overrides: Partial<Setup> = {}): Setup {
     readiness: MISSING,
     created_at: '2026-12-03T10:00:00Z',
     updated_at: '2026-12-03T10:00:00Z',
+    owner_display_name: 'Anna Example',
+    may_change: true,
     ...overrides,
   };
 }
@@ -83,4 +85,9 @@ export function readySetup(overrides: Partial<Setup> = {}): Setup {
     readiness: { ready: true, findings: [] },
     ...overrides,
   });
+}
+
+/** A ready setup of another user, as Bert sees Anna's setup (spec 006, REQ-OW-033). */
+export function othersSetup(overrides: Partial<Setup> = {}): Setup {
+  return readySetup({ may_change: false, ...overrides });
 }

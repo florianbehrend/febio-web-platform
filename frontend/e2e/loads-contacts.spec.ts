@@ -191,28 +191,30 @@ test.describe('US3 and US4: loads and contacts', () => {
   });
 
   for (const theme of ['light', 'dark'] as const) {
-    test(`REQ-SI-095: no accessibility violations on the Loads and Interactions steps (${theme})`, async ({
-      page,
-    }) => {
-      await presetPreference(page, theme);
-      await stubSetupApi(page, WITH_GEOMETRY);
-      await page.goto(LOADS);
-      await enterReferenceLoads(page);
-      await group(page, 'Force of Assembly.3').getByRole('radio', { name: 'Components' }).click();
-      const blocked = group(page, 'Movement of Assembly.2');
-      await chooseOption(blocked.getByLabel('Axis'), '+y');
-      await blocked.getByLabel('Distance').fill('1');
-      await blocked.getByLabel('Distance').press('Enter');
-      await expect(partCard(page, 1)).toContainText('cannot have');
-      expect(await wcagViolations(page)).toEqual([]);
+    test(
+      `REQ-SI-095: no accessibility violations on the Loads and Interactions steps (${theme})`,
+      { tag: '@cross-browser' },
+      async ({ page }) => {
+        await presetPreference(page, theme);
+        await stubSetupApi(page, WITH_GEOMETRY);
+        await page.goto(LOADS);
+        await enterReferenceLoads(page);
+        await group(page, 'Force of Assembly.3').getByRole('radio', { name: 'Components' }).click();
+        const blocked = group(page, 'Movement of Assembly.2');
+        await chooseOption(blocked.getByLabel('Axis'), '+y');
+        await blocked.getByLabel('Distance').fill('1');
+        await blocked.getByLabel('Distance').press('Enter');
+        await expect(partCard(page, 1)).toContainText('cannot have');
+        expect(await wcagViolations(page)).toEqual([]);
 
-      await page.goto(INTERACTIONS);
-      expect(await wcagViolations(page)).toEqual([]);
-      await addContact(page, 'Assembly', 'Assembly.3', '1.5');
-      await page.getByRole('button', { name: 'Add contact' }).click();
-      await page.getByRole('button', { name: 'Add', exact: true }).click();
-      await expect(page.locator('app-interactions-step form')).toContainText('Choose two parts.');
-      expect(await wcagViolations(page)).toEqual([]);
-    });
+        await page.goto(INTERACTIONS);
+        expect(await wcagViolations(page)).toEqual([]);
+        await addContact(page, 'Assembly', 'Assembly.3', '1.5');
+        await page.getByRole('button', { name: 'Add contact' }).click();
+        await page.getByRole('button', { name: 'Add', exact: true }).click();
+        await expect(page.locator('app-interactions-step form')).toContainText('Choose two parts.');
+        expect(await wcagViolations(page)).toEqual([]);
+      },
+    );
   }
 });

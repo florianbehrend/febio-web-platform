@@ -6,7 +6,7 @@
 
 ## Context
 
-The FEBio web platform needs a TypeScript frontend (constitution: Technical Constraints) with a unified look that five students and several AI agents can extend consistently. The spec requires light and dark themes, WCAG 2.1 AA contrast, one source of truth for design values, self-hosted fonts and icons, and delivery as a Docker container. The constitution only allows open-source dependencies whose licences permit commercial use, because the product is built for Freudenberg.
+The FEBio web platform needs a TypeScript frontend (constitution: Technical Constraints) with a unified look that five students and several AI agents can extend consistently. The spec requires light and dark themes, WCAG 2.1 AA contrast, one source of truth for design values, self-hosted fonts and icons, and delivery as a Docker container. The constitution only allows open-source dependencies whose licences permit commercial use, because the product is built for the project partner.
 
 ## Decision
 

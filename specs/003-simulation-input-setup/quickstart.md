@@ -35,7 +35,7 @@ docker compose up --build
 ## Scenario 1: the reference case in the browser (SC-001, SC-005)
 
 1. Open the app, choose **New setup**, name it "O-ring reference".
-2. **Geometry**: upload `CAD_oring_assembly.step`. Expected: "processing" appears at once;
+2. **Geometry**: upload `oring_assembly.step`. Expected: "processing" appears at once;
    within a few seconds three parts are listed and shown in 3D.
 3. Select each part in the list. Expected: it is highlighted in the preview. Rename the
    parts: the largest ring (21.84 mm wide) → "Housing", the 17.29 mm part → "Seating", the
@@ -60,10 +60,10 @@ docker compose up --build
 
 | Upload | Expected |
 |--------|----------|
-| `CAD_oring_assembly.stp` (699 bytes) | Rejected at once: not a readable STEP file. |
-| `CAD_oring_assembly.x_t` | Rejected at once: unsupported format; message names STEP and IGES. |
-| `3D-Model-circular.igs` | Accepted, then "failed": some surfaces do not form a closed part. An existing geometry of the setup is kept. |
-| `CAD_oring_assembly.iges` | Accepted; three parts. |
+| `oring_assembly.stp` (699 bytes) | Rejected at once: not a readable STEP file. |
+| `oring_assembly.x_t` | Rejected at once: unsupported format; message names STEP and IGES. |
+| `circular_model.igs` | Accepted, then "failed": some surfaces do not form a closed part. An existing geometry of the setup is kept. |
+| `oring_assembly.iges` | Accepted; three parts. |
 
 ## Scenario 4: the same through the API only (SC-008)
 
@@ -76,7 +76,7 @@ SETUP=$(curl -s -b cookies.txt -X POST $API/setups -H 'Content-Type: application
   -d '{"name":"api check"}' | jq -r .setup_id)
 # The provided model, or any STEP file with three solids.
 curl -s -b cookies.txt -X POST "$API/setups/$SETUP/geometry" \
-  -F "file=@CAD_oring_assembly.step" | jq .geometry_import.status
+  -F "file=@oring_assembly.step" | jq .geometry_import.status
 # "processing"; repeat the next line until .geometry is not null
 curl -s -b cookies.txt $API/setups/$SETUP | jq '{parts: [.parts[].name], ready: .readiness.ready, findings: [.readiness.findings[].code]}'
 curl -s -b cookies.txt $API/setups/$SETUP/readiness | jq .ready

@@ -27,19 +27,22 @@
               [attr.aria-invalid]="rowErrors()[row.contact.contact_id] ? 'true' : null"
               [aria-describedby]="'contact-error-' + row.contact.contact_id"
               [value]="row.contact.friction_coefficient"
+              [disabled]="store.readOnly()"
               (blur)="saveFriction(row.contact, friction)"
               (keydown.enter)="saveFriction(row.contact, friction)"
             />
           </mat-form-field>
-          <button
-            mat-icon-button
-            type="button"
-            [attr.aria-label]="'Delete contact between ' + row.names[0] + ' and ' + row.names[1]"
-            [disabled]="store.saving()"
-            (click)="remove(row.contact)"
-          >
-            <mat-icon aria-hidden="true">delete</mat-icon>
-          </button>
+          @if (!store.readOnly()) {
+            <button
+              mat-icon-button
+              type="button"
+              [attr.aria-label]="'Delete contact between ' + row.names[0] + ' and ' + row.names[1]"
+              [disabled]="store.saving()"
+              (click)="remove(row.contact)"
+            >
+              <mat-icon aria-hidden="true">delete</mat-icon>
+            </button>
+          }
           @for (warning of row.contact.warnings; track warning) {
             <p class="warning">
               <mat-icon aria-hidden="true">warning</mat-icon>
@@ -56,16 +59,20 @@
     <div class="empty">
       <p class="empty-title">No contacts yet</p>
       <p>Parts without a contact pass through each other in the simulation.</p>
-      <button mat-flat-button type="button" [disabled]="!canAdd()" (click)="start()">
-        Add contact
-      </button>
-      @if (tooFewParts()) {
+      @if (!store.readOnly()) {
+        <button mat-flat-button type="button" [disabled]="!canAdd()" (click)="start()">
+          Add contact
+        </button>
+      }
+      @if (tooFewParts() && !store.readOnly()) {
         <p class="hint">A contact needs two parts.</p>
       }
     </div>
   }
 
-  @if (adding()) {
+  <p class="error" role="alert" id="contact-refusal">{{ refusal() }}</p>
+
+  @if (adding() && !store.readOnly()) {
     <form class="add" novalidate (submit)="add($event)">
       <h3>New contact</h3>
       <div class="fields">
@@ -129,7 +136,7 @@
         <button mat-flat-button type="submit" [disabled]="store.saving()">Add</button>
       </div>
     </form>
-  } @else if (rows().length) {
+  } @else if (rows().length && !store.readOnly()) {
     <div class="more">
       <button mat-stroked-button type="button" [disabled]="!canAdd()" (click)="start()">
         Add contact

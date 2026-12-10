@@ -163,26 +163,28 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
   });
 
   for (const theme of ['light', 'dark'] as const) {
-    test(`REQ-SI-095: no accessibility violations on the material screens (${theme})`, async ({
-      page,
-    }) => {
-      await presetPreference(page, theme);
-      await stubSetupApi(page, WITH_GEOMETRY);
-      await page.goto('/materials');
-      await createNbr(page);
-      expect(await wcagViolations(page)).toEqual([]);
+    test(
+      `REQ-SI-095: no accessibility violations on the material screens (${theme})`,
+      { tag: '@cross-browser' },
+      async ({ page }) => {
+        await presetPreference(page, theme);
+        await stubSetupApi(page, WITH_GEOMETRY);
+        await page.goto('/materials');
+        await createNbr(page);
+        expect(await wcagViolations(page)).toEqual([]);
 
-      await page.getByRole('button', { name: 'Edit NBR 70' }).click();
-      await expect(page.getByRole('dialog')).toBeVisible();
-      // The dialog fades in; half-transparent text would be measured as low contrast.
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
-      expect(await wcagViolations(page)).toEqual([]);
-      await page.getByRole('button', { name: 'Cancel' }).click();
+        await page.getByRole('button', { name: 'Edit NBR 70' }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        // The dialog fades in; half-transparent text would be measured as low contrast.
+        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+        expect(await wcagViolations(page)).toEqual([]);
+        await page.getByRole('button', { name: 'Cancel' }).click();
 
-      await page.goto(`/setups/${SETUP_ID}/materials`);
-      await chooseOption(page.getByLabel('Material for Assembly.3'), 'NBR 70');
-      await expect(partCard(page, 2)).toContainText('NBR 70');
-      expect(await wcagViolations(page)).toEqual([]);
-    });
+        await page.goto(`/setups/${SETUP_ID}/materials`);
+        await chooseOption(page.getByLabel('Material for Assembly.3'), 'NBR 70');
+        await expect(partCard(page, 2)).toContainText('NBR 70');
+        expect(await wcagViolations(page)).toEqual([]);
+      },
+    );
   }
 });

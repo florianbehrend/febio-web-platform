@@ -16,14 +16,14 @@ the start of a test session:
 | `not_step_content.stp` | Text that is not STEP. |
 | `parasolid.x_t` | A Parasolid text header (unsupported format). |
 
-## The models provided by Freudenberg
+## The models provided by the project partner
 
 Whether these files may be stored in the GitHub repository is an open question for the team
 (spec 003, research R17), so they are **not committed**; `reference/` is git-ignored. To run
 the tests that check them (`test_cad_kernel.py`, marked "provided model"), copy the files
 into `reference/` with these names:
 
-`CAD_oring_assembly.step`, `CAD_oring_assembly.iges`, `CAD_oring_assembly.stp`,
-`3D-Model-circular.stp`, `3D-Model-circular.igs`
+`oring_assembly.step`, `oring_assembly.iges`, `oring_assembly.stp`,
+`circular_model.stp`, `circular_model.igs`
 
 Without them those tests are skipped.

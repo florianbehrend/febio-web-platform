@@ -320,121 +320,127 @@ async function tabTo(page: Page, target: Locator) {
   throw new Error('The element cannot be reached with Tab.');
 }
 
-test.describe('REQ-SI-095: the inputs can be entered with the keyboard alone', () => {
-  test.beforeEach(async ({ page }) => {
-    await stubSignedIn(page);
-  });
+test.describe(
+  'REQ-SI-095: the inputs can be entered with the keyboard alone',
+  { tag: '@cross-browser' },
+  () => {
+    test.beforeEach(async ({ page }) => {
+      await stubSignedIn(page);
+    });
 
-  test('Materials, Loads, Interactions and Mesh without the mouse', async ({ page }) => {
-    test.slow();
-    const api = await stubSetupApi(page, WITH_PARTS);
-    for (const [index, name] of Object.values(NAMES).entries()) {
-      api.state.parts[index].name = name;
-    }
-    await page.goto(`/setups/${SETUP_ID}/geometry`);
-    await expect(page.getByRole('listbox', { name: 'Parts' }).getByRole('option')).toHaveCount(3);
-    const keys = page.keyboard;
+    test('Materials, Loads, Interactions and Mesh without the mouse', async ({ page }) => {
+      test.slow();
+      const api = await stubSetupApi(page, WITH_PARTS);
+      for (const [index, name] of Object.values(NAMES).entries()) {
+        api.state.parts[index].name = name;
+      }
+      await page.goto(`/setups/${SETUP_ID}/geometry`);
+      await expect(page.getByRole('listbox', { name: 'Parts' }).getByRole('option')).toHaveCount(3);
+      const keys = page.keyboard;
 
-    // Materials: a closed select takes the first letters of an entry.
-    await tabTo(page, step(page, 'Materials'));
-    // The library must have been read before letters can pick from it. Waiting for the
-    // response, not by opening the list: an opened list leaves its first entry active, and
-    // typing that entry's first letter would then not choose it.
-    const library = page.waitForResponse(
-      (response) =>
-        response.url().endsWith('/api/v1/materials') && response.request().method() === 'GET',
-    );
-    await keys.press('Enter');
-    await expect(page).toHaveURL(`/setups/${SETUP_ID}/materials`);
-    await library;
-    for (const [part, letters, material] of [
-      ['Housing', 'St', 'Steel'],
-      ['Seating', 'St', 'Steel'],
-      ['O-Ring', 'Ru', 'Rubber 50 Shore A'],
-    ]) {
-      const select = page.getByLabel(`Material for ${part}`, { exact: true });
-      // No save is running: the select can take the keys.
-      await expect(select).toBeEnabled();
-      await tabTo(page, select);
-      // Tab at once: letters typed just before leaving still pick the entry.
-      await keys.type(letters);
-      await keys.press('Tab');
-      await expect(select).toHaveText(material);
-      await expect
-        .poll(() => stored(api).parts.find((p) => p.name === part)?.material)
-        .toBe(material);
-    }
+      // Materials: a closed select takes the first letters of an entry.
+      await tabTo(page, step(page, 'Materials'));
+      // The library must have been read before letters can pick from it. Waiting for the
+      // response, not by opening the list: an opened list leaves its first entry active, and
+      // typing that entry's first letter would then not choose it.
+      const library = page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/api/v1/materials') && response.request().method() === 'GET',
+      );
+      await keys.press('Enter');
+      await expect(page).toHaveURL(`/setups/${SETUP_ID}/materials`);
+      await library;
+      for (const [part, letters, material] of [
+        ['Housing', 'St', 'Steel'],
+        ['Seating', 'St', 'Steel'],
+        ['O-Ring', 'Ru', 'Rubber 50 Shore A'],
+      ]) {
+        const select = page.getByLabel(`Material for ${part}`, { exact: true });
+        // No save is running: the select can take the keys.
+        await expect(select).toBeEnabled();
+        await tabTo(page, select);
+        // Tab at once: letters typed just before leaving still pick the entry.
+        await keys.type(letters);
+        await keys.press('Tab');
+        await expect(select).toHaveText(material);
+        await expect
+          .poll(() => stored(api).parts.find((p) => p.name === part)?.material)
+          .toBe(material);
+      }
 
-    // Loads: checkboxes with Space; the movement as components, saved with Enter.
-    await tabTo(page, step(page, 'Loads'));
-    await keys.press('Enter');
-    await expect(page).toHaveURL(`/setups/${SETUP_ID}/loads`);
-    // Housing comes first on the page, so its movement is entered before the fixation.
-    const movement = page.getByRole('group', { name: 'Movement of Housing', exact: true });
-    // The two ways of entering a vector are one tab stop; the arrow keys move between them.
-    await tabTo(page, movement.getByRole('radio', { name: 'Axis + distance' }));
-    await keys.press('ArrowRight');
-    await keys.press('Space');
-    await expect(movement.getByRole('radio', { name: 'Components' })).toBeChecked();
-    for (const [component, value] of [
-      ['x', '0'],
-      ['y', '-4.0'],
-      ['z', '0'],
-    ]) {
-      await tabTo(page, movement.getByLabel(component, { exact: true }));
-      await keys.type(value);
-    }
-    await keys.press('Enter');
-    await expect.poll(() => api.state.parts[0].movement).toEqual({ dx_mm: 0, dy_mm: -4, dz_mm: 0 });
-    const fixed = page.getByRole('group', { name: 'Fixed directions of Seating', exact: true });
-    for (const direction of ['x', 'y', 'z'] as const) {
-      await tabTo(page, fixed.getByLabel(direction));
+      // Loads: checkboxes with Space; the movement as components, saved with Enter.
+      await tabTo(page, step(page, 'Loads'));
+      await keys.press('Enter');
+      await expect(page).toHaveURL(`/setups/${SETUP_ID}/loads`);
+      // Housing comes first on the page, so its movement is entered before the fixation.
+      const movement = page.getByRole('group', { name: 'Movement of Housing', exact: true });
+      // The two ways of entering a vector are one tab stop; the arrow keys move between them.
+      await tabTo(page, movement.getByRole('radio', { name: 'Axis + distance' }));
+      await keys.press('ArrowRight');
       await keys.press('Space');
-      await expect.poll(() => api.state.parts[1].fixation?.[direction]).toBe(true);
-      await expect(fixed.getByLabel(direction)).toBeEnabled();
-    }
-
-    // Interactions: the form with selects, a number and the Add button.
-    await tabTo(page, step(page, 'Interactions'));
-    await keys.press('Enter');
-    await expect(page).toHaveURL(`/setups/${SETUP_ID}/interactions`);
-    for (const [letter, count] of [
-      ['H', 1],
-      ['S', 2],
-    ] as const) {
-      await tabTo(page, page.getByRole('button', { name: 'Add contact' }));
-      await keys.press('Enter');
-      await tabTo(page, page.getByLabel('First part'));
-      await keys.type('O');
-      await tabTo(page, page.getByLabel('Second part'));
-      await expect(page.getByLabel('First part')).toHaveText('O-Ring');
-      await keys.type(letter);
-      await tabTo(page, page.getByLabel('Coefficient of friction'));
-      await keys.type('0.05');
-      await keys.press('Enter');
-      await expect.poll(() => api.state.contacts.length).toBe(count);
-      await expect(page.locator('app-interactions-step form')).toHaveCount(0);
-    }
-
-    // Mesh: a number per part, saved with Enter or by leaving the field.
-    await tabTo(page, step(page, 'Mesh'));
-    await keys.press('Enter');
-    await expect(page).toHaveURL(`/setups/${SETUP_ID}/mesh`);
-    for (const [part, size] of Object.entries(MESH)) {
-      const field = page.getByLabel(`Maximum mesh size of ${part} in mm`);
-      await tabTo(page, field);
-      await keys.press('ControlOrMeta+a');
-      await keys.type(size);
+      await expect(movement.getByRole('radio', { name: 'Components' })).toBeChecked();
+      for (const [component, value] of [
+        ['x', '0'],
+        ['y', '-4.0'],
+        ['z', '0'],
+      ]) {
+        await tabTo(page, movement.getByLabel(component, { exact: true }));
+        await keys.type(value);
+      }
       await keys.press('Enter');
       await expect
-        .poll(() => stored(api).parts.find((p) => p.name === part)?.mesh)
-        .toBe(Number(size));
-    }
+        .poll(() => api.state.parts[0].movement)
+        .toEqual({ dx_mm: 0, dy_mm: -4, dz_mm: 0 });
+      const fixed = page.getByRole('group', { name: 'Fixed directions of Seating', exact: true });
+      for (const direction of ['x', 'y', 'z'] as const) {
+        await tabTo(page, fixed.getByLabel(direction));
+        await keys.press('Space');
+        await expect.poll(() => api.state.parts[1].fixation?.[direction]).toBe(true);
+        await expect(fixed.getByLabel(direction)).toBeEnabled();
+      }
 
-    expect(stored(api)).toEqual(REFERENCE);
-    await tabTo(page, chip(page));
-    await expect(chip(page)).toContainText('Ready');
-    await keys.press('Enter');
-    await expect(page.locator('[data-verdict]')).toContainText('Ready for simulation');
-  });
-});
+      // Interactions: the form with selects, a number and the Add button.
+      await tabTo(page, step(page, 'Interactions'));
+      await keys.press('Enter');
+      await expect(page).toHaveURL(`/setups/${SETUP_ID}/interactions`);
+      for (const [letter, count] of [
+        ['H', 1],
+        ['S', 2],
+      ] as const) {
+        await tabTo(page, page.getByRole('button', { name: 'Add contact' }));
+        await keys.press('Enter');
+        await tabTo(page, page.getByLabel('First part'));
+        await keys.type('O');
+        await tabTo(page, page.getByLabel('Second part'));
+        await expect(page.getByLabel('First part')).toHaveText('O-Ring');
+        await keys.type(letter);
+        await tabTo(page, page.getByLabel('Coefficient of friction'));
+        await keys.type('0.05');
+        await keys.press('Enter');
+        await expect.poll(() => api.state.contacts.length).toBe(count);
+        await expect(page.locator('app-interactions-step form')).toHaveCount(0);
+      }
+
+      // Mesh: a number per part, saved with Enter or by leaving the field.
+      await tabTo(page, step(page, 'Mesh'));
+      await keys.press('Enter');
+      await expect(page).toHaveURL(`/setups/${SETUP_ID}/mesh`);
+      for (const [part, size] of Object.entries(MESH)) {
+        const field = page.getByLabel(`Maximum mesh size of ${part} in mm`);
+        await tabTo(page, field);
+        await keys.press('ControlOrMeta+a');
+        await keys.type(size);
+        await keys.press('Enter');
+        await expect
+          .poll(() => stored(api).parts.find((p) => p.name === part)?.mesh)
+          .toBe(Number(size));
+      }
+
+      expect(stored(api)).toEqual(REFERENCE);
+      await tabTo(page, chip(page));
+      await expect(chip(page)).toContainText('Ready');
+      await keys.press('Enter');
+      await expect(page.locator('[data-verdict]')).toContainText('Ready for simulation');
+    });
+  },
+);

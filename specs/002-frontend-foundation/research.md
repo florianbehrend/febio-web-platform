@@ -13,7 +13,7 @@ Versions and licences below were checked against the npm registry on 2026-11-27.
 ## R2. Component library — licence check
 
 - **Decision**: **Angular Material + CDK 22.3.x (MIT)**.
-- **Rationale**: The originally preferred PrimeNG is **no longer open source**. `primeng` 22.x (and recent 20.x/21.x patch releases), `@primeuix/themes` 3.x and `primeicons` 8.x ship under the proprietary "PrimeUI License": a licence key is required, and the free Community tier only covers organisations with fewer than 5 developers and less than USD 1M revenue. That breaks the constitution's rule "only open-source dependencies whose licences allow commercial use", and the product is for Freudenberg. The user chose Angular Material on 2026-11-27. Angular Material is maintained by the Angular team, is released in lock-step with Angular, and provides Material 3 design tokens (`--mat-sys-*`) and light/dark support built in.
+- **Rationale**: The originally preferred PrimeNG is **no longer open source**. `primeng` 22.x (and recent 20.x/21.x patch releases), `@primeuix/themes` 3.x and `primeicons` 8.x ship under the proprietary "PrimeUI License": a licence key is required, and the free Community tier only covers organisations with fewer than 5 developers and less than USD 1M revenue. That breaks the constitution's rule "only open-source dependencies whose licences allow commercial use", and the product is for the project partner. The user chose Angular Material on 2026-11-27. Angular Material is maintained by the Angular team, is released in lock-step with Angular, and provides Material 3 design tokens (`--mat-sys-*`) and light/dark support built in.
 - **Alternatives considered**: PrimeNG with purchased licences (would need a constitution amendment; rejected). Pinning an old MIT PrimeNG (incompatible with Angular 22, no fixes; rejected). Tailwind + Spartan/ng (MIT, but more styling work for a consistent result; rejected for now).
 
 ## R3. Theming and light/dark switching
@@ -83,5 +83,5 @@ Versions and licences below were checked against the npm registry on 2026-11-27.
 - CI pipeline (GitHub Actions) running `npm run check` and the e2e tests.
 - A root `docker-compose.yml` together with the backend.
 - An API client generated from the backend's OpenAPI description.
-- Brand palette from Freudenberg, if one is provided.
+- Brand palette from the project partner, if one is provided.
 - A strict Content-Security-Policy (the inline pre-paint script will then need a hash).

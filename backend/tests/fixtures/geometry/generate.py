@@ -1,6 +1,6 @@
 """Builds the CAD files the geometry tests use (spec 003, research R17).
 
-The models Freudenberg provided are not committed (see ``README.md`` in this folder), so the
+The models the project partner provided are not committed (see ``README.md`` in this folder), so the
 tests generate equivalent files with the kernel: three ring-shaped solids with the bounding
 boxes of the provided O-ring assembly and volumes known from their formulas.
 """

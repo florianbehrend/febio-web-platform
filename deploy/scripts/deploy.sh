@@ -32,6 +32,11 @@ docker login "$registry" --username "${GHCR_USER:?set GHCR_USER}" --password-std
 log "pulling images for $tag"
 docker compose pull --quiet
 
+# `run --no-deps` does not start db, and on the first deployment of a VM nothing runs yet.
+# Starting db alone leaves a running api untouched.
+log "starting the database"
+docker compose up --detach --wait db
+
 log "applying migrations with the new image"
 docker compose run --rm --no-deps migrate
 

@@ -2,7 +2,15 @@
   <header class="head">
     <h1>Setups</h1>
     <div class="head-actions">
-      <mat-slide-toggle [checked]="showEveryone()" (change)="showEveryone.set($event.checked)"
+      <!--
+        aria-label repeats the visible label so Material drops aria-labelledby: axe's
+        button-name check of a checked switch named through aria-labelledby crashes
+        Firefox's content process (see #70).
+      -->
+      <mat-slide-toggle
+        aria-label="Show everyone's"
+        [checked]="showEveryone()"
+        (change)="showEveryone.set($event.checked)"
         >Show everyone's</mat-slide-toggle
       >
       <button mat-flat-button type="button" (click)="create()">

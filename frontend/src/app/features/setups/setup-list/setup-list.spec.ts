@@ -276,6 +276,9 @@ describe('SetupList page', () => {
       expect(names()).toEqual(['O-ring seal', 'Old setup']);
       expect(el.querySelector('mat-slide-toggle')?.textContent).toContain("Show everyone's");
       expect(toggle().getAttribute('aria-checked')).toBe('false');
+      // Named by aria-label, not aria-labelledby: the latter crashes axe in Firefox (#70).
+      expect(toggle().getAttribute('aria-label')).toBe("Show everyone's");
+      expect(toggle().getAttribute('aria-labelledby')).toBeNull();
 
       toggle().click();
       await settle();

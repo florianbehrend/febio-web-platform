@@ -125,13 +125,15 @@ h3 {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--app-space-1) var(--app-space-3);
-    padding: var(--app-space-2) var(--app-space-3);
-    border: 1px solid var(--mat-sys-outline-variant);
+
+    // No box around each name field (a quieter form, issue 53); the selected part's
+    // outline sits just outside its field.
     border-radius: var(--mat-sys-corner-small);
 
+    // The selected part: an outline only, in honey (REQ-DL-008).
     &.selected {
-      border-color: var(--mat-sys-primary);
-      background-color: var(--mat-sys-surface-container-high);
+      outline: 2px solid var(--app-selected-outline);
+      outline-offset: var(--app-space-1);
     }
   }
 }

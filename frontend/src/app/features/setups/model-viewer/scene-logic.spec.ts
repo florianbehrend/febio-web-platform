@@ -54,11 +54,11 @@ describe('viewer colours from the theme (REQ-FE-013)', () => {
     expect(() => parseCssColor('light-dark(red, blue)')).toThrow(/light-dark/);
   });
 
-  it('viewerColors resolves the three theme tokens the viewer paints with', () => {
+  it('REQ-DL-009: viewerColors paints the card, the selected part and the other parts from their tokens', () => {
     const tokens: Record<string, string> = {
-      '--mat-sys-surface-container-low': 'rgb(255, 255, 255)',
-      '--mat-sys-primary': 'rgb(0, 0, 255)',
-      '--mat-sys-outline': 'rgb(128, 128, 128)',
+      '--app-card': 'rgb(255, 255, 255)',
+      '--app-selected-part': 'rgb(0, 0, 255)',
+      '--app-viewer-part': 'rgb(128, 128, 128)',
     };
     expect(viewerColors((token) => tokens[token])).toEqual({
       background: [1, 1, 1],
@@ -68,6 +68,6 @@ describe('viewer colours from the theme (REQ-FE-013)', () => {
   });
 
   it('viewerColors throws when a token is missing, so a renamed token is noticed', () => {
-    expect(() => viewerColors(() => '')).toThrow(/--mat-sys-surface-container-low/);
+    expect(() => viewerColors(() => '')).toThrow(/--app-card/);
   });
 });

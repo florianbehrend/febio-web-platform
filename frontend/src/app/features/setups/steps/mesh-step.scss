@@ -35,9 +35,11 @@ h2 {
     border: 1px solid var(--mat-sys-outline-variant);
     border-radius: var(--mat-sys-corner-medium);
 
+    // The selected part: an outline only, in honey (REQ-DL-008).
     &.selected {
-      border-color: var(--mat-sys-primary);
-      background-color: var(--mat-sys-surface-container-low);
+      border-color: transparent;
+      outline: 2px solid var(--app-selected-outline);
+      outline-offset: -1px;
     }
   }
 

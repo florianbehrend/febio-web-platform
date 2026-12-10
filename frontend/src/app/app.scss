@@ -1,6 +1,7 @@
+// The shell: navigation as a sidebar on the left, the page on the right (REQ-DL-001).
 :host {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   min-height: 100%;
 }
 
@@ -8,35 +9,60 @@
   position: sticky;
   top: 0;
   z-index: var(--app-z-sticky);
-  flex-wrap: wrap; // on a narrow screen the controls move to a second row
-  height: auto;
-  min-height: var(--app-layout-header-height);
-  gap: var(--app-space-1) var(--app-space-4);
-  background-color: var(--mat-sys-surface-container);
+  box-sizing: border-box;
+  flex: none;
+  flex-flow: column nowrap;
+  align-items: stretch;
+  gap: var(--app-space-1);
+  width: var(--app-layout-sidebar-width);
+  height: 100vh;
+  padding: 0 var(--app-space-4) var(--app-space-4);
+  overflow-y: auto;
+  border-right: 1px solid var(--app-card-line);
+  background-color: var(--app-sidebar);
   color: var(--mat-sys-on-surface);
+  white-space: normal;
 }
 
+// The app name in the name block, with the cube mark above it (REQ-DL-002).
 .app-title {
-  color: inherit;
+  display: block;
+  margin: 0 calc(-1 * var(--app-space-4)) var(--app-space-4);
+  padding: var(--app-space-5) var(--app-space-5) var(--app-space-5);
+  background-color: var(--app-brand);
+  color: var(--app-on-brand);
   font: var(--mat-sys-title-large);
+  line-height: 1.2;
   text-decoration: none;
+
+  &::before {
+    content: '';
+    display: block;
+    width: 34px;
+    height: 34px;
+    margin-bottom: var(--app-space-3);
+    background: var(--app-brand-mark) center / contain no-repeat;
+  }
 }
 
 .app-nav {
   display: flex;
+  flex-direction: column;
   gap: var(--app-space-1);
 
   a {
     padding: var(--app-space-2) var(--app-space-3);
-    border-radius: var(--mat-sys-corner-full);
+    border-radius: var(--mat-sys-corner-small);
     color: var(--mat-sys-on-surface);
     font: var(--mat-sys-label-large);
     text-decoration: none;
   }
 
+  // The current item: teal text and a teal bar on its left edge (REQ-DL-012).
   a.current {
-    background-color: var(--mat-sys-secondary-container);
-    color: var(--mat-sys-on-secondary-container);
+    background-color: var(--app-nav-current);
+    box-shadow: inset 3px 0 0 var(--mat-sys-primary);
+    color: var(--mat-sys-primary);
   }
 }
 
@@ -46,8 +72,55 @@
 
 .app-main {
   box-sizing: border-box;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   max-width: var(--app-layout-max-width);
   margin: 0 auto;
   padding: var(--app-space-6) var(--app-space-5);
+}
+
+// A narrow window: the sidebar becomes a bar across the top, so the page keeps the full
+// width (REQ-DL-022).
+@media (width < 720px) {
+  :host {
+    flex-direction: column;
+  }
+
+  // Still sticky, like the old toolbar: the theme control stays in view while the page
+  // scrolls.
+  .app-header {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: var(--app-space-2);
+    width: auto;
+    height: auto;
+    padding: 0 var(--app-space-4) var(--app-space-3);
+    overflow: visible;
+    border-right: none;
+    border-bottom: 1px solid var(--app-card-line);
+  }
+
+  .app-title {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    gap: var(--app-space-3);
+    margin-bottom: var(--app-space-1);
+    padding: var(--app-space-3) var(--app-space-4);
+
+    &::before {
+      width: 28px;
+      height: 28px;
+      margin-bottom: 0;
+    }
+  }
+
+  .app-nav {
+    flex-direction: row;
+  }
+
+  .app-main {
+    width: 100%;
+    padding: var(--app-space-4) var(--app-space-3);
+  }
 }

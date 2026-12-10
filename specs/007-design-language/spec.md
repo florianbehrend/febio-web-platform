@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-08
 
-**Status**: Draft
+**Status**: Approved (spec and look, SC-004: project owner in the review of pull request 72, 2026-12-10)
 
 **Input**: User description: "Issue 53 design language: give the app its own look instead of stock Angular Material. Light: teal with a honey accent used only for 'the selected part'; a left sidebar with the app name in a deep teal block and an isometric cube mark; a faint isometric triangle grid as the page background; every text area on a surface, never directly on the background; solid cards; the selected part on every step marked only by an outline that matches the selected part in the 3D view; one accent for navigation; calmer hierarchy; smaller radii; square-ish dropdown panels. Dark: slate, pale teal text, deep teal filled buttons with white text, a muted slate-teal name block. The Back/Next bar is the bottom edge of the step card."
 

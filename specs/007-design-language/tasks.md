@@ -30,4 +30,6 @@
 - [x] T013 Review of pull request 72: blue warning colour instead of orange (REQ-DL-021),
   top bar in narrow windows (REQ-DL-022), interactions step in the REQ-DL-008 test; tests in
   `design-language.spec.ts`.
-- [ ] T012 Human review of both themes in the pull request (SC-004).
+- [x] T012 Human review of both themes in the pull request (SC-004): approved by the project
+  owner in the review of pull request 72, 2026-12-10.
+- [x] T014 Tag the design-language e2e tests `@cross-browser` (review of pull request 72).

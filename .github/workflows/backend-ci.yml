@@ -148,7 +148,9 @@ jobs:
       - name: No partner name in tracked files
         working-directory: .
         # The repository is public: the industry partner is named only as "project partner"
-        # (AGENTS.md, Workflow rule 8). The script compares hashes, so no file names the partner.
+        # (AGENTS.md, Workflow rule 8). The name comes from a secret, so no file contains it.
+        env:
+          PARTNER_NAME: ${{ secrets.PARTNER_NAME }}
         run: python3 .github/ci/check_partner_name.py
 
   e2e:

@@ -4,3 +4,8 @@ runs/**/*.log
 runs/**/*.xplt
 runs/**/*.txt
 __pycache__/
+# The part profiles come from the project partner's CAD model and stay local (model/geometry.py);
+# so do the inputs and section pictures generated from them.
+model/geometry.json
+runs/**/*.feb
+section_*.svg

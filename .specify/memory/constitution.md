@@ -1,6 +1,6 @@
 # FEBio Web Platform Constitution
 
-This platform lets product designers at Freudenberg, who are not simulation experts, set up,
+This platform lets product designers at the project partner, who are not simulation experts, set up,
 queue and view finite-element simulations of rubber components such as O-ring seals, using the
 open-source solver FEBio. It is built by a team of five students in a TUM practical course, with
 AI coding agents doing most of the implementation.
@@ -25,7 +25,7 @@ what gets built. Tracing by REQ-ID keeps requirements, code and tests aligned an
   implementation they cover.
 - Code coverage MUST stay at or above 70%. CI enforces this threshold.
 - When a reference case exists for a simulation feature (an analytical solution, a published
-  result or a reference provided by Freudenberg), a test MUST compare the platform's result
+  result or a reference provided by the project partner), a test MUST compare the platform's result
   against it within a tolerance stated in the spec or test.
 
 **Rationale**: Designers will trust simulation results they cannot check themselves. Tests based

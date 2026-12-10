@@ -2,7 +2,7 @@
 status: accepted
 date: 2026-11-30
 decision-makers: FEBio Web Platform team (5 members)
-consulted: Claude Code (drafting agent), Freudenberg contact (suggested Kestra)
+consulted: Claude Code (drafting agent), project partner contact (suggested Kestra)
 informed: Course supervisors
 ---
 
@@ -15,9 +15,9 @@ web request and MUST always go through a job queue and be executed by workers. A
 run of an O-ring model can take from seconds to many minutes and is CPU-bound. The backend is
 FastAPI ([ADR-001](ADR-001-backend-framework.md)), and everything runs in Docker.
 
-Today a user submits one simulation at a time. Later, Freudenberg wants design studies:
+Today a user submits one simulation at a time. Later, the project partner wants design studies:
 parameter sweeps that start tens to hundreds of FEBio runs at once and then combine the
-results. Freudenberg named Kestra as a tool they know for this kind of orchestration.
+results. The project partner named Kestra as a tool they know for this kind of orchestration.
 
 Which job queue should run FEBio simulations outside HTTP requests: Celery, RQ, Dramatiq or
 Kestra?
@@ -42,7 +42,7 @@ Kestra?
 - **Celery** with Redis as broker and result backend
 - **RQ** (Redis Queue)
 - **Dramatiq** with Redis
-- **Kestra** (named by Freudenberg)
+- **Kestra** (named by the project partner)
 
 ## Decision Outcome
 
@@ -167,7 +167,7 @@ Task queue designed as a simpler, more reliable alternative to Celery. Licence: 
 Event-driven workflow orchestration platform (Java). Workflows are written in YAML and can run
 Python scripts or containers as tasks. Licence: Apache-2.0 (open-source edition).
 
-- Good, because Freudenberg already knows it, which may ease handover and integration with
+- Good, because the project partner already knows it, which may ease handover and integration with
   their other workflows.
 - Good, because it is strong at large, multi-step workflows: parameter sweeps, parallel
   branches, scheduling, a web UI with run history, logs and retries per step. (Drivers 3, 4)

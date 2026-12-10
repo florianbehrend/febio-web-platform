@@ -6,7 +6,7 @@
 
 **Status**: Approved (2026-12-02)
 
-**Input**: User description: "User authentication for the FEBio web platform. Builds on the backend foundation (spec 001) and the frontend foundation (spec 002); spec 003 (simulation input setup) assumes "no authentication yet" and defers ownership to this feature. Users are product designers at Freudenberg, not simulation experts. Scope: a user signs in before using the platform, stays signed in across page reloads and browser restarts until the session expires, and can sign out. Every /api/v1 endpoint requires an authenticated user, except the health endpoint and the API description. Unauthenticated requests get an RFC 9457 problem response; the frontend redirects to a sign-in screen and back to the requested page after sign-in. Failed sign-ins show a clear, non-revealing message (do not reveal whether the account exists), and repeated failures are rate-limited. Sign-in, sign-out and failed attempts are logged as structured events without secrets. An administrator can create user accounts without a UI (for example a CLI command), because there is no self-registration. Non-functional: no secrets in the repo; config only from environment variables; works the same in Docker Compose and CI. Out of scope: self-registration, password reset by email, roles and permissions beyond "signed in", ownership of setups and materials, multi-factor authentication, AI features."
+**Input**: User description: "User authentication for the FEBio web platform. Builds on the backend foundation (spec 001) and the frontend foundation (spec 002); spec 003 (simulation input setup) assumes "no authentication yet" and defers ownership to this feature. Users are product designers at the project partner, not simulation experts. Scope: a user signs in before using the platform, stays signed in across page reloads and browser restarts until the session expires, and can sign out. Every /api/v1 endpoint requires an authenticated user, except the health endpoint and the API description. Unauthenticated requests get an RFC 9457 problem response; the frontend redirects to a sign-in screen and back to the requested page after sign-in. Failed sign-ins show a clear, non-revealing message (do not reveal whether the account exists), and repeated failures are rate-limited. Sign-in, sign-out and failed attempts are logged as structured events without secrets. An administrator can create user accounts without a UI (for example a CLI command), because there is no self-registration. Non-functional: no secrets in the repo; config only from environment variables; works the same in Docker Compose and CI. Out of scope: self-registration, password reset by email, roles and permissions beyond "signed in", ownership of setups and materials, multi-factor authentication, AI features."
 
 ## Clarifications
 
@@ -17,7 +17,7 @@
 
 ## User Scenarios & Testing *(mandatory)*
 
-The users of this feature are product designers at Freudenberg ("user" below) and the team
+The users of this feature are product designers at the project partner ("user" below) and the team
 member who runs the platform and manages accounts ("administrator" below). Developers and CI
 are users too: they need accounts for local work and automated tests.
 
@@ -448,7 +448,7 @@ MUST be referenced by commits, tests and pull requests (Principle I).
 
 - **Local accounts with passwords.** Users sign in with a sign-in name and password managed
   by this platform, as the feature description asks (administrator commands, rate limiting,
-  non-revealing messages). Signing in through Freudenberg's company identity system is not
+  non-revealing messages). Signing in through the project partner's company identity system is not
   part of this feature and can be added later as an alternative way to sign in.
 - **Sign-in name** is the user's e-mail address or another unique name chosen by the
   administrator. The platform sends no e-mails.

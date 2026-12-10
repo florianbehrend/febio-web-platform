@@ -157,7 +157,7 @@ def log_capture() -> Iterator[list[dict[str, object]]]:
         yield entries
 
 
-#: The models Freudenberg provided, if a developer has copied them here (not committed).
+#: The models the project partner provided, if a developer has copied them here (not committed).
 REFERENCE_MODELS_DIR = BACKEND_DIR / "tests" / "fixtures" / "geometry" / "reference"
 
 

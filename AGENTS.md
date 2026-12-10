@@ -18,6 +18,12 @@ this file; if the two ever disagree, the constitution wins and this file must be
 6. New frameworks or libraries need an ADR in `docs/adr/` (MADR template, see ADR-001).
 7. Pull requests come from branches in this repository (not forks), need green CI and one
    human approval, and are reviewed by Claude Code Review and Copilot.
+8. The repository is public. Name the industry partner only as "project partner" in code,
+   docs, commits, issues and pull requests. Never commit files the partner provided (CAD
+   models, slides, setup sheets) or detailed geometry taken from them (meshes, profile
+   coordinates); these stay local and git-ignored. Overall sizes, material values and
+   reference results may appear in tests and specs. CI fails if the partner's name appears
+   in a tracked file.
 
 ## Repository layout
 
@@ -168,6 +174,8 @@ rules below and name the violated rule in each finding, e.g. "Principle V: ...".
 
 - Correctness bugs, unhandled errors and missing input validation.
 - Security issues: injection, secrets in code, unsafe handling of uploaded model files.
+- The partner's name, files the project partner provided, or detailed geometry taken from
+  them (Workflow, rule 8).
 - Python: type hints on public functions. TypeScript: no `any` without a reason.
 
 ### How to report

@@ -6,7 +6,7 @@ Create Date: 2026-12-03
 
 The material library from specs/003-simulation-input-setup/data-model.md (REQ-SI-030). The
 two predefined materials are inserted here with fixed IDs (REQ-SI-031, REQ-SI-032): steel as
-on Freudenberg's slides, with Poisson's ratio 0.3 as assumed in the spec, and a rubber of
+on the project partner's slides, with Poisson's ratio 0.3 as assumed in the spec, and a rubber of
 50 Shore A with the coefficients of the hardness estimate (research R12). The values are
 written out, so this revision stays the same if the code of the estimate ever changes.
 """

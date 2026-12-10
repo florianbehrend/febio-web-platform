@@ -6,7 +6,7 @@ case (Example Model v2) can be simulated with FEBio, and get a first force-displ
 **Result:** both friction cases run to the full 4.0 mm housing travel with normal
 termination. The peaks are at the reference travel (2.5 to 2.6 mm), but the forces are about
 **2.0 to 2.1 times** the project partner's values. The likely causes are the provisional material
-constants or how the reference force is normalised. Both are open questions in #17.
+constants or how the reference force is normalised. Both are open questions in #75.
 
 ![Mounting force over housing travel](force_displacement.svg)
 
@@ -16,11 +16,11 @@ constants or how the reference force is normalised. Both are open questions in #
 | 0.05 | 5.23 N | 2.61 mm | ~2.6 N near 2.5 mm | +101 % (×2.01) | 2.19 N |
 
 The step from μ 0.01 to 0.05 raises the peak by a factor of 1.30 in FEBio and 1.37 in the
-reference. The full reference curves are not available as data yet (#17, question 4), so only
+reference. The full reference curves are not available as data yet (#75, question 4), so only
 the peaks are compared.
 
 **Where the reference values come from:** they are the numbers quoted in #21 ("peak ~1.9 N /
-~2.6 N near 2.5 mm") and #17 (question 3). They have **not been checked against the project partner's
+~2.6 N near 2.5 mm") and #75 (question 3). They have **not been checked against the project partner's
 own document** in this spike.
 
 ## FEBio build
@@ -171,9 +171,9 @@ force:
   hyperelastic". The constants here come from Gent's rule of thumb (E ≈ 2.46 MPa). The force
   scales about linearly with the modulus, so matching 1.9 N would need E ≈ 1.2 MPa. By Gent's
   rule that is roughly 30 Shore A, a large gap for a hardness estimate. The project partner's material
-  constants (#17, question 1) are needed. Do not tune the constants to fit this one case.
-- **The reference values.** They are quoted in #21/#17 and not checked against the source. A
-  factor of 2 is what a half-model force or a per-segment value would give (#17, question 3).
+  constants (#75, question 1) are needed. Do not tune the constants to fit this one case.
+- **The reference values.** They are quoted in #21/#75 and not checked against the source. A
+  factor of 2 is what a half-model force or a per-segment value would give (#75, question 3).
 - **Idealisation.** One element through the wedge, rigid steel, and a ring pre-seated on the
   flank. The pre-seating made no difference to the peak at μ 0.01, and the mesh is converged
   in-plane (above).
@@ -194,7 +194,7 @@ force:
 | `runs/mu0.01/`, `runs/mu0.05/` | curves (`curve_*.csv`); generated inputs (`.feb`), raw logs and `.xplt` are git-ignored |
 | `force_displacement.svg` | the chart above |
 
-The IGES file and the profiles read from it are not committed (#17, question 9). Put the
+The IGES file and the profiles read from it are not committed (#75, question 9). Put the
 profiles into `model/geometry.json` before running the steps below.
 
 ### Reproduce
@@ -240,7 +240,7 @@ On Git Bash for Windows, prefix `docker run` with `MSYS_NO_PATHCONV=1` and mount
 
 ## Inputs for follow-up work
 
-- **#17 (questions to the project partner):** add the measured 2× factor to the material and force
+- **#75 (questions to the project partner):** add the measured 2× factor to the material and force
   normalisation questions. It makes the answers more urgent.
 - **#42 (spike 2):**
   - The interference ramp (seating translated along the bisector) and the pre-seating on the

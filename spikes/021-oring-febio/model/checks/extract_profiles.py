@@ -11,7 +11,7 @@ Needs the CAD kernel (cadquery-ocp), which the backend environment has:
     cd backend
     uv run python -I ../spikes/021-oring-febio/model/checks/extract_profiles.py path/to/oring_assembly.iges
 
-The CAD file is not in the repository (#17, question 9); pass its path.
+The CAD file is not in the repository (#75, question 9); pass its path.
 """
 
 import sys

@@ -52,7 +52,7 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
     await expect(row(page, 'Rubber 50 Shore A')).toContainText(
       'estimated from hardness (50 Shore A)',
     );
-    await expect(page.getByText('No materials of your own yet')).toBeVisible();
+    await expect(page.getByText('You have no materials of your own yet')).toBeVisible();
 
     // REQ-SI-036: a copy is the way to change a predefined material.
     await steel.getByRole('button', { name: 'Copy Steel' }).click();

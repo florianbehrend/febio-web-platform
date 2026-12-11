@@ -94,7 +94,7 @@ specs/                       Specs, plans, tasks
 - Every service function that changes a setup locks the setup row first
   (`SELECT … FOR UPDATE`; spec 003 data-model.md, "Concurrency and consistency").
 - Every service function that changes a setup locks the row and then checks the owner
-  (`lock_*_for_change` / `check_owner`, spec 006); materials follow with spec 006 PR 2 (#27).
+  (`lock_*_for_change` / `check_owner`, spec 006); materials do the same (`NotMaterialOwner`).
   The acting account comes from `identity.current_account` and is passed as `actor=`.
 - A new write operation under `/api/v1/setups` or `/api/v1/materials` needs an entry in
   `backend/tests/ownership_requests.py` (CI fails otherwise, REQ-OW-061).

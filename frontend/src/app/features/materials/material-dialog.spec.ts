@@ -8,7 +8,7 @@ import type { ApiSchemas } from '../../core/api/api-client';
 import { chooseOption, shownValue } from '../../testing/mat-select';
 import { MODEL_LABELS } from './material-format';
 import { MaterialDialog, MaterialDialogData } from './material-dialog';
-import { EPDM, NBR, validationProblem } from './testing/material-fixtures';
+import { EPDM, NBR, NOT_OWNER_PROBLEM, validationProblem } from './testing/material-fixtures';
 
 const URL = '/api/v1/materials';
 const ESTIMATE_URL = `${URL}/estimate-from-hardness`;
@@ -42,10 +42,13 @@ describe('MaterialDialog', () => {
     ref.close();
   });
 
-  async function open(material: ApiSchemas['MaterialView'] | null = null) {
+  async function open(
+    material: ApiSchemas['MaterialView'] | null = null,
+    forbidden: () => void = () => undefined,
+  ) {
     ref = fixture.componentInstance.dialog.open<MaterialDialog, MaterialDialogData, boolean>(
       MaterialDialog,
-      { data: { material } },
+      { data: { material, forbidden } },
     );
     ref.afterClosed().subscribe((result) => (closedWith = result));
     await settle();
@@ -411,6 +414,24 @@ describe('MaterialDialog', () => {
     });
     request.flush(NBR);
     await settle();
+  });
+
+  it('REQ-OW-034: 403 on save shows the detail in the dialog', async () => {
+    const forbidden = vi.fn();
+    await open(NBR, forbidden);
+    await save();
+    (await sent(`${URL}/${NBR.material_id}`)).flush(NOT_OWNER_PROBLEM, {
+      status: 403,
+      statusText: 'Forbidden',
+    });
+    await settle();
+    expect(overlay().querySelector('.message')?.textContent).toContain(
+      'Only the owner of this material can change it. Copy it to make your own version.',
+    );
+    expect(control('name').value).toBe('NBR 70');
+    expect(closedWith).toBe('open');
+    // The library shows the material as it is now (REQ-OW-034).
+    expect(forbidden).toHaveBeenCalledOnce();
   });
 
   it('keeps the values and says so when saving fails', async () => {

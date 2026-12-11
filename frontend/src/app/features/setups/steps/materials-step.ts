@@ -1,19 +1,23 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelect, MatSelectModule } from '@angular/material/select';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { CommitTypeahead } from '../../../core/forms/commit-typeahead';
 import { ApiClient } from '../../../core/api/api-client';
 import { MODEL_LABELS, Material, hardnessLabel } from '../../materials/material-format';
 import { MaterialValues } from '../../materials/material-values';
+import { visibleItems } from '../../shared/own-items';
 import { Part, SetupStore } from '../setup.store';
 
 /**
  * Step 2 of a setup: one material per part (contracts/ui-screens.md; REQ-SI-039,
  * REQ-SI-045 to REQ-SI-049). A part holds a copy of the material's values, so the step
- * shows the copy and says when the library has moved on.
+ * shows the copy and says when the library has moved on. The choice list shows the user's
+ * own, the unowned and the predefined materials, or every material with "Show everyone's";
+ * any of them may be chosen (spec 006, REQ-OW-012, REQ-OW-035).
  */
 @Component({
   selector: 'app-materials-step',
@@ -23,6 +27,7 @@ import { Part, SetupStore } from '../setup.store';
     MatFormFieldModule,
     MatIconModule,
     MatSelectModule,
+    MatSlideToggleModule,
     CommitTypeahead,
     MaterialValues,
   ],
@@ -38,6 +43,19 @@ export class MaterialsStep {
   protected readonly hardnessLabel = hardnessLabel;
   protected readonly library = signal<Material[]>([]);
   protected readonly libraryFailed = signal(false);
+  /** "Show everyone's" for the material choice (REQ-OW-035). */
+  protected readonly showEveryone = signal(false);
+  /**
+   * The materials offered. A material a part already comes from stays in the list even when
+   * the switch hides it, so its select can show it.
+   */
+  protected readonly choices = computed(() => {
+    const shown = new Set(
+      visibleItems(this.library(), this.showEveryone()).map((m) => m.material_id),
+    );
+    const chosen = new Set(this.store.parts().map((part) => this.chosenId(part)));
+    return this.library().filter((m) => shown.has(m.material_id) || chosen.has(m.material_id));
+  });
   /** Why the last change of a part was refused, by part ID. */
   protected readonly errors = signal<Record<string, string>>({});
 

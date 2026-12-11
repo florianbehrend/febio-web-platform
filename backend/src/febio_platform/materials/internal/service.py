@@ -2,6 +2,9 @@
 
 Changing or deleting a material never touches the copies that setups hold (REQ-SI-038); the
 ``version`` lets a setup tell that its copy is older than the library (REQ-SI-039).
+
+Every signed-in user reads and copies every material; only the owner changes or deletes a
+user material, and nobody changes a predefined one (spec 006, REQ-OW-010, REQ-OW-020).
 """
 
 import uuid
@@ -12,12 +15,13 @@ import structlog
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from febio_platform import identity
 from febio_platform.core.db import session_scope
+from febio_platform.core.ownership import OwnerSource
 from febio_platform.materials.internal import repository as repo
 from febio_platform.materials.internal.errors import (
     MaterialNameTaken,
     MaterialNotFound,
-    MaterialReadOnly,
 )
 from febio_platform.materials.internal.models import Material
 from febio_platform.materials.schemas import (
@@ -31,12 +35,15 @@ from febio_platform.materials.schemas import (
 log = structlog.get_logger(__name__)
 
 NAME_TAKEN_MESSAGE = "Another material already has this name. Choose a different name."
-READ_ONLY_MESSAGE = (
-    "Predefined materials cannot be changed or deleted. Make a copy and change the copy."
-)
 
 
-def _view(row: Material) -> MaterialView:
+def _owner_names(rows: Collection[Material]) -> dict[uuid.UUID, str]:
+    """Display names of the owners of these materials, in one query (REQ-OW-013)."""
+    return identity.display_names({row.owner_id for row in rows if row.owner_id})
+
+
+def _view(row: Material, *, viewer: uuid.UUID, owner_names: dict[uuid.UUID, str]) -> MaterialView:
+    """The material as ``viewer`` sees it (REQ-OW-013, REQ-OW-014)."""
     model = MaterialModel(row.model)
     return MaterialView(
         material_id=row.id,
@@ -49,7 +56,14 @@ def _view(row: Material) -> MaterialView:
         version=row.version,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        # Never the owner's ID or sign-in name (REQ-OW-050).
+        owner_display_name=owner_names.get(row.owner_id) if row.owner_id else None,
+        may_change=row.owner_id is not None and row.owner_id == viewer,
     )
+
+
+def _viewed(row: Material, viewer: uuid.UUID) -> MaterialView:
+    return _view(row, viewer=viewer, owner_names=_owner_names([row]))
 
 
 def _apply(row: Material, data: MaterialInput) -> None:
@@ -70,50 +84,54 @@ def _flush_or_name_taken(session: Session) -> None:
         raise
 
 
-def _logged(change: str, material_id: uuid.UUID) -> None:
-    log.info("material_changed", material_id=str(material_id), change=change)
+def _logged(change: str, material_id: uuid.UUID, actor: uuid.UUID) -> None:
+    log.info("material_changed", material_id=str(material_id), change=change, account_id=str(actor))
 
 
-def list_materials() -> list[MaterialView]:
-    """All materials, predefined first, then by name (REQ-SI-030)."""
+def list_materials(*, viewer: uuid.UUID) -> list[MaterialView]:
+    """All materials, whoever owns them, predefined first, then by name (REQ-SI-030,
+    REQ-OW-010). ``viewer`` only decides ``may_change``."""
     with session_scope() as s:
-        return [_view(row) for row in repo.list_materials(s)]
+        rows = repo.list_materials(s)
+    names = _owner_names(rows)
+    return [_view(row, viewer=viewer, owner_names=names) for row in rows]
 
 
-def get_material(material_id: uuid.UUID) -> MaterialView:
+def get_material(material_id: uuid.UUID, *, viewer: uuid.UUID) -> MaterialView:
+    """One material; every signed-in user may read it (REQ-OW-010). Raises
+    ``MaterialNotFound``."""
     with session_scope() as s:
         row = repo.get_material(s, material_id)
         if row is None:
             raise MaterialNotFound(str(material_id))
-        return _view(row)
+    return _viewed(row, viewer)
 
 
-def create_material(data: MaterialInput) -> MaterialView:
-    """Add a user material. Raises ``MaterialNameTaken``."""
+def create_material(data: MaterialInput, *, actor: uuid.UUID) -> MaterialView:
+    """Add a user material that belongs to ``actor`` (REQ-OW-001). Raises
+    ``MaterialNameTaken``."""
     with session_scope() as s:
         if repo.name_taken(s, data.name):
             raise MaterialNameTaken(NAME_TAKEN_MESSAGE)
-        row = Material(id=uuid.uuid4(), predefined=False, version=1)
+        row = Material(id=uuid.uuid4(), predefined=False, version=1, owner_id=actor)
         _apply(row, data)
         s.add(row)
         _flush_or_name_taken(s)
         s.refresh(row)
-        view = _view(row)
-    _logged("created", view.material_id)
-    return view
+    _logged("created", row.id, actor)
+    return _viewed(row, actor)
 
 
-def update_material(material_id: uuid.UUID, data: MaterialInput) -> MaterialView:
+def update_material(
+    material_id: uuid.UUID, data: MaterialInput, *, actor: uuid.UUID
+) -> MaterialView:
     """Replace the values of a user material and raise its version (REQ-SI-036).
 
-    Raises ``MaterialNotFound``, ``MaterialReadOnly``, ``MaterialNameTaken``.
+    Only the owner may (REQ-OW-020). Raises ``MaterialNotFound``, ``MaterialReadOnly``,
+    ``NotMaterialOwner``, then ``MaterialNameTaken``.
     """
     with session_scope() as s:
-        row = repo.lock_material(s, material_id)
-        if row is None:
-            raise MaterialNotFound(str(material_id))
-        if row.predefined:
-            raise MaterialReadOnly(READ_ONLY_MESSAGE)
+        row = repo.lock_material_for_change(s, material_id, actor)
         if repo.name_taken(s, data.name, except_id=material_id):
             raise MaterialNameTaken(NAME_TAKEN_MESSAGE)
         _apply(row, data)
@@ -121,21 +139,19 @@ def update_material(material_id: uuid.UUID, data: MaterialInput) -> MaterialView
         row.updated_at = datetime.now(UTC)
         _flush_or_name_taken(s)
         s.refresh(row)
-        view = _view(row)
-    _logged("updated", material_id)
-    return view
+    _logged("updated", material_id, actor)
+    return _viewed(row, actor)
 
 
-def delete_material(material_id: uuid.UUID) -> None:
-    """Delete a user material. Raises ``MaterialNotFound``, ``MaterialReadOnly``."""
+def delete_material(material_id: uuid.UUID, *, actor: uuid.UUID) -> None:
+    """Delete a user material; only the owner may (REQ-OW-020).
+
+    Raises ``MaterialNotFound``, ``MaterialReadOnly``, ``NotMaterialOwner``.
+    """
     with session_scope() as s:
-        row = repo.lock_material(s, material_id)
-        if row is None:
-            raise MaterialNotFound(str(material_id))
-        if row.predefined:
-            raise MaterialReadOnly(READ_ONLY_MESSAGE)
+        row = repo.lock_material_for_change(s, material_id, actor)
         s.delete(row)
-    _logged("deleted", material_id)
+    _logged("deleted", material_id, actor)
 
 
 def _copy_name(session: Session, name: str) -> str:
@@ -149,8 +165,12 @@ def _copy_name(session: Session, name: str) -> str:
         number += 1
 
 
-def copy_material(material_id: uuid.UUID) -> MaterialView:
-    """A new user material with the values of any material, predefined ones included."""
+def copy_material(material_id: uuid.UUID, *, actor: uuid.UUID) -> MaterialView:
+    """A new user material with the values of any material, predefined ones included.
+
+    Every signed-in user may copy any material; the copy belongs to ``actor`` (REQ-OW-003,
+    REQ-OW-011).
+    """
     with session_scope() as s:
         source = repo.get_material(s, material_id)
         if source is None:
@@ -164,13 +184,24 @@ def copy_material(material_id: uuid.UUID) -> MaterialView:
             predefined=False,
             estimated_from_shore_a=source.estimated_from_shore_a,
             version=1,
+            owner_id=actor,
         )
         s.add(row)
         _flush_or_name_taken(s)
         s.refresh(row)
-        view = _view(row)
-    _logged("copied", view.material_id)
-    return view
+    _logged("copied", row.id, actor)
+    return _viewed(row, actor)
+
+
+def transfer_materials(*, session: Session, to: uuid.UUID, source: OwnerSource) -> int:
+    """Give the user materials that ``source`` selects to ``to``, in the caller's transaction.
+
+    Returns the number of materials, which is 0 when a ``SingleItem`` names no material.
+    Never gives a predefined material an owner: raises ``MaterialReadOnly`` when a
+    ``SingleItem`` names one (REQ-OW-043). The caller checks that ``to`` is an active account
+    (spec 006, REQ-OW-040 to REQ-OW-042).
+    """
+    return repo.transfer_materials(session, to, source)
 
 
 def material_versions(ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:

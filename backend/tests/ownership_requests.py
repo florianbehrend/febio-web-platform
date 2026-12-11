@@ -5,10 +5,11 @@ test (REQ-OW-060). A new write operation under ``/api/v1/setups`` or ``/api/v1/m
 needs an entry in ``OPEN_TO_EVERY_USER`` (only by changing the spec) or ``OWNER_ONLY_REQUESTS``;
 the contract test fails and names it otherwise (research R5).
 
-Path placeholders are filled from the setup the integration test builds (``owned_setup`` in
-``tests/integration/conftest.py``): three parts; ``part_id`` is fixed in x, y and z,
-``other_part_id`` moves -4 mm in y, ``third_part_id`` has a force; one contact between
-``part_id`` and ``other_part_id`` is ``contact_id``.
+Path placeholders of setup requests are filled from the setup the integration test builds
+(``owned_setup`` in ``tests/integration/conftest.py``): three parts; ``part_id`` is fixed in x,
+y and z, ``other_part_id`` moves -4 mm in y, ``third_part_id`` has a force; one contact between
+``part_id`` and ``other_part_id`` is ``contact_id``. Material requests use ``material_id`` from
+``owned_material``.
 """
 
 from dataclasses import dataclass, field
@@ -27,9 +28,6 @@ OPEN_TO_EVERY_USER = frozenset(
     }
 )
 
-#: Material operations that PR 2 of spec 006 makes owner-only; until then they are reported.
-PENDING_PR_2 = frozenset({"updateMaterial", "deleteMaterial"})
-
 
 @dataclass(frozen=True)
 class OwnerOnlyRequest:
@@ -41,6 +39,8 @@ class OwnerOnlyRequest:
     params: dict[str, str] = field(default_factory=dict)
     #: Send ``assembly.step`` as the multipart field ``file``.
     upload: bool = False
+    #: The kind of item the request changes, as in the ``ownership_refused`` event.
+    item_kind: str = "setup"
 
     def url(self, ids: dict[str, str]) -> str:
         return self.path.format(**ids)
@@ -48,6 +48,7 @@ class OwnerOnlyRequest:
 
 _SETUP = "/api/v1/setups/{setup_id}"
 _PART = _SETUP + "/parts/{part_id}"
+_MATERIAL = "/api/v1/materials/{material_id}"
 
 OWNER_ONLY_REQUESTS: dict[str, OwnerOnlyRequest] = {
     "renameSetup": OwnerOnlyRequest("PATCH", _SETUP, json={"name": "Renamed setup"}),
@@ -90,7 +91,28 @@ OWNER_ONLY_REQUESTS: dict[str, OwnerOnlyRequest] = {
         "PATCH", _SETUP + "/contacts/{contact_id}", json={"friction_coefficient": 0.2}
     ),
     "deleteContact": OwnerOnlyRequest("DELETE", _SETUP + "/contacts/{contact_id}"),
+    "updateMaterial": OwnerOnlyRequest(
+        "PUT",
+        _MATERIAL,
+        json={
+            "name": "Renamed material",
+            "model": "neo_hooke",
+            "density_kg_m3": 1250,
+            "parameters": {"c10_mpa": 0.92, "bulk_modulus_mpa": 183.0},
+        },
+        item_kind="material",
+    ),
+    "deleteMaterial": OwnerOnlyRequest("DELETE", _MATERIAL, item_kind="material"),
 }
+
+
+def owner_only(item_kind: str) -> list[str]:
+    """The owner-only operations that change an item of this kind, sorted."""
+    return sorted(
+        operation_id
+        for operation_id, request in OWNER_ONLY_REQUESTS.items()
+        if request.item_kind == item_kind
+    )
 
 
 def fill(value: Any, ids: dict[str, str]) -> Any:

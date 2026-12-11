@@ -3,18 +3,31 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import { toFormErrors } from '../../core/api/problem';
+import { visibleItems } from '../shared/own-items';
+import { OwnerLabel } from '../shared/owner-label/owner-label';
 import { ConfirmDialog, ConfirmDialogData } from '../setups/dialogs/confirm-dialog';
 import { MaterialDialog, MaterialDialogData } from './material-dialog';
 import { DENSITY_UNIT, MODEL_LABELS, Material, hardnessLabel } from './material-format';
 import { MaterialValues } from './material-values';
 
-/** The material library (contracts/ui-screens.md; REQ-SI-030 to REQ-SI-043). */
+/**
+ * The material library (contracts/ui-screens.md; REQ-SI-030 to REQ-SI-043) with the owners
+ * of its materials (spec 006, REQ-OW-030, REQ-OW-031, REQ-OW-035, REQ-OW-036).
+ */
 @Component({
   selector: 'app-material-library',
-  imports: [MatButtonModule, MatIconModule, MatProgressBarModule, MaterialValues],
+  imports: [
+    MatButtonModule,
+    MatIconModule,
+    MatProgressBarModule,
+    MatSlideToggleModule,
+    MaterialValues,
+    OwnerLabel,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './material-library.html',
   styleUrl: './material-library.scss',
@@ -29,8 +42,15 @@ export class MaterialLibrary {
   protected readonly materials = signal<Material[] | null>(null);
   protected readonly failed = signal(false);
   protected readonly message = signal('');
-  protected readonly noneOfYourOwn = computed(
-    () => this.materials()?.every((material) => material.predefined) ?? false,
+  /** "Show everyone's": off shows the user's own, the unowned and the predefined materials. */
+  protected readonly showEveryone = signal(false);
+  protected readonly visible = computed(() => {
+    const materials = this.materials();
+    return materials && visibleItems(materials, this.showEveryone());
+  });
+  /** No material of the user's own is listed (REQ-OW-036). */
+  protected readonly noOwnItems = computed(
+    () => !this.showEveryone() && !(this.materials() ?? []).some((material) => material.may_change),
   );
 
   constructor() {
@@ -49,7 +69,10 @@ export class MaterialLibrary {
   protected async edit(material: Material | null): Promise<void> {
     const saved = await firstValueFrom(
       this.dialog
-        .open<MaterialDialog, MaterialDialogData, boolean>(MaterialDialog, { data: { material } })
+        .open<MaterialDialog, MaterialDialogData, boolean>(MaterialDialog, {
+          // Refused: someone else owns it now; show it as it is (REQ-OW-034).
+          data: { material, forbidden: () => this.load() },
+        })
         .afterClosed(),
     );
     if (saved) {

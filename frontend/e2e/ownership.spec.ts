@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { StubAccount, presetPreference, shownTheme, stubSignedIn, wcagViolations } from './helpers';
-import { SETUP_ID, referenceCase, stubSetupApi } from './setup-api-stub';
+import { SETUP_ID, STEEL_ID, referenceCase, stubSetupApi } from './setup-api-stub';
 
 /** Bert looks at Anna's setup (spec 006, User Story 2). */
 const BERT: StubAccount = { sign_in_name: 'bert@example.com', display_name: 'Bert Example' };
@@ -99,4 +99,55 @@ test.describe("US2: another user's setup is read-only", () => {
     await expect(copy).toContainText('Bert Example');
     await expect(copy.getByRole('button', { name: 'Delete O-ring reference copy' })).toBeVisible();
   });
+});
+
+test.describe("US1: another user's material can be copied, not changed", () => {
+  test.beforeEach(async ({ page }) => {
+    await stubSignedIn(page, BERT);
+    const stub = await stubSetupApi(page, {}, BERT.display_name);
+    const steel = stub.state.materials.find((m) => m.material_id === STEEL_ID);
+    if (!steel) {
+      throw new Error('no predefined steel in the stub');
+    }
+    stub.state.materials.push({
+      ...steel,
+      material_id: 'cccccccc-0000-4000-8000-0000000000aa',
+      name: 'NBR 70',
+      model: 'neo_hooke',
+      density_kg_m3: 1250,
+      parameters: { c10_mpa: 0.92, bulk_modulus_mpa: 183 },
+      predefined: false,
+      owner_display_name: 'Anna Example',
+      may_change: false,
+    });
+  });
+
+  test(
+    "REQ-OW-030, REQ-OW-031, REQ-OW-035, REQ-OW-036: Bert sees Anna's NBR 70 only with the switch and can only copy it",
+    { tag: '@cross-browser' },
+    async ({ page }) => {
+      const row = (name: string) =>
+        page.getByRole('row').filter({ has: page.getByRole('rowheader', { name }) });
+      await page.goto('/materials');
+      await expect(page.locator('[data-no-own-items]')).toContainText(
+        'You have no materials of your own yet',
+      );
+      await expect(page.getByRole('rowheader')).toHaveText([/Rubber 50 Shore A/, /Steel/]);
+
+      await page.getByRole('switch', { name: "Show everyone's" }).click();
+      const annas = row('NBR 70');
+      await expect(annas).toContainText('Anna Example');
+      await expect(annas.getByRole('button')).toHaveCount(1);
+      await expect(annas.getByRole('button', { name: 'Copy NBR 70' })).toBeVisible();
+      expect(await wcagViolations(page)).toEqual([]);
+
+      // REQ-OW-003: the copy is Bert's own, to change and delete.
+      await annas.getByRole('button', { name: 'Copy NBR 70' }).click();
+      const copy = row('NBR 70 copy');
+      await expect(copy).toContainText('Bert Example');
+      await expect(copy.getByRole('button')).toHaveCount(3);
+      await expect(page.locator('[data-no-own-items]')).toHaveCount(0);
+      expect(await wcagViolations(page)).toEqual([]);
+    },
+  );
 });

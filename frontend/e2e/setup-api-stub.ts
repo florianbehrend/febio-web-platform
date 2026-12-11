@@ -60,6 +60,8 @@ function predefinedMaterials(): Material[] {
       version: 1,
       created_at: CREATED,
       updated_at: CREATED,
+      owner_display_name: null,
+      may_change: false,
     },
     {
       material_id: STEEL_ID,
@@ -72,6 +74,8 @@ function predefinedMaterials(): Material[] {
       version: 1,
       created_at: CREATED,
       updated_at: CREATED,
+      owner_display_name: null,
+      may_change: false,
     },
   ];
 }
@@ -810,6 +814,9 @@ export async function stubSetupApi(
       version: 1,
       created_at: CREATED,
       updated_at: CREATED,
+      // The new material belongs to the signed-in user (REQ-OW-001).
+      owner_display_name: viewer,
+      may_change: true,
     };
     state.materials.push(material);
     return route.fulfill({ status: 201, json: material });
@@ -825,6 +832,15 @@ export async function stubSetupApi(
     if (method !== 'GET' && material.predefined) {
       return route.fulfill(
         problem(403, 'Forbidden', 'Predefined materials cannot be changed or deleted.'),
+      );
+    }
+    if (method !== 'GET' && !material.may_change) {
+      return route.fulfill(
+        problem(
+          403,
+          'Forbidden',
+          'Only the owner of this material can change it. Copy it to make your own version.',
+        ),
       );
     }
     if (method === 'DELETE') {
@@ -855,6 +871,9 @@ export async function stubSetupApi(
       name: `${source.name} copy`,
       predefined: false,
       version: 1,
+      // The copy belongs to the signed-in user (REQ-OW-003).
+      owner_display_name: viewer,
+      may_change: true,
     };
     state.materials.push(copy);
     return route.fulfill({ status: 201, json: copy });

@@ -146,9 +146,9 @@ docker compose exec api python -m febio_platform.app.accounts create \
 4. The backend and frontend images on GHCR are private: either `docker login ghcr.io`, or
    `docker save` the tagged images on staging and `docker load` them on the temporary VM.
    Postgres, Valkey and Caddy pull from public registries.
-5. For a check over an SSH tunnel (plain HTTP), set `SITE_ADDRESS=:80` and
-   `SESSION_COOKIE_SECURE=false` in the temporary `.env` (staging keeps HTTPS and Secure
-   cookies).
+5. For a check over an SSH tunnel (plain HTTP), set `SITE_ADDRESS=:80` in the temporary
+   `.env`. Session cookies stay `Secure` (forced by `compose.prod.yaml`); browsers accept
+   them on `http://localhost`, so sign-in works through the tunnel.
 6. Start the stack with the same files and images as staging, then restore:
 
 ```bash

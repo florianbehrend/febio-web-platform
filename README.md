@@ -111,7 +111,7 @@ The platform runs on one Google Cloud VM (europe-west3) behind Caddy for HTTPS
 | Deploy | automatic on every merge to `main`, or Actions → **Deploy staging** → *Run workflow* (optionally with a commit, tag or branch). Migrations run before the new version starts. |
 | Which version runs | the latest successful *Deploy staging* run, or `cat /opt/febio/DEPLOYED_COMMIT` on the VM |
 | Backups | nightly (*Backup staging*, 02:30 UTC) into a Cloud Storage bucket, kept 7 days; a failed backup opens an issue labelled `ops` |
-| Monitoring | Cloud Monitoring uptime check every 5 minutes; alert e-mail to every team member (owner only until T036; set-up: [quickstart S10](specs/005-staging-deployment/quickstart.md)) |
+| Monitoring | Cloud Monitoring uptime check every 5 minutes; alert e-mail to team members (set-up: [quickstart S10](specs/005-staging-deployment/quickstart.md)) |
 
 **Access.** Each team member connects with their own Google identity (OS Login); the project
 owner grants `roles/compute.osAdminLogin`, `roles/compute.viewer` and `roles/monitoring.editor`
@@ -134,15 +134,43 @@ docker compose exec api python -m febio_platform.app.accounts create \
   --sign-in-name NAME --display-name NAME      # also: deactivate, list
 ```
 
-**Restore a backup** (for example onto a new VM after the first deployment there):
+**Restore a backup** (for example onto a temporary VM for the V5 drill, then delete that VM):
+
+1. Create a temporary VM (same machine type and OS Login as staging; give it the staging VM
+   service account so `restore.sh` can read the backup bucket; no need for the public IP or
+   the `febio-web` firewall tag if you use an SSH tunnel).
+2. Install Docker Engine and the Compose plugin; set `/etc/docker/daemon.json` to
+   `{"log-driver": "local"}` (quickstart S4).
+3. Copy `/opt/febio` from staging (`compose.yaml`, `compose.prod.yaml`, `Caddyfile`,
+   `scripts/`, `.env`, `DEPLOYED_TAG`). The directory is readable only with `sudo`.
+4. The backend and frontend images on GHCR are private: either `docker login ghcr.io`, or
+   `docker save` the tagged images on staging and `docker load` them on the temporary VM.
+   Postgres, Valkey and Caddy pull from public registries.
+5. For a check over an SSH tunnel (plain HTTP), set `SITE_ADDRESS=:80` and
+   `SESSION_COOKIE_SECURE=false` in the temporary `.env` (staging keeps HTTPS and Secure
+   cookies).
+6. `docker compose up -d --wait`, then restore:
 
 ```bash
-gcloud storage ls gs://<BACKUP_BUCKET>/backups/        # pick a timestamp
+gcloud storage ls gs://<BACKUP_BUCKET>/backups/        # pick a timestamp (run on the VM)
 ./scripts/restore.sh <timestamp>
 ```
 
+7. Open the site (for example `gcloud compute ssh … --ssh-flag="-L 8080:localhost:80"` and
+   browse `http://localhost:8080`), sign in with an account from that backup, then **delete
+   the temporary VM**.
+
 The one-time set-up (VM, domain, bucket, access, GitHub environment) and the validation
 scenarios are in [quickstart.md](specs/005-staging-deployment/quickstart.md).
+
+**Validation log** (spec 005, issue #23):
+
+| When | What | Result |
+| ---- | ---- | ------ |
+| 2026-12-11 | Local T008, T017, T047 | Passed (see `tasks.md`) |
+| 2026-12-11 | V1–V3, V8 on staging | HTTPS / redirect / Secure cookie / deploy commit and logs / own SSH + account CLI |
+| 2026-12-11 | V5 restore drill (T041) | Backup `2026-12-10T17-11-03Z` onto `febio-restore-test` in ~18 min; VM deleted afterwards |
+| — | V4, V6, V7, V9 | Still open |
 
 ## Run the checks
 

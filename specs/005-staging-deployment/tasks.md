@@ -280,10 +280,14 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
   for CI only, how to create/deactivate/list accounts with
   `docker compose -f compose.yaml -f compose.prod.yaml exec api python -m
   febio_platform.app.accounts …` (REQ-DP-061, REQ-DP-062)
-- [ ] T036 [US5] (owner) Grant team members the IAM roles (quickstart S7); create the `deploy`
+- [x] T036 [US5] (owner) Grant team members the IAM roles (quickstart S7); create the `deploy`
   user, `/opt/febio/.env` and the GitHub Environment `staging` (S8, S9); add each member's
-  e-mail channel to the alert policy (S10)
-- [ ] T037 [US5] (team) Run quickstart V8 with a second member
+  e-mail channel to the alert policy (S10). 2026-12-11: owner confirmed S7 roles and alert
+  channel for a team member; `deploy` / `.env` / Environment already in place from earlier
+  set-up
+- [x] T037 [US5] (team) Run quickstart V8 with a second member. 2026-12-11: member connected
+  with `gcloud compute ssh febio-staging` (own Google identity) and created account `nikitas`
+  with the accounts CLI
 
 ---
 
@@ -291,10 +295,16 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
 
 - [x] T038 (owner) Quickstart S1–S6: budget alerts, static IP, VM, firewall, Docker, DNS A
   record for the Student Pack domain, backup bucket with 7-day lifecycle
-- [ ] T039 Run `deploy-staging.yml` by hand; create the first accounts; quickstart V1–V3
+- [x] T039 Run `deploy-staging.yml` by hand; create the first accounts; quickstart V1–V3.
+  2026-12-11: owner confirmed several successful Deploy staging runs (latest #74);
+  `https://febio-tum.tech` healthy. V1: HTTPS, HTTP→HTTPS, HSTS, ports 8000/4200/5432/6379
+  closed. V2: Secure session cookie; sign-in as `nikitas`. V3: `DEPLOYED_COMMIT`
+  `3b8db715…`, JSON api logs, all compose services healthy
 - [ ] T040 Quickstart V4 (failed migration) unless T019 runs in CI
-- [ ] T041 Quickstart V5: restore onto a temporary VM **before 2026-12-16**; delete the
-  temporary VM afterwards
+- [x] T041 Quickstart V5: restore onto a temporary VM **before 2026-12-16**; delete the
+  temporary VM afterwards. 2026-12-11 ~15:09–15:27 local (~18 min): restored backup
+  `2026-12-10T17-11-03Z` onto `febio-restore-test`, signed in and checked data, deleted the
+  VM. Only `febio-staging` left running. README gaps noted in the README Staging section
 - [ ] T042 Quickstart V6 (two nightly backups exist; forced failure opens the issue) and V9
   (merge goes live within 20 minutes)
 

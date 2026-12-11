@@ -4,7 +4,9 @@
 Requirements: REQ-OW-040 to REQ-OW-043, REQ-OW-052
 
 Run inside the API container, like the account commands of spec 004
-([../../004-user-auth/contracts/account-cli.md](../../004-user-auth/contracts/account-cli.md)):
+([../../004-user-auth/contracts/account-cli.md](../../004-user-auth/contracts/account-cli.md)).
+That file also documents `deactivate` (before moving a leaving member's items) and `list`
+(to find the sign-in names to pass to `--to` and `--from`):
 
 ```bash
 docker compose exec api python -m febio_platform.app.ownership transfer --to SIGN_IN_NAME SOURCE [--only {materials,setups}]

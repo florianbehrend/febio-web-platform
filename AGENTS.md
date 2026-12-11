@@ -124,7 +124,7 @@ uv run pytest -m e2e                          # needs `docker compose up`
 docker compose exec api python -m febio_platform.app.accounts create \
   --sign-in-name NAME --display-name NAME     # create an account (prompts for the password)
 docker compose exec api python -m febio_platform.app.ownership transfer --to NAME \
-  (--item ID | --from NAME | --unowned) [--only setups]
+  (--item ID | --from NAME | --unowned) [--only {materials,setups}]
                                               # give items another owner (spec 006)
 COMPOSE_FILE=compose.yaml:deploy/compose.ci.yaml docker compose up -d --build --wait
                                               # the staging stack behind Caddy, on localhost:8080

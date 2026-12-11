@@ -6,10 +6,13 @@ from pathlib import Path
 import pytest
 from alembic import command
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
 
+from febio_platform import identity
 from febio_platform.core.db import get_engine
+from febio_platform.materials import STEEL_ID
 from tests.conftest import BACKEND_DIR
-from tests.integration.conftest import alembic_config
+from tests.integration.conftest import TEST_SIGN_IN_NAME, MakeAccount, alembic_config
 
 pytestmark = pytest.mark.integration
 
@@ -17,7 +20,7 @@ BROKEN_REVISION = '''"""broken on purpose"""
 from alembic import op
 
 revision = "9999"
-down_revision = "0009"
+down_revision = "0010"
 branch_labels = None
 depends_on = None
 
@@ -87,3 +90,56 @@ def test_req_ow_006_setups_from_before_0009_have_no_owner(migrated_database: Non
         get_engine().dispose()
         with get_engine().begin() as conn:
             conn.execute(text("DELETE FROM setup WHERE name = 'old'"))
+
+
+def test_req_ow_006_materials_from_before_0010_have_no_owner(migrated_database: None) -> None:
+    """REQ-OW-006: the migration gives existing materials no owner; it round-trips."""
+    cfg = alembic_config()
+    command.downgrade(cfg, "0009")
+    get_engine().dispose()
+    try:
+        columns = {c["name"] for c in inspect(get_engine()).get_columns("material")}
+        assert "owner_id" not in columns
+        with get_engine().begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO material (id, name, model, density_kg_m3, parameters) VALUES "
+                    "(gen_random_uuid(), 'old material', 'linear_elastic', 1000, "
+                    """'{"youngs_modulus_mpa": 1, "poissons_ratio": 0.3}')"""
+                )
+            )
+        command.upgrade(cfg, "head")
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            owners = conn.execute(
+                text("SELECT owner_id FROM material WHERE name = 'old material'")
+            ).all()
+            predefined = conn.execute(
+                text("SELECT count(*) FROM material WHERE predefined AND owner_id IS NOT NULL")
+            ).scalar_one()
+        assert owners == [(None,)]
+        assert predefined == 0
+        inspector = inspect(get_engine())
+        assert "ix_material_owner_id" in {i["name"] for i in inspector.get_indexes("material")}
+        foreign_keys = {fk["name"]: fk for fk in inspector.get_foreign_keys("material")}
+        assert foreign_keys["fk_material_owner"]["referred_table"] == "account"
+        assert foreign_keys["fk_material_owner"]["options"].get("ondelete") == "RESTRICT"
+    finally:
+        command.upgrade(cfg, "head")
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            conn.execute(text("DELETE FROM material WHERE name = 'old material'"))
+
+
+def test_req_ow_005_check_refuses_owner_on_predefined_material(
+    make_account: MakeAccount,
+) -> None:
+    """REQ-OW-005: the database itself never lets a predefined material have an owner."""
+    make_account()
+    account_id = identity.find_account(TEST_SIGN_IN_NAME).account_id
+    with pytest.raises(IntegrityError, match="ck_material_predefined_has_no_owner"):
+        with get_engine().begin() as conn:
+            conn.execute(
+                text("UPDATE material SET owner_id = :owner WHERE id = :id"),
+                {"owner": account_id, "id": STEEL_ID},
+            )

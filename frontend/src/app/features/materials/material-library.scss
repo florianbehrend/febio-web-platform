@@ -19,6 +19,13 @@
   gap: var(--app-space-4);
 }
 
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-4);
+}
+
 h1 {
   margin: 0;
   font: var(--mat-sys-headline-medium);

@@ -1,10 +1,23 @@
 <section class="materials">
   <header class="head">
     <h1>Materials</h1>
-    <button mat-flat-button type="button" (click)="edit(null)">
-      <mat-icon aria-hidden="true">add</mat-icon>
-      New material
-    </button>
+    <div class="head-actions">
+      <!--
+        aria-label repeats the visible label so Material drops aria-labelledby: axe's
+        button-name check of a checked switch named through aria-labelledby crashes
+        Firefox's content process (see #70).
+      -->
+      <mat-slide-toggle
+        aria-label="Show everyone's"
+        [checked]="showEveryone()"
+        (change)="showEveryone.set($event.checked)"
+        >Show everyone's</mat-slide-toggle
+      >
+      <button mat-flat-button type="button" (click)="edit(null)">
+        <mat-icon aria-hidden="true">add</mat-icon>
+        New material
+      </button>
+    </div>
   </header>
 
   <p class="message" role="alert">
@@ -16,7 +29,13 @@
     }
   </p>
 
-  @if (materials(); as rows) {
+  @if (visible(); as rows) {
+    @if (noOwnItems() && materials()?.length) {
+      <p class="empty" data-no-own-items>
+        You have no materials of your own yet. Create one with "New material", copy one, or turn on
+        "Show everyone's".
+      </p>
+    }
     <div class="table-scroll">
       <table>
         <thead>
@@ -39,12 +58,16 @@
                 @if (material.estimated_from_shore_a; as hardness) {
                   <span class="label">{{ hardnessLabel(hardness) }}</span>
                 }
+                <app-owner-label
+                  [ownerDisplayName]="material.owner_display_name"
+                  [predefined]="material.predefined"
+                />
               </th>
               <td>{{ modelLabels[material.model] }}</td>
               <td class="number">{{ material.density_kg_m3 }} {{ densityUnit }}</td>
               <td><app-material-values [material]="material" [withDensity]="false" /></td>
               <td class="actions">
-                @if (!material.predefined) {
+                @if (material.may_change) {
                   <button
                     mat-icon-button
                     type="button"
@@ -62,7 +85,7 @@
                 >
                   <mat-icon aria-hidden="true">content_copy</mat-icon>
                 </button>
-                @if (!material.predefined) {
+                @if (material.may_change) {
                   <button
                     mat-icon-button
                     type="button"
@@ -78,11 +101,6 @@
         </tbody>
       </table>
     </div>
-    @if (noneOfYourOwn()) {
-      <p class="empty">
-        No materials of your own yet. Create one, or copy a predefined material and change the copy.
-      </p>
-    }
   } @else if (!failed()) {
     <mat-progress-bar mode="indeterminate" aria-label="Loading materials" />
   }

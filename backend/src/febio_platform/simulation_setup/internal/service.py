@@ -509,7 +509,7 @@ def assign_material(
     # Read before the setup is locked: the library uses its own session, and a request must
     # not hold the lock and one connection while it waits for a second connection.
     try:
-        material = materials.get_material(material_id)
+        material = materials.get_material(material_id, viewer=actor)
     except materials.MaterialNotFound:
         material = None
     with session_scope() as s:

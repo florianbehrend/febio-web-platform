@@ -24,7 +24,7 @@ import { CommitTypeahead } from '../../core/forms/commit-typeahead';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import type { ApiSchemas } from '../../core/api/api-client';
-import { toFormErrors } from '../../core/api/problem';
+import { isForbidden, toFormErrors } from '../../core/api/problem';
 import {
   DENSITY_UNIT,
   MAX_SHORE_A,
@@ -40,6 +40,11 @@ import {
 export interface MaterialDialogData {
   /** The material to edit, or null to create one. */
   material: Material | null;
+  /**
+   * Called when saving is refused because the user may not change the material (403), so the
+   * caller can show the material as it is now (REQ-OW-034). The dialog stays open.
+   */
+  forbidden?: () => void;
 }
 
 export const MAX_NAME_LENGTH = 100;
@@ -388,6 +393,9 @@ export class MaterialDialog {
       this.ref.close(true);
     } catch (error) {
       this.showErrors(toFormErrors(error));
+      if (isForbidden(error)) {
+        this.data.forbidden?.();
+      }
     }
     this.busy.set(false);
     this.changes.markForCheck();

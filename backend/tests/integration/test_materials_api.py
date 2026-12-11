@@ -61,6 +61,8 @@ def test_req_si_031_032_the_library_starts_with_steel_and_rubber(api: TestClient
         "version": 1,
         "created_at": steel["created_at"],
         "updated_at": steel["updated_at"],
+        "owner_display_name": None,  # predefined materials have no owner (REQ-OW-005)
+        "may_change": False,
     }
     assert rubber["material_id"] == str(RUBBER_50_SHORE_A_ID)
     assert (rubber["model"], rubber["density_kg_m3"], rubber["predefined"]) == (
@@ -100,6 +102,8 @@ def test_req_si_033_create_a_material_of_each_model(api: TestClient, body: dict[
         "version": 1,
         "created_at": created["created_at"],
         "updated_at": created["updated_at"],
+        "owner_display_name": "Anna Example",  # REQ-OW-001
+        "may_change": True,
     }
     read = api.get(f"{URL}/{created['material_id']}")
     assert read.status_code == 200
@@ -164,6 +168,8 @@ def test_req_si_036_update_replaces_the_values_and_raises_the_version(api: TestC
         "version": 3,
         "created_at": created["created_at"],
         "updated_at": body["updated_at"],
+        "owner_display_name": "Anna Example",
+        "may_change": True,
     }
     assert body["updated_at"] > created["updated_at"]
     assert api.get(url).json() == body
@@ -192,6 +198,8 @@ def test_req_si_036_copy_gives_an_editable_material_with_a_new_name(api: TestCli
         "version": 1,
         "created_at": copy["created_at"],
         "updated_at": copy["updated_at"],
+        "owner_display_name": "Anna Example",  # the copy belongs to the copier (REQ-OW-003)
+        "may_change": True,
     }
     assert copy["material_id"] != str(STEEL_ID)
 

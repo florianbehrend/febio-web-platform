@@ -23,19 +23,25 @@ ITEM = uuid.uuid4()
 
 
 class FakeDatabase:
-    """Stands in for the identity lookups, the session and ``transfer_setups``."""
+    """Stands in for the identity lookups, the session, ``transfer_setups`` and
+    ``transfer_materials``."""
 
-    def __init__(self, monkeypatch: pytest.MonkeyPatch, moved: int = 5) -> None:
+    def __init__(
+        self, monkeypatch: pytest.MonkeyPatch, moved: int = 5, materials_moved: int = 3
+    ) -> None:
         self.moved = moved
+        self.materials_moved = materials_moved
         self.calls: list[tuple[uuid.UUID, OwnerSource]] = []
+        self.material_calls: list[tuple[uuid.UUID, OwnerSource]] = []
         self.material_ids: set[uuid.UUID] = set()
+        self.predefined_ids: set[uuid.UUID] = set()
         # Accounts deactivated after the lookup, before the transfer's transaction.
         self.deactivated_meanwhile: set[uuid.UUID] = set()
         monkeypatch.setattr(ownership.identity, "find_account", self.find_account)
         monkeypatch.setattr(ownership.identity, "account_is_active", self.account_is_active)
         monkeypatch.setattr(ownership.identity, "display_names", self.display_names)
         monkeypatch.setattr(ownership.simulation_setup, "transfer_setups", self.transfer)
-        monkeypatch.setattr(ownership.materials, "get_material", self.get_material)
+        monkeypatch.setattr(ownership.materials, "transfer_materials", self.transfer_materials)
         monkeypatch.setattr(ownership, "session_scope", self.session_scope)
 
     @staticmethod
@@ -64,10 +70,15 @@ class FakeDatabase:
         self.calls.append((to, source))
         return self.moved
 
-    def get_material(self, material_id: uuid.UUID) -> object:
-        if material_id not in self.material_ids:
-            raise materials.MaterialNotFound(str(material_id))
-        return object()
+    def transfer_materials(self, *, session: object, to: uuid.UUID, source: OwnerSource) -> int:
+        self.material_calls.append((to, source))
+        if isinstance(source, SingleItem):
+            if source.item_id in self.predefined_ids:
+                raise materials.MaterialReadOnly(
+                    "Steel is a predefined material and cannot have an owner."
+                )
+            return int(source.item_id in self.material_ids)
+        return self.materials_moved
 
 
 def _run(argv: list[str]) -> int:
@@ -113,33 +124,69 @@ def test_req_ow_040_argument_errors_exit_2_and_change_nothing(
 
 
 @pytest.mark.parametrize(
-    ("argv", "source"),
+    ("argv", "source", "counts"),
     [
-        (["--unowned"], Unowned()),
-        (["--unowned", "--only", "setups"], Unowned()),
-        (["--from", "old@example.com"], FromAccount(OLD.account_id)),
-        (["--item", str(ITEM)], SingleItem(ITEM)),
+        (["--unowned"], Unowned(), (3, 5)),
+        (["--unowned", "--only", "setups"], Unowned(), (0, 5)),
+        (["--unowned", "--only", "materials"], Unowned(), (3, 0)),
+        (["--from", "old@example.com"], FromAccount(OLD.account_id), (3, 5)),
     ],
-    ids=["unowned", "unowned-setups", "from-deactivated", "item"],
+    ids=["unowned", "unowned-setups", "unowned-materials", "from-deactivated"],
 )
 def test_req_ow_041_done_reports_counts_and_exits_0(
     argv: list[str],
     source: OwnerSource,
+    counts: tuple[int, int],
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    db = FakeDatabase(monkeypatch, moved=1 if "--item" in argv else 5)
+    db = FakeDatabase(monkeypatch)
     assert _run(["--to", "Bert@Example.com ", *argv]) == 0
     captured = capsys.readouterr()
-    setups = "1 setup" if "--item" in argv else "5 setups"
-    assert captured.out == f"Transferred 0 materials and {setups} to Bert.\n"
-    assert db.calls == [(BERT.account_id, source)]
+    assert captured.out == (f"Transferred {counts[0]} materials and {counts[1]} setups to Bert.\n")
+    # --only limits which modules are asked at all (REQ-OW-040, acceptance scenario 4.4).
+    assert db.calls == ([(BERT.account_id, source)] if counts[1] else [])
+    assert db.material_calls == ([(BERT.account_id, source)] if counts[0] else [])
+
+
+def test_req_ow_040_item_that_is_a_setup_moves_no_material(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = FakeDatabase(monkeypatch, moved=1)
+    assert _run(["--to", "bert@example.com", "--item", str(ITEM)]) == 0
+    assert capsys.readouterr().out == "Transferred 0 materials and 1 setup to Bert.\n"
+    assert db.calls == [(BERT.account_id, SingleItem(ITEM))]
+    assert db.material_calls == []
+
+
+def test_req_ow_040_item_that_is_a_material_moves_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = FakeDatabase(monkeypatch, moved=0)
+    db.material_ids.add(ITEM)
+    assert _run(["--to", "bert@example.com", "--item", str(ITEM)]) == 0
+    assert capsys.readouterr().out == "Transferred 1 material and 0 setups to Bert.\n"
+    assert db.material_calls == [(BERT.account_id, SingleItem(ITEM))]
+
+
+def test_req_ow_043_predefined_material_by_id_changes_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = FakeDatabase(monkeypatch, moved=0)
+    db.predefined_ids.add(ITEM)
+    assert _run(["--to", "bert@example.com", "--item", str(ITEM)]) == 1
+    err = capsys.readouterr().err
+    assert _messages(err) == (
+        "Steel is a predefined material and cannot have an owner. Nothing was changed.\n"
+    )
+    (event,) = [e for e in _events(err) if e["event"] == "ownership_transferred"]
+    assert (event["outcome"], event["materials"], event["setups"]) == ("item_predefined", 0, 0)
 
 
 def test_req_ow_041_nothing_matched_is_still_done(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    FakeDatabase(monkeypatch, moved=0)
+    FakeDatabase(monkeypatch, moved=0, materials_moved=0)
     assert _run(["--to", "anna@example.com", "--unowned"]) == 0
     assert capsys.readouterr().out == "Transferred 0 materials and 0 setups to Anna.\n"
 
@@ -164,12 +211,8 @@ def test_req_ow_041_nothing_matched_is_still_done(
             ["--to", "anna@example.com", "--item", str(ITEM)],
             f"No setup or material has the ID {ITEM}. Nothing was changed.",
         ),
-        (
-            ["--to", "anna@example.com", "--unowned", "--only", "materials"],
-            "Materials get owners with a later update. Nothing was changed.",
-        ),
     ],
-    ids=["to-missing", "to-deactivated", "from-missing", "item-missing", "only-materials"],
+    ids=["to-missing", "to-deactivated", "from-missing", "item-missing"],
 )
 def test_req_ow_042_refusals_exit_1_with_the_reason(
     argv: list[str],
@@ -182,16 +225,6 @@ def test_req_ow_042_refusals_exit_1_with_the_reason(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert _messages(captured.err) == message + "\n"
-
-
-def test_req_ow_042_material_item_is_left_for_pr_2(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    db = FakeDatabase(monkeypatch, moved=0)
-    db.material_ids.add(ITEM)
-    assert _run(["--to", "anna@example.com", "--item", str(ITEM)]) == 1
-    message = "Materials get owners with a later update. Nothing was changed.\n"
-    assert _messages(capsys.readouterr().err) == message
 
 
 def test_req_ow_042_database_unreachable_exits_1(
@@ -222,7 +255,7 @@ def test_req_ow_052_one_event_with_ids_and_counts_and_no_names(
         "source": f"account:{OLD.account_id}",
         "target_account_id": str(BERT.account_id),
         "only": "all",
-        "materials": 0,
+        "materials": 3,
         "setups": 4,
         "outcome": "ok",
         "level": "info",
@@ -256,13 +289,8 @@ def _events_text(stderr: str) -> str:
         (["--to", "nobody@example.com", "--from", "old@example.com"], "target_not_found", "old"),
         (["--to", "old@example.com", "--from", "anna@example.com"], "target_inactive", "anna"),
         (["--to", "anna@example.com", "--from", "nobody@example.com"], "source_not_found", None),
-        (
-            ["--to", "anna@example.com", "--from", "old@example.com", "--only", "materials"],
-            "materials_pending",
-            None,
-        ),
     ],
-    ids=["target-missing", "target-inactive", "source-missing", "only-materials"],
+    ids=["target-missing", "target-inactive", "source-missing"],
 )
 def test_req_ow_052_from_runs_always_log_the_source(
     argv: list[str],
@@ -288,7 +316,7 @@ def test_req_ow_042_target_deactivated_after_the_lookup_gets_nothing(
     db = FakeDatabase(monkeypatch)
     db.deactivated_meanwhile.add(ANNA.account_id)
     assert _run(["--to", "anna@example.com", "--unowned"]) == 1
-    assert db.calls == []
+    assert (db.calls, db.material_calls) == ([], [])
     err = capsys.readouterr().err
     assert "is deactivated" in _messages(err)
     (event,) = [e for e in _events(err) if e["event"] == "ownership_transferred"]

@@ -16,7 +16,7 @@ names, display names, passwords, session secrets or request bodies (REQ-OW-051, 
 | Event | Process | Level | Fields | Requirement |
 |---|---|---|---|---|
 | `ownership_refused` | api | warning | `account_id` (the actor), `item_kind` (`setup` \| `material`), `item_id`, `request_id` | REQ-OW-051 |
-| `ownership_transferred` | command | info, or warning when refused | `source` (`account:<uuid>` \| `unowned` \| `item:<uuid>`; `account:unknown` when the `--from` account was not found or not yet looked up), `target_account_id` (absent when the target was not found), `only` (`materials` \| `setups` \| `all`), `materials`, `setups` (counts, 0 when refused), `outcome` (`ok`, `target_not_found`, `target_inactive`, `source_not_found`, `item_not_found`, `item_predefined`, `database_unavailable`; in PR 1 also `materials_pending` for `--only materials` or a material ID) | REQ-OW-052 |
+| `ownership_transferred` | command | info, or warning when refused | `source` (`account:<uuid>` \| `unowned` \| `item:<uuid>`; `account:unknown` when the `--from` account was not found or not yet looked up), `target_account_id` (absent when the target was not found), `only` (`materials` \| `setups` \| `all`), `materials`, `setups` (counts, 0 when refused), `outcome` (`ok`, `target_not_found`, `target_inactive`, `source_not_found`, `item_not_found`, `item_predefined`, `database_unavailable`; PR 1 also had `materials_pending`, which PR 2 removed) | REQ-OW-052 |
 
 Exactly one `ownership_refused` is written per refused request. It is written by the module
 that refuses (`simulation_setup` or `materials`), inside `check_owner`.

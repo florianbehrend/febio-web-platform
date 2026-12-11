@@ -149,12 +149,21 @@ docker compose exec api python -m febio_platform.app.accounts create \
 5. For a check over an SSH tunnel (plain HTTP), set `SITE_ADDRESS=:80` and
    `SESSION_COOKIE_SECURE=false` in the temporary `.env` (staging keeps HTTPS and Secure
    cookies).
-6. `docker compose up -d --wait`, then restore:
+6. Start the stack with the same files and images as staging, then restore:
 
 ```bash
+cd /opt/febio
+export COMPOSE_FILE=compose.yaml:compose.prod.yaml
+export "$(cat DEPLOYED_TAG)"            # IMAGE_TAG of the copied deployment
+docker compose up -d --wait
 gcloud storage ls gs://<BACKUP_BUCKET>/backups/        # pick a timestamp (run on the VM)
 ./scripts/restore.sh <timestamp>
 ```
+
+   `COMPOSE_FILE` and `IMAGE_TAG` must be set in that shell: without them Compose uses only
+   `compose.yaml` (which expects `build:` trees that are not on the VM and has no Caddy) and
+   falls back to the `:staging` tag, which is not present either. `restore.sh` sets both for
+   its own process only.
 
 7. Open the site (for example `gcloud compute ssh … --ssh-flag="-L 8080:localhost:80"` and
    browse `http://localhost:8080`), sign in with an account from that backup, then **delete

@@ -83,10 +83,11 @@ export function parseCssColor(value: string): Rgb {
   throw new Error(`Cannot read the colour "${value}".`);
 }
 
+// The card the view sits on, the selected part in honey and the other parts (REQ-DL-009).
 const TOKENS = {
-  background: '--mat-sys-surface-container-low',
-  highlight: '--mat-sys-primary',
-  part: '--mat-sys-outline',
+  background: '--app-card',
+  highlight: '--app-selected-part',
+  part: '--app-viewer-part',
 } as const;
 
 /**

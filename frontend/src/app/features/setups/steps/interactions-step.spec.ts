@@ -3,8 +3,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import type { ApiSchemas } from '../../../core/api/api-client';
+import { chooseOption, optionTexts } from '../../../testing/mat-select';
 import { SetupStore } from '../setup.store';
-import { PARTS, SETUP_ID, readySetup } from '../testing/setup-fixtures';
+import { PARTS, SETUP_ID, othersSetup, readySetup } from '../testing/setup-fixtures';
 import { InteractionsStep } from './interactions-step';
 
 const URL = `/api/v1/setups/${SETUP_ID}`;
@@ -92,20 +93,29 @@ describe('InteractionsStep', () => {
     return el.querySelector('form') as HTMLElement;
   }
 
-  function control(name: string, root: ParentNode = form()): HTMLInputElement | HTMLSelectElement {
+  function control(name: string, root: ParentNode = form()): HTMLInputElement {
     return root.querySelector(`[name="${name}"]`) as HTMLInputElement;
   }
 
-  function offered(name: string): string[] {
-    return [...(control(name) as HTMLSelectElement).options]
-      .filter((option) => option.value)
-      .map((option) => option.value);
+  const nameOf = (partId: string) => PARTS.find((p) => p.part_id === partId)?.name ?? partId;
+  const idOf = (name: string) => PARTS.find((p) => p.name === name)?.part_id ?? name;
+
+  /** The part IDs a part select offers (without "Choose a part…"). */
+  async function offered(name: string): Promise<string[]> {
+    return (await optionTexts(fixture, control(name)))
+      .filter((text) => text !== 'Choose a part…')
+      .map(idOf);
   }
 
+  /** Choose a part in a select, or type into a field. */
   async function set(name: string, value: string, root: ParentNode = form()) {
     const input = control(name, root);
-    input.value = value;
-    input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input'));
+    if (input.tagName === 'MAT-SELECT') {
+      await chooseOption(fixture, input, nameOf(value));
+    } else {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
     await settle();
   }
 
@@ -160,13 +170,13 @@ describe('InteractionsStep', () => {
     await open(contact(1, HOUSING, RING, 0.05));
     button('Add contact')?.click();
     await settle();
-    expect(offered('part_a_id')).toEqual([HOUSING, SEATING, RING]);
-    expect((control('part_b_id') as HTMLSelectElement).disabled).toBe(true);
+    expect(await offered('part_a_id')).toEqual([HOUSING, SEATING, RING]);
+    expect(control('part_b_id').getAttribute('aria-disabled')).toBe('true');
 
     await set('part_a_id', RING);
-    expect(offered('part_b_id')).toEqual([SEATING]);
+    expect(await offered('part_b_id')).toEqual([SEATING]);
     await set('part_a_id', SEATING);
-    expect(offered('part_b_id')).toEqual([HOUSING, RING]);
+    expect(await offered('part_b_id')).toEqual([HOUSING, RING]);
   });
 
   it('REQ-SI-061: no further contact is offered once every pair has one', async () => {
@@ -216,6 +226,29 @@ describe('InteractionsStep', () => {
     await settle();
     expect(text(form())).toContain(detail);
     expect(el.querySelector('form')).not.toBeNull();
+  });
+
+  it('REQ-OW-034: a new contact refused because the setup changed owner keeps its message', async () => {
+    await open();
+    button('Add contact')?.click();
+    await settle();
+    await set('part_a_id', RING);
+    await set('part_b_id', HOUSING);
+    await set('friction_coefficient', '0.05');
+    await submit();
+    const detail =
+      'Only the owner of this setup can change it. Duplicate it to make your own copy.';
+    (await sent(CONTACTS_URL)).flush(
+      { type: 'about:blank', title: 'Forbidden', status: 403, detail },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    await settle();
+    // The setup is read again and is now read-only: the form goes, the message stays.
+    (await sent(URL)).flush(othersSetup());
+    await settle();
+    expect(el.querySelector('form')).toBeNull();
+    expect(text(el.querySelector('#contact-refusal'))).toBe(detail);
+    expect(el.querySelector('#contact-refusal')?.getAttribute('role')).toBe('alert');
   });
 
   it('REQ-SI-062: the warning is shown above 1, in the form and in the list', async () => {

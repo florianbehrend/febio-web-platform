@@ -2,6 +2,13 @@
   display: flex;
   flex-direction: column;
   gap: var(--app-space-4);
+
+  // The whole page section is one card (REQ-DL-004, REQ-DL-005).
+  padding: var(--app-space-5);
+  border: 1px solid var(--app-card-line);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--app-card);
+  box-shadow: var(--app-card-shadow);
 }
 
 .head {
@@ -9,6 +16,13 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: var(--app-space-4);
+}
+
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--app-space-4);
 }
 

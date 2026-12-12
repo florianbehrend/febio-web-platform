@@ -3,17 +3,24 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
+  signal,
+  viewChild,
   viewChildren,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink, RouterLinkActive } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { firstValueFrom } from 'rxjs';
+import { ApiClient } from '../../../core/api/api-client';
+import { toFormErrors } from '../../../core/api/problem';
 import { NotFound } from '../../../pages/not-found/not-found';
 import { NameDialog, NameDialogData } from '../dialogs/name-dialog';
 import { ModelViewer } from '../model-viewer/model-viewer';
@@ -27,9 +34,14 @@ import { MaterialsStep } from '../steps/materials-step';
 import { MeshStep } from '../steps/mesh-step';
 import { ReadinessStep } from '../steps/readiness-step';
 
+/** Navigation state key set by "Back" and "Next" (REQ-SI-103). */
+const FOCUS_HEADING = 'focusHeading';
+
 /**
  * One open setup: its name, the steps, the part list and the 3D preview
- * (contracts/ui-screens.md; REQ-SI-024 to REQ-SI-027, REQ-SI-086, REQ-SI-093 to REQ-SI-095).
+ * (contracts/ui-screens.md; REQ-SI-024 to REQ-SI-027, REQ-SI-086, REQ-SI-093 to REQ-SI-095,
+ * REQ-SI-097 to REQ-SI-100, REQ-SI-103).
+ * A setup of someone else, or of no one, is shown read-only with a banner (REQ-OW-033).
  */
 @Component({
   selector: 'app-setup-workspace',
@@ -59,8 +71,18 @@ import { ReadinessStep } from '../steps/readiness-step';
 export class SetupWorkspace {
   protected readonly store = inject(SetupStore);
   private readonly dialog = inject(MatDialog);
+  private readonly api = inject(ApiClient);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true });
+  private readonly injector = inject(Injector);
   private readonly rows = viewChildren<ElementRef<HTMLElement>>('row');
+  private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
+  private readonly router = inject(Router);
+  /**
+   * Navigation state of "Back" and "Next": the heading of the step they open gets the focus
+   * (REQ-SI-103). Read from the navigation that completed, so a cancelled one or a click that
+   * opens a new tab leaves nothing behind (review of pull request 57).
+   */
+  protected readonly focusHeadingState = { [FOCUS_HEADING]: true };
 
   protected readonly steps = SETUP_STEPS;
   protected readonly heldStiffExplanation = HELD_STIFF_EXPLANATION;
@@ -69,12 +91,20 @@ export class SetupWorkspace {
     const step = this.params().get('step') ?? undefined;
     return isSetupStep(step) ? step : 'geometry';
   });
+  /** The steps before and after the current one, for the step footer (REQ-SI-097). */
+  protected readonly previous = computed(() => SETUP_STEPS[this.stepIndex() - 1] ?? null);
+  protected readonly next = computed(() => SETUP_STEPS[this.stepIndex() + 1] ?? null);
+  private readonly stepIndex = computed(() =>
+    SETUP_STEPS.findIndex((item) => item.id === this.step()),
+  );
   /** Number of findings that keep the setup from being ready. */
   protected readonly toFix = computed(
     () =>
       this.store.setup()?.readiness.findings.filter((finding) => finding.severity === 'blocking')
         .length ?? 0,
   );
+  /** Why the banner's Duplicate failed. */
+  protected readonly duplicateError = signal('');
   /** The row that Tab reaches: the selected one, or the first. */
   protected readonly tabStop = computed(
     () => this.store.selectedPartId() ?? this.store.parts()[0]?.part_id ?? null,
@@ -82,6 +112,22 @@ export class SetupWorkspace {
 
   constructor() {
     effect(() => this.store.load(this.setupId()));
+    effect(() => {
+      // Only a navigation started here by "Back" or "Next"; not the browser's back button,
+      // which restores the state of an earlier entry.
+      const navigation = this.router.lastSuccessfulNavigation();
+      if (navigation?.trigger === 'imperative' && navigation.extras.state?.[FOCUS_HEADING]) {
+        afterNextRender(() => this.focusStepHeading(), { injector: this.injector });
+      }
+    });
+  }
+
+  private focusStepHeading(): void {
+    const heading = this.panel()?.nativeElement.querySelector('h2');
+    if (heading) {
+      heading.tabIndex = -1; // focusable by script, not a tab stop
+      heading.focus();
+    }
   }
 
   protected rename(): void {
@@ -93,6 +139,17 @@ export class SetupWorkspace {
         save: (name) => this.store.renameSetup(name),
       },
     });
+  }
+
+  /** Make an own copy of the setup and open it (REQ-OW-033, REQ-OW-003). */
+  protected async duplicate(): Promise<void> {
+    this.duplicateError.set('');
+    try {
+      const copy = await firstValueFrom(this.api.duplicateSetup(this.setupId()));
+      await this.router.navigate(['/setups', copy.setup_id, 'geometry']);
+    } catch (error) {
+      this.duplicateError.set(toFormErrors(error).formError ?? '');
+    }
   }
 
   protected picked(bodyId: string | null): void {

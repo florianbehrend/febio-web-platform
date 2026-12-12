@@ -12,6 +12,28 @@
   gap: var(--app-space-3);
 }
 
+// The title row and the step tabs form one card (REQ-DL-006).
+.head,
+.step-nav {
+  padding-inline: var(--app-space-5);
+  border: 1px solid var(--app-card-line);
+  background-color: var(--app-card);
+  box-shadow: var(--app-card-shadow);
+}
+
+.head {
+  padding-block: var(--app-space-4) var(--app-space-1);
+  border-bottom: 0;
+  border-radius: var(--mat-sys-corner-medium) var(--mat-sys-corner-medium) 0 0;
+  clip-path: inset(-32px -32px 0); // no shadow onto the tabs below
+}
+
+.step-nav {
+  margin-top: calc(-1 * var(--app-space-4)); // joins the title row (the host's gap)
+  border-top: 0;
+  border-radius: 0 0 var(--mat-sys-corner-medium) var(--mat-sys-corner-medium);
+}
+
 .title {
   display: flex;
   align-items: center;
@@ -28,6 +50,27 @@ h1 {
 h2 {
   margin: 0;
   font: var(--mat-sys-title-medium);
+}
+
+.read-only {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2) var(--app-space-3);
+  padding: var(--app-space-3) var(--app-space-4);
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface);
+
+  p {
+    flex: 1 1 32ch;
+    margin: 0;
+  }
+
+  .error {
+    flex-basis: 100%;
+    color: var(--mat-sys-error);
+  }
 }
 
 .chip {
@@ -54,7 +97,6 @@ h2 {
   gap: var(--app-space-1);
   margin: 0;
   padding: 0;
-  border-bottom: 1px solid var(--mat-sys-outline-variant);
   list-style: none;
   counter-reset: step;
 
@@ -99,11 +141,67 @@ h2 {
   display: flex;
   flex-direction: column;
   gap: var(--app-space-5);
+
+  // The current step's content is one card (REQ-DL-006).
+  padding: var(--app-space-5) var(--app-space-5) 0;
+  border: 1px solid var(--app-card-line);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--app-card);
+  box-shadow: var(--app-card-shadow);
+}
+
+.crumb {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--app-space-1);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-title-medium);
+
+  a {
+    color: var(--mat-sys-primary);
+  }
+}
+
+// The bottom edge of the step card; stays at the lower edge of the window while the panel
+// is longer than it (REQ-SI-098, REQ-DL-007).
+.step-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2) var(--app-space-3);
+  margin-inline: calc(-1 * var(--app-space-5));
+  padding: var(--app-space-3) var(--app-space-5);
+  border-top: 1px solid var(--app-card-line);
+  border-radius: 0 0 var(--mat-sys-corner-medium) var(--mat-sys-corner-medium);
+  background-color: var(--app-card);
+
+  .spacer {
+    flex: 1;
+  }
+
+  // A ring that can be seen with the keyboard, as on the step links (REQ-SI-095).
+  a:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+
+  .unavailable {
+    padding: var(--app-space-2) var(--app-space-4);
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: var(--mat-sys-corner-full);
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-label-large);
+    cursor: not-allowed;
+  }
 }
 
 .preview {
   position: sticky;
-  top: calc(var(--app-layout-header-height) + var(--app-space-4));
+  top: var(--app-space-4);
   height: min(70vh, 560px);
 }
 
@@ -146,10 +244,11 @@ h2 {
     border-radius: var(--mat-sys-corner-small);
     cursor: pointer;
 
+    // The selected part: an outline only, in honey (REQ-DL-008).
     &[aria-selected='true'] {
-      border-color: var(--mat-sys-primary);
-      background-color: var(--mat-sys-secondary-container);
-      color: var(--mat-sys-on-secondary-container);
+      border-color: transparent;
+      outline: 2px solid var(--app-selected-outline);
+      outline-offset: -1px;
     }
   }
 }
@@ -170,5 +269,9 @@ h2 {
 }
 
 .load-error {
+  padding: var(--app-space-4) var(--app-space-5);
+  border: 1px solid var(--app-card-line);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--app-card);
   color: var(--mat-sys-error);
 }

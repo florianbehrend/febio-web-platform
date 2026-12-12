@@ -4,7 +4,7 @@
 
 - Node 26 LTS (`frontend/.nvmrc`), npm 11
 - Docker (for the container check)
-- Playwright browsers, installed once: `npx playwright install chromium`
+- Playwright browsers, installed once: `npx playwright install chromium firefox webkit`
 
 ## Setup
 

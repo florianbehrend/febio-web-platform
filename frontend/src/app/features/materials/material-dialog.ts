@@ -19,10 +19,12 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { CommitTypeahead } from '../../core/forms/commit-typeahead';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import type { ApiSchemas } from '../../core/api/api-client';
-import { toFormErrors } from '../../core/api/problem';
+import { isForbidden, toFormErrors } from '../../core/api/problem';
 import {
   DENSITY_UNIT,
   MAX_SHORE_A,
@@ -38,6 +40,11 @@ import {
 export interface MaterialDialogData {
   /** The material to edit, or null to create one. */
   material: Material | null;
+  /**
+   * Called when saving is refused because the user may not change the material (403), so the
+   * caller can show the material as it is now (REQ-OW-034). The dialog stays open.
+   */
+  forbidden?: () => void;
 }
 
 export const MAX_NAME_LENGTH = 100;
@@ -70,6 +77,8 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
+    MatSelectModule,
+    CommitTypeahead,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -91,11 +100,11 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
 
         <mat-form-field appearance="outline">
           <mat-label>Model</mat-label>
-          <select matNativeControl name="model" formControlName="model">
+          <mat-select appCommitTypeahead name="model" formControlName="model">
             @for (model of models; track model) {
-              <option [value]="model">{{ modelLabels[model] }}</option>
+              <mat-option [value]="model">{{ modelLabels[model] }}</mat-option>
             }
-          </select>
+          </mat-select>
         </mat-form-field>
 
         <mat-form-field appearance="outline" hideRequiredMarker>
@@ -384,6 +393,9 @@ export class MaterialDialog {
       this.ref.close(true);
     } catch (error) {
       this.showErrors(toFormErrors(error));
+      if (isForbidden(error)) {
+        this.data.forbidden?.();
+      }
     }
     this.busy.set(false);
     this.changes.markForCheck();

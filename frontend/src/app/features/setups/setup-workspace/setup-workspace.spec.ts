@@ -7,7 +7,15 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { ModelViewer } from '../model-viewer/model-viewer';
-import { PARTS, SETUP_ID, emptySetup, readySetup } from '../testing/setup-fixtures';
+import { NBR } from '../../materials/testing/material-fixtures';
+import {
+  PARTS,
+  SETUP_ID,
+  emptySetup,
+  othersSetup,
+  pendingImport,
+  readySetup,
+} from '../testing/setup-fixtures';
 import { SetupWorkspace } from './setup-workspace';
 
 const URL = `/api/v1/setups/${SETUP_ID}`;
@@ -164,7 +172,9 @@ describe('SetupWorkspace', () => {
 
   it('REQ-SI-087: a finding opens its step and selects its part in the part list', async () => {
     await open('readiness', readySetup({ readiness: NOT_READY }));
-    const [material] = [...el.querySelectorAll<HTMLAnchorElement>('app-readiness-step a')];
+    const [material] = [
+      ...el.querySelectorAll<HTMLAnchorElement>('app-readiness-step [data-findings] a'),
+    ];
     expect(text(material)).toContain(NO_MATERIAL.message);
 
     material.click();
@@ -173,6 +183,125 @@ describe('SetupWorkspace', () => {
     expect(el.querySelector('app-materials-step')).not.toBeNull();
     expect(selectedRow()).toBe('Assembly.3');
     expect(el.querySelector('.steps a[aria-current="step"]')?.textContent).toContain('Materials');
+  });
+
+  function footer(): HTMLElement {
+    return el.querySelector('nav[aria-label="Previous and next step"]') as HTMLElement;
+  }
+
+  /** The text of a control without the names of its icons. */
+  function label(node: Element): string {
+    const copy = node.cloneNode(true) as Element;
+    copy.querySelectorAll('mat-icon').forEach((icon) => icon.remove());
+    return text(copy);
+  }
+
+  function footerLinks(): [string, string | null][] {
+    return [...footer().querySelectorAll('a')].map((a) => [label(a), a.getAttribute('href')]);
+  }
+
+  it('REQ-SI-097: every step ends with links to the step before and after it, by name', async () => {
+    await open('loads', readySetup());
+    expect(footerLinks()).toEqual([
+      ['Back: Materials', `/setups/${SETUP_ID}/materials`],
+      ['Next: Interactions', `/setups/${SETUP_ID}/interactions`],
+    ]);
+    // The footer is the last thing in the step panel.
+    expect(el.querySelector('.panel')?.lastElementChild).toBe(footer());
+  });
+
+  it('REQ-SI-097: the first step has no "Back" and the last step no "Next"', async () => {
+    await open('geometry', readySetup());
+    expect(footerLinks()).toEqual([['Next: Materials', `/setups/${SETUP_ID}/materials`]]);
+    await harness.navigateByUrl(`/setups/${SETUP_ID}/readiness`);
+    await settle();
+    expect(footerLinks()).toEqual([['Back: Mesh', `/setups/${SETUP_ID}/mesh`]]);
+  });
+
+  it('REQ-SI-099: without a geometry "Next" is shown as not available, with the reason', async () => {
+    await open('geometry', emptySetup());
+    expect(footerLinks()).toEqual([]);
+    const next = footer().querySelector('[aria-disabled="true"]') as HTMLElement;
+    expect(text(next)).toBe('Next: Materials');
+    const reason = document.getElementById(next.getAttribute('aria-describedby') ?? '');
+    expect(text(reason)).toBe('Upload a geometry first.');
+    // aria-disabled counts only on an element with a role (review of pull request 57).
+    expect(next.getAttribute('role')).toBe('link');
+  });
+
+  it('REQ-SI-099, REQ-SI-095: steps that are not available yet are announced as unavailable links', async () => {
+    await open('geometry', emptySetup());
+    const unavailable = [...el.querySelectorAll('nav[aria-label="Steps"] [aria-disabled="true"]')];
+    expect(unavailable.map((item) => text(item))).toEqual([
+      'Materials',
+      'Loads',
+      'Interactions',
+      'Mesh',
+      'Readiness',
+    ]);
+    expect(unavailable.every((item) => item.getAttribute('role') === 'link')).toBe(true);
+  });
+
+  it('REQ-SI-100: a link beside the name of the setup opens the list of setups', async () => {
+    await open('mesh', readySetup());
+    const crumb = el.querySelector('.head nav[aria-label="Breadcrumb"] a');
+    expect([text(crumb), crumb?.getAttribute('href')]).toEqual(['Setups', '/setups']);
+  });
+
+  it('REQ-SI-103: "Next" and "Back" move the focus to the heading of the opened step', async () => {
+    await open('loads', readySetup());
+    (footer().querySelector('a:last-of-type') as HTMLElement).click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/interactions`);
+    expect(document.activeElement?.tagName).toBe('H2');
+    expect(text(document.activeElement)).toBe('Interactions');
+
+    (footer().querySelector('a') as HTMLElement).click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/loads`);
+    expect(text(document.activeElement)).toBe('Loads');
+    // The step bar still marks the current step.
+    expect(text(el.querySelector('nav[aria-label="Steps"] [aria-current="step"]'))).toBe('Loads');
+  });
+
+  it('REQ-SI-103: a step opened in the step bar leaves the focus where it is', async () => {
+    await open('loads', readySetup());
+    const link = el.querySelector<HTMLElement>('nav[aria-label="Steps"] li:nth-child(5) a');
+    link?.focus();
+    link?.click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/mesh`);
+    expect(document.activeElement).toBe(link);
+  });
+
+  it('REQ-SI-103: "Next" opened in a new tab does not move the focus later', async () => {
+    await open('loads', readySetup());
+    const next = footer().querySelector('a:last-of-type') as HTMLElement;
+    next.addEventListener('click', (event) => event.preventDefault()); // no new tab in the test
+    next.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/loads`);
+
+    // A step opened in the step bar afterwards leaves the focus on its link.
+    const link = el.querySelector<HTMLElement>('nav[aria-label="Steps"] li:nth-child(5) a');
+    link?.focus();
+    link?.click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/mesh`);
+    expect(document.activeElement).toBe(link);
+  });
+
+  it('REQ-SI-103: a "Next" whose navigation is cancelled does not move the focus later', async () => {
+    await open('loads', readySetup());
+    const router = TestBed.inject(Router);
+    const link = el.querySelector<HTMLElement>('nav[aria-label="Steps"] li:nth-child(5) a');
+    link?.focus();
+    // "Next" starts a navigation that a second one, as from the step bar, cancels at once.
+    (footer().querySelector('a:last-of-type') as HTMLElement).click();
+    void router.navigateByUrl(`/setups/${SETUP_ID}/mesh`);
+    await settle();
+    expect(router.url).toBe(`/setups/${SETUP_ID}/mesh`);
+    expect(document.activeElement).toBe(link);
   });
 
   it('REQ-SI-093: the Mesh and Readiness steps have their own screens', async () => {
@@ -186,5 +315,140 @@ describe('SetupWorkspace', () => {
     expect(text(el.querySelector('app-readiness-step [data-verdict]'))).toContain(
       'Ready for simulation',
     );
+  });
+
+  describe('ownership (spec 006)', () => {
+    /** Anna's setup as Bert sees it, with an input of every kind, so every control is shown. */
+    function annasSetup(overrides: Partial<Setup> = {}): Setup {
+      return othersSetup({
+        geometry_import: pendingImport('failed', 'The file is not a STEP file.'),
+        parts: [
+          {
+            ...PARTS[0],
+            material: {
+              name: NBR.name,
+              model: NBR.model,
+              density_kg_m3: NBR.density_kg_m3,
+              parameters: NBR.parameters,
+              estimated_from_shore_a: NBR.estimated_from_shore_a,
+              source_material_id: NBR.material_id,
+              library_state: 'changed',
+            },
+            fixation: { x: true, y: true, z: true },
+          },
+          { ...PARTS[1], movement: { dx_mm: 0, dy_mm: -4, dz_mm: 0 } },
+          { ...PARTS[2], force: { fx_n: 0, fy_n: -1, fz_n: 0 } },
+        ],
+        contacts: [
+          {
+            contact_id: 'cccccccc-0000-4000-8000-000000000001',
+            part_a_id: PARTS[0].part_id,
+            part_b_id: PARTS[1].part_id,
+            friction_coefficient: 0.05,
+            warnings: [],
+          },
+        ],
+        ...overrides,
+      });
+    }
+
+    function banner(): HTMLElement | null {
+      return el.querySelector<HTMLElement>('[data-read-only]');
+    }
+
+    /**
+     * Form controls and buttons of the open step that are still usable. `mat-select` is not a
+     * native control, so a disabled fieldset does not disable it: it must say so itself.
+     */
+    function usable(): string[] {
+      const step = el.querySelector('.panel > :first-child') as HTMLElement;
+      return [...step.querySelectorAll<HTMLElement>('input, select, textarea, button, mat-select')]
+        .filter(
+          // A control in a disabled fieldset matches :disabled without its own attribute.
+          (control) =>
+            !control.matches(':disabled') && control.getAttribute('aria-disabled') !== 'true',
+        )
+        .map((control) => control.getAttribute('aria-label') ?? text(control));
+    }
+
+    it('REQ-OW-033: the banner names the owner and offers to duplicate', async () => {
+      await open('geometry', annasSetup());
+      expect(text(banner())).toContain('This setup belongs to Anna Example.');
+      expect(text(banner())).toContain('You can look at everything. To change it, duplicate it.');
+      expect(el.querySelector('button[aria-label="Rename setup"]')).toBeNull();
+    });
+
+    it('REQ-OW-033: a setup without an owner says so', async () => {
+      await open('geometry', annasSetup({ owner_display_name: null }));
+      expect(text(banner())).toContain('This setup has no owner.');
+    });
+
+    it('REQ-OW-033: no banner on a setup the user may change', async () => {
+      await open('geometry', readySetup());
+      expect(banner()).toBeNull();
+      expect(el.querySelector('button[aria-label="Rename setup"]')).not.toBeNull();
+    });
+
+    it('REQ-OW-033: Duplicate in the banner makes a copy and opens it', async () => {
+      const copyId = '44444444-4444-4444-8444-444444444444';
+      await open('loads', annasSetup());
+      (banner()?.querySelector('button') as HTMLButtonElement).click();
+      const request = await sent(`${URL}/duplicate`);
+      expect([request.request.method, request.request.body]).toEqual(['POST', {}]);
+      request.flush(readySetup({ setup_id: copyId, name: 'O-ring seal copy' }));
+      (await sent(`/api/v1/setups/${copyId}`)).flush(
+        readySetup({ setup_id: copyId, name: 'O-ring seal copy' }),
+      );
+      await settle();
+      expect(TestBed.inject(Router).url).toBe(`/setups/${copyId}/geometry`);
+      expect(banner()).toBeNull();
+    });
+
+    it('REQ-OW-033: a refused duplication is explained in the banner', async () => {
+      await open('geometry', annasSetup());
+      (banner()?.querySelector('button') as HTMLButtonElement).click();
+      (await sent(`${URL}/duplicate`)).flush(
+        { status: 409, detail: 'The geometry of this setup is still being processed.' },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await settle();
+      expect(text(banner()?.querySelector('[role="alert"]') ?? null)).toContain(
+        'still being processed',
+      );
+      expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/geometry`);
+    });
+
+    for (const step of ['geometry', 'materials', 'loads', 'interactions', 'mesh']) {
+      it(`REQ-OW-033: no input of the ${step} step can be changed`, async () => {
+        await open(step, annasSetup());
+        if (step === 'materials') {
+          http.match('/api/v1/materials').forEach((request) => request.flush([NBR]));
+          await settle();
+        }
+        expect(usable()).toEqual([]);
+        // Navigation and part selection keep working.
+        const row = el.querySelectorAll<HTMLElement>('[role="option"]')[1];
+        row.click();
+        await settle();
+        expect(row.getAttribute('aria-selected')).toBe('true');
+      });
+    }
+
+    it('REQ-OW-033: the actions that change are hidden, not only disabled', async () => {
+      for (const step of ['geometry', 'materials', 'loads', 'interactions']) {
+        await harness.navigateByUrl(`/setups/${SETUP_ID}/${step}`);
+        if (step === 'geometry') {
+          (await sent(URL)).flush(annasSetup());
+        }
+        await settle();
+        el = harness.routeNativeElement as HTMLElement;
+        const labels = [...el.querySelectorAll('.panel button')].map(
+          (b) => b.getAttribute('aria-label') ?? text(b),
+        );
+        expect(
+          labels.filter((l) => /Choose|Replace|Upload|Dismiss|Remove|Update|Delete|Add/.test(l)),
+        ).toEqual([]);
+      }
+    });
   });
 });

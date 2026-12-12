@@ -159,6 +159,20 @@ class MaterialView(BaseModel):
     version: int = Field(description="Starts at 1 and grows by 1 with every change.")
     created_at: datetime
     updated_at: datetime
+    owner_display_name: str | None = Field(
+        description=(
+            "Display name of the owner; null for predefined materials and for materials from "
+            "before spec 006 that were not transferred. REQ-OW-013."
+        ),
+        examples=["Anna Schmidt"],
+    )
+    may_change: bool = Field(
+        description=(
+            "True exactly when the signed-in account owns the material and may change and "
+            "delete it (REQ-OW-014). Always false for predefined materials and materials "
+            "without an owner."
+        ),
+    )
 
 
 class HardnessInput(BaseModel):

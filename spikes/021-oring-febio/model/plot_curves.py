@@ -2,8 +2,8 @@
 
     python plot_curves.py ../runs/mu0.01/curve_mu0.01.csv ../runs/mu0.05/curve_mu0.05.csv > ../force_displacement.svg
 
-The reference points are Freudenberg's peak values (about 1.9 N at mu 0.01 and 2.6 N at
-mu 0.05, near 2.5 mm travel); the full reference curves are not available as data yet (#17).
+The reference points are the project partner's peak values (about 1.9 N at mu 0.01 and 2.6 N at
+mu 0.05, near 2.5 mm travel); the full reference curves are not available as data yet (#75).
 """
 
 import csv

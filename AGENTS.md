@@ -18,6 +18,12 @@ this file; if the two ever disagree, the constitution wins and this file must be
 6. New frameworks or libraries need an ADR in `docs/adr/` (MADR template, see ADR-001).
 7. Pull requests come from branches in this repository (not forks), need green CI and one
    human approval, and are reviewed by Claude Code Review and Copilot.
+8. The repository is public. Name the industry partner only as "project partner" in code,
+   docs, commits, issues and pull requests. Never commit files the partner provided (CAD
+   models, slides, setup sheets) or detailed geometry taken from them (meshes, profile
+   coordinates); these stay local and git-ignored. Overall sizes, material values and
+   reference results may appear in tests and specs. CI fails if the partner's name appears
+   in a tracked file.
 
 ## Repository layout
 
@@ -87,6 +93,11 @@ specs/                       Specs, plans, tasks
   user-supplied name; use `geometry.store_upload`.
 - Every service function that changes a setup locks the setup row first
   (`SELECT … FOR UPDATE`; spec 003 data-model.md, "Concurrency and consistency").
+- Every service function that changes a setup locks the row and then checks the owner
+  (`lock_*_for_change` / `check_owner`, spec 006); materials do the same (`NotMaterialOwner`).
+  The acting account comes from `identity.current_account` and is passed as `actor=`.
+- A new write operation under `/api/v1/setups` or `/api/v1/materials` needs an entry in
+  `backend/tests/ownership_requests.py` (CI fails otherwise, REQ-OW-061).
 - API paths live under `/api/v1`. After changing the API, regenerate the description:
   `uv run python -m febio_platform.app.export_openapi > openapi.json` (CI checks it).
 - Configuration comes only from environment variables via `core.config.Settings`. Add new
@@ -112,6 +123,9 @@ uv run pytest -m integration                  # needs DATABASE_URL and BROKER_UR
 uv run pytest -m e2e                          # needs `docker compose up`
 docker compose exec api python -m febio_platform.app.accounts create \
   --sign-in-name NAME --display-name NAME     # create an account (prompts for the password)
+docker compose exec api python -m febio_platform.app.ownership transfer --to NAME \
+  (--item ID | --from NAME | --unowned) [--only {materials,setups}]
+                                              # give items another owner (spec 006)
 COMPOSE_FILE=compose.yaml:deploy/compose.ci.yaml docker compose up -d --build --wait
                                               # the staging stack behind Caddy, on localhost:8080
 ```
@@ -160,6 +174,8 @@ rules below and name the violated rule in each finding, e.g. "Principle V: ...".
 
 - Correctness bugs, unhandled errors and missing input validation.
 - Security issues: injection, secrets in code, unsafe handling of uploaded model files.
+- The partner's name, files the project partner provided, or detailed geometry taken from
+  them (Workflow, rule 8).
 - Python: type hints on public functions. TypeScript: no `any` without a reason.
 
 ### How to report

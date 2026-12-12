@@ -10,7 +10,7 @@
 
 ## User Scenarios & Testing *(mandatory)*
 
-The users of this feature are product designers at Freudenberg and the course supervisors, who
+The users of this feature are product designers at the project partner and the course supervisors, who
 use the deployed platform ("user" below), and the team members who deploy and run it
 ("operator" below). The deployment target, one virtual machine running the documented
 container stack behind a reverse proxy, is decided in ADR-012; this spec states what the

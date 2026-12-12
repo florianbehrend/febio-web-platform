@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-04
 
-**Status**: Draft
+**Status**: Approved (spec 2026-12-06, pull request 52; plan 2026-12-08)
 
 **Input**: User description: "Ownership over resources. Now that sign-in exists (spec 004), decide and implement who may see, change and delete user-created materials (issue #27, REQ-SI-036) and setups (issue #41). Both follow the same rule. Everything must remain secure."
 
@@ -26,7 +26,7 @@
 
 ## User Scenarios & Testing *(mandatory)*
 
-The users of this feature are the product designers at Freudenberg ("user" below). They work
+The users of this feature are the product designers at the project partner ("user" below). They work
 as a team and reuse each other's work. The administrator from spec 004 is the team member who
 runs the platform. Clients other than the screens are users too: scripts, and later agents
 that act for a signed-in user.
@@ -399,6 +399,11 @@ contacts, and any input added to setups by later features.
   feature adds REQ-OW-003 and REQ-OW-011 to it: the duplicate belongs to the user who made it,
   and every signed-in user may duplicate any setup.
 - **Projects** (grouping setups) remain a later feature (spec 003).
+- **Delivered in two pull requests** (plan.md): PR 1 covers setups and the shared pieces; PR 2
+  (#27) covers materials. Until PR 2 was merged, `updateMaterial` and `deleteMaterial` were
+  listed as pending in the check of REQ-OW-060 (`backend/tests/ownership_requests.py`,
+  `PENDING_PR_2`), and REQ-OW-001, REQ-OW-005, REQ-OW-020, REQ-OW-030, REQ-OW-031 and REQ-OW-043
+  were not yet in effect. PR 2 removed the pending list; both PRs are now in effect.
 - **Specs 003 and 004 are updated in the same pull request**:
   - spec 003: the assumption "No authentication yet", REQ-SI-002, REQ-SI-036 and the key
     entities Setup and Material;

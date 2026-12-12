@@ -60,6 +60,9 @@ jobs:
               # Releases (spec 007): the changelog format check and the release workflow tests.
               - 'CHANGELOG.md'
               - '.github/workflows/release.yml'
+              # test_workflow_actions.py reads every workflow: a new action in the frontend
+              # workflow must be checked too (review of pull request 68).
+              - '.github/workflows/frontend-ci.yml'
 
   lint:
     name: Lint, types, imports
@@ -145,6 +148,13 @@ jobs:
         run: >-
           docker run --rm -v "$GITHUB_WORKSPACE:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2
           git /repo --config /repo/.gitleaks.toml --redact --no-banner --verbose
+      - name: No partner name in tracked files
+        working-directory: .
+        # The repository is public: the industry partner is named only as "project partner"
+        # (AGENTS.md, Workflow rule 8). The name comes from a secret, so no file contains it.
+        env:
+          PARTNER_NAME: ${{ secrets.PARTNER_NAME }}
+        run: python3 .github/ci/check_partner_name.py
 
   e2e:
     name: End-to-end (Docker Compose)

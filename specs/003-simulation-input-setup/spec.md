@@ -6,11 +6,11 @@
 
 **Status**: Approved (2026-12-03, pull request #11)
 
-**Input**: User description: "Simulation input setup: everything a product designer (not a simulation expert) must provide so that a model is ready for simulation. Builds on the backend foundation (spec 001) and frontend foundation (spec 002). Scope: geometry upload (STEP, IGES, Parasolid provided by Freudenberg) with content validation and a list of the parts found; a material library with predefined materials and user-created materials; assignment of one material to each part; interactions (contact pairs with a coefficient of friction); loads and boundary conditions (fixing parts, prescribing a movement, loads); a maximum mesh size per part; a deterministic readiness check that says whether a setup is ready for simulation and what is missing; all of it available through the documented REST API and through input screens, and persisted. Reference case: the Freudenberg O-ring seal example. Out of scope: generating the mesh, running the simulation, solver input generation and solver integration, result visualisation and reports, authentication, AI assistance, in-app CAD modelling, automatic use of symmetries."
+**Input**: User description: "Simulation input setup: everything a product designer (not a simulation expert) must provide so that a model is ready for simulation. Builds on the backend foundation (spec 001) and frontend foundation (spec 002). Scope: geometry upload (STEP, IGES, Parasolid provided by the project partner) with content validation and a list of the parts found; a material library with predefined materials and user-created materials; assignment of one material to each part; interactions (contact pairs with a coefficient of friction); loads and boundary conditions (fixing parts, prescribing a movement, loads); a maximum mesh size per part; a deterministic readiness check that says whether a setup is ready for simulation and what is missing; all of it available through the documented REST API and through input screens, and persisted. Reference case: the project partner's O-ring seal example. Out of scope: generating the mesh, running the simulation, solver input generation and solver integration, result visualisation and reports, authentication, AI assistance, in-app CAD modelling, automatic use of symmetries."
 
-**Sources**: Freudenberg kickoff slides "Basic Information & Requirements" (2026-11-04),
-Freudenberg slides "Example Model" (2026-11-30), consultation Q&A notes, and the provided CAD
-models (`Models v1`: `3D-Model-circular`; `Models v2`: `CAD_oring_assembly`).
+**Sources**: the project partner's kickoff slides "Basic Information & Requirements" (2026-11-04),
+the project partner's slides "Example Model" (2026-11-30), consultation Q&A notes, and the provided CAD
+models (`Models v1`: `circular_model`; `Models v2`: `oring_assembly`).
 
 ## Clarifications
 
@@ -65,7 +65,7 @@ models (`Models v1`: `3D-Model-circular`; `Models v2`: `CAD_oring_assembly`).
 
 ## User Scenarios & Testing *(mandatory)*
 
-The user of this feature is a product designer at Freudenberg who knows the component and its
+The user of this feature is a product designer at the project partner who knows the component and its
 materials but is not a simulation expert. "Setup" below means one simulation setup: one
 uploaded geometry plus all inputs entered for it.
 
@@ -80,13 +80,13 @@ designer renames the parts to something meaningful, for example "Housing", "Seat
 **Why this priority**: Every other input refers to a part. Without an uploaded geometry and
 identifiable parts, nothing else in this feature can be entered.
 
-**Independent Test**: Upload the provided `CAD_oring_assembly.step`; the setup shows three
+**Independent Test**: Upload the provided `oring_assembly.step`; the setup shows three
 parts, each can be highlighted in the preview and renamed, and the names are still there
 after reloading the page.
 
 **Acceptance Scenarios**:
 
-1. **Given** a new setup, **When** the designer uploads `CAD_oring_assembly.step`, **Then**
+1. **Given** a new setup, **When** the designer uploads `oring_assembly.step`, **Then**
    the upload is confirmed at once, the setup shows that the file is being processed, and
    when processing finishes it lists three parts.
 2. **Given** a processed geometry, **When** the designer selects a part in the list, **Then**
@@ -95,16 +95,16 @@ after reloading the page.
 3. **Given** a processed geometry, **When** the designer renames a part to "O-Ring", **Then**
    the new name is shown everywhere the part appears and is kept after a reload.
 4. **Given** a new setup, **When** the designer uploads the provided 699-byte
-   `CAD_oring_assembly.stp` (which has a STEP file extension but is not STEP content),
+   `oring_assembly.stp` (which has a STEP file extension but is not STEP content),
    **Then** the upload is rejected with a message that the file is not a readable STEP file,
    and the setup keeps its previous state.
 5. **Given** a new setup, **When** the designer uploads a file in a format that is not
    supported, **Then** the upload is rejected with a message naming the supported formats.
 6. **Given** a setup with a processed geometry, **When** the designer uploads the provided
-   `3D-Model-circular.stp` instead, **Then** after confirmation the old geometry and all
+   `circular_model.stp` instead, **Then** after confirmation the old geometry and all
    inputs that referred to its parts are replaced by the parts of the new file.
 7. **Given** a setup with a processed geometry, **When** the designer uploads the provided
-   `3D-Model-circular.igs` and its processing fails, **Then** the setup shows a neutral
+   `circular_model.igs` and its processing fails, **Then** the setup shows a neutral
    note naming the file and the reason and saying that the previous geometry is still in
    use; **When** they dismiss the note, **Then** it is gone, also after a reload, and the
    parts and inputs are unchanged.
@@ -118,8 +118,8 @@ properties, and assigns one to each part. For a rubber compound that is not in t
 they create a new material by choosing a material model and typing in its parameters, and
 then assign it.
 
-**Why this priority**: Material behaviour is one of the three inputs Freudenberg names for
-every simulation, and Freudenberg stated explicitly that users must be able to enter their
+**Why this priority**: Material behaviour is one of the three inputs the project partner names for
+every simulation, and the project partner stated explicitly that users must be able to enter their
 own materials.
 
 **Independent Test**: With a processed geometry, assign the predefined steel to two parts,
@@ -198,7 +198,7 @@ The designer states which parts touch each other during the simulation and how m
 there is between them, by picking two parts and entering a coefficient of friction.
 
 **Why this priority**: Needed for any model with more than one part, such as the reference
-seal, and Freudenberg highlighted friction as an input that changes results. A single-part
+seal, and the project partner highlighted friction as an input that changes results. A single-part
 model can be set up without it.
 
 **Independent Test**: With a processed geometry of three parts, add a contact between two
@@ -263,7 +263,7 @@ The designer may set a maximum mesh size for each part, for example a fine one f
 rubber part. If they do nothing, each part has a default.
 
 **Why this priority**: The values are needed when the mesh is generated in a later feature,
-and Freudenberg's example gives them. Defaults make a setup complete without this step.
+and the project partner's example gives them. Defaults make a setup complete without this step.
 
 **Independent Test**: With a processed geometry, check that every part shows a default
 maximum mesh size, change one part to 0.5 mm, and check that the value is kept after a
@@ -291,7 +291,7 @@ reload.
   do not enclose a volume): processing fails with a message that no solid parts were found
   and, for IGES files, a hint to export the model as STEP.
 - Some surfaces of the file close into parts and others do not (as in the provided
-  `3D-Model-circular.igs`): processing fails for the whole file, so that the designer never
+  `circular_model.igs`): processing fails for the whole file, so that the designer never
   works on a model with a part silently missing.
 - The file name contains path separators, very long names or unusual characters: the upload
   works and the original name is shown as text only; it never decides where the file is
@@ -342,7 +342,8 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-001**: When a user creates a setup with a name, the system shall store the setup
   and show it in the list of setups.
 - **REQ-SI-002**: The system shall let the user list, open, rename and delete setups. Renaming
-  and deleting are limited to setups the user owns (spec 006, REQ-OW-021).
+  and deleting are limited to setups the user owns, and each setup shows its owner (spec 006,
+  REQ-OW-013, REQ-OW-021).
 - **REQ-SI-003**: If a user creates or renames a setup with an empty name or a name longer
   than 100 characters, then the system shall refuse it and state the reason.
 - **REQ-SI-004**: When a user confirms the deletion of a setup, the system shall remove the
@@ -598,6 +599,26 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   the other, so that every rule of this specification holds for what is stored, and shall
   refuse the later one with the reason if it would break a rule.
 
+**Moving through a setup** (issue #54)
+
+- **REQ-SI-097**: While a setup is open, the input screens shall show, at the end of the
+  current step, a control that opens the previous step and a control that opens the next
+  step, each named after the step it opens. The first step has no control for a previous
+  step and the last step none for a next step.
+- **REQ-SI-098**: While the user scrolls within a step, the controls of REQ-SI-097 shall
+  stay visible.
+- **REQ-SI-099**: While a setup's geometry is not "ready", the input screens shall show the
+  control for the next step as not available and say that a geometry is needed first.
+- **REQ-SI-100**: While a setup is open, the input screens shall show, beside the setup's
+  name, a link that opens the list of setups.
+- **REQ-SI-101**: While the readiness step shows a setup that is ready, the input screens
+  shall offer one main action that opens the list of setups.
+- **REQ-SI-102**: While the readiness step shows a setup that is not ready, the input
+  screens shall offer one main action that opens the place where the first blocking finding
+  can be fixed.
+- **REQ-SI-103**: When a user opens a step with a control of REQ-SI-097, the input screens
+  shall move the keyboard focus to the heading of that step.
+
 ### Key Entities
 
 - **Setup**: One simulation the designer is preparing. Has a name, an owner (spec 006), at
@@ -629,12 +650,12 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 
 ### Reference Case
 
-The Freudenberg O-ring seal example (slides of 2026-11-30) is the reference case for this
+The project partner's O-ring seal example (slides of 2026-11-30) is the reference case for this
 feature's acceptance tests (Principle II). It is entered as follows:
 
 | Input | Value |
 |-------|-------|
-| Geometry | `CAD_oring_assembly.step`, three parts, renamed to Housing, Seating, O-Ring |
+| Geometry | `oring_assembly.step`, three parts, renamed to Housing, Seating, O-Ring |
 | Material of Housing and Seating | Predefined steel: linear elastic, E = 210000 MPa, density 7850 kg/m³ |
 | Material of O-Ring | Predefined rubber 50 Shore A: hyperelastic, density 1400 kg/m³ |
 | Boundary condition | Seating fixed in x, y and z (held stiff) |
@@ -645,7 +666,7 @@ feature's acceptance tests (Principle II). It is entered as follows:
 Expected outcome for this feature: every value can be entered and is stored exactly as
 entered, and the setup is reported as "ready" with no blocking finding, for both friction
 values. Comparing simulation results (mounting force curve, contact pressure) with
-Freudenberg's reference results belongs to the simulation and results features.
+the project partner's reference results belongs to the simulation and results features.
 
 ## Success Criteria *(mandatory)*
 
@@ -654,9 +675,9 @@ Freudenberg's reference results belongs to the simulation and results features.
 - **SC-001**: A designer who has never used the platform enters the complete O-ring
   reference case, from creating the setup to seeing "ready for simulation", in under
   10 minutes without help.
-- **SC-002**: The two provided STEP models (`CAD_oring_assembly.step`,
-  `3D-Model-circular.stp`) and the provided IGES model `CAD_oring_assembly.iges` are
-  accepted and each shows three parts; the provided `3D-Model-circular.igs` fails with the
+- **SC-002**: The two provided STEP models (`oring_assembly.step`,
+  `circular_model.stp`) and the provided IGES model `oring_assembly.iges` are
+  accepted and each shows three parts; the provided `circular_model.igs` fails with the
   message that some surfaces do not form a closed part (REQ-SI-028); the two invalid
   provided files (the 699-byte `.stp` and the near-empty Parasolid file) are
   rejected with a readable message. 100% of these six cases behave as stated.
@@ -679,22 +700,22 @@ Freudenberg's reference results belongs to the simulation and results features.
 
 ## Assumptions
 
-- **Parasolid is not supported in this feature.** Freudenberg also provided Parasolid
+- **Parasolid is not supported in this feature.** The project partner also provided Parasolid
   (`.x_t`) files, but the same models are provided as STEP and IGES, and the planning phase
   must first check whether a reader exists whose licence allows commercial use. Until then,
   Parasolid files are rejected like any other unsupported format (REQ-SI-011).
 - **STEP is the main format.** The provided STEP files each contain three solid bodies.
   The provided IGES files contain only surfaces, not solid bodies, and
-  `3D-Model-circular.igs` contains fewer surfaces than its STEP counterpart, so an IGES
+  `circular_model.igs` contains fewer surfaces than its STEP counterpart, so an IGES
   upload yields parts only where its surfaces enclose a volume. Checked in the planning
-  phase (research R2): the surfaces of `CAD_oring_assembly.iges` close into three parts;
-  in `3D-Model-circular.igs` the surfaces of one part do not close, so that file is
+  phase (research R2): the surfaces of `oring_assembly.iges` close into three parts;
+  in `circular_model.igs` the surfaces of one part do not close, so that file is
   rejected as a whole rather than shown with a part missing.
-- **Parameters of the predefined rubber are provisional.** Freudenberg's slides give only
+- **Parameters of the predefined rubber are provisional.** The project partner's slides give only
   "50 Shore A, hyperelastic, 1400 kg/m³"; they announced a material property list but have
   not delivered it. Until it arrives, the predefined rubber uses a Neo-Hooke model with
   coefficients from the same hardness estimate as REQ-SI-041 at 50 Shore A, and carries the
-  label "estimated from hardness". It is replaced when Freudenberg's list is available.
+  label "estimated from hardness". It is replaced when the project partner's list is available.
 - **The hardness estimate is a published rule of thumb**, not a measurement. The formula
   and its valid range (assumed 30 to 90 Shore A) are fixed in the planning phase with a
   cited source, and rubber is treated as nearly incompressible. It is a fixed calculation,
@@ -702,7 +723,7 @@ Freudenberg's reference results belongs to the simulation and results features.
 - **Poisson's ratio of the predefined steel is 0.3**, the usual value for steel; the slides
   give only Young's modulus and density.
 - **Units are fixed**: lengths in mm, forces in N, stiffness and pressure in MPa, density in
-  kg/m³, as used in Freudenberg's slides. Geometry files are read in the unit they declare
+  kg/m³, as used in the project partner's slides. Geometry files are read in the unit they declare
   and shown in mm. A unit switch is out of scope.
 - **Ownership** (replaced by spec 006): every signed-in user sees all setups and all
   materials, but only the owner may change or delete a setup or a user-created material.

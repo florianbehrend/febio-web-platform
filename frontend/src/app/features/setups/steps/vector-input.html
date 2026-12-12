@@ -1,4 +1,4 @@
-<fieldset (focusout)="focusLeft($event)">
+<fieldset [disabled]="readOnly()" (focusout)="focusLeft($event)">
   <legend>
     {{ label() }}
     @if (context()) {
@@ -10,6 +10,7 @@
     hideSingleSelectionIndicator
     [attr.aria-label]="label() + ' entered as'"
     [value]="fields().mode"
+    [disabled]="readOnly()"
     (change)="setMode($event.value)"
   >
     <mat-button-toggle value="axis">Axis + {{ amountLabel().toLowerCase() }}</mat-button-toggle>
@@ -20,18 +21,18 @@
     @if (fields().mode === 'axis') {
       <mat-form-field appearance="outline" subscriptSizing="dynamic" class="axis">
         <mat-label>Axis</mat-label>
-        <select
-          matNativeControl
+        <mat-select
+          appCommitTypeahead
           name="axis"
           [aria-describedby]="errorId"
-          (change)="set('axis', $event)"
+          [value]="fields().axis"
+          [disabled]="readOnly()"
+          (selectionChange)="setValue('axis', $event.value)"
         >
           @for (axis of axes; track axis.value) {
-            <option [value]="axis.value" [selected]="axis.value === fields().axis">
-              {{ axis.label }}
-            </option>
+            <mat-option [value]="axis.value">{{ axis.label }}</mat-option>
           }
-        </select>
+        </mat-select>
       </mat-form-field>
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ amountLabel() }}</mat-label>
@@ -42,6 +43,7 @@
           [aria-describedby]="errorId"
           autocomplete="off"
           [value]="fields().amount"
+          [disabled]="readOnly()"
           [attr.aria-invalid]="localError() || error() ? 'true' : null"
           (input)="set('amount', $event)"
         />
@@ -58,6 +60,7 @@
             [aria-describedby]="errorId"
             autocomplete="off"
             [value]="fields()[component]"
+            [disabled]="readOnly()"
             [attr.aria-invalid]="localError() || error() ? 'true' : null"
             (input)="set(component, $event)"
           />
@@ -69,7 +72,7 @@
 
   <p class="stored">
     <span>{{ summary() }}</span>
-    @if (stored()) {
+    @if (stored() && !readOnly()) {
       <button mat-button type="button" [disabled]="busy()" (click)="remove.emit()">
         Remove {{ label().toLowerCase() }}
       </button>

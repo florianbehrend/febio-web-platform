@@ -1,7 +1,8 @@
 """Account creation and administration (contracts/identity-module.md, REQ-AU-004, REQ-AU-051)."""
 
 import unicodedata
-from collections.abc import Iterator
+import uuid
+from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 
 import structlog
@@ -33,7 +34,7 @@ from febio_platform.identity.internal.rate_limit import (
     record_failure,
 )
 from febio_platform.identity.internal.sessions import end_all_sessions, utc_now
-from febio_platform.identity.schemas import AccountRecord, CurrentAccount
+from febio_platform.identity.schemas import AccountRecord, AccountRef, CurrentAccount
 
 log = structlog.get_logger(__name__)
 
@@ -166,6 +167,47 @@ def reactivate_account(sign_in_name: str) -> None:
         account = _account_by_name(db, sign_in_name, fields)
         account.is_active = True
         account.updated_at = utc_now()
+
+
+def display_names(account_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """Display names of the given accounts, active or not; unknown IDs are absent.
+
+    One query, so a list of items can show every owner (spec 006, REQ-OW-013).
+    """
+    ids = set(account_ids)
+    if not ids:
+        return {}
+    with session_scope() as db:
+        rows = db.execute(select(Account.id, Account.display_name).where(Account.id.in_(ids)))
+        return {account_id: name for account_id, name in rows}
+
+
+def find_account(sign_in_name: str) -> AccountRef:
+    """The account with this sign-in name, normalised as for sign-in (REQ-OW-042).
+
+    Raises ``AccountNotFound``.
+    """
+    name = normalise_sign_in_name(sign_in_name)
+    with session_scope() as db:
+        row = db.execute(
+            select(Account.id, Account.is_active).where(Account.sign_in_name == name)
+        ).first()
+    if row is None:
+        raise AccountNotFound(name)
+    return AccountRef(account_id=row.id, is_active=row.is_active)
+
+
+def account_is_active(*, session: Session, account_id: uuid.UUID) -> bool:
+    """Whether the account exists and is active, read with a shared row lock (REQ-OW-042).
+
+    For the ownership transfer: called in the transfer's transaction, so the account cannot
+    be deactivated until the transfer has committed; a deactivation waits, or wins and the
+    transfer sees it.
+    """
+    active = session.execute(
+        select(Account.is_active).where(Account.id == account_id).with_for_update(read=True)
+    ).scalar_one_or_none()
+    return bool(active)
 
 
 def list_accounts() -> list[AccountRecord]:

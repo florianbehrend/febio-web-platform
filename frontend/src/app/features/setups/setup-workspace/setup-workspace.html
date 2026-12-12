@@ -15,10 +15,16 @@
     @if (store.setup(); as setup) {
       <header class="head">
         <div class="title">
+          <nav aria-label="Breadcrumb" class="crumb">
+            <a routerLink="/setups">Setups</a>
+            <mat-icon aria-hidden="true">chevron_right</mat-icon>
+          </nav>
           <h1>{{ setup.name }}</h1>
-          <button mat-icon-button type="button" aria-label="Rename setup" (click)="rename()">
-            <mat-icon aria-hidden="true">edit</mat-icon>
-          </button>
+          @if (!store.readOnly()) {
+            <button mat-icon-button type="button" aria-label="Rename setup" (click)="rename()">
+              <mat-icon aria-hidden="true">edit</mat-icon>
+            </button>
+          }
         </div>
         @if (store.partsEnabled()) {
           <a
@@ -34,7 +40,7 @@
         }
       </header>
 
-      <nav aria-label="Steps">
+      <nav aria-label="Steps" class="step-nav">
         <ol class="steps">
           @for (item of steps; track item.id) {
             <li>
@@ -46,15 +52,32 @@
                   >{{ item.label }}</a
                 >
               } @else {
-                <span aria-disabled="true">{{ item.label }}</span>
+                <span role="link" aria-disabled="true">{{ item.label }}</span>
               }
             </li>
           }
         </ol>
       </nav>
 
+      @if (store.readOnly()) {
+        <section class="read-only" data-read-only aria-label="Read-only setup">
+          <mat-icon aria-hidden="true">lock</mat-icon>
+          <!-- A status, so it is announced when a refused change turns the setup read-only. -->
+          <p role="status">
+            @if (setup.owner_display_name; as owner) {
+              This setup belongs to {{ owner }}.
+            } @else {
+              This setup has no owner.
+            }
+            You can look at everything. To change it, duplicate it.
+          </p>
+          <button mat-flat-button type="button" (click)="duplicate()">Duplicate</button>
+          <p class="error" role="alert">{{ duplicateError() }}</p>
+        </section>
+      }
+
       <div class="columns">
-        <div class="panel">
+        <div class="panel" #panel>
           @if (step() === 'geometry') {
             <app-geometry-step />
           } @else if (step() === 'materials') {
@@ -105,6 +128,42 @@
               </p>
             }
           </section>
+
+          <nav aria-label="Previous and next step" class="step-footer">
+            @if (previous(); as previous) {
+              <a
+                mat-stroked-button
+                [routerLink]="['/setups', setup.setup_id, previous.id]"
+                [state]="focusHeadingState"
+              >
+                <mat-icon aria-hidden="true">arrow_back</mat-icon>
+                Back: {{ previous.label }}
+              </a>
+            }
+            <span class="spacer"></span>
+            @if (next(); as next) {
+              @if (store.partsEnabled()) {
+                <a
+                  mat-flat-button
+                  [routerLink]="['/setups', setup.setup_id, next.id]"
+                  [state]="focusHeadingState"
+                >
+                  Next: {{ next.label }}
+                  <mat-icon iconPositionEnd aria-hidden="true">arrow_forward</mat-icon>
+                </a>
+              } @else {
+                <span id="next-step-reason" class="hint">Upload a geometry first.</span>
+                <span
+                  class="unavailable"
+                  role="link"
+                  aria-disabled="true"
+                  aria-describedby="next-step-reason"
+                >
+                  Next: {{ next.label }}
+                </span>
+              }
+            }
+          </nav>
         </div>
 
         <app-model-viewer

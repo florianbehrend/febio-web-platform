@@ -6,7 +6,12 @@ body {
 
 body {
   margin: 0;
-  background-color: var(--mat-sys-surface);
+
+  // The isometric grid over the page colour (REQ-DL-003). Text never sits on it
+  // directly: every screen puts its content on cards (REQ-DL-004).
+  background:
+    var(--app-page-grid) fixed,
+    var(--app-page);
   color: var(--mat-sys-on-surface);
   font: var(--mat-sys-body-medium);
 }

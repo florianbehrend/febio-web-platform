@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { Page, expect, test } from '@playwright/test';
-import { presetPreference, stubSignedIn } from './helpers';
+import { chooseOption, presetPreference, stubSignedIn, wcagViolations } from './helpers';
 import { SETUP_ID, stubSetupApi } from './setup-api-stub';
 
 const WITH_GEOMETRY = { exists: true, name: 'O-ring seal', hasGeometry: true, filename: 'a.step' };
@@ -13,23 +12,12 @@ function partCard(page: Page, index: number) {
   return page.locator('app-materials-step [data-part]').nth(index);
 }
 
-/** WCAG 2.1 A and AA violations of the page, as in the scans of the other screens. */
-async function violations(page: Page) {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  return results.violations.map((v) => ({
-    rule: v.id,
-    nodes: v.nodes.map((n) => n.target.join(' ')),
-  }));
-}
-
 /** Quickstart Scenario 5, step 2: a Neo-Hooke material from a hardness of 70 Shore A. */
 async function createNbr(page: Page) {
   await page.getByRole('button', { name: 'New material' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill('NBR 70');
-  await dialog.getByLabel('Model').selectOption('neo_hooke');
+  await chooseOption(dialog.getByLabel('Model'), 'Neo-Hooke');
   await dialog.getByLabel('Density').fill('1250');
   await dialog.getByLabel('From Shore A hardness').check();
   await dialog.getByLabel('Hardness', { exact: true }).fill('70');
@@ -64,7 +52,7 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
     await expect(row(page, 'Rubber 50 Shore A')).toContainText(
       'estimated from hardness (50 Shore A)',
     );
-    await expect(page.getByText('No materials of your own yet')).toBeVisible();
+    await expect(page.getByText('You have no materials of your own yet')).toBeVisible();
 
     // REQ-SI-036: a copy is the way to change a predefined material.
     await steel.getByRole('button', { name: 'Copy Steel' }).click();
@@ -78,7 +66,7 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
     await page.goto('/materials');
     await page.getByRole('button', { name: 'New material' }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Model').selectOption('neo_hooke');
+    await chooseOption(dialog.getByLabel('Model'), 'Neo-Hooke');
     await dialog.getByLabel('From Shore A hardness').check();
 
     // REQ-SI-042: outside 30 to 90 nothing is estimated and the range is stated.
@@ -122,10 +110,8 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
     // Assign it to the third part; the first gets steel, the second stays without.
     await page.goto(`/setups/${SETUP_ID}/materials`);
     await expect(partCard(page, 0)).toContainText('No material assigned'); // REQ-SI-047
-    await page.getByLabel('Material for Assembly.3').selectOption({ label: 'NBR 70' });
-    await page
-      .getByLabel('Material for Assembly', { exact: true })
-      .selectOption({ label: 'Steel' });
+    await chooseOption(page.getByLabel('Material for Assembly.3'), 'NBR 70');
+    await chooseOption(page.getByLabel('Material for Assembly', { exact: true }), 'Steel');
     const seal = partCard(page, 2);
     await expect(seal).toContainText('NBR 70');
     await expect(seal).toContainText('C10 0.92 MPa');
@@ -163,7 +149,7 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
     await page.goto('/materials');
     await createNbr(page);
     await page.goto(`/setups/${SETUP_ID}/materials`);
-    await page.getByLabel('Material for Assembly.2').selectOption({ label: 'NBR 70' });
+    await chooseOption(page.getByLabel('Material for Assembly.2'), 'NBR 70');
     await expect(partCard(page, 1)).toContainText('NBR 70');
 
     await page.goto('/materials');
@@ -177,26 +163,28 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
   });
 
   for (const theme of ['light', 'dark'] as const) {
-    test(`REQ-SI-095: no accessibility violations on the material screens (${theme})`, async ({
-      page,
-    }) => {
-      await presetPreference(page, theme);
-      await stubSetupApi(page, WITH_GEOMETRY);
-      await page.goto('/materials');
-      await createNbr(page);
-      expect(await violations(page)).toEqual([]);
+    test(
+      `REQ-SI-095: no accessibility violations on the material screens (${theme})`,
+      { tag: '@cross-browser' },
+      async ({ page }) => {
+        await presetPreference(page, theme);
+        await stubSetupApi(page, WITH_GEOMETRY);
+        await page.goto('/materials');
+        await createNbr(page);
+        expect(await wcagViolations(page)).toEqual([]);
 
-      await page.getByRole('button', { name: 'Edit NBR 70' }).click();
-      await expect(page.getByRole('dialog')).toBeVisible();
-      // The dialog fades in; half-transparent text would be measured as low contrast.
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
-      expect(await violations(page)).toEqual([]);
-      await page.getByRole('button', { name: 'Cancel' }).click();
+        await page.getByRole('button', { name: 'Edit NBR 70' }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        // The dialog fades in; half-transparent text would be measured as low contrast.
+        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+        expect(await wcagViolations(page)).toEqual([]);
+        await page.getByRole('button', { name: 'Cancel' }).click();
 
-      await page.goto(`/setups/${SETUP_ID}/materials`);
-      await page.getByLabel('Material for Assembly.3').selectOption({ label: 'NBR 70' });
-      await expect(partCard(page, 2)).toContainText('NBR 70');
-      expect(await violations(page)).toEqual([]);
-    });
+        await page.goto(`/setups/${SETUP_ID}/materials`);
+        await chooseOption(page.getByLabel('Material for Assembly.3'), 'NBR 70');
+        await expect(partCard(page, 2)).toContainText('NBR 70');
+        expect(await wcagViolations(page)).toEqual([]);
+      },
+    );
   }
 });

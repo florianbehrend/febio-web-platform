@@ -948,12 +948,32 @@
             "title": "Material Id",
             "type": "string"
           },
+          "may_change": {
+            "description": "True exactly when the signed-in account owns the material and may change and delete it (REQ-OW-014). Always false for predefined materials and materials without an owner.",
+            "title": "May Change",
+            "type": "boolean"
+          },
           "model": {
             "$ref": "#/components/schemas/MaterialModel"
           },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "owner_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Display name of the owner; null for predefined materials and for materials from before spec 006 that were not transferred. REQ-OW-013.",
+            "examples": [
+              "Anna Schmidt"
+            ],
+            "title": "Owner Display Name"
           },
           "parameters": {
             "anyOf": [
@@ -994,7 +1014,9 @@
           "predefined",
           "version",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "owner_display_name",
+          "may_change"
         ],
         "title": "MaterialView",
         "type": "object"
@@ -1359,9 +1381,29 @@
             ],
             "description": "The latest upload that has not been taken over (processing or failed); null otherwise. Inputs that refer to parts are offered only while `geometry` is not null (REQ-SI-027)."
           },
+          "may_change": {
+            "description": "True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.",
+            "title": "May Change",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "owner_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Display name of the owner; null when the setup has no owner (setups from before spec 006 that were not transferred). REQ-OW-013.",
+            "examples": [
+              "Anna Schmidt"
+            ],
+            "title": "Owner Display Name"
           },
           "parts": {
             "items": {
@@ -1392,7 +1434,9 @@
           "parts",
           "readiness",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "owner_display_name",
+          "may_change"
         ],
         "title": "SetupDetail",
         "type": "object"
@@ -1456,9 +1500,29 @@
             ],
             "title": "Geometry Filename"
           },
+          "may_change": {
+            "description": "True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.",
+            "title": "May Change",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "owner_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Display name of the owner; null when the setup has no owner (setups from before spec 006 that were not transferred). REQ-OW-013.",
+            "examples": [
+              "Anna Schmidt"
+            ],
+            "title": "Owner Display Name"
           },
           "part_count": {
             "title": "Part Count",
@@ -1485,7 +1549,9 @@
           "ready",
           "part_count",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "owner_display_name",
+          "may_change"
         ],
         "title": "SetupSummary",
         "type": "object"
@@ -2361,6 +2427,7 @@
     },
     "/api/v1/materials/{material_id}": {
       "delete": {
+        "description": "Only the owner may delete a material (REQ-OW-020); predefined materials and materials without an owner answer 403 for everyone (REQ-OW-005, REQ-OW-022).",
         "operationId": "deleteMaterial",
         "parameters": [
           {
@@ -2531,6 +2598,7 @@
         ]
       },
       "put": {
+        "description": "Only the owner may replace a material (REQ-OW-020); predefined materials and materials without an owner answer 403 for everyone (REQ-OW-005, REQ-OW-022).",
         "operationId": "updateMaterial",
         "parameters": [
           {
@@ -2744,7 +2812,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Create an editable copy of any material (REQ-SI-036)",
+        "summary": "Create an editable copy of any material that belongs to the caller (REQ-OW-003)",
         "tags": [
           "materials"
         ]
@@ -2892,6 +2960,21 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -3066,6 +3149,21 @@
             },
             "description": "Unauthorized"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -3102,7 +3200,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Rename a setup (REQ-SI-002, REQ-SI-003)",
+        "summary": "Rename a setup (REQ-SI-002, REQ-SI-003, REQ-OW-021)",
         "tags": [
           "setups"
         ]
@@ -3159,6 +3257,21 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -3261,6 +3374,21 @@
             },
             "description": "Unauthorized"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -3361,6 +3489,21 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -3582,6 +3725,21 @@
             },
             "description": "Unauthorized"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -3726,6 +3884,21 @@
             },
             "description": "Unauthorized"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -3844,6 +4017,21 @@
             },
             "description": "Unauthorized"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -3936,6 +4124,21 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -4038,6 +4241,21 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -4147,6 +4365,21 @@
             },
             "description": "Unauthorized"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -4249,6 +4482,21 @@
             },
             "description": "Unauthorized"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -4341,6 +4589,21 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -4444,6 +4707,21 @@
             },
             "description": "Unauthorized"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -4536,6 +4814,21 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -4638,6 +4931,21 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
             "content": {

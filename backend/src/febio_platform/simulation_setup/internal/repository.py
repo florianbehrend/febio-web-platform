@@ -2,10 +2,14 @@
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any, cast
 
-from sqlalchemy import delete, func, select
+import structlog
+from sqlalchemy import CursorResult, delete, func, select, update
 from sqlalchemy.orm import Session
 
+from febio_platform.core.ownership import FromAccount, OwnerSource, SingleItem, Unowned
+from febio_platform.simulation_setup.internal.errors import NotSetupOwner, SetupNotFound
 from febio_platform.simulation_setup.internal.models import (
     Contact,
     Fixation,
@@ -14,6 +18,8 @@ from febio_platform.simulation_setup.internal.models import (
     Setup,
     SetupPart,
 )
+
+log = structlog.get_logger(__name__)
 
 
 def lock_setup(session: Session, setup_id: uuid.UUID) -> Setup | None:
@@ -30,6 +36,34 @@ def lock_setup(session: Session, setup_id: uuid.UUID) -> Setup | None:
     ).first()
 
 
+def check_owner(setup: Setup, actor: uuid.UUID) -> None:
+    """Refuse a change unless ``actor`` owns the setup (REQ-OW-021, REQ-OW-022, REQ-OW-024).
+
+    Call it after :func:`lock_setup`, so the owner is the one at the moment of the change,
+    and before anything is written. A setup without an owner refuses everyone. Logs one
+    ``ownership_refused`` event without names or request content (REQ-OW-051).
+    """
+    if setup.owner_id is None or setup.owner_id != actor:
+        log.warning(
+            "ownership_refused", account_id=str(actor), item_kind="setup", item_id=str(setup.id)
+        )
+        raise NotSetupOwner(str(setup.id))
+
+
+def lock_setup_for_change(session: Session, setup_id: uuid.UUID, actor: uuid.UUID) -> Setup:
+    """Lock the setup row, then check the owner (REQ-SI-096, REQ-OW-024).
+
+    Raises ``SetupNotFound``, then ``NotSetupOwner``. Changes that name a part or contact
+    use :func:`lock_setup`, look it up, then call :func:`check_owner`, so that "not found"
+    comes first (REQ-OW-023).
+    """
+    setup = lock_setup(session, setup_id)
+    if setup is None:
+        raise SetupNotFound(str(setup_id))
+    check_owner(setup, actor)
+    return setup
+
+
 def get_setup(session: Session, setup_id: uuid.UUID) -> Setup | None:
     return session.get(Setup, setup_id, populate_existing=True)
 
@@ -43,12 +77,35 @@ def setup_names(session: Session) -> set[str]:
     return set(session.scalars(select(Setup.name)))
 
 
-def create_setup(session: Session, name: str) -> Setup:
-    setup = Setup(id=uuid.uuid4(), name=name)
+def create_setup(session: Session, name: str, owner_id: uuid.UUID) -> Setup:
+    """A new setup that belongs to ``owner_id`` (REQ-OW-002, REQ-OW-003)."""
+    setup = Setup(id=uuid.uuid4(), name=name, owner_id=owner_id)
     session.add(setup)
     session.flush()
     session.refresh(setup)
     return setup
+
+
+def transfer_setups(session: Session, to: uuid.UUID, source: OwnerSource) -> int:
+    """Give the setups that ``source`` selects to ``to``; return how many (REQ-OW-040).
+
+    One ``UPDATE``, which locks each row it changes, so a change waiting on a setup's lock
+    sees the new owner afterwards (REQ-OW-024). Setups that already belong to ``to`` count
+    too. Leaves ``updated_at`` alone: the inputs did not change.
+    """
+    statement = update(Setup).values(owner_id=to)
+    match source:
+        case FromAccount(account_id=account_id):
+            statement = statement.where(Setup.owner_id == account_id)
+        case Unowned():
+            statement = statement.where(Setup.owner_id.is_(None))
+        case SingleItem(item_id=item_id):
+            statement = statement.where(Setup.id == item_id)
+    result = cast(
+        CursorResult[Any],
+        session.execute(statement.execution_options(synchronize_session=False)),
+    )
+    return result.rowcount
 
 
 def touch(setup: Setup) -> None:

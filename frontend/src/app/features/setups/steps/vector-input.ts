@@ -13,6 +13,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { CommitTypeahead } from '../../../core/forms/commit-typeahead';
 
 export interface Vector {
   x: number;
@@ -100,7 +102,14 @@ function fieldsFor(stored: Vector | null, previousMode: Mode | undefined): Field
  */
 @Component({
   selector: 'app-vector-input',
-  imports: [MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatInputModule],
+  imports: [
+    MatButtonModule,
+    MatButtonToggleModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    CommitTypeahead,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(keydown.enter)': 'enter($event)' },
   templateUrl: './vector-input.html',
@@ -119,6 +128,8 @@ export class VectorInput {
   readonly error = input('');
   /** True while a change of the setup is being saved; an entry made then is saved after it. */
   readonly busy = input(false);
+  /** The setup may not be changed (REQ-OW-033): the fields only show the stored value. */
+  readonly readOnly = input(false);
 
   readonly save = output<Vector>();
   readonly remove = output<void>();
@@ -150,8 +161,11 @@ export class VectorInput {
     });
   }
 
-  protected set(field: 'axis' | 'amount' | Component3, event: Event): void {
-    const value = (event.target as HTMLInputElement | HTMLSelectElement).value;
+  protected set(field: 'amount' | Component3, event: Event): void {
+    this.setValue(field, (event.target as HTMLInputElement).value);
+  }
+
+  protected setValue(field: 'axis' | 'amount' | Component3, value: string): void {
     this.fields.update((fields) => ({ ...fields, [field]: value }));
   }
 
@@ -177,14 +191,20 @@ export class VectorInput {
     }
   }
 
-  /** Enter in a field saves the group; on a button it does what the button does. */
+  /**
+   * Enter in a field saves the group; on a button it does what the button does, and on the
+   * axis select it opens or picks from the list.
+   */
   protected enter(event: Event): void {
-    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
+    if (event.target instanceof HTMLInputElement) {
       this.commit();
     }
   }
 
   protected commit(): void {
+    if (this.readOnly()) {
+      return;
+    }
     if (this.busy()) {
       // Not dropped: checked and saved as soon as the running save has ended (REQ-SI-094).
       this.waiting = true;

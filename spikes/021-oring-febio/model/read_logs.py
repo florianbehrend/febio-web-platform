@@ -1,6 +1,8 @@
 """Write the mounting-force curve of one run as CSV (forces scaled from the wedge to 360 deg).
 
-    python read_logs.py <run dir> [wedge_deg=3] [k_total=0.003] [ground_travel=0.35] > curve.csv
+    python read_logs.py <run dir> [wedge_deg=3] [k_total=0.003] [ground_travel] > curve.csv
+
+ground_travel defaults to SPRING_GROUND_TRAVEL from geometry.py.
 
 Columns: time, housing travel [mm], mounting force [N] (positive = resists mounting),
 stabilising spring force [N] (positive = pulls the ring down), y of the O-ring's innermost
@@ -10,8 +12,8 @@ and r of its outermost probe point.
 import sys
 from pathlib import Path
 
-ORING_YC = -116.778
-HOUSING_Y0 = -113.0
+from geometry import HOUSING_COM_Y as HOUSING_Y0
+from geometry import ORING_YC, SPRING_GROUND_TRAVEL
 
 
 def blocks(fn: Path) -> list[tuple[float, list[list[float]]]]:
@@ -35,7 +37,7 @@ def main() -> None:
     d = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".")
     wedge = float(sys.argv[2]) if len(sys.argv) > 2 else 3.0
     k_total = float(sys.argv[3]) if len(sys.argv) > 3 else 0.003
-    ground = float(sys.argv[4]) if len(sys.argv) > 4 else 0.35
+    ground = float(sys.argv[4]) if len(sys.argv) > 4 else SPRING_GROUND_TRAVEL
     scale = 360.0 / wedge
     h = blocks(d / "housing_fy.txt")
     p = blocks(d / "probe.txt")

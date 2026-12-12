@@ -3,6 +3,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { CommitTypeahead } from '../../../core/forms/commit-typeahead';
 import { FormErrors } from '../../../core/api/problem';
 import { Contact, Part, SetupStore } from '../setup.store';
 import { parseNumber } from './vector-input';
@@ -26,7 +28,14 @@ interface Row {
  */
 @Component({
   selector: 'app-interactions-step',
-  imports: [MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule],
+  imports: [
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatSelectModule,
+    CommitTypeahead,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './interactions-step.html',
   styleUrl: './interactions-step.scss',
@@ -39,6 +48,11 @@ export class InteractionsStep {
   protected readonly partB = signal('');
   protected readonly friction = signal('');
   protected readonly formErrors = signal<Record<string, string>>({});
+  /**
+   * Why a new contact was refused because the setup changed owner. Shown outside the form,
+   * which disappears once the setup is read-only (REQ-OW-034).
+   */
+  protected readonly refusal = signal('');
   /** Why the last change of a contact was refused, by contact ID. */
   protected readonly rowErrors = signal<Record<string, string>>({});
   protected readonly highNote = HIGH_FRICTION_NOTE;
@@ -80,6 +94,7 @@ export class InteractionsStep {
     this.partB.set('');
     this.friction.set('');
     this.formErrors.set({});
+    this.refusal.set('');
     this.adding.set(true);
   }
 
@@ -87,8 +102,8 @@ export class InteractionsStep {
     this.adding.set(false);
   }
 
-  protected chooseA(event: Event): void {
-    this.partA.set((event.target as HTMLSelectElement).value);
+  protected chooseA(partId: string): void {
+    this.partA.set(partId);
     if (!this.secondOptions().some((p) => p.part_id === this.partB())) {
       this.partB.set('');
     }
@@ -97,8 +112,8 @@ export class InteractionsStep {
     }
   }
 
-  protected chooseB(event: Event): void {
-    this.partB.set((event.target as HTMLSelectElement).value);
+  protected chooseB(partId: string): void {
+    this.partB.set(partId);
   }
 
   protected typeFriction(event: Event): void {
@@ -124,7 +139,11 @@ export class InteractionsStep {
       part_b_id: this.partB(),
       friction_coefficient: value,
     });
-    if (refused) {
+    if (refused?.forbidden) {
+      this.adding.set(false);
+      this.formErrors.set({});
+      this.refusal.set(refused.formError ?? '');
+    } else if (refused) {
       const { friction_coefficient: friction, ...others } = refused.fieldErrors;
       const form = [refused.formError, ...Object.values(others)].filter(Boolean).join(' ');
       this.formErrors.set({

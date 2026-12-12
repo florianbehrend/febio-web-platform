@@ -6,7 +6,15 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { ApiSchemas } from '../../core/api/api-client';
 import { MaterialLibrary } from './material-library';
-import { EPDM, NBR, RUBBER, STEEL } from './testing/material-fixtures';
+import {
+  ANNAS,
+  EPDM,
+  NBR,
+  NOT_OWNER_PROBLEM,
+  OLD,
+  RUBBER,
+  STEEL,
+} from './testing/material-fixtures';
 
 const URL = '/api/v1/materials';
 
@@ -107,7 +115,7 @@ describe('MaterialLibrary page', () => {
       'predefined',
       'estimated from hardness (50 Shore A)',
     ]);
-    expect(row('NBR 70').querySelectorAll('.label').length).toBe(0);
+    expect([...row('NBR 70').querySelectorAll('.label')].map(text)).toEqual(['Bert Example']);
   });
 
   it('REQ-SI-037: predefined rows offer only "copy"', async () => {
@@ -118,15 +126,117 @@ describe('MaterialLibrary page', () => {
     expect(labels('NBR 70')).toEqual(['Edit NBR 70', 'Copy NBR 70', 'Delete NBR 70']);
   });
 
-  it('shows an empty-state text with the primary action while there are no user materials', async () => {
-    await open([RUBBER, STEEL]);
-    expect(text(el)).toContain('No materials of your own yet');
-    expect(button(el, 'New material')).toBeTruthy();
-  });
-
   it('has no empty-state text once the user has a material', async () => {
     await open([RUBBER, STEEL, NBR]);
-    expect(text(el)).not.toContain('No materials of your own yet');
+    expect(text(el)).not.toContain('no materials of your own yet');
+  });
+
+  describe('ownership (spec 006)', () => {
+    /** NBR 70 after the administrator gave it to Anna. */
+    const TAKEN_OVER = { ...NBR, owner_display_name: 'Anna Example', may_change: false };
+
+    function names(): string[] {
+      return [...el.querySelectorAll('tbody tr th .name')].map(text);
+    }
+
+    function toggle(): HTMLButtonElement {
+      return el.querySelector('mat-slide-toggle button') as HTMLButtonElement;
+    }
+
+    async function showEveryone() {
+      toggle().click();
+      await settle();
+    }
+
+    function labels(name: string) {
+      return [...row(name).querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+    }
+
+    it('REQ-OW-030: owner label beside predefined and hardness labels', async () => {
+      await open([RUBBER, STEEL, NBR, ANNAS, OLD]);
+      await showEveryone();
+      expect([...row('FKM 80').querySelectorAll('.label')].map(text)).toEqual(['Anna Example']);
+      expect([...row('Old silicone').querySelectorAll('.label')].map(text)).toEqual(['no owner']);
+      // A predefined material keeps its own label and shows no owner (REQ-OW-005).
+      expect([...row('Steel').querySelectorAll('.label')].map(text)).toEqual(['predefined']);
+      expect(row('Rubber 50 Shore A').querySelector('app-owner-label')?.textContent?.trim()).toBe(
+        '',
+      );
+    });
+
+    it('REQ-OW-031: edit and delete only when may_change; copy always', async () => {
+      await open([RUBBER, STEEL, NBR, ANNAS, OLD]);
+      await showEveryone();
+      expect(labels('NBR 70')).toEqual(['Edit NBR 70', 'Copy NBR 70', 'Delete NBR 70']);
+      expect(labels('FKM 80')).toEqual(['Copy FKM 80']);
+      expect(labels('Old silicone')).toEqual(['Copy Old silicone']);
+      expect(labels('Steel')).toEqual(['Copy Steel']);
+    });
+
+    it('REQ-OW-035: by default shows own, unowned and predefined materials; the switch shows all', async () => {
+      await open([RUBBER, STEEL, NBR, ANNAS, OLD]);
+      expect(names()).toEqual(['Rubber 50 Shore A', 'Steel', 'NBR 70', 'Old silicone']);
+      expect(el.querySelector('mat-slide-toggle')?.textContent).toContain("Show everyone's");
+      expect(toggle().getAttribute('aria-checked')).toBe('false');
+      // Named by aria-label, not aria-labelledby: the latter crashes axe in Firefox (#70).
+      expect(toggle().getAttribute('aria-label')).toBe("Show everyone's");
+      expect(toggle().getAttribute('aria-labelledby')).toBeNull();
+
+      await showEveryone();
+      expect(names()).toEqual(['Rubber 50 Shore A', 'Steel', 'NBR 70', 'FKM 80', 'Old silicone']);
+    });
+
+    it('REQ-OW-036: empty-own text with predefined materials still listed', async () => {
+      await open([RUBBER, STEEL, ANNAS]);
+      const note = el.querySelector('[data-no-own-items]');
+      expect(note?.textContent).toContain('You have no materials of your own yet.');
+      expect(note?.textContent).toContain('New material');
+      expect(note?.textContent).toContain('copy one');
+      expect(note?.textContent).toContain("Show everyone's");
+      expect(names()).toEqual(['Rubber 50 Shore A', 'Steel']);
+      expect(button(el, 'New material')).toBeTruthy();
+
+      await showEveryone();
+      expect(el.querySelector('[data-no-own-items]')).toBeNull();
+    });
+
+    it('REQ-OW-034: 403 on delete shows the message and reloads', async () => {
+      await open([RUBBER, STEEL, NBR]);
+      button(el, 'Delete NBR 70').click();
+      await settle();
+      button(overlay(), 'Delete').click();
+      (await sent(`${URL}/${NBR.material_id}`)).flush(NOT_OWNER_PROBLEM, {
+        status: 403,
+        statusText: 'Forbidden',
+      });
+      (await sent(URL)).flush([RUBBER, STEEL, TAKEN_OVER]);
+      await settle();
+      expect(el.querySelector('[role="alert"]')?.textContent).toContain(
+        'Only the owner of this material can change it.',
+      );
+      // It is Anna's now: listed with the switch, and only to copy.
+      expect(names()).not.toContain('NBR 70');
+      await showEveryone();
+      expect(labels('NBR 70')).toEqual(['Copy NBR 70']);
+    });
+
+    it('REQ-OW-034: 403 on save shows the message in the dialog and reloads the library', async () => {
+      await open([RUBBER, STEEL, NBR]);
+      button(el, 'Edit NBR 70').click();
+      await settle();
+      button(overlay(), 'Save').click();
+      (await sent(`${URL}/${NBR.material_id}`)).flush(NOT_OWNER_PROBLEM, {
+        status: 403,
+        statusText: 'Forbidden',
+      });
+      (await sent(URL)).flush([RUBBER, STEEL, TAKEN_OVER]);
+      await settle();
+      expect(overlay().textContent).toContain('Only the owner of this material can change it.');
+      button(overlay(), 'Cancel').click();
+      await settle();
+      await showEveryone();
+      expect(labels('NBR 70')).toEqual(['Copy NBR 70']);
+    });
   });
 
   it('REQ-SI-036: "copy" creates a copy and reads the list again', async () => {

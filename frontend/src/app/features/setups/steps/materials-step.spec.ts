@@ -4,7 +4,8 @@ import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import type { ApiSchemas } from '../../../core/api/api-client';
-import { NBR, RUBBER, STEEL } from '../../materials/testing/material-fixtures';
+import { chooseOption, optionTexts, shownValue } from '../../../testing/mat-select';
+import { ANNAS, NBR, OLD, RUBBER, STEEL } from '../../materials/testing/material-fixtures';
 import { SetupStore } from '../setup.store';
 import { PARTS, SETUP_ID, readySetup } from '../testing/setup-fixtures';
 import { MaterialsStep } from './materials-step';
@@ -87,17 +88,21 @@ describe('MaterialsStep', () => {
     return (node.textContent ?? '').replace(/\s+/g, ' ').trim();
   }
 
-  function select(index: number): HTMLSelectElement {
-    return card(index).querySelector('select') as HTMLSelectElement;
+  function select(index: number): HTMLElement {
+    return card(index).querySelector('mat-select') as HTMLElement;
+  }
+
+  /** What the select of a part shows: the chosen material, or the placeholder. */
+  function shown(index: number): Promise<string> {
+    return shownValue(fixture, select(index));
   }
 
   function button(root: ParentNode, label: string): HTMLButtonElement | undefined {
     return [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
   }
 
-  async function chooseMaterial(index: number, materialId: string) {
-    select(index).value = materialId;
-    select(index).dispatchEvent(new Event('change'));
+  async function chooseMaterial(index: number, material: { name: string }) {
+    await chooseOption(fixture, select(index), material.name);
     await settle();
   }
 
@@ -121,17 +126,16 @@ describe('MaterialsStep', () => {
 
   it('REQ-SI-045: the select lists the library and shows the assigned material', async () => {
     await open(setupWith(assignment(STEEL)));
-    const options = [...select(0).options].filter((o) => !o.disabled).map((o) => o.text.trim());
-    expect(options).toEqual(['Rubber 50 Shore A', 'Steel', 'NBR 70']);
-    expect(select(0).value).toBe(STEEL.material_id);
-    expect(select(1).value).toBe('');
+    expect(await optionTexts(fixture, select(0))).toEqual(['Rubber 50 Shore A', 'Steel', 'NBR 70']);
+    expect(await shown(0)).toBe('Steel');
+    expect(await shown(1)).toBe('Choose a material…');
     expect(select(0).getAttribute('aria-label')).toBe('Material for Assembly');
     expect(el.querySelector('a[href="/materials"]')).not.toBeNull();
   });
 
   it('REQ-SI-045: choosing a material saves it at once and reads the setup again', async () => {
     await open();
-    await chooseMaterial(1, NBR.material_id);
+    await chooseMaterial(1, NBR);
     const request = await sent(materialUrl(1));
     expect(request.request.method).toBe('PUT');
     expect(request.request.body).toEqual({ material_id: NBR.material_id });
@@ -140,7 +144,7 @@ describe('MaterialsStep', () => {
     await settle();
     expect(text(card(1))).toContain('NBR 70');
     expect(text(card(1))).toContain('C10 0.92 MPa');
-    expect(select(1).value).toBe(NBR.material_id);
+    expect(await shown(1)).toBe('NBR 70');
   });
 
   it('REQ-SI-046: "remove" leaves the part without a material', async () => {
@@ -153,7 +157,7 @@ describe('MaterialsStep', () => {
     (await sent(URL)).flush(setupWith());
     await settle();
     expect(text(card(0))).toContain('No material assigned');
-    expect(select(0).value).toBe('');
+    expect(await shown(0)).toBe('Choose a material…');
   });
 
   it('REQ-SI-039, REQ-SI-049: a changed library material shows a note with the update action', async () => {
@@ -179,12 +183,12 @@ describe('MaterialsStep', () => {
     expect(text(card(0))).toContain('deleted from the library');
     expect(text(card(0))).toContain('C10 0.92 MPa');
     expect(button(card(0), 'Update to library version')).toBeUndefined();
-    expect(select(0).value).toBe(''); // nothing of the library is selected
+    expect(await shown(0)).toBe('Choose a material…'); // nothing of the library is selected
   });
 
   it('shows the reason at the part when saving is refused, and keeps the old material', async () => {
     await open(setupWith(assignment(STEEL)));
-    await chooseMaterial(0, NBR.material_id);
+    await chooseMaterial(0, NBR);
     (await sent(materialUrl(0))).flush(
       {
         status: 422,
@@ -195,7 +199,7 @@ describe('MaterialsStep', () => {
     await settle();
     expect(card(0).querySelector('[role="alert"]')?.textContent).toContain('not in the library');
     expect(text(card(0))).toContain('Young’s modulus');
-    expect(select(0).value).toBe(STEEL.material_id);
+    expect(await shown(0)).toBe('Steel');
     expect(card(1).querySelector('[role="alert"]')?.textContent?.trim()).toBe('');
   });
 
@@ -212,5 +216,56 @@ describe('MaterialsStep', () => {
     (await sent(LIBRARY_URL)).flush([STEEL]);
     await settle();
     expect(el.textContent).not.toContain('could not be loaded');
+  });
+
+  describe('ownership (spec 006)', () => {
+    const LIBRARY = [RUBBER, STEEL, NBR, ANNAS, OLD];
+
+    function toggle(): HTMLButtonElement {
+      return el.querySelector('mat-slide-toggle button') as HTMLButtonElement;
+    }
+
+    it('REQ-OW-035: material choice filters own, unowned and predefined; switch shows all', async () => {
+      await open(setupWith(), LIBRARY);
+      expect(await optionTexts(fixture, select(0))).toEqual([
+        'Rubber 50 Shore A',
+        'Steel',
+        'NBR 70',
+        'Old silicone',
+      ]);
+      expect(el.querySelector('mat-slide-toggle')?.textContent).toContain("Show everyone's");
+      expect(toggle().getAttribute('aria-checked')).toBe('false');
+      expect(toggle().getAttribute('aria-label')).toBe("Show everyone's");
+      expect(toggle().getAttribute('aria-labelledby')).toBeNull();
+
+      toggle().click();
+      await settle();
+      expect(await optionTexts(fixture, select(0))).toEqual([
+        'Rubber 50 Shore A',
+        'Steel',
+        'NBR 70',
+        'FKM 80',
+        'Old silicone',
+      ]);
+    });
+
+    it("REQ-OW-035: a part that uses a colleague's material still shows it with the switch off", async () => {
+      await open(setupWith(assignment(ANNAS)), LIBRARY);
+      expect(await shown(0)).toBe('FKM 80');
+    });
+
+    it("REQ-OW-012: any material can be chosen, a colleague's too", async () => {
+      await open(setupWith(), LIBRARY);
+      toggle().click();
+      await settle();
+      await chooseMaterial(1, ANNAS);
+      const request = await sent(materialUrl(1));
+      expect(request.request.method).toBe('PUT');
+      expect(request.request.body).toEqual({ material_id: ANNAS.material_id });
+      request.flush({ ...PARTS[1], material: assignment(ANNAS) });
+      (await sent(URL)).flush(setupWith(null, assignment(ANNAS)));
+      await settle();
+      expect(await shown(1)).toBe('FKM 80');
+    });
   });
 });

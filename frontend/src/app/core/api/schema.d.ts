@@ -153,10 +153,16 @@ export interface paths {
     };
     /** One material */
     get: operations['getMaterial'];
-    /** Replace a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038) */
+    /**
+     * Replace a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038)
+     * @description Only the owner may replace a material (REQ-OW-020); predefined materials and materials without an owner answer 403 for everyone (REQ-OW-005, REQ-OW-022).
+     */
     put: operations['updateMaterial'];
     post?: never;
-    /** Delete a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038) */
+    /**
+     * Delete a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038)
+     * @description Only the owner may delete a material (REQ-OW-020); predefined materials and materials without an owner answer 403 for everyone (REQ-OW-005, REQ-OW-022).
+     */
     delete: operations['deleteMaterial'];
     options?: never;
     head?: never;
@@ -172,7 +178,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Create an editable copy of any material (REQ-SI-036) */
+    /** Create an editable copy of any material that belongs to the caller (REQ-OW-003) */
     post: operations['copyMaterial'];
     delete?: never;
     options?: never;
@@ -216,7 +222,7 @@ export interface paths {
     delete: operations['deleteSetup'];
     options?: never;
     head?: never;
-    /** Rename a setup (REQ-SI-002, REQ-SI-003) */
+    /** Rename a setup (REQ-SI-002, REQ-SI-003, REQ-OW-021) */
     patch: operations['renameSetup'];
     trace?: never;
   };
@@ -938,9 +944,20 @@ export interface components {
        * Format: uuid
        */
       material_id: string;
+      /**
+       * May Change
+       * @description True exactly when the signed-in account owns the material and may change and delete it (REQ-OW-014). Always false for predefined materials and materials without an owner.
+       */
+      may_change: boolean;
       model: components['schemas']['MaterialModel'];
       /** Name */
       name: string;
+      /**
+       * Owner Display Name
+       * @description Display name of the owner; null for predefined materials and for materials from before spec 006 that were not transferred. REQ-OW-013.
+       * @example Anna Schmidt
+       */
+      owner_display_name: string | null;
       /** Parameters */
       parameters:
         | components['schemas']['LinearElasticParameters']
@@ -1127,8 +1144,19 @@ export interface components {
       geometry: components['schemas']['GeometryInfo'] | null;
       /** @description The latest upload that has not been taken over (processing or failed); null otherwise. Inputs that refer to parts are offered only while `geometry` is not null (REQ-SI-027). */
       geometry_import: components['schemas']['GeometryImport'] | null;
+      /**
+       * May Change
+       * @description True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.
+       */
+      may_change: boolean;
       /** Name */
       name: string;
+      /**
+       * Owner Display Name
+       * @description Display name of the owner; null when the setup has no owner (setups from before spec 006 that were not transferred). REQ-OW-013.
+       * @example Anna Schmidt
+       */
+      owner_display_name: string | null;
       /** Parts */
       parts: components['schemas']['PartView'][];
       readiness: components['schemas']['ReadinessReport'];
@@ -1177,8 +1205,19 @@ export interface components {
       created_at: string;
       /** Geometry Filename */
       geometry_filename?: string | null;
+      /**
+       * May Change
+       * @description True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.
+       */
+      may_change: boolean;
       /** Name */
       name: string;
+      /**
+       * Owner Display Name
+       * @description Display name of the owner; null when the setup has no owner (setups from before spec 006 that were not transferred). REQ-OW-013.
+       * @example Anna Schmidt
+       */
+      owner_display_name: string | null;
       /** Part Count */
       part_count: number;
       /** Ready */
@@ -2141,6 +2180,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       /** @description Not Found */
       404: {
         headers: {
@@ -2197,6 +2246,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       /** @description Not Found */
       404: {
         headers: {
@@ -2245,6 +2304,16 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };
@@ -2314,6 +2383,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       /** @description Not Found */
       404: {
         headers: {
@@ -2363,6 +2442,16 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };
@@ -2495,6 +2584,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       /** @description Not Found */
       404: {
         headers: {
@@ -2587,6 +2686,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       /** @description Not Found */
       404: {
         headers: {
@@ -2654,6 +2763,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       /** @description Not Found */
       404: {
         headers: {
@@ -2703,6 +2822,16 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };
@@ -2774,6 +2903,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       /** @description Not Found */
       404: {
         headers: {
@@ -2831,6 +2970,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       /** @description Not Found */
       404: {
         headers: {
@@ -2876,6 +3025,16 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };
@@ -2941,6 +3100,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       /** @description Not Found */
       404: {
         headers: {
@@ -2986,6 +3155,16 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };
@@ -3051,6 +3230,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       /** @description Not Found */
       404: {
         headers: {
@@ -3106,6 +3295,16 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };

@@ -4,6 +4,21 @@
     Choose a material for each part. The part keeps its own copy of the values.
     <a routerLink="/materials">Open the material library</a>
   </p>
+  @if (!store.readOnly()) {
+    <!--
+      Only to filter the choice, which a read-only setup does not offer.
+      aria-label repeats the visible label so Material drops aria-labelledby: axe's
+      button-name check of a checked switch named through aria-labelledby crashes
+      Firefox's content process (see #70).
+    -->
+    <mat-slide-toggle
+      class="show-everyone"
+      aria-label="Show everyone's"
+      [checked]="showEveryone()"
+      (change)="showEveryone.set($event.checked)"
+      >Show everyone's</mat-slide-toggle
+    >
+  }
 
   @if (libraryFailed()) {
     <p class="load-error" role="alert">
@@ -30,8 +45,8 @@
           <p class="note">
             <mat-icon aria-hidden="true">info</mat-icon>
             <span>The library version has changed. This part still uses the values above.</span>
-            @if (material.source_material_id; as sourceId) {
-              <button mat-button type="button" (click)="assign(part, sourceId)">
+            @if (material.source_material_id && !store.readOnly()) {
+              <button mat-button type="button" (click)="assign(part, material.source_material_id)">
                 Update to library version
               </button>
             }
@@ -50,26 +65,22 @@
 
       <div class="choice">
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <select
-            matNativeControl
+          <mat-select
+            appCommitTypeahead
             #select
-            [attr.aria-label]="'Material for ' + part.name"
-            [disabled]="store.saving()"
+            placeholder="Choose a material…"
+            [aria-label]="'Material for ' + part.name"
+            [value]="chosenId(part)"
+            [disabled]="store.saving() || store.readOnly()"
             (focus)="store.select(part.part_id)"
-            (change)="choose(part, select)"
+            (selectionChange)="choose(part, select)"
           >
-            <option value="" disabled [selected]="chosenId(part) === ''">Choose a material…</option>
-            @for (material of library(); track material.material_id) {
-              <option
-                [value]="material.material_id"
-                [selected]="material.material_id === chosenId(part)"
-              >
-                {{ material.name }}
-              </option>
+            @for (material of choices(); track material.material_id) {
+              <mat-option [value]="material.material_id">{{ material.name }}</mat-option>
             }
-          </select>
+          </mat-select>
         </mat-form-field>
-        @if (part.material) {
+        @if (part.material && !store.readOnly()) {
           <button mat-button type="button" [disabled]="store.saving()" (click)="remove(part)">
             Remove material
           </button>

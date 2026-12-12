@@ -16,6 +16,7 @@ from febio_platform.materials import (
     MaterialNameTaken,
     MaterialNotFound,
     MaterialReadOnly,
+    NotMaterialOwner,
 )
 from febio_platform.materials.internal import service
 from febio_platform.materials.schemas import MaterialInput, MaterialModel, MaterialView
@@ -57,6 +58,8 @@ def _view(data: MaterialInput | None = None, material_id: uuid.UUID = MATERIAL_I
         version=1,
         created_at=NOW,
         updated_at=NOW,
+        owner_display_name="Anna Example",
+        may_change=True,
     )
 
 
@@ -70,12 +73,14 @@ def _raises(error: Exception) -> Any:
 def test_req_si_033_the_endpoints_pass_validated_input_to_the_service(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(service, "list_materials", lambda: [_view()])
-    monkeypatch.setattr(service, "get_material", lambda material_id: _view(None, material_id))
-    monkeypatch.setattr(service, "create_material", _view)
-    monkeypatch.setattr(service, "update_material", lambda material_id, data: _view(data))
-    monkeypatch.setattr(service, "copy_material", lambda material_id: _view())
-    monkeypatch.setattr(service, "delete_material", lambda material_id: None)
+    monkeypatch.setattr(service, "list_materials", lambda *, viewer: [_view()])
+    monkeypatch.setattr(
+        service, "get_material", lambda material_id, *, viewer: _view(None, material_id)
+    )
+    monkeypatch.setattr(service, "create_material", lambda data, *, actor: _view(data))
+    monkeypatch.setattr(service, "update_material", lambda material_id, data, *, actor: _view(data))
+    monkeypatch.setattr(service, "copy_material", lambda material_id, *, actor: _view())
+    monkeypatch.setattr(service, "delete_material", lambda material_id, *, actor: None)
 
     assert [m["name"] for m in client.get(URL).json()] == ["NBR 70"]
     created = client.post(URL, json={**BODY, "name": "  NBR 70 "})
@@ -106,6 +111,7 @@ def test_req_si_034_invalid_input_never_reaches_the_service(
         (MaterialNotFound("x"), 404),
         (MaterialReadOnly("Make a copy and change the copy."), 403),
         (MaterialNameTaken("Another material already has this name."), 409),
+        (NotMaterialOwner("x"), 403),
     ],
 )
 def test_req_si_035_037_service_errors_become_problem_details(
@@ -125,7 +131,12 @@ def test_req_si_035_037_service_errors_become_problem_details(
     for response in responses:
         assert response.status_code == status
         assert response.headers["content-type"].startswith(PROBLEM)
-        if status != 404:
+        if isinstance(error, NotMaterialOwner):
+            # REQ-OW-020, REQ-OW-051: a fixed message that names nobody.
+            assert response.json()["detail"] == (
+                "Only the owner of this material can change it. Copy it to make your own version."
+            )
+        elif status != 404:
             assert response.json()["detail"] == str(error)
 
 

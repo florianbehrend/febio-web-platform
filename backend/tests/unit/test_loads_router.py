@@ -27,6 +27,7 @@ from febio_platform.simulation_setup.schemas import (
     Movement,
     PartView,
 )
+from tests.conftest import TEST_ACCOUNT
 
 SETUP_ID = uuid.uuid4()
 PART_ID = uuid.uuid4()
@@ -96,7 +97,8 @@ def test_req_si_050_051_052_the_endpoints_pass_validated_input_to_the_service(
     received: list[Any] = []
 
     def setter(kind: str) -> Any:
-        def call(setup_id: uuid.UUID, part_id: uuid.UUID, data: Any) -> PartView:
+        def call(setup_id: uuid.UUID, part_id: uuid.UUID, data: Any, actor: uuid.UUID) -> PartView:
+            assert actor == TEST_ACCOUNT.account_id  # spec 006: the signed-in account acts
             received.append((setup_id, part_id, data))
             return _part(**{kind: data})
 
@@ -104,7 +106,7 @@ def test_req_si_050_051_052_the_endpoints_pass_validated_input_to_the_service(
 
     for kind in BODIES:
         monkeypatch.setattr(service, f"set_{kind}", setter(kind))
-        monkeypatch.setattr(service, f"remove_{kind}", lambda setup_id, part_id: _part())
+        monkeypatch.setattr(service, f"remove_{kind}", lambda setup_id, part_id, actor: _part())
 
     for kind, body in BODIES.items():
         stored = client.put(f"{PART_URL}/{kind}", json=body)
@@ -170,12 +172,16 @@ def test_req_si_054_055_service_errors_become_problem_details(
 def test_req_si_060_063_the_contact_endpoints_return_what_the_service_gives(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(service, "create_contact", lambda setup_id, data: _contact())
+    monkeypatch.setattr(service, "create_contact", lambda setup_id, data, actor: _contact())
     monkeypatch.setattr(
-        service, "update_contact", lambda setup_id, contact_id, friction: _contact(friction)
+        service,
+        "update_contact",
+        lambda setup_id, contact_id, friction, actor: _contact(friction),
     )
-    deleted: list[tuple[uuid.UUID, uuid.UUID]] = []
-    monkeypatch.setattr(service, "delete_contact", lambda *ids: deleted.append(ids))
+    deleted: list[tuple[uuid.UUID, ...]] = []
+    monkeypatch.setattr(
+        service, "delete_contact", lambda *ids, actor: deleted.append((*ids, actor))
+    )
 
     created = client.post(CONTACTS_URL, json=CONTACT_BODY)
     assert created.status_code == 201
@@ -184,7 +190,7 @@ def test_req_si_060_063_the_contact_endpoints_return_what_the_service_gives(
     assert (changed.status_code, changed.json()["friction_coefficient"]) == (200, 0.01)
     removed = client.delete(f"{CONTACTS_URL}/{CONTACT_ID}")
     assert (removed.status_code, removed.content) == (204, b"")
-    assert deleted == [(SETUP_ID, CONTACT_ID)]
+    assert deleted == [(SETUP_ID, CONTACT_ID, TEST_ACCOUNT.account_id)]
 
 
 def test_req_si_061_invalid_contacts_never_reach_the_service(

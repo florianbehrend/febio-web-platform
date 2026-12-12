@@ -20,6 +20,8 @@ const SUMMARY: ApiSchemas['SetupSummary'] = {
   geometry_filename: 'seal.step',
   created_at: '2026-12-03T10:00:00Z',
   updated_at: '2026-12-03T11:30:00Z',
+  owner_display_name: 'Anna Example',
+  may_change: true,
 };
 const OTHER: ApiSchemas['SetupSummary'] = {
   ...SUMMARY,
@@ -226,5 +228,101 @@ describe('SetupList page', () => {
     (await sent('/api/v1/setups')).flush([OTHER]);
     await settle();
     expect(el.querySelectorAll('tbody tr').length).toBe(1);
+  });
+
+  describe('ownership (spec 006)', () => {
+    const ANNAS: ApiSchemas['SetupSummary'] = {
+      ...SUMMARY,
+      setup_id: '44444444-4444-4444-8444-444444444444',
+      name: "Anna's demo",
+      may_change: false,
+    };
+    const UNOWNED: ApiSchemas['SetupSummary'] = {
+      ...SUMMARY,
+      setup_id: '55555555-5555-4555-8555-555555555555',
+      name: 'Old setup',
+      owner_display_name: null,
+      may_change: false,
+    };
+    const MINE: ApiSchemas['SetupSummary'] = { ...SUMMARY, owner_display_name: 'Bert Example' };
+
+    function names(): string[] {
+      return [...el.querySelectorAll('tbody th a')].map((a) => a.textContent?.trim() ?? '');
+    }
+
+    function row(name: string): HTMLElement {
+      const found = [...el.querySelectorAll<HTMLElement>('tbody tr')].find(
+        (candidate) => candidate.querySelector('th a')?.textContent?.trim() === name,
+      );
+      if (!found) {
+        throw new Error(`no row "${name}"`);
+      }
+      return found;
+    }
+
+    function toggle(): HTMLButtonElement {
+      return el.querySelector('mat-slide-toggle button') as HTMLButtonElement;
+    }
+
+    it('REQ-OW-032: shows the owner of every setup, or that it has no owner', async () => {
+      await open([MINE, UNOWNED]);
+      expect(el.querySelector('thead')?.textContent).toContain('Owner');
+      expect(row('O-ring seal').textContent).toContain('Bert Example');
+      expect(row('Old setup').textContent).toContain('no owner');
+    });
+
+    it("REQ-OW-035: by default shows the user's own and unowned setups; the switch shows all", async () => {
+      await open([MINE, ANNAS, UNOWNED]);
+      expect(names()).toEqual(['O-ring seal', 'Old setup']);
+      expect(el.querySelector('mat-slide-toggle')?.textContent).toContain("Show everyone's");
+      expect(toggle().getAttribute('aria-checked')).toBe('false');
+      // Named by aria-label, not aria-labelledby: the latter crashes axe in Firefox (#70).
+      expect(toggle().getAttribute('aria-label')).toBe("Show everyone's");
+      expect(toggle().getAttribute('aria-labelledby')).toBeNull();
+
+      toggle().click();
+      await settle();
+      expect(names()).toEqual(['O-ring seal', "Anna's demo", 'Old setup']);
+      expect(row("Anna's demo").textContent).toContain('Anna Example');
+    });
+
+    it('REQ-OW-032: rename and delete only for setups the user may change; duplicate always', async () => {
+      await open([MINE, ANNAS]);
+      toggle().click();
+      await settle();
+      const labels = (name: string) =>
+        [...row(name).querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+      expect(labels('O-ring seal')).toEqual([
+        'Rename O-ring seal',
+        'Duplicate O-ring seal',
+        'Delete O-ring seal',
+      ]);
+      expect(labels("Anna's demo")).toEqual(["Duplicate Anna's demo"]);
+    });
+
+    it('REQ-OW-036: without own setups the page says so and points to New setup and the switch', async () => {
+      await open([ANNAS, UNOWNED]);
+      const note = el.querySelector('[data-no-own-items]');
+      expect(note?.textContent).toContain('You have no setups of your own yet');
+      expect(note?.textContent).toContain('New setup');
+      expect(note?.textContent).toContain("Show everyone's");
+      expect(names()).toEqual(['Old setup']);
+    });
+
+    it('REQ-OW-034: a refused delete shows the reason and reads the list again', async () => {
+      await open([MINE]);
+      button(el, 'Delete O-ring seal').click();
+      await settle();
+      button(overlay(), 'Delete').click();
+      (await sent(`/api/v1/setups/${SETUP_ID}`)).flush(
+        { status: 403, title: 'Forbidden', detail: 'Only the owner of this setup can change it.' },
+        { status: 403, statusText: 'Forbidden' },
+      );
+      (await sent('/api/v1/setups')).flush([{ ...MINE, may_change: false }]);
+      await settle();
+      expect(el.querySelector('.message')?.textContent).toContain(
+        'Only the owner of this setup can change it.',
+      );
+    });
   });
 });

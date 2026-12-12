@@ -11,13 +11,13 @@ informed: Course supervisors
 ## Context and Problem Statement
 
 Designers upload their component as a CAD file (spec 003, REQ-SI-010 to REQ-SI-028).
-Freudenberg provided example models as STEP, IGES and Parasolid. The backend must find the
+The project partner provided example models as STEP, IGES and Parasolid. The backend must find the
 solid parts in a file, measure them and produce a triangulated preview. Which library reads
 the files?
 
 ## Decision Drivers
 
-1. Reads STEP and IGES reliably, including the files Freudenberg provided.
+1. Reads STEP and IGES reliably, including the files the project partner provided.
 2. Open-source licence that allows commercial use (constitution, Technical Constraints).
 3. Installs with `uv` from PyPI and runs in the existing Docker image.
 4. Can also serve later features (meshing preparation, symmetry cuts).
@@ -38,8 +38,8 @@ receive uploaded files.
 
 Measured on 2026-12-01 with cadquery-ocp 8.0.1.1.0 on Python 3.13
 ([research R1, R2](../../specs/003-simulation-input-setup/research.md)): both provided STEP
-files give three valid solids; `CAD_oring_assembly.iges` gives three solids after sewing;
-`3D-Model-circular.igs` has one part whose surfaces do not close and is rejected; the
+files give three valid solids; `oring_assembly.iges` gives three solids after sewing;
+`circular_model.igs` has one part whose surfaces do not close and is rejected; the
 provided non-STEP `.stp` file is refused by the reader. Reading takes well under a second.
 
 Parasolid (`.x_t`) is **not** supported: the open-source OCCT has no reader for it (Open

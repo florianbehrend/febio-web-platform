@@ -1,10 +1,23 @@
 <section class="setups">
   <header class="head">
     <h1>Setups</h1>
-    <button mat-flat-button type="button" (click)="create()">
-      <mat-icon aria-hidden="true">add</mat-icon>
-      New setup
-    </button>
+    <div class="head-actions">
+      <!--
+        aria-label repeats the visible label so Material drops aria-labelledby: axe's
+        button-name check of a checked switch named through aria-labelledby crashes
+        Firefox's content process (see #70).
+      -->
+      <mat-slide-toggle
+        aria-label="Show everyone's"
+        [checked]="showEveryone()"
+        (change)="showEveryone.set($event.checked)"
+        >Show everyone's</mat-slide-toggle
+      >
+      <button mat-flat-button type="button" (click)="create()">
+        <mat-icon aria-hidden="true">add</mat-icon>
+        New setup
+      </button>
+    </div>
   </header>
 
   <p class="message" role="alert">
@@ -16,20 +29,29 @@
     }
   </p>
 
-  @if (setups(); as rows) {
+  @if (visible(); as rows) {
+    @if (noOwnItems() && setups()?.length) {
+      <p class="no-own" data-no-own-items>
+        You have no setups of your own yet. Create one with "New setup", or turn on "Show
+        everyone's" to see your colleagues' setups and duplicate one.
+      </p>
+    }
     @if (rows.length === 0) {
-      <div class="empty">
-        <mat-icon class="empty-icon" aria-hidden="true">view_in_ar</mat-icon>
-        <p>
-          No setups yet. A setup holds a component's geometry and everything a simulation needs.
-        </p>
-      </div>
+      @if (!setups()?.length) {
+        <div class="empty">
+          <mat-icon class="empty-icon" aria-hidden="true">view_in_ar</mat-icon>
+          <p>
+            No setups yet. A setup holds a component's geometry and everything a simulation needs.
+          </p>
+        </div>
+      }
     } @else {
       <div class="table-scroll">
         <table>
           <thead>
             <tr>
               <th scope="col">Name</th>
+              <th scope="col">Owner</th>
               <th scope="col" class="number">Parts</th>
               <th scope="col">State</th>
               <th scope="col">Last change</th>
@@ -42,6 +64,9 @@
                 <th scope="row">
                   <a [routerLink]="['/setups', setup.setup_id]">{{ setup.name }}</a>
                 </th>
+                <td>
+                  <app-owner-label [ownerDisplayName]="setup.owner_display_name" />
+                </td>
                 <td class="number">{{ setup.part_count }}</td>
                 <td>
                   <span class="state" [class.ready]="setup.ready">
@@ -57,14 +82,16 @@
                   }}</time>
                 </td>
                 <td class="actions">
-                  <button
-                    mat-icon-button
-                    type="button"
-                    [attr.aria-label]="'Rename ' + setup.name"
-                    (click)="rename(setup)"
-                  >
-                    <mat-icon aria-hidden="true">edit</mat-icon>
-                  </button>
+                  @if (setup.may_change) {
+                    <button
+                      mat-icon-button
+                      type="button"
+                      [attr.aria-label]="'Rename ' + setup.name"
+                      (click)="rename(setup)"
+                    >
+                      <mat-icon aria-hidden="true">edit</mat-icon>
+                    </button>
+                  }
                   <button
                     mat-icon-button
                     type="button"
@@ -73,14 +100,16 @@
                   >
                     <mat-icon aria-hidden="true">content_copy</mat-icon>
                   </button>
-                  <button
-                    mat-icon-button
-                    type="button"
-                    [attr.aria-label]="'Delete ' + setup.name"
-                    (click)="remove(setup)"
-                  >
-                    <mat-icon aria-hidden="true">delete</mat-icon>
-                  </button>
+                  @if (setup.may_change) {
+                    <button
+                      mat-icon-button
+                      type="button"
+                      [attr.aria-label]="'Delete ' + setup.name"
+                      (click)="remove(setup)"
+                    >
+                      <mat-icon aria-hidden="true">delete</mat-icon>
+                    </button>
+                  }
                 </td>
               </tr>
             }

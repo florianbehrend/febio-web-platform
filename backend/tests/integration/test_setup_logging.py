@@ -13,6 +13,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from febio_platform import identity
+from tests.integration.conftest import TEST_SIGN_IN_NAME
 from tests.integration.geometry_helpers import create_setup, get_setup, upload
 from tests.integration.reference_helpers import enter_reference_case, ok
 
@@ -64,9 +66,13 @@ def test_req_si_094_every_change_of_a_setup_is_logged_with_what_changed(
         "material_removed",
         "deleted",
     }
-    part_ids, allowed = set(ids.values()), {"event", "log_level", "setup_id", "change"}
+    part_ids = set(ids.values())
+    allowed = {"event", "log_level", "setup_id", "change", "account_id"}
+    # REQ-OW-053: every change names the acting account.
+    actor = str(identity.find_account(TEST_SIGN_IN_NAME).account_id)
     for entry in changes:
         assert entry["log_level"] == "info"
+        assert entry["account_id"] == actor
         change = str(entry["change"])
         if change == "duplicated":
             assert (entry["setup_id"], entry["source_setup_id"]) == (copy_id, setup_id)
@@ -140,4 +146,4 @@ def test_req_si_036_every_change_of_a_material_is_logged(api: TestClient, log_ca
     ]
     for entry in entries:
         assert entry["log_level"] == "info"
-        assert set(entry) == {"event", "log_level", "material_id", "change"}
+        assert set(entry) == {"event", "log_level", "material_id", "change", "account_id"}

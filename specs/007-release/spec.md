@@ -34,7 +34,7 @@ approving; changing one later changes the workflows and their tests.
 ## User Scenarios & Testing *(mandatory)*
 
 The users of this feature are the team members who cut releases ("maintainer" below), and the
-course supervisors and Freudenberg, who read what a version contains and see it running
+course supervisors and the project partner, who read what a version contains and see it running
 ("reader" below).
 
 ### User Story 1 - Cut a release by pushing a version tag (Priority: P1)
@@ -97,7 +97,7 @@ with the expected reason, and that no image name, release or deployment was crea
 
 ### User Story 3 - Read what a version contains (Priority: P1)
 
-A supervisor or a designer at Freudenberg opens the changelog or the release page and sees,
+A supervisor or a designer at the project partner opens the changelog or the release page and sees,
 per version, what was added, changed or fixed, with the specs and REQ-ID ranges behind each
 entry, and the date of the release.
 

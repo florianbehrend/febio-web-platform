@@ -1,9 +1,10 @@
 """GitHub Actions run on Node.js 24 (issue #35).
 
 Every action in the workflows is pinned to a major version whose ``action.yml`` uses
-``node24`` (checked 2026-12-04), the same major in all workflows. The only exception is
-``actions/delete-package-versions``, which has no Node.js 24 release yet. ``astral-sh/setup-uv``
-publishes no floating major tags since v8, so it is pinned to a full v10 release.
+``node24`` (checked 2026-12-04), the same major in all workflows, with no exception: the last
+Node.js 20 action, ``actions/delete-package-versions``, was replaced by a script (spec 007,
+REQ-RL-032). ``astral-sh/setup-uv`` publishes no floating major tags since v8, so it is pinned
+to a full v10 release.
 """
 
 import re
@@ -28,8 +29,6 @@ NODE24_MAJORS = {
     # Composite action (no Node.js runtime of its own).
     "anthropics/claude-code-action": "v1",
 }
-# No Node.js 24 release exists yet; named in PR #32 as the exception.
-EXCEPTIONS = {"actions/delete-package-versions": "v5"}
 
 
 def _uses() -> list[tuple[str, str, str]]:
@@ -40,8 +39,8 @@ def _uses() -> list[tuple[str, str, str]]:
     return found
 
 
-def test_every_action_is_pinned_to_its_node24_major() -> None:
-    expected = {**NODE24_MAJORS, **EXCEPTIONS}
+def test_req_rl_032_every_action_is_pinned_to_its_node24_major() -> None:
+    expected = NODE24_MAJORS
     for workflow, action, version in _uses():
         assert action in expected, f"{workflow}: unknown action {action}; check its runtime"
         major = version.split(".")[0]

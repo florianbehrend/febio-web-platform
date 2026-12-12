@@ -111,7 +111,7 @@ The platform runs on one Google Cloud VM (europe-west3) behind Caddy for HTTPS
 | Deploy | automatic on every merge to `main`, or Actions → **Deploy staging** → *Run workflow* (optionally with a commit, tag or branch). Migrations run before the new version starts. |
 | Which version runs | the latest successful *Deploy staging* run, or `cat /opt/febio/DEPLOYED_COMMIT` on the VM |
 | Backups | nightly (*Backup staging*, 02:30 UTC) into a Cloud Storage bucket, kept 7 days; a failed backup opens an issue labelled `ops` |
-| Monitoring | Cloud Monitoring uptime check every 5 minutes; alert e-mail to team members (set-up: [quickstart S10](specs/005-staging-deployment/quickstart.md)) |
+| Monitoring | Cloud Monitoring uptime check every 5 minutes; alert e-mail to every team member who has a notification channel in the alert policy (added per member with T036; set-up: [quickstart S10](specs/005-staging-deployment/quickstart.md)) |
 
 **Access.** Each team member connects with their own Google identity (OS Login); the project
 owner grants `roles/compute.osAdminLogin`, `roles/compute.viewer` and `roles/monitoring.editor`
@@ -172,14 +172,9 @@ gcloud storage ls gs://<BACKUP_BUCKET>/backups/        # pick a timestamp (run o
 The one-time set-up (VM, domain, bucket, access, GitHub environment) and the validation
 scenarios are in [quickstart.md](specs/005-staging-deployment/quickstart.md).
 
-**Validation log** (spec 005, issue #23):
-
-| When | What | Result |
-| ---- | ---- | ------ |
-| 2026-12-11 | Local T008, T017, T047 | Passed (see `tasks.md`) |
-| 2026-12-11 | V1–V3, V8 on staging | HTTPS / redirect / Secure cookie / deploy commit and logs / own SSH + account CLI |
-| 2026-12-11 | V5 restore drill (T041) | Backup `2026-12-10T17-11-03Z` onto `febio-restore-test` in ~18 min; VM deleted afterwards |
-| — | V4, V6, V7, V9 | Still open |
+Which validation scenarios have run on staging, with dates and results, is recorded in
+[tasks.md](specs/005-staging-deployment/tasks.md) (Phase 8); V4, V6, V7 and V9 are still open
+(issue #23).
 
 ## Run the checks
 

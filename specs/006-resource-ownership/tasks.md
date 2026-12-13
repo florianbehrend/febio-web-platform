@@ -258,6 +258,14 @@ show the user's own setups by default and turn read-only for others.
 - [x] T064 [P] Amend `specs/003-simulation-input-setup/spec.md` REQ-SI-036 and the Material key entity to point to spec 006. Add `account_id` to `material_changed` in `specs/003-simulation-input-setup/contracts/configuration-and-logs.md`
 - [ ] T065 Run the full gates as in T047, and walk through quickstart.md step 4 and SC-003 / SC-005 with a second team member. In the PR description, reference REQ-OW-001, 003–005, 012–014, 020, 022, 030, 031, 035, 036, 043, 051–053, 060–062, and write "Closes #27"
 
+## Phase 12: A name taken by a hidden material (issue 79)
+
+**Goal**: A refused name is explained when the clashing material is not shown (REQ-OW-037).
+Frontend only; the API and its message stay as they are.
+
+- [x] T066 Tests first, seen failing: in `frontend/src/app/features/materials/material-dialog.spec.ts` a 409 whose name belongs to a hidden material of a colleague shows the owner and "Show everyone's"; a 409 for any other name keeps the API's message. In `material-library.spec.ts` the library passes the hidden materials only while the switch is off. Extend `frontend/e2e/ownership.spec.ts` with Bert creating "NBR 70" (REQ-OW-037)
+- [x] T067 `MaterialDialogData.hidden` in `frontend/src/app/features/materials/material-dialog.ts`, filled by `material-library.ts` with the materials the list does not show; `isConflict` in `frontend/src/app/core/api/problem.ts` (REQ-OW-037)
+
 ---
 
 ## Dependencies & Execution Order

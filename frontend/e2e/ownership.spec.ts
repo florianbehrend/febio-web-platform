@@ -150,4 +150,35 @@ test.describe("US1: another user's material can be copied, not changed", () => {
       expect(await wcagViolations(page)).toEqual([]);
     },
   );
+
+  test(
+    "REQ-OW-037: a name taken by Anna's hidden material names her and the switch",
+    { tag: '@cross-browser' },
+    async ({ page }) => {
+      await page.goto('/materials');
+      await expect(page.getByRole('rowheader', { name: 'NBR 70' })).toHaveCount(0);
+      await page.getByRole('button', { name: 'New material' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('Name').fill('nbr 70');
+      await dialog.getByLabel('Density').fill('1250');
+      await dialog.getByLabel(/^Young/).fill('10');
+      await dialog.getByLabel(/^Poisson/).fill('0.49');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await expect(dialog.getByRole('alert')).toHaveText(
+        'This name is used by a material of Anna Example. Turn on "Show everyone\'s" to see it, or choose a different name.',
+      );
+      expect(await wcagViolations(page)).toEqual([]);
+
+      // With the switch on the material is listed, so the usual message is enough.
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await page.getByRole('switch', { name: "Show everyone's" }).click();
+      await page.getByRole('button', { name: 'New material' }).click();
+      await dialog.getByLabel('Name').fill('NBR 70');
+      await dialog.getByLabel('Density').fill('1250');
+      await dialog.getByLabel(/^Young/).fill('10');
+      await dialog.getByLabel(/^Poisson/).fill('0.49');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await expect(dialog.getByRole('alert')).toHaveText('Another material already has this name.');
+    },
+  );
 });

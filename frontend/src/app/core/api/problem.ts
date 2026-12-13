@@ -80,3 +80,8 @@ export function isNotFound(error: unknown): boolean {
 export function isForbidden(error: unknown): boolean {
   return error instanceof HttpErrorResponse && error.status === 403;
 }
+
+/** True for a 409 answer: the change clashes with what is stored, for example a name in use. */
+export function isConflict(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && error.status === 409;
+}

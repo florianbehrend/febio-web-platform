@@ -8,7 +8,13 @@ import type { ApiSchemas } from '../../core/api/api-client';
 import { chooseOption, shownValue } from '../../testing/mat-select';
 import { MODEL_LABELS } from './material-format';
 import { MaterialDialog, MaterialDialogData } from './material-dialog';
-import { EPDM, NBR, NOT_OWNER_PROBLEM, validationProblem } from './testing/material-fixtures';
+import {
+  ANNAS,
+  EPDM,
+  NBR,
+  NOT_OWNER_PROBLEM,
+  validationProblem,
+} from './testing/material-fixtures';
 
 const URL = '/api/v1/materials';
 const ESTIMATE_URL = `${URL}/estimate-from-hardness`;
@@ -45,10 +51,11 @@ describe('MaterialDialog', () => {
   async function open(
     material: ApiSchemas['MaterialView'] | null = null,
     forbidden: () => void = () => undefined,
+    hidden: ApiSchemas['MaterialView'][] = [],
   ) {
     ref = fixture.componentInstance.dialog.open<MaterialDialog, MaterialDialogData, boolean>(
       MaterialDialog,
-      { data: { material, forbidden } },
+      { data: { material, forbidden, hidden } },
     );
     ref.afterClosed().subscribe((result) => (closedWith = result));
     await settle();
@@ -238,6 +245,55 @@ describe('MaterialDialog', () => {
     expect(overlay().querySelector('.message')?.textContent).toContain('already has this name');
     expect(control('name').value).toBe('Steel');
     expect(closedWith).toBe('open');
+  });
+
+  const NAME_TAKEN = {
+    status: 409,
+    title: 'Conflict',
+    detail: 'Another material already has this name. Choose a different name.',
+  };
+
+  async function saveUnderTakenName(name: string, hidden: ApiSchemas['MaterialView'][]) {
+    await open(NBR, undefined, hidden);
+    await type('name', name);
+    await save();
+    (await sent(`${URL}/${NBR.material_id}`)).flush(NAME_TAKEN, {
+      status: 409,
+      statusText: 'Conflict',
+    });
+    await settle();
+    return (overlay().querySelector('.message')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  }
+
+  it('REQ-OW-037: a name taken by a hidden material of a colleague names the owner and the switch', async () => {
+    // Names are compared without letter case, as the API does (REQ-SI-035).
+    const message = await saveUnderTakenName(' fkm 80 ', [ANNAS]);
+    expect(message).toBe(
+      'This name is used by a material of Anna Example. Turn on "Show everyone\'s" to see it, or choose a different name.',
+    );
+    expect(control('name').value).toBe(' fkm 80 ');
+    expect(closedWith).toBe('open');
+  });
+
+  it('REQ-OW-037: a name taken by a material the list shows keeps the message of the API', async () => {
+    // Nothing is hidden: "Show everyone's" is on, or the name belongs to a listed material.
+    expect(await saveUnderTakenName('FKM 80', [])).toBe(NAME_TAKEN.detail);
+  });
+
+  it('REQ-OW-037: another hidden name does not explain the refusal', async () => {
+    expect(await saveUnderTakenName('Steel', [ANNAS])).toBe(NAME_TAKEN.detail);
+  });
+
+  it('REQ-OW-037: only a conflict is explained, not another refusal', async () => {
+    await open(NBR, undefined, [ANNAS]);
+    await type('name', 'FKM 80');
+    await save();
+    (await sent(`${URL}/${NBR.material_id}`)).flush(NOT_OWNER_PROBLEM, {
+      status: 403,
+      statusText: 'Forbidden',
+    });
+    await settle();
+    expect(overlay().querySelector('.message')?.textContent).toContain('Only the owner');
   });
 
   it('REQ-SI-041: a hardness fills C10 and the bulk modulus, which stay editable', async () => {

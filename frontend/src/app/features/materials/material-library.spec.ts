@@ -239,6 +239,55 @@ describe('MaterialLibrary page', () => {
     });
   });
 
+  describe('a name taken by a hidden material (REQ-OW-037)', () => {
+    const NAME_TAKEN = {
+      status: 409,
+      title: 'Conflict',
+      detail: 'Another material already has this name. Choose a different name.',
+    };
+
+    async function createFkm80(everyone: boolean): Promise<string> {
+      await open([RUBBER, STEEL, NBR, ANNAS, OLD]);
+      if (everyone) {
+        (el.querySelector('mat-slide-toggle button') as HTMLButtonElement).click();
+        await settle();
+      }
+      button(el, 'New material').click();
+      await settle();
+      const dialog = overlay();
+      const fill = (name: string, value: string) => {
+        const input = dialog.querySelector<HTMLInputElement>(`[name="${name}"]`);
+        if (!input) {
+          throw new Error(`no field "${name}"`);
+        }
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+      };
+      fill('name', 'FKM 80');
+      fill('density_kg_m3', '1800');
+      fill('youngs_modulus_mpa', '10');
+      fill('poissons_ratio', '0.49');
+      await settle();
+      button(dialog, 'Save').click();
+      (await sent(URL)).flush(NAME_TAKEN, { status: 409, statusText: 'Conflict' });
+      await settle();
+      const message = text(dialog.querySelector('.message') as Element);
+      button(dialog, 'Cancel').click();
+      await settle();
+      return message;
+    }
+
+    it('REQ-OW-037: with the switch off, the dialog names the owner of the hidden material', async () => {
+      const message = await createFkm80(false);
+      expect(message).toContain('used by a material of Anna Example');
+      expect(message).toContain("Show everyone's");
+    });
+
+    it('REQ-OW-037: with the switch on, the material is listed and the API message stays', async () => {
+      expect(await createFkm80(true)).toBe(NAME_TAKEN.detail);
+    });
+  });
+
   it('REQ-SI-036: "copy" creates a copy and reads the list again', async () => {
     await open([RUBBER, STEEL]);
     button(el, 'Copy Steel').click();

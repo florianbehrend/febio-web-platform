@@ -48,6 +48,11 @@ export class MaterialLibrary {
     const materials = this.materials();
     return materials && visibleItems(materials, this.showEveryone());
   });
+  /** The materials the list does not show; a name of theirs is still taken (REQ-OW-037). */
+  private readonly hidden = computed(() => {
+    const shown = new Set(this.visible() ?? []);
+    return (this.materials() ?? []).filter((material) => !shown.has(material));
+  });
   /** No material of the user's own is listed (REQ-OW-036). */
   protected readonly noOwnItems = computed(
     () => !this.showEveryone() && !(this.materials() ?? []).some((material) => material.may_change),
@@ -70,8 +75,12 @@ export class MaterialLibrary {
     const saved = await firstValueFrom(
       this.dialog
         .open<MaterialDialog, MaterialDialogData, boolean>(MaterialDialog, {
-          // Refused: someone else owns it now; show it as it is (REQ-OW-034).
-          data: { material, forbidden: () => this.load() },
+          data: {
+            material,
+            // Refused: someone else owns it now; show it as it is (REQ-OW-034).
+            forbidden: () => this.load(),
+            hidden: this.hidden(),
+          },
         })
         .afterClosed(),
     );

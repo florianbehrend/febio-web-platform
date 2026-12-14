@@ -258,6 +258,22 @@ show the user's own setups by default and turn read-only for others.
 - [x] T064 [P] Amend `specs/003-simulation-input-setup/spec.md` REQ-SI-036 and the Material key entity to point to spec 006. Add `account_id` to `material_changed` in `specs/003-simulation-input-setup/contracts/configuration-and-logs.md`
 - [ ] T065 Run the full gates as in T047, and walk through quickstart.md step 4 and SC-003 / SC-005 with a second team member. In the PR description, reference REQ-OW-001, 003–005, 012–014, 020, 022, 030, 031, 035, 036, 043, 051–053, 060–062, and write "Closes #27"
 
+## Phase 12: A name taken by a hidden material (issue 79)
+
+**Goal**: A refused name is explained when the clashing material is not shown (REQ-OW-037).
+Frontend only; the API and its message stay as they are.
+
+- [x] T066 Tests first, seen failing: in `frontend/src/app/features/materials/material-dialog.spec.ts` a 409 whose name belongs to a hidden material of a colleague shows the owner and "Show everyone's"; a 409 for any other name keeps the API's message. In `material-library.spec.ts` the library passes the hidden materials only while the switch is off. Extend `frontend/e2e/ownership.spec.ts` with Bert creating "NBR 70" (REQ-OW-037)
+- [x] T067 `MaterialDialogData.hidden` in `frontend/src/app/features/materials/material-dialog.ts`, filled by `material-library.ts` with the materials the list does not show; `isConflict` in `frontend/src/app/core/api/problem.ts` (REQ-OW-037)
+
+## Phase 13: Name the owner also when the material is listed (issue 82)
+
+**Goal**: A name taken by a material of another user always names the owner; the hint about
+"Show everyone's" appears only while that material is hidden (REQ-OW-037). Frontend only.
+
+- [x] T068 Tests first, seen failing: in `frontend/src/app/features/materials/material-dialog.spec.ts` a 409 for a name of a colleague's material names the owner with the switch on (no hint) and off (with the hint); a clash with a material of the user's own, a predefined one or one without an owner keeps the API's message. Change the switch-on test in `material-library.spec.ts` and the second half of the REQ-OW-037 test in `frontend/e2e/ownership.spec.ts` to match
+- [x] T069 Replace `MaterialDialogData.hidden` by `ofOthers` and `everyoneShown` in `frontend/src/app/features/materials/material-dialog.ts`, filled by `material-library.ts` with every material of another user and the state of the switch (REQ-OW-037)
+
 ---
 
 ## Dependencies & Execution Order

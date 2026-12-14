@@ -67,8 +67,8 @@ Blocks US1: the trusted-address chain must exist before Caddy is put in front.
 - [x] T007 Update `specs/004-user-auth/research.md` R5 ("Client address"): in the deployment
   the chain is browser → Caddy → nginx → Uvicorn; nginx trusts only `TRUSTED_PROXY_ADDRESS`,
   Uvicorn only `PROXY_ADDRESS`; link spec 005
-- [ ] T008 Run the existing e2e test `backend/tests/e2e/test_client_address.py` locally
-  (`docker compose up`): still green (local behaviour unchanged)
+- [x] T008 Run the existing e2e test `backend/tests/e2e/test_client_address.py` locally
+  (`docker compose up`): still green (local behaviour unchanged). 2026-12-11: 3 passed
 
 **Checkpoint**: T003 passes; existing client-address e2e test passes.
 
@@ -143,7 +143,8 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
   `pytest -m e2e tests/e2e/test_deploy_proxy.py tests/e2e/test_stack_geometry.py` with
   `E2E_BASE_URL` pointing through Caddy, show logs on failure, tear down; add `deploy/**` to
   the `backend` path filter
-- [ ] T017 [US1] Run T010 locally with the CI override; all pass
+- [x] T017 [US1] Run T010 locally with the CI override; all pass. 2026-12-11:
+  `test_deploy_proxy.py` and `test_stack_geometry.py` through Caddy, 10 passed, none skipped
 
 **Checkpoint**: US1 complete in CI. On the VM it is validated with quickstart V1/V2 after US2.
 
@@ -279,10 +280,14 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
   for CI only, how to create/deactivate/list accounts with
   `docker compose -f compose.yaml -f compose.prod.yaml exec api python -m
   febio_platform.app.accounts …` (REQ-DP-061, REQ-DP-062)
-- [ ] T036 [US5] (owner) Grant team members the IAM roles (quickstart S7); create the `deploy`
+- [x] T036 [US5] (owner) Grant team members the IAM roles (quickstart S7); create the `deploy`
   user, `/opt/febio/.env` and the GitHub Environment `staging` (S8, S9); add each member's
-  e-mail channel to the alert policy (S10)
-- [ ] T037 [US5] (team) Run quickstart V8 with a second member
+  e-mail channel to the alert policy (S10). 2026-12-11: owner confirmed S7 roles and alert
+  channel for a team member; `deploy` / `.env` / Environment already in place from earlier
+  set-up
+- [x] T037 [US5] (team) Run quickstart V8 with a second member. 2026-12-11: member connected
+  with `gcloud compute ssh febio-staging` (own Google identity) and created account `nikitas`
+  with the accounts CLI
 
 ---
 
@@ -290,10 +295,16 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
 
 - [x] T038 (owner) Quickstart S1–S6: budget alerts, static IP, VM, firewall, Docker, DNS A
   record for the Student Pack domain, backup bucket with 7-day lifecycle
-- [ ] T039 Run `deploy-staging.yml` by hand; create the first accounts; quickstart V1–V3
+- [x] T039 Run `deploy-staging.yml` by hand; create the first accounts; quickstart V1–V3.
+  2026-12-11: owner confirmed several successful Deploy staging runs (latest #74);
+  `https://febio-tum.tech` healthy. V1: HTTPS, HTTP→HTTPS, HSTS, ports 8000/4200/5432/6379
+  closed. V2: Secure session cookie; sign-in as `nikitas`. V3: `DEPLOYED_COMMIT`
+  `3b8db715…`, JSON api logs, all compose services healthy
 - [ ] T040 Quickstart V4 (failed migration) unless T019 runs in CI
-- [ ] T041 Quickstart V5: restore onto a temporary VM **before 2026-12-16**; delete the
-  temporary VM afterwards
+- [x] T041 Quickstart V5: restore onto a temporary VM **before 2026-12-16**; delete the
+  temporary VM afterwards. 2026-12-11 ~15:09–15:27 local (~18 min): restored backup
+  `2026-12-10T17-11-03Z` onto `febio-restore-test`, signed in and checked data, deleted the
+  VM. Only `febio-staging` left running. README gaps noted in the README Staging section
 - [ ] T042 Quickstart V6 (two nightly backups exist; forced failure opens the issue) and V9
   (merge goes live within 20 minutes)
 
@@ -314,10 +325,16 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
   (2027-03-03) and "never upgrade the trial"
 - [x] T046 Update AGENTS.md "Repository layout" with `deploy/` and "Commands" with the deploy
   and backup workflows
-- [ ] T047 Run the full backend CI locally where possible (`ruff`, `mypy`, `lint-imports`,
+- [x] T047 Run the full backend CI locally where possible (`ruff`, `mypy`, `lint-imports`,
   `pytest --cov`, `shellcheck`), then open the pull request "feat(deploy): staging
   deployment (REQ-DP-001 to REQ-DP-071)" that closes #23 and lists which quickstart
-  validations are done and which still need the owner
+  validations are done and which still need the owner. The implementation was merged with
+  "feat(deploy): staging deployment behind Caddy" (refs #23). 2026-12-11 on `main`: ruff,
+  format, mypy, lint-imports (10 contracts kept), `alembic check` and shellcheck clean;
+  pytest 944 passed with 96.1 % coverage. The one failure,
+  `test_req_bf_053_process_call_outside_solver_adapter_fails`, is Windows-only (it expects a
+  `/` in the path ruff prints) and passes in CI. #23 is closed by the validation pull request
+  once Phase 8 is done
 
 ---
 

@@ -175,8 +175,11 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
 
         await page.getByRole('button', { name: 'Edit NBR 70' }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
-        // The dialog fades in; half-transparent text would be measured as low contrast.
-        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+        // The dialog fades in; half-transparent text would be measured as low contrast. A
+        // cancelled animation rejects `finished` (seen in WebKit) and is over as well.
+        await page.evaluate(() =>
+          Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
+        );
         expect(await wcagViolations(page)).toEqual([]);
         await page.getByRole('button', { name: 'Cancel' }).click();
 

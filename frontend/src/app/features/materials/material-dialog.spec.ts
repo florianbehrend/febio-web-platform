@@ -8,7 +8,13 @@ import type { ApiSchemas } from '../../core/api/api-client';
 import { chooseOption, shownValue } from '../../testing/mat-select';
 import { MODEL_LABELS } from './material-format';
 import { MaterialDialog, MaterialDialogData } from './material-dialog';
-import { EPDM, NBR, NOT_OWNER_PROBLEM, validationProblem } from './testing/material-fixtures';
+import {
+  ANNAS,
+  EPDM,
+  NBR,
+  NOT_OWNER_PROBLEM,
+  validationProblem,
+} from './testing/material-fixtures';
 
 const URL = '/api/v1/materials';
 const ESTIMATE_URL = `${URL}/estimate-from-hardness`;
@@ -45,10 +51,12 @@ describe('MaterialDialog', () => {
   async function open(
     material: ApiSchemas['MaterialView'] | null = null,
     forbidden: () => void = () => undefined,
+    ofOthers: ApiSchemas['MaterialView'][] = [],
+    everyoneShown = false,
   ) {
     ref = fixture.componentInstance.dialog.open<MaterialDialog, MaterialDialogData, boolean>(
       MaterialDialog,
-      { data: { material, forbidden } },
+      { data: { material, forbidden, ofOthers, everyoneShown } },
     );
     ref.afterClosed().subscribe((result) => (closedWith = result));
     await settle();
@@ -238,6 +246,71 @@ describe('MaterialDialog', () => {
     expect(overlay().querySelector('.message')?.textContent).toContain('already has this name');
     expect(control('name').value).toBe('Steel');
     expect(closedWith).toBe('open');
+  });
+
+  const NAME_TAKEN = {
+    status: 409,
+    title: 'Conflict',
+    detail: 'Another material already has this name. Choose a different name.',
+  };
+
+  async function saveUnderTakenName(
+    name: string,
+    ofOthers: ApiSchemas['MaterialView'][],
+    everyoneShown = false,
+  ) {
+    await open(NBR, undefined, ofOthers, everyoneShown);
+    await type('name', name);
+    await save();
+    (await sent(`${URL}/${NBR.material_id}`)).flush(NAME_TAKEN, {
+      status: 409,
+      statusText: 'Conflict',
+    });
+    await settle();
+    return (overlay().querySelector('.message')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  }
+
+  it('REQ-OW-037: a name taken by a hidden material of a colleague names the owner and the switch', async () => {
+    // Names are compared without letter case, as the API does (REQ-SI-035).
+    const message = await saveUnderTakenName(' fkm 80 ', [ANNAS]);
+    expect(message).toBe(
+      'This name is used by a material of Anna Example. Turn on "Show everyone\'s" to see it, or choose a different name.',
+    );
+    expect(control('name').value).toBe(' fkm 80 ');
+    expect(closedWith).toBe('open');
+  });
+
+  it('REQ-OW-037: a name taken by a listed material of a colleague names the owner, without the switch', async () => {
+    // "Show everyone's" is on: the material is in the list, so only its owner is news.
+    expect(await saveUnderTakenName('fkm 80', [ANNAS], true)).toBe(
+      'This name is used by a material of Anna Example. Choose a different name.',
+    );
+    expect(closedWith).toBe('open');
+  });
+
+  it('REQ-OW-037: a name taken by no material of a colleague keeps the message of the API', async () => {
+    // The name belongs to a material of the user's own, a predefined one or one without an owner.
+    expect(await saveUnderTakenName('FKM 80', [])).toBe(NAME_TAKEN.detail);
+  });
+
+  it('REQ-OW-037: with everyone shown, a name taken by no material of a colleague keeps the message of the API', async () => {
+    expect(await saveUnderTakenName('FKM 80', [], true)).toBe(NAME_TAKEN.detail);
+  });
+
+  it('REQ-OW-037: another name of a colleague does not explain the refusal', async () => {
+    expect(await saveUnderTakenName('Steel', [ANNAS])).toBe(NAME_TAKEN.detail);
+  });
+
+  it('REQ-OW-037: only a conflict is explained, not another refusal', async () => {
+    await open(NBR, undefined, [ANNAS]);
+    await type('name', 'FKM 80');
+    await save();
+    (await sent(`${URL}/${NBR.material_id}`)).flush(NOT_OWNER_PROBLEM, {
+      status: 403,
+      statusText: 'Forbidden',
+    });
+    await settle();
+    expect(overlay().querySelector('.message')?.textContent).toContain('Only the owner');
   });
 
   it('REQ-SI-041: a hardness fills C10 and the bulk modulus, which stay editable', async () => {

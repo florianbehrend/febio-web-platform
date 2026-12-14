@@ -24,7 +24,7 @@ import { CommitTypeahead } from '../../core/forms/commit-typeahead';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import type { ApiSchemas } from '../../core/api/api-client';
-import { isForbidden, toFormErrors } from '../../core/api/problem';
+import { isConflict, isForbidden, toFormErrors } from '../../core/api/problem';
 import {
   DENSITY_UNIT,
   MAX_SHORE_A,
@@ -45,6 +45,12 @@ export interface MaterialDialogData {
    * caller can show the material as it is now (REQ-OW-034). The dialog stays open.
    */
   forbidden?: () => void;
+  /**
+   * The materials of other users, so a name one of them uses can be explained (REQ-OW-037).
+   */
+  ofOthers?: readonly Material[];
+  /** Whether the list behind the dialog shows them ("Show everyone's" is on). */
+  everyoneShown?: boolean;
 }
 
 export const MAX_NAME_LENGTH = 100;
@@ -392,13 +398,38 @@ export class MaterialDialog {
       );
       this.ref.close(true);
     } catch (error) {
-      this.showErrors(toFormErrors(error));
+      const owner = isConflict(error) ? this.otherOwnerOf(body.name) : null;
+      this.showErrors(
+        owner === null
+          ? toFormErrors(error)
+          : { fieldErrors: {}, formError: this.nameTakenBy(owner) },
+      );
       if (isForbidden(error)) {
         this.data.forbidden?.();
       }
     }
     this.busy.set(false);
     this.changes.markForCheck();
+  }
+
+  /**
+   * The owner of another user's material that uses this name, or null (REQ-OW-037). Names
+   * are compared without letter case, as the API does (REQ-SI-035).
+   */
+  private otherOwnerOf(name: string): string | null {
+    const wanted = name.toLowerCase();
+    const clash = (this.data.ofOthers ?? []).find(
+      (material) => material.name.toLowerCase() === wanted,
+    );
+    return clash?.owner_display_name ?? null;
+  }
+
+  /** Whose material has the name, and where to find it while the list hides it (REQ-OW-037). */
+  private nameTakenBy(owner: string): string {
+    const advice = this.data.everyoneShown
+      ? 'Choose a different name.'
+      : 'Turn on "Show everyone\'s" to see it, or choose a different name.';
+    return `This name is used by a material of ${owner}. ${advice}`;
   }
 
   /** Each server message goes under its field; the rest is shown for the form (REQ-SI-092). */

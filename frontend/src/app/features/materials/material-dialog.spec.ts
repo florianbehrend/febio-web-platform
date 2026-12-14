@@ -51,11 +51,12 @@ describe('MaterialDialog', () => {
   async function open(
     material: ApiSchemas['MaterialView'] | null = null,
     forbidden: () => void = () => undefined,
-    hidden: ApiSchemas['MaterialView'][] = [],
+    ofOthers: ApiSchemas['MaterialView'][] = [],
+    everyoneShown = false,
   ) {
     ref = fixture.componentInstance.dialog.open<MaterialDialog, MaterialDialogData, boolean>(
       MaterialDialog,
-      { data: { material, forbidden, hidden } },
+      { data: { material, forbidden, ofOthers, everyoneShown } },
     );
     ref.afterClosed().subscribe((result) => (closedWith = result));
     await settle();
@@ -253,8 +254,12 @@ describe('MaterialDialog', () => {
     detail: 'Another material already has this name. Choose a different name.',
   };
 
-  async function saveUnderTakenName(name: string, hidden: ApiSchemas['MaterialView'][]) {
-    await open(NBR, undefined, hidden);
+  async function saveUnderTakenName(
+    name: string,
+    ofOthers: ApiSchemas['MaterialView'][],
+    everyoneShown = false,
+  ) {
+    await open(NBR, undefined, ofOthers, everyoneShown);
     await type('name', name);
     await save();
     (await sent(`${URL}/${NBR.material_id}`)).flush(NAME_TAKEN, {
@@ -275,12 +280,21 @@ describe('MaterialDialog', () => {
     expect(closedWith).toBe('open');
   });
 
-  it('REQ-OW-037: a name taken by a material the list shows keeps the message of the API', async () => {
-    // Nothing is hidden: "Show everyone's" is on, or the name belongs to a listed material.
-    expect(await saveUnderTakenName('FKM 80', [])).toBe(NAME_TAKEN.detail);
+  it('REQ-OW-037: a name taken by a listed material of a colleague names the owner, without the switch', async () => {
+    // "Show everyone's" is on: the material is in the list, so only its owner is news.
+    expect(await saveUnderTakenName('fkm 80', [ANNAS], true)).toBe(
+      'This name is used by a material of Anna Example. Choose a different name.',
+    );
+    expect(closedWith).toBe('open');
   });
 
-  it('REQ-OW-037: another hidden name does not explain the refusal', async () => {
+  it('REQ-OW-037: a name taken by no material of a colleague keeps the message of the API', async () => {
+    // The name belongs to a material of the user's own, a predefined one or one without an owner.
+    expect(await saveUnderTakenName('FKM 80', [])).toBe(NAME_TAKEN.detail);
+    expect(await saveUnderTakenName('FKM 80', [], true)).toBe(NAME_TAKEN.detail);
+  });
+
+  it('REQ-OW-037: another name of a colleague does not explain the refusal', async () => {
     expect(await saveUnderTakenName('Steel', [ANNAS])).toBe(NAME_TAKEN.detail);
   });
 

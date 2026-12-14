@@ -239,14 +239,14 @@ describe('MaterialLibrary page', () => {
     });
   });
 
-  describe('a name taken by a hidden material (REQ-OW-037)', () => {
+  describe('a name taken by a material of a colleague (REQ-OW-037)', () => {
     const NAME_TAKEN = {
       status: 409,
       title: 'Conflict',
       detail: 'Another material already has this name. Choose a different name.',
     };
 
-    async function createFkm80(everyone: boolean): Promise<string> {
+    async function create(name: string, everyone: boolean): Promise<string> {
       await open([RUBBER, STEEL, NBR, ANNAS, OLD]);
       if (everyone) {
         (el.querySelector('mat-slide-toggle button') as HTMLButtonElement).click();
@@ -263,7 +263,7 @@ describe('MaterialLibrary page', () => {
         input.value = value;
         input.dispatchEvent(new Event('input'));
       };
-      fill('name', 'FKM 80');
+      fill('name', name);
       fill('density_kg_m3', '1800');
       fill('youngs_modulus_mpa', '10');
       fill('poissons_ratio', '0.49');
@@ -278,14 +278,22 @@ describe('MaterialLibrary page', () => {
     }
 
     it('REQ-OW-037: with the switch off, the dialog names the owner of the hidden material', async () => {
-      const message = await createFkm80(false);
+      const message = await create('FKM 80', false);
       expect(message).toContain('used by a material of Anna Example');
       expect(message).toContain("Show everyone's");
     });
 
-    it('REQ-OW-037: with the switch on, the material is listed and the API message stays', async () => {
-      expect(await createFkm80(true)).toBe(NAME_TAKEN.detail);
+    it('REQ-OW-037: with the switch on, the dialog names the owner without the switch', async () => {
+      expect(await create('FKM 80', true)).toBe(
+        'This name is used by a material of Anna Example. Choose a different name.',
+      );
     });
+
+    for (const taken of [NBR, STEEL, OLD]) {
+      it(`REQ-OW-037: "${taken.name}" is not of a colleague, so the API message stays`, async () => {
+        expect(await create(taken.name, false)).toBe(NAME_TAKEN.detail);
+      });
+    }
   });
 
   it('REQ-SI-036: "copy" creates a copy and reads the list again', async () => {

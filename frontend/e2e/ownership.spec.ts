@@ -152,7 +152,7 @@ test.describe("US1: another user's material can be copied, not changed", () => {
   );
 
   test(
-    "REQ-OW-037: a name taken by Anna's hidden material names her and the switch",
+    "REQ-OW-037: a name taken by Anna's material names her, and the switch while it is hidden",
     { tag: '@cross-browser' },
     async ({ page }) => {
       await page.goto('/materials');
@@ -169,7 +169,7 @@ test.describe("US1: another user's material can be copied, not changed", () => {
       );
       expect(await wcagViolations(page)).toEqual([]);
 
-      // With the switch on the material is listed, so the usual message is enough.
+      // With the switch on the material is listed: the owner is still named, the switch is not.
       await dialog.getByRole('button', { name: 'Cancel' }).click();
       await page.getByRole('switch', { name: "Show everyone's" }).click();
       await page.getByRole('button', { name: 'New material' }).click();
@@ -178,7 +178,9 @@ test.describe("US1: another user's material can be copied, not changed", () => {
       await dialog.getByLabel(/^Young/).fill('10');
       await dialog.getByLabel(/^Poisson/).fill('0.49');
       await dialog.getByRole('button', { name: 'Save' }).click();
-      await expect(dialog.getByRole('alert')).toHaveText('Another material already has this name.');
+      await expect(dialog.getByRole('alert')).toHaveText(
+        'This name is used by a material of Anna Example. Choose a different name.',
+      );
     },
   );
 });

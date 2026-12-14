@@ -291,6 +291,9 @@ describe('MaterialDialog', () => {
   it('REQ-OW-037: a name taken by no material of a colleague keeps the message of the API', async () => {
     // The name belongs to a material of the user's own, a predefined one or one without an owner.
     expect(await saveUnderTakenName('FKM 80', [])).toBe(NAME_TAKEN.detail);
+  });
+
+  it('REQ-OW-037: with everyone shown, a name taken by no material of a colleague keeps the message of the API', async () => {
     expect(await saveUnderTakenName('FKM 80', [], true)).toBe(NAME_TAKEN.detail);
   });
 

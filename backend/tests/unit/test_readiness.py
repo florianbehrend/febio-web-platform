@@ -24,7 +24,9 @@ from febio_platform.simulation_setup.schemas import (
     Finding,
     Fixation,
     Force,
+    GeometryImport,
     GeometryInfo,
+    ImportStatus,
     LibraryState,
     MaterialAssignment,
     Movement,
@@ -151,6 +153,64 @@ def test_req_si_081_a_setup_without_geometry_reports_only_that() -> None:
         "geometry",
         None,
     )
+
+
+def replacement(status: ImportStatus) -> GeometryImport:
+    """An upload that has not been taken over, as ``SetupDetail.geometry_import``."""
+    return GeometryImport(
+        geometry_id=uuid.uuid4(),
+        original_filename="assembly-v2.step",
+        format=GeometryFormat.STEP,
+        status=status,
+        error_message="The file has no solid." if status is ImportStatus.FAILED else None,
+        uploaded_at=NOW,
+    )
+
+
+def test_req_si_081_a_replacement_that_is_still_processing_makes_a_ready_setup_not_ready() -> None:
+    case = reference_case().model_copy(
+        update={"geometry_import": replacement(ImportStatus.PROCESSING)}
+    )
+    report = evaluate_readiness(case)
+    assert report.ready is False
+    [finding] = report.findings
+    assert (finding.code, finding.severity, finding.step, finding.part_id) == (
+        "geometry_processing",
+        "blocking",
+        "geometry",
+        None,
+    )
+    assert finding.message == (
+        "assembly-v2.step is still being processed. The parts may change when it is finished."
+    )
+
+
+def test_req_si_082_a_processing_replacement_stands_before_the_other_findings() -> None:
+    housing = part("Housing", None, movement=DOWN)
+    seating = part("Seating", STEEL)
+    case = setup([housing, seating]).model_copy(
+        update={"geometry_import": replacement(ImportStatus.PROCESSING)}
+    )
+    assert codes(evaluate_readiness(case)) == [
+        "geometry_processing",
+        "material_missing",
+        "fixation_missing",
+        "contacts_missing",
+        "part_unused",
+    ]
+
+
+def test_req_si_081_a_failed_replacement_does_not_change_the_report() -> None:
+    # The geometry in use stays as it is (REQ-SI-029).
+    case = reference_case().model_copy(update={"geometry_import": replacement(ImportStatus.FAILED)})
+    assert evaluate_readiness(case) == ReadinessReport(ready=True, findings=[])
+
+
+def test_req_si_082_a_first_upload_that_is_processing_reports_only_the_missing_geometry() -> None:
+    case = setup([], with_geometry=False).model_copy(
+        update={"geometry_import": replacement(ImportStatus.PROCESSING)}
+    )
+    assert codes(evaluate_readiness(case)) == ["geometry_missing"]
 
 
 def test_req_si_082_one_blocking_finding_for_each_part_without_a_material() -> None:

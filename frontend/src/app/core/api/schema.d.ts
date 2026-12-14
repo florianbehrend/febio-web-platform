@@ -612,6 +612,7 @@ export interface components {
      */
     FindingCode:
       | 'geometry_missing'
+      | 'geometry_processing'
       | 'material_missing'
       | 'fixation_missing'
       | 'drive_missing'

@@ -44,6 +44,13 @@ Tests come first (Principle II): T002 to T004 are written and seen failing befor
   (REQ-RL-024); the run summary reports a skipped deployment (REQ-RL-022); contract tests and
   `docs/releasing.md` recovery table.
 
+- [x] T014 Second review of pull request 62, tests first: in `deploy-staging.yml` the build job
+  says whether its commit is still the head of `main`, and the deployment job joins the
+  `deploy-staging` group only then and checks again after the wait; a run by hand deploys what
+  it is given (REQ-RL-024, REQ-RL-025). `prune_images.py --keep <tag>` always keeps the
+  deployed version (REQ-RL-030). Contract tests in `test_deploy_workflow.py` and
+  `test_release.py`; `docs/releasing.md` updated.
+
 ## Phase 6: Release v0.1.0 (after merge, by a maintainer)
 
 - [ ] T011 Pull request that moves "Unreleased" to `[0.1.0] - <date>`; after its merge and

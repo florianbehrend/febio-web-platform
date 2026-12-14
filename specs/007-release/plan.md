@@ -20,8 +20,8 @@ The deployment reuses `deploy-staging.yml`, which becomes callable (`workflow_ca
 from the workflow to the deploy job, so a release deployment and a merge deployment still
 never overlap (REQ-DP-034, REQ-RL-023).
 
-The image clean-up keeps every version that carries a release tag plus the two newest other
-versions. It replaces `actions/delete-package-versions@v5` (Node.js 20, issue #35) with a small
+The image clean-up keeps every version that carries a release tag, the version the run has
+just deployed (`--keep <tag>`), and the two newest other versions. It replaces `actions/delete-package-versions@v5` (Node.js 20, issue #35) with a small
 Python script that reads the package versions from the GitHub API (`gh api`) and prints the
 ones to delete.
 

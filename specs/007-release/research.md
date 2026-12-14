@@ -40,6 +40,15 @@
   stop at `alembic upgrade head` with "Can't locate revision" when `main` has a newer
   migration. The release job therefore compares the tagged commit with `origin/main` and
   deploys only if they are equal; otherwise it says so and the next merge deploys `main`.
+- **The same check for every deployment, before and after the wait** (REQ-RL-024, REQ-RL-025;
+  second review of pull request 62): builds run in parallel outside the group, so they finish
+  out of merge order. The build job ends with the head-of-main check, and the deploy job runs
+  only if it passed, so a stale deployment never joins the group, where it would cancel the
+  newer pending one. The deploy job repeats the check as its first step after the wait, which
+  also covers a release whose own check ran before it waited. `git ls-remote origin
+  refs/heads/main` reads the head without a fetch. A run by hand ("Deploy staging", no image
+  tag) deploys what it is given; the condition tests `inputs.image_tag`, because in a called
+  workflow `github.event_name` is the caller's, and a tag push is also `push`.
 - **Not set up yet**: the deploy job keeps `if: vars.STAGING_HOST != ''`; the release workflow
   adds a notice when the variable is missing (REQ-RL-022).
 

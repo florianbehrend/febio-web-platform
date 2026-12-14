@@ -31,6 +31,18 @@ approving; changing one later changes the workflows and their tests.
   first, REQ-DP-032, REQ-DP-033), with the version as the image name. There is no second
   environment (spec 005).
 
+### Session 2026-12-14 (review of pull request 62)
+
+- Q: The images are built outside the deployment group, so merge deployments reach the group in
+  the order their builds finish. Can staging go back to an older commit? → A: No. A deployment
+  started by a merge to `main` or by a release deploys only while its commit is still the head
+  of `main`: checked when its images are ready, before it joins the group, and again after it
+  has waited there. Otherwise it is skipped with a notice and the run succeeds (REQ-RL-024,
+  REQ-RL-025). A deployment started by hand deploys the commit it is given.
+- Q: Can the clean-up remove the image that staging runs? → A: No. Besides the released
+  versions and the two newest others, it always keeps the version the run has just deployed
+  (REQ-RL-030).
+
 ## User Scenarios & Testing *(mandatory)*
 
 The users of this feature are the team members who cut releases ("maintainer" below), and the
@@ -237,14 +249,20 @@ referenced by commits, tests and pull requests (Principle I).
 - **REQ-RL-023**: A release deployment and a staging deployment shall never run at the same time
   (REQ-DP-034). Waiting for each other shall never prevent a commit's images from being built.
 - **REQ-RL-024**: If `main` has moved past the tagged commit when the release run reaches the
-  deployment, then the release run shall skip the deployment, say so in the run, and still
-  succeed, so that staging never goes back to an older version.
+  deployment, or while the deployment waits for another one (REQ-RL-023), then the release run
+  shall skip the deployment, say so in the run, and still succeed, so that staging never goes
+  back to an older version.
+- **REQ-RL-025**: If `main` has moved past the commit of a deployment that a merge to `main`
+  started, when that commit's images are built or while the deployment waits for another one
+  (REQ-DP-034), then the deployment run shall skip the deployment, say so in the run, and still
+  succeed, so that staging never goes back to an older commit. A deployment started by hand
+  shall deploy the commit it is given.
 
 **Keeping images**
 
 - **REQ-RL-030**: When the staging clean-up runs, it shall keep every image version that carries
-  a release tag, and the two newest other versions, of each image, and shall remove all other
-  versions. This changes the retention of spec 005.
+  a release tag, the version the run has just deployed, and the two newest other versions, of
+  each image, and shall remove all other versions. This changes the retention of spec 005.
 - **REQ-RL-031**: If the clean-up fails, then the deployment run shall fail (as in spec 005).
 - **REQ-RL-032**: The deployment and release workflows shall use no action that runs on Node.js
   20 (issue #35).

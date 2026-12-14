@@ -300,6 +300,14 @@ while the previous geometry is still in use, and the designer can dismiss it
 
 ---
 
+## Phase 12: Readiness while a replacement geometry is processing (issue #55)
+
+**Goal**: A setup is not "ready" while a replacement upload is still being processed
+(REQ-SI-081, REQ-SI-082).
+
+- [x] T107 Tests first, seen failing: in `backend/tests/unit/test_readiness.py` the reference case with a processing replacement is not ready and reports `geometry_processing` (blocking, step `geometry`) first, next to the other findings; a failed replacement changes nothing; a first upload that is processing still reports only `geometry_missing`. Through the API in `backend/tests/integration/test_geometry_import.py`, in the replacement test (REQ-SI-081, REQ-SI-082)
+- [x] T108 Add `FindingCode.GEOMETRY_PROCESSING` in `backend/src/febio_platform/simulation_setup/schemas.py` and the rule in `internal/readiness.py`; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`; mirror the rule in `frontend/e2e/setup-api-stub.ts` (REQ-SI-081)
+
 ## Phase 10: Moving through a setup (issue #54)
 
 **Purpose**: Go through the six steps and back to the list of setups without the step bar

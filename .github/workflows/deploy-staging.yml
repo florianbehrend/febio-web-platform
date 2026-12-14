@@ -45,6 +45,7 @@ jobs:
     outputs:
       commit: ${{ steps.meta.outputs.commit }}
       tag: ${{ steps.meta.outputs.tag }}
+      current: ${{ steps.current.outputs.current }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -101,9 +102,29 @@ jobs:
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
 
+      # Builds run in parallel outside the group, so they can finish out of merge order. A
+      # stale build stops here and never joins the group, where it would cancel the newer
+      # pending deployment (REQ-RL-025, second review of pull request 62). A run by hand
+      # deploys what it is given; a release, also one started by hand, is checked.
+      - name: Is the commit still the head of main? (REQ-RL-024, REQ-RL-025)
+        id: current
+        env:
+          COMMIT: ${{ steps.meta.outputs.commit }}
+          BY_HAND: ${{ github.event_name == 'workflow_dispatch' && inputs.image_tag == '' }}
+        run: |
+          set -o pipefail
+          head="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [[ "$BY_HAND" == "true" || "$head" == "$COMMIT" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main has moved on to $head; $COMMIT is not deployed, so staging keeps the newer commit."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+
   deploy:
     name: Deploy to staging
     needs: build
+    if: needs.build.outputs.current == 'true'
     runs-on: ubuntu-latest
     # One deployment at a time, also when the release workflow calls this one; a second run
     # waits (REQ-DP-034, REQ-RL-023). On the job: a workflow-level group of a called workflow
@@ -121,7 +142,25 @@ jobs:
         with:
           ref: ${{ needs.build.outputs.commit }}
 
+      # The job may have waited in the group while main moved on, also for a release
+      # (REQ-RL-024, REQ-RL-025); then nothing on the VM changes.
+      - name: Is the commit still the head of main after the wait? (REQ-RL-024, REQ-RL-025)
+        id: current
+        env:
+          COMMIT: ${{ needs.build.outputs.commit }}
+          BY_HAND: ${{ github.event_name == 'workflow_dispatch' && inputs.image_tag == '' }}
+        run: |
+          set -o pipefail
+          head="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [[ "$BY_HAND" == "true" || "$head" == "$COMMIT" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main has moved on to $head while this deployment waited; $COMMIT is not deployed, so staging keeps the newer commit."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: SSH access to the VM
+        if: steps.current.outputs.current == 'true'
         env:
           SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
@@ -132,6 +171,7 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
 
       - name: Copy the stack definition
+        if: steps.current.outputs.current == 'true'
         env:
           HOST: ${{ vars.STAGING_HOST }}
         run: |
@@ -141,6 +181,7 @@ jobs:
 
       # The job's short-lived token goes over stdin; nothing is stored on the VM.
       - name: Deploy (migrations first, REQ-DP-032, REQ-DP-033)
+        if: steps.current.outputs.current == 'true'
         env:
           HOST: ${{ vars.STAGING_HOST }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -152,6 +193,7 @@ jobs:
             "cd /opt/febio && GHCR_USER='$ACTOR' ./scripts/deploy.sh '$TAG' '$COMMIT'"
 
       - name: Smoke test from outside (REQ-DP-001 to REQ-DP-004, REQ-DP-036)
+        if: steps.current.outputs.current == 'true'
         env:
           URL: ${{ vars.STAGING_URL }}
           HOST: ${{ vars.STAGING_HOST }}
@@ -174,24 +216,29 @@ jobs:
             fi
           done
 
-      # Keep every released version and the two newest other versions (REQ-RL-030; ADR-012:
+      # Keep every released version, the version just deployed and the two newest other
+      # versions (REQ-RL-030; ADR-012:
       # 2 GB package quota). The script comes from this workflow's commit, so a deployment of
       # an older commit that predates it still cleans up (research R3).
       - uses: actions/checkout@v7
+        if: steps.current.outputs.current == 'true'
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci
           sparse-checkout: .github/ci
 
       - name: Remove old image versions, keep releases (REQ-RL-030, REQ-RL-031)
+        if: steps.current.outputs.current == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
+          # Later merges may have pushed newer images while this deployment ran.
+          TAG: ${{ needs.build.outputs.tag }}
         run: |
           set -euo pipefail
           for name in febio-backend febio-frontend; do
             versions="$(gh api --paginate "/users/$OWNER/packages/container/$name/versions" --jq '.[]')"
-            ids="$(printf '%s\n' "$versions" | python3 .ci/.github/ci/prune_images.py)"
+            ids="$(printf '%s\n' "$versions" | python3 .ci/.github/ci/prune_images.py --keep "$TAG")"
             for id in $ids; do
               gh api --silent -X DELETE "/users/$OWNER/packages/container/$name/versions/$id"
               echo "deleted $name version $id"

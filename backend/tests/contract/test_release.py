@@ -307,3 +307,22 @@ def test_req_rl_030_reads_json_lines(prune: ModuleType) -> None:
     versions = [_version(n, f"2026-12-0{n}T10:00:00Z") for n in (2, 1, 3)]
     lines = "\n".join(json.dumps(v) for v in versions) + "\n\n"
     assert prune.to_delete(prune.read_versions(lines)) == [1]
+
+
+def test_req_rl_030_the_deployed_version_is_always_kept(prune: ModuleType) -> None:
+    # Builds of later merges can be newer than the deployment that runs the clean-up (second
+    # review of pull request 62).
+    versions = [
+        _version(4, "2026-12-04T10:00:00Z", "sha-d", "staging"),
+        _version(3, "2026-12-03T10:00:00Z", "sha-c"),
+        _version(2, "2026-12-02T10:00:00Z", "sha-b"),
+        _version(1, "2026-12-01T10:00:00Z", "sha-a"),
+    ]
+    assert sorted(prune.to_delete(versions, keep_tags={"sha-a"})) == [2]
+
+
+def test_req_rl_030_keep_is_read_from_the_command_line(prune: ModuleType) -> None:
+    assert prune.parse_keep(["--keep", "sha-a"]) == {"sha-a"}
+    assert prune.parse_keep([]) == set()
+    with pytest.raises(SystemExit):
+        prune.parse_keep(["--keep"])

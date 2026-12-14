@@ -33,8 +33,8 @@ How to cut a release of the FEBio web platform (spec 007, REQ-RL-043). The relea
      (same digest);
    - creates the GitHub release `vX.Y.Z` with the changelog section as its text;
    - deploys `vX.Y.Z` to staging (migrations first) and runs the smoke test, but only if the
-     tagged commit is still the head of `main`. If `main` has moved on, the deployment is
-     skipped, so staging keeps the newer version.
+     tagged commit is still the head of `main`, also after waiting for a running deployment.
+     If `main` has moved on, the deployment is skipped, so staging keeps the newer version.
 
 The run's summary lists the images, the release and the deployment. The next merge to `main`
 replaces the release on staging as usual; the released images stay in the registry.
@@ -51,6 +51,7 @@ replaces the release on staging as usual; the released images stay in the regist
 | A step after the images failed (release page, deployment) | For example a network error. | Run "Release" by hand with the same tag. Steps that are done are skipped; an existing release is left unchanged. |
 | The job "Deploy the release to staging" was cancelled | A merge deployment was queued after it; GitHub keeps only one waiting deployment. | Nothing to do: the release (images and release page) is complete, and the merge deploys the newer `main`. Do not re-run "Release" for the deployment; it would skip it anyway because `main` has moved on. |
 | "main has moved on since vX.Y.Z; ... the deployment is skipped" | A merge reached `main` before the release run got to the deployment. | Nothing to do; the release is complete and staging runs the newer `main`. |
+| "main has moved on to ...; ... is not deployed" in "Deploy staging" | A newer merge reached `main` while this commit was built or waited for another deployment (REQ-RL-024, REQ-RL-025). | Nothing to do; the newer merge deploys `main`. To put this commit on staging anyway, run "Deploy staging" by hand with the commit. |
 
 "Run by hand": Actions, "Release", "Run workflow", enter the tag (for example `v0.1.0`).
 
@@ -60,6 +61,6 @@ published and the run notes that the deployment was skipped.
 ## Images that are kept
 
 Every deployment removes old image versions so that the private registry stays within its
-2 GB quota (ADR-012). It keeps every released version (`vX.Y.Z`) and the two newest other
-versions of each image (REQ-RL-030). Should the repository move to an organisation, the
+2 GB quota (ADR-012). It keeps every released version (`vX.Y.Z`), the version it has just
+deployed, and the two newest other versions of each image (REQ-RL-030). Should the repository move to an organisation, the
 clean-up in `deploy-staging.yml` must use `/orgs/<owner>` instead of `/users/<owner>`.

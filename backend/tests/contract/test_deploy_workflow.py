@@ -92,6 +92,47 @@ def test_req_rl_023_images_are_built_outside_the_deployment_group(
     )
 
 
+# A run by hand ("Deploy staging", "Run workflow") deploys what it is given; a merge to main
+# and a release (also a release started by hand) deploy only the head of main.
+HEAD_OF_MAIN_EXEMPT = "github.event_name == 'workflow_dispatch' && inputs.image_tag == ''"
+
+
+def _head_of_main_check(job: dict[str, Any]) -> dict[str, Any]:
+    return next(step for step in job["steps"] if step.get("id") == "current")
+
+
+def test_req_rl_025_build_says_whether_its_commit_is_still_the_head_of_main(
+    deploy: dict[str, Any],
+) -> None:
+    # Builds run in parallel outside the group, so they can finish out of merge order (second
+    # review of pull request 62). A stale build never joins the group, where it could cancel the
+    # newer pending deployment.
+    build = deploy["jobs"]["build"]
+    check = _head_of_main_check(build)
+    assert build["steps"][-1] is check, "checked after the images are built"
+    assert "refs/heads/main" in check["run"]
+    assert "::notice::" in check["run"]
+    assert HEAD_OF_MAIN_EXEMPT in check["env"]["BY_HAND"]
+    assert build["outputs"]["current"] == "${{ steps.current.outputs.current }}"
+    assert "needs.build.outputs.current == 'true'" in deploy["jobs"]["deploy"]["if"]
+
+
+def test_req_rl_024_025_deployment_checks_the_head_of_main_again_after_the_wait(
+    deploy: dict[str, Any],
+) -> None:
+    # The group makes the job wait; main can move on in the meantime, also for a release.
+    job = deploy["jobs"]["deploy"]
+    check = _head_of_main_check(job)
+    steps = job["steps"]
+    position = steps.index(check)
+    assert position <= 1, "the check comes before anything is changed on the VM"
+    assert "refs/heads/main" in check["run"]
+    assert "::notice::" in check["run"]
+    assert HEAD_OF_MAIN_EXEMPT in check["env"]["BY_HAND"]
+    for step in steps[position + 1 :]:
+        assert step.get("if") == "steps.current.outputs.current == 'true'", step.get("name")
+
+
 def test_req_dp_036_smoke_step(deploy: dict[str, Any]) -> None:
     smoke = [step for step in _steps(deploy) if "/api/v1/health" in step.get("run", "")]
     assert smoke, "no step calls the health endpoint"
@@ -132,6 +173,9 @@ def test_req_dp_020_rl_030_images_kept_and_pruned(deploy: dict[str, Any]) -> Non
     assert "febio-backend" in script
     assert "febio-frontend" in script
     assert "-X DELETE" in script
+    # The version staging now runs is never removed (REQ-RL-030, second review of PR 62).
+    assert "--keep" in script
+    assert prune[0]["env"]["TAG"] == "${{ needs.build.outputs.tag }}"
     # A failed clean-up must be visible, or the package quota fills up unnoticed (REQ-RL-031).
     assert not prune[0].get("continue-on-error")
     assert "set -euo pipefail" in script or "pipefail" in script

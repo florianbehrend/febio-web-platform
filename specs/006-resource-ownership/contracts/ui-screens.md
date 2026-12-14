@@ -51,6 +51,7 @@ Steps read it; they do not compute ownership themselves.
 | Row actions | `may_change`: edit, copy, delete. Otherwise: copy only | REQ-OW-031 |
 | Empty own list | "You have no materials of your own yet. Create one with "New material", copy one, or turn on "Show everyone's"." The predefined materials stay listed below | REQ-OW-036 |
 | 403 on save or delete | The message in the dialog or page message; the library reloads | REQ-OW-034 |
+| 409 "name already used" on save, the name belongs to a material the list does not show (switch off, `!may_change`, `owner_display_name !== null`; names compared without case) | In the dialog, instead of the Problem `detail`: "This name is used by a material of <display name>. Turn on "Show everyone's" to see it, or choose a different name." Any other name clash keeps the `detail` | REQ-OW-037 |
 
 ## Material choice for a part (materials step) — PR 2
 

@@ -24,6 +24,10 @@
 - Q: Right after the migration nothing has an owner, so the "own items" default would show every user an empty setup list until the administrator runs the transfer. How is that avoided? → A: The default view also shows items without an owner. Like predefined materials, they are shared and read-only, so nothing disappears after the deploy and no deploy step can be forgotten. This refines the previous session's answer on the list default.
 - Q: The screens never see account IDs (REQ-OW-050). How do they tell which items are the user's own? → A: From the flag of REQ-OW-014 ("may change"): an item the user may change is their own. The screens filter the full list themselves; the API gets no new filter parameter.
 
+### Session 2026-12-13 (issue 79, walk-through T065)
+
+- Q: A user saves a material under a name that a colleague's material already uses. With "Show everyone's" off they cannot see that material, so the refusal looks wrong. What does the screen say? → A: It says that the name is used by a material of that colleague (display name) and points to "Show everyone's" (REQ-OW-037). The API's message is unchanged: the switch is a term of the screens, and the API also serves other clients.
+
 ## User Scenarios & Testing *(mandatory)*
 
 The users of this feature are the product designers at the project partner ("user" below). They work
@@ -194,6 +198,10 @@ Bert's setups to Anna and check that only that setup changed owner.
   default view still shows every existing setup and material, read-only, so nobody sees an
   empty list before the administrator runs the transfer. Once an item is transferred, it
   appears in the default view of its new owner only.
+- **Bert creates "NBR 70" while Anna's "NBR 70" is hidden**: names stay unique across the
+  library (REQ-SI-035), so the name is refused. With "Show everyone's" off Bert cannot see
+  Anna's material, so the screen says that the name is used by a material of Anna and points to
+  the switch (REQ-OW-037). A name used by a material he can see gets the usual message.
 - **Bert duplicates Anna's setup while "Show everyone's" is on**: the duplicate belongs to
   Bert, so it also appears when he turns the switch off.
 - **An item without an owner is shown**: it says "no owner" instead of a name. It offers only
@@ -286,6 +294,10 @@ contacts, and any input added to setups by later features.
   (REQ-OW-050); the list operations of the API keep returning every item.
 - **REQ-OW-036**: While the list shown under REQ-OW-035 contains no items the user owns, the
   screen shall say so and point to creating an item and to the "Show everyone's" switch.
+- **REQ-OW-037**: If the system refuses to save a material because its name is already used,
+  and that name belongs to a material of another user that the screen does not currently show
+  (REQ-OW-035), then the screen shall say that the name is used by a material of that owner,
+  named by display name, and shall point to the "Show everyone's" switch.
 
 **Administration**
 

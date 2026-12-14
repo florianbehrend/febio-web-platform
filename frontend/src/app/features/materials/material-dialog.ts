@@ -24,7 +24,7 @@ import { CommitTypeahead } from '../../core/forms/commit-typeahead';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import type { ApiSchemas } from '../../core/api/api-client';
-import { isForbidden, toFormErrors } from '../../core/api/problem';
+import { isConflict, isForbidden, toFormErrors } from '../../core/api/problem';
 import {
   DENSITY_UNIT,
   MAX_SHORE_A,
@@ -45,6 +45,11 @@ export interface MaterialDialogData {
    * caller can show the material as it is now (REQ-OW-034). The dialog stays open.
    */
   forbidden?: () => void;
+  /**
+   * The materials the list behind the dialog does not show ("Show everyone's" is off), so a
+   * name one of them uses can be explained (REQ-OW-037).
+   */
+  hidden?: readonly Material[];
 }
 
 export const MAX_NAME_LENGTH = 100;
@@ -392,13 +397,33 @@ export class MaterialDialog {
       );
       this.ref.close(true);
     } catch (error) {
-      this.showErrors(toFormErrors(error));
+      const owner = isConflict(error) ? this.hiddenOwnerOf(body.name) : null;
+      this.showErrors(
+        owner === null
+          ? toFormErrors(error)
+          : {
+              fieldErrors: {},
+              formError: `This name is used by a material of ${owner}. Turn on "Show everyone's" to see it, or choose a different name.`,
+            },
+      );
       if (isForbidden(error)) {
         this.data.forbidden?.();
       }
     }
     this.busy.set(false);
     this.changes.markForCheck();
+  }
+
+  /**
+   * The owner of a material that uses this name and that the list does not show, or null
+   * (REQ-OW-037). Names are compared without letter case, as the API does (REQ-SI-035).
+   */
+  private hiddenOwnerOf(name: string): string | null {
+    const wanted = name.toLowerCase();
+    const clash = (this.data.hidden ?? []).find(
+      (material) => material.name.toLowerCase() === wanted,
+    );
+    return clash?.owner_display_name ?? null;
   }
 
   /** Each server message goes under its field; the rest is shown for the form (REQ-SI-092). */

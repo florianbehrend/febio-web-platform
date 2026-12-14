@@ -46,10 +46,11 @@ export interface MaterialDialogData {
    */
   forbidden?: () => void;
   /**
-   * The materials the list behind the dialog does not show ("Show everyone's" is off), so a
-   * name one of them uses can be explained (REQ-OW-037).
+   * The materials of other users, so a name one of them uses can be explained (REQ-OW-037).
    */
-  hidden?: readonly Material[];
+  ofOthers?: readonly Material[];
+  /** Whether the list behind the dialog shows them ("Show everyone's" is on). */
+  everyoneShown?: boolean;
 }
 
 export const MAX_NAME_LENGTH = 100;
@@ -397,14 +398,11 @@ export class MaterialDialog {
       );
       this.ref.close(true);
     } catch (error) {
-      const owner = isConflict(error) ? this.hiddenOwnerOf(body.name) : null;
+      const owner = isConflict(error) ? this.otherOwnerOf(body.name) : null;
       this.showErrors(
         owner === null
           ? toFormErrors(error)
-          : {
-              fieldErrors: {},
-              formError: `This name is used by a material of ${owner}. Turn on "Show everyone's" to see it, or choose a different name.`,
-            },
+          : { fieldErrors: {}, formError: this.nameTakenBy(owner) },
       );
       if (isForbidden(error)) {
         this.data.forbidden?.();
@@ -415,15 +413,23 @@ export class MaterialDialog {
   }
 
   /**
-   * The owner of a material that uses this name and that the list does not show, or null
-   * (REQ-OW-037). Names are compared without letter case, as the API does (REQ-SI-035).
+   * The owner of another user's material that uses this name, or null (REQ-OW-037). Names
+   * are compared without letter case, as the API does (REQ-SI-035).
    */
-  private hiddenOwnerOf(name: string): string | null {
+  private otherOwnerOf(name: string): string | null {
     const wanted = name.toLowerCase();
-    const clash = (this.data.hidden ?? []).find(
+    const clash = (this.data.ofOthers ?? []).find(
       (material) => material.name.toLowerCase() === wanted,
     );
     return clash?.owner_display_name ?? null;
+  }
+
+  /** Whose material has the name, and where to find it while the list hides it (REQ-OW-037). */
+  private nameTakenBy(owner: string): string {
+    const advice = this.data.everyoneShown
+      ? 'Choose a different name.'
+      : 'Turn on "Show everyone\'s" to see it, or choose a different name.';
+    return `This name is used by a material of ${owner}. ${advice}`;
   }
 
   /** Each server message goes under its field; the rest is shown for the form (REQ-SI-092). */

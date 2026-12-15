@@ -300,6 +300,17 @@ while the previous geometry is still in use, and the designer can dismiss it
 
 ---
 
+## Phase 12: The upload area stays still while a part is renamed
+
+**Purpose**: Every save replaced the upload area by "Sending the file…" for a moment, so
+the page jumped on each rename (REQ-SI-107). Frontend only; no API change.
+
+- [x] T107 Spec first: REQ-SI-107 in `spec.md` and the Geometry step in `contracts/ui-screens.md`.
+- [x] T108 Component test first, in `frontend/src/app/features/setups/steps/geometry-step.spec.ts`: the upload area is unchanged while a rename is being stored, and shows "Sending the file…" while a file is being sent.
+- [x] T109 Add `uploading` to `setup.store.ts` and use it in `frontend/src/app/features/setups/steps/geometry-step.*`; make T108 pass.
+
+---
+
 ## Phase 10: Moving through a setup (issue #54)
 
 **Purpose**: Go through the six steps and back to the list of setups without the step bar

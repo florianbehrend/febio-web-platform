@@ -176,8 +176,9 @@ tuned.
 
 ## Rerun with the project partner's material (15 Dec)
 
-The spike was rerun on a second machine with this generator, unchanged, to check that it
-reproduces.
+The spike was rerun on a second machine with this generator to check that it reproduces.
+The generator itself is unchanged; the material and, for the last row, the friction load
+curve were swapped in the generated `.feb` by a scratch wrapper (not committed).
 
 - **Geometry:** `model/geometry.json` was rebuilt from the section of the partner's own mesh
   (local, not committed). It has the same O-ring position and the same 0.12 mm interference.
@@ -193,6 +194,7 @@ reproduces.
 | Committed curves (Neo-Hooke) | 4.030 N | +3.5 % | 5.234 N | +1.1 % |
 | Rerun, Neo-Hooke | 3.988 N | +2.4 % | 5.250 N | +1.4 % |
 | Rerun, Yeoh, K 2000 | 3.896 N | +0.1 % | did not converge | |
+| Rerun, Yeoh, K 2000, friction ramped in after seating | 3.897 N | +0.1 % | 5.100 N | −1.5 % |
 | Rerun, Yeoh, K 500 | 3.855 N | −1.0 % | 5.034 N | −2.8 % |
 | Rerun, Yeoh, K 81.6 | 3.799 N | −2.4 % | 5.031 N | −2.8 % |
 
@@ -200,11 +202,22 @@ The reference peaks are 3.893 N (μ 0.01) and 5.177 N (μ 0.05). Forces are give
 decimals so that each deviation can be recomputed from the table.
 
 - **Whole curve:** from 1.7 to 4.0 mm every completed run stays within 0.30 N of the
-  reference curve (RMS 0.06 to 0.17 N).
-- **K 2000 at μ 0.05:** fails with negative Jacobians at t = 1.0, when the O-ring core
-  constraint is released. Lower K runs through. This is an open robustness point for #42.
+  reference curve (RMS 0.06 to 0.17 N). With the partner's material at K 2000 (last row) the
+  largest gap is 0.15 N at μ 0.01 and 0.23 N at μ 0.05 (RMS 0.08 and 0.14 N), and the step
+  from μ 0.01 to 0.05 raises the peak by 1.31, against 1.33 in the reference.
+- **K 2000 at μ 0.05:** with friction 0.05 from the start it fails with negative Jacobians on
+  the first increment of step 2 (t = 1.0), when the O-ring core constraint is released. A
+  smaller first time step in step 2 does not help. During step 1 the core is pushed onto the
+  flank while friction holds the ring, and the nearly incompressible ring cannot release the
+  stored shear in one increment.
+- **Fix: friction ramped in after seating.** `fric_coeff` in both contacts gets a load curve:
+  μ 0.01 up to t = 1.0, rising linearly to 0.05 at t = 1.3. The housing first loads the ring
+  at t = 1.40 (1.59 mm travel), so the whole mounting runs at μ 0.05. Seating at μ 0 instead
+  of 0.01 gives 5.111 N (−1.3 %), so the seating friction barely affects the result. The
+  μ 0.01 case needs no ramp.
 - **Run times:** 25 s to 4 min per run (10-core Mac, two OpenMP threads per run, four runs
-  at once).
+  at once). With the partner's material at K 2000: 31 s at μ 0.01 and 2.5 to 3 min at μ 0.05
+  with the friction ramp.
 
 ## Files
 
@@ -260,8 +273,9 @@ On Git Bash for Windows, prefix `docker run` with `MSYS_NO_PATHCONV=1` and mount
   a 3° wedge with symmetry, rigid steel parts, 432 hex8, two steps (interference, then
   4 mm of mounting).
 - The force-displacement curves for μ 0.01 and 0.05 match the project partner's full-model
-  reference: peaks within +3.5 % / +1.1 %, and within 0.1 % at μ 0.01 with the partner's Yeoh
-  constants. The earlier "×2" was the reference given as a half-model force.
+  reference: peaks within +3.5 % / +1.1 %. With the partner's own material (Yeoh, K 2000) the
+  peaks are within +0.1 % / −1.5 % and the whole curve within 0.23 N. The earlier "×2" was
+  the reference given as a half-model force.
 - The hard parts were contact robustness (interference, the O-ring sliding in its groove,
   friction) rather than FEBio itself. Those settings are now known and can be generated
   automatically.
@@ -272,10 +286,12 @@ On Git Bash for Windows, prefix `docker run` with `MSYS_NO_PATHCONV=1` and mount
   Abaqus half-model, half-model force). The tolerance (question 5), the licences and
   committing the files are still open.
 - **#76 (validation test):** use the full-model reference curves and the partner's Yeoh
-  constants.
+  constants, with the friction ramp for μ 0.05. With that setup both cases are within
+  +0.1 % / −1.5 % at the peak and 0.23 N along the curve.
 - **#42 (spike 2):**
-  - With the partner's K = 2000 MPa, the μ 0.05 case fails when the O-ring core is released.
-    Generated models need a step setup that is robust at this K, or a documented K.
+  - With the partner's K = 2000 MPa, the μ 0.05 case fails when the O-ring core is released,
+    unless friction is ramped in after seating (μ 0.01 during seating, full μ before the
+    housing reaches the ring). Generated models should seat the ring at low friction.
   - The interference ramp (seating translated along the bisector) and the pre-seating on the
     flank both work and can be generated for other designs.
   - The mesher choice is still open. In-plane refinement is checked (above). There is no

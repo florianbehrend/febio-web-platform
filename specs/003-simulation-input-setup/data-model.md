@@ -293,6 +293,7 @@ Computed by `evaluate_readiness` on every read (research R15).
 | Code | Severity | Condition | Step | Requirement |
 |------|----------|-----------|------|-------------|
 | `geometry_missing` | blocking | No current geometry | `geometry` | REQ-SI-081 |
+| `geometry_processing` | blocking | A current geometry, and a replacement upload that is still processing | `geometry` | REQ-SI-081 |
 | `material_missing` | blocking | One per part without a material | `materials` | REQ-SI-082 |
 | `fixation_missing` | blocking | No part has a fixation | `loads` | REQ-SI-081 |
 | `drive_missing` | blocking | No movement and no force in the setup | `loads` | REQ-SI-081 |
@@ -303,7 +304,11 @@ Computed by `evaluate_readiness` on every read (research R15).
 | `friction_high` | warning | Contact with friction above 1 | `interactions` | REQ-SI-062 |
 
 Without a current geometry the report contains only `geometry_missing` (REQ-SI-082): there
-are no parts yet, and the steps of the other findings are not offered (REQ-SI-027).
+are no parts yet, and the steps of the other findings are not offered (REQ-SI-027). That
+also holds while the first upload is processing.
+
+`geometry_processing` stands next to the findings of the geometry still in use; it goes away
+when the replacement is taken over or fails (a failed replacement does not block).
 
 ---
 

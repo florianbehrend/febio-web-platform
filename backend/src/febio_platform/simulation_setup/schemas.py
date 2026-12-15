@@ -265,6 +265,7 @@ class FindingCode(StrEnum):
     """Stable codes of readiness findings (data-model.md, "Readiness report")."""
 
     GEOMETRY_MISSING = "geometry_missing"
+    GEOMETRY_PROCESSING = "geometry_processing"
     MATERIAL_MISSING = "material_missing"
     FIXATION_MISSING = "fixation_missing"
     DRIVE_MISSING = "drive_missing"

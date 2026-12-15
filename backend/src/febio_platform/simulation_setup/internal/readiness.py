@@ -13,6 +13,7 @@ from febio_platform.simulation_setup.schemas import (
     ContactView,
     Finding,
     FindingCode,
+    ImportStatus,
     PartView,
     ReadinessReport,
     SetupDetail,
@@ -39,6 +40,22 @@ def _finding(
         part_id=None if part is None else part.part_id,
         contact_id=None if contact is None else contact.contact_id,
     )
+
+
+def _geometry_processing(setup: SetupDetail) -> Iterator[Finding]:
+    """A replacement upload may change the parts when it is taken over (REQ-SI-081).
+
+    A failed replacement does not block: the geometry in use stays as it is (REQ-SI-029).
+    """
+    pending = setup.geometry_import
+    if pending is not None and pending.status is ImportStatus.PROCESSING:
+        yield _finding(
+            FindingCode.GEOMETRY_PROCESSING,
+            Severity.BLOCKING,
+            f"{pending.original_filename} is still being processed. The parts may change "
+            "when it is finished.",
+            Step.GEOMETRY,
+        )
 
 
 def _material_missing(setup: SetupDetail) -> Iterator[Finding]:
@@ -142,6 +159,7 @@ def _friction_high(setup: SetupDetail) -> Iterator[Finding]:
 
 #: In the order of the report: blocking rules first, then warnings (REQ-SI-080).
 _RULES: tuple[Callable[[SetupDetail], Iterator[Finding]], ...] = (
+    _geometry_processing,
     _material_missing,
     _fixation_missing,
     _drive_missing,
@@ -157,7 +175,8 @@ def evaluate_readiness(setup: SetupDetail) -> ReadinessReport:
     """Pure function of the setup: the same setup always gives the same report (REQ-SI-085).
 
     Without a geometry there are no parts, so only the missing geometry is reported: the
-    other conditions cannot be met before a file is uploaded.
+    other conditions cannot be met before a file is uploaded. That also holds while the
+    first upload is processing.
     """
     if setup.geometry is None:
         findings = [

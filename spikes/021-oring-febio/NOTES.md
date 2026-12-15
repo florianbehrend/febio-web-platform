@@ -15,8 +15,8 @@ gives the full ring. See "The ×2 (resolved)" below.
 
 | Friction μ | FEBio peak | at travel | Reference (partner, full model) | Deviation | FEBio at 4.0 mm | Reference at 4.0 mm |
 |-----------:|-----------:|----------:|--------------------------------:|----------:|----------------:|--------------------:|
-| 0.01 | 4.03 N | 2.52 mm | 3.89 N at 2.43 mm | +3.5 % | 0.67 N | 0.61 N |
-| 0.05 | 5.23 N | 2.61 mm | 5.18 N at 2.62 mm | +1.1 % | 2.19 N | 2.23 N |
+| 0.01 | 4.030 N | 2.52 mm | 3.893 N at 2.43 mm | +3.5 % | 0.67 N | 0.61 N |
+| 0.05 | 5.234 N | 2.61 mm | 5.177 N at 2.62 mm | +1.1 % | 2.19 N | 2.23 N |
 
 The step from μ 0.01 to 0.05 raises the peak by a factor of 1.30 in FEBio and 1.33 in the
 reference.
@@ -161,7 +161,7 @@ picture is not committed because it shows the partner's geometry).
 | Squeeze vs empirical | At full mounting the squeeze is 21 % (gland depth against the stretched section). Lindley's O-ring formula with the same E gives 0.46 N/mm, about 25 N. FEBio's 35.8 N is 1.4× that. Lindley assumes free bulging between flat plates, while here the ring is confined by the groove, so the two are the same order of magnitude but not an exact match. |
 | Mesh | 1,200 instead of 432 hex8: the peak changes by less than 0.3 % (4.03 N) and the radial force by +1.6 %. |
 | Penetration | Maximum 2 µm (0.13 % of the section). |
-| Other housing | The partner's second example model (`circular_model.igs`) has a different housing (a single chamfer, no long blend). With that housing the run stopped at 2.1 mm, but the force was already 3.9 N, so it does not explain the gap either. |
+| Other housing | The partner's second example model (`circular_model.igs`) has a different housing (a single chamfer, no long blend). With that housing the run stopped at 2.1 mm, but the force was already 3.9 N. |
 
 ## The ×2 (resolved)
 
@@ -190,11 +190,14 @@ reproduces.
 
 | Run | μ 0.01 peak | vs reference | μ 0.05 peak | vs reference |
 |---|---:|---:|---:|---:|
-| Committed curves (Neo-Hooke) | 4.03 N | +3.5 % | 5.23 N | +1.1 % |
-| Rerun, Neo-Hooke | 3.99 N | +2.4 % | 5.25 N | +1.4 % |
-| Rerun, Yeoh, K 2000 | 3.90 N | +0.1 % | did not converge | |
-| Rerun, Yeoh, K 500 | 3.86 N | −1.0 % | 5.03 N | −2.8 % |
-| Rerun, Yeoh, K 81.6 | 3.80 N | −2.4 % | 5.03 N | −2.8 % |
+| Committed curves (Neo-Hooke) | 4.030 N | +3.5 % | 5.234 N | +1.1 % |
+| Rerun, Neo-Hooke | 3.988 N | +2.4 % | 5.250 N | +1.4 % |
+| Rerun, Yeoh, K 2000 | 3.896 N | +0.1 % | did not converge | |
+| Rerun, Yeoh, K 500 | 3.855 N | −1.0 % | 5.034 N | −2.8 % |
+| Rerun, Yeoh, K 81.6 | 3.799 N | −2.4 % | 5.031 N | −2.8 % |
+
+The reference peaks are 3.893 N (μ 0.01) and 5.177 N (μ 0.05). Forces are given to three
+decimals so that each deviation can be recomputed from the table.
 
 - **Whole curve:** from 1.7 to 4.0 mm every completed run stays within 0.30 N of the
   reference curve (RMS 0.06 to 0.17 N).

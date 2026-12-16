@@ -42,7 +42,7 @@ independent-modules relation above is added to the layers contract as
 | `router` | `APIRouter` | `/api/v1/materials…` |
 
 Schemas (`materials.schemas`): `MaterialModel`, `MaterialInput`, `MaterialView`,
-`LinearElasticParameters`, `NeoHookeParameters`, `MooneyRivlinParameters`,
+`LinearElasticParameters`, `NeoHookeParameters`, `MooneyRivlinParameters`, `YeohParameters`,
 `HardnessEstimate`. `MaterialInput` validates parameters against the model (a Pydantic
 discriminated check), so the same rules apply to the API and to internal callers.
 

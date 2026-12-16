@@ -322,6 +322,17 @@ and without the app header (REQ-SI-097 to REQ-SI-103). Frontend only; no API cha
 
 ---
 
+## Phase 13: Yeoh material model (issue #93)
+
+**Goal**: The reference case can be entered with the project partner's material, a Yeoh
+model (REQ-SI-044; REQ-SI-033, REQ-SI-034 and REQ-SI-088 name the new model).
+
+- [x] T110 Tests first, seen failing: in `backend/tests/unit/test_material_schemas.py` the Yeoh parameter set (`c10_mpa` > 0, `c20_mpa` and `c30_mpa` any finite number, `bulk_modulus_mpa` > 0; missing and unknown keys named; no hardness); in `backend/tests/unit/test_readiness.py` `rubber_held_stiff` for a Yeoh material (REQ-SI-088); in `backend/tests/integration/test_materials_api.py` creating and reading a Yeoh material; in `backend/tests/contract/test_openapi_contract.py` `YeohParameters` as the fourth designed set; in `frontend/src/app/features/materials/material-dialog.spec.ts` the Yeoh fields with units, a negative C20 accepted and the D1 hint
+- [x] T111 Add `MaterialModel.YEOH` and `YeohParameters` in `backend/src/febio_platform/materials/schemas.py`, the model in the `CHECK` of `materials/internal/models.py` with migration `backend/migrations/versions/0011_material_model_yeoh.py`, and the model in `_RUBBER_MODELS` of `simulation_setup/internal/readiness.py`; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`
+- [x] T112 Add the model, its fields and the D1 hint in `frontend/src/app/features/materials/material-format.ts` and `material-dialog.ts`
+
+---
+
 ## Phase 15: The upload area stays still while a part is renamed
 
 **Purpose**: Every save replaced the upload area by "Sending the file…" for a moment, so

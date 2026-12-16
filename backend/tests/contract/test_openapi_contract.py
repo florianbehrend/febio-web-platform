@@ -233,7 +233,7 @@ def test_req_si_090_every_operation_tagged_materials_is_enabled(si_design: dict[
     assert tagged and tagged <= SI_OPERATIONS
 
 
-def test_req_si_033_material_parameters_are_one_of_the_three_designed_sets(
+def test_req_si_033_material_parameters_are_one_of_the_designed_sets(
     si_design: dict[str, Any], generated: dict[str, Any]
 ) -> None:
     designed = {
@@ -244,6 +244,7 @@ def test_req_si_033_material_parameters_are_one_of_the_three_designed_sets(
         "LinearElasticParameters",
         "NeoHookeParameters",
         "MooneyRivlinParameters",
+        "YeohParameters",  # REQ-SI-044
     }
     schemas = generated["components"]["schemas"]
     for name, option in designed.items():

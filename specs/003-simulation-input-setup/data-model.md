@@ -32,7 +32,7 @@ Lengths are in mm, forces in N, stiffness in MPa, density in kg/m³.
 |-------|------|------|-------|
 | `id` | UUID | no | Primary key. Predefined materials have fixed, documented IDs. |
 | `name` | text | no | 1–100 characters after trimming. Unique, case-insensitive (REQ-SI-035). |
-| `model` | text | no | `linear_elastic`, `neo_hooke` or `mooney_rivlin`. `CHECK`. |
+| `model` | text | no | `linear_elastic`, `neo_hooke`, `mooney_rivlin` or `yeoh` (migration `0011`). `CHECK`. |
 | `density_kg_m3` | double | no | `CHECK > 0`. |
 | `parameters` | jsonb | no | Validated against the model's parameter set below. |
 | `predefined` | boolean | no | True for seeded materials; they cannot be edited or deleted (REQ-SI-037). |
@@ -51,9 +51,14 @@ Lengths are in mm, forces in N, stiffness in MPa, density in kg/m³.
 | `mooney_rivlin` | `c10_mpa` | > 0 |
 | | `c01_mpa` | ≥ 0 |
 | | `bulk_modulus_mpa` | > 0 |
+| `yeoh` (REQ-SI-044) | `c10_mpa` | > 0 |
+| | `c20_mpa` | any finite number |
+| | `c30_mpa` | any finite number |
+| | `bulk_modulus_mpa` | > 0 |
 
 All values must be finite numbers. Unknown keys are rejected. A further model is added by
-adding a parameter set here and in the schema; the table does not change.
+adding a parameter set here and in the schema; the table does not change, only the `CHECK`
+on `model` (as migration `0011` did for `yeoh`).
 
 **Seeded rows** (Alembic data migration; REQ-SI-031, REQ-SI-032):
 
@@ -300,7 +305,7 @@ Computed by `evaluate_readiness` on every read (research R15).
 | `no_deformable_part` | blocking | Every part is held stiff | `loads` | REQ-SI-081 |
 | `contacts_missing` | warning | More than one part and no contact | `interactions` | REQ-SI-083 |
 | `part_unused` | warning | Part has no fixation, movement, force or contact | `loads` | REQ-SI-084 |
-| `rubber_held_stiff` | warning | Held-stiff part with a `neo_hooke` or `mooney_rivlin` material | `loads` | REQ-SI-088 |
+| `rubber_held_stiff` | warning | Held-stiff part with a `neo_hooke`, `mooney_rivlin` or `yeoh` material | `loads` | REQ-SI-088 |
 | `friction_high` | warning | Contact with friction above 1 | `interactions` | REQ-SI-062 |
 
 Without a current geometry the report contains only `geometry_missing` (REQ-SI-082): there

@@ -461,11 +461,12 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-032**: The material library shall contain a predefined rubber of hardness
   50 Shore A with a hyperelastic model and density 1400 kg/m³.
 - **REQ-SI-033**: The system shall let the user create a material by entering a name,
-  choosing one of the material models linear elastic, Neo-Hooke or Mooney-Rivlin, and
+  choosing one of the material models linear elastic, Neo-Hooke, Mooney-Rivlin or Yeoh, and
   entering the density and every parameter that model requires.
 - **REQ-SI-034**: If a user saves a material with a missing required parameter, a
   non-numeric value, a density or stiffness parameter that is not greater than zero (the
-  second Mooney-Rivlin coefficient may be zero but not negative), or a Poisson's ratio
+  second Mooney-Rivlin coefficient may be zero but not negative; the second and third Yeoh
+  coefficients may be zero or negative), or a Poisson's ratio
   outside the range from 0 to below 0.5, then the system shall not save it
   and shall state the reason for each invalid field.
 - **REQ-SI-035**: If a user saves a material with an empty name, a name longer than 100
@@ -493,6 +494,9 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   values come from.
 - **REQ-SI-040**: The system shall show the unit next to every material parameter it
   displays or asks for.
+- **REQ-SI-044**: Where the user chooses the material model Yeoh, the system shall ask for
+  the coefficients C10, C20 and C30 in MPa and the bulk modulus K in MPa, and shall state
+  next to the bulk modulus that a data sheet giving D1 instead has K = 2 / D1.
 
 **Material assignment**
 
@@ -585,7 +589,7 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   shall update it after every saved change.
 - **REQ-SI-087**: When a user selects a finding in the readiness report, the input screens
   shall take them to the place where that finding can be fixed.
-- **REQ-SI-088**: If a part with a Neo-Hooke or Mooney-Rivlin material is "held stiff", then
+- **REQ-SI-088**: If a part with a Neo-Hooke, Mooney-Rivlin or Yeoh material is "held stiff", then
   the readiness report shall contain a warning naming that part and saying that it will not
   deform.
 
@@ -647,7 +651,7 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   not entered).
 - **Material**: An entry in the material library, shared by all setups and readable by every
   user; only its owner may change it (spec 006). Has a name, a
-  material model (linear elastic, Neo-Hooke, Mooney-Rivlin), a density, the parameters of
+  material model (linear elastic, Neo-Hooke, Mooney-Rivlin, Yeoh), a density, the parameters of
   its model with units, a flag saying whether it is predefined or user-created, and, when
   estimated from hardness, the Shore A hardness it was estimated from.
 - **Material assignment**: Links one part to one material. Holds its own copy of the

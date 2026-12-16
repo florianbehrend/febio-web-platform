@@ -258,8 +258,9 @@ order of the readiness findings and the report for a setup without geometry are 
   `Mooney-Rivlin` takes c1, c2, k: **verify** in the simulation feature), and converts
   density to solver units there.
 - **Alternatives considered**: storing FEBio's native parameters (ties the data model to
-  one solver, against Principle V); Ogden or Yeoh models (not requested; can be added as
-  further model types without schema changes, see data-model.md).
+  one solver, against Principle V); an Ogden model (not requested; can be added as a
+  further model type; it needs only a new parameter set and the `CHECK` on `model`, see
+  data-model.md).
 - **Yeoh added (2026-12-16, #93, REQ-SI-044)**: the project partner's reference case uses a
   Yeoh material (#75), so the reference setup could only be entered with the provisional
   Neo-Hooke of R12.

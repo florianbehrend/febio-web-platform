@@ -836,7 +836,7 @@ components:
 
     MaterialModel:
       type: string
-      enum: [linear_elastic, neo_hooke, mooney_rivlin]
+      enum: [linear_elastic, neo_hooke, mooney_rivlin, yeoh]
 
     MaterialParameters:
       description: Keys depend on `model`; see data-model.md. Unknown keys are rejected.
@@ -862,6 +862,15 @@ components:
           properties:
             c10_mpa: { type: number, exclusiveMinimum: 0 }
             c01_mpa: { type: number, minimum: 0 }
+            bulk_modulus_mpa: { type: number, exclusiveMinimum: 0 }
+        - title: YeohParameters
+          type: object
+          additionalProperties: false
+          required: [c10_mpa, c20_mpa, c30_mpa, bulk_modulus_mpa]
+          properties:
+            c10_mpa: { type: number, exclusiveMinimum: 0 }
+            c20_mpa: { type: number }
+            c30_mpa: { type: number }
             bulk_modulus_mpa: { type: number, exclusiveMinimum: 0 }
 
     MaterialInput:

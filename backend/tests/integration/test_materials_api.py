@@ -31,6 +31,17 @@ MOONEY: dict[str, Any] = {
     "density_kg_m3": 1150,
     "parameters": {"c10_mpa": 0.3, "c01_mpa": 0.08, "bulk_modulus_mpa": 76.0},
 }
+YEOH: dict[str, Any] = {
+    "name": "Rubber, three terms",
+    "model": "yeoh",
+    "density_kg_m3": 1400,
+    "parameters": {
+        "c10_mpa": 0.3901,
+        "c20_mpa": -0.0048,
+        "c30_mpa": 0.0015,
+        "bulk_modulus_mpa": 2000.0,
+    },
+}
 
 
 def create(api: TestClient, body: dict[str, Any]) -> dict[str, Any]:
@@ -91,7 +102,7 @@ def test_req_si_030_predefined_materials_come_first_then_by_name(api: TestClient
     ]
 
 
-@pytest.mark.parametrize("body", [LINEAR, NEO_HOOKE, MOONEY], ids=lambda body: body["model"])
+@pytest.mark.parametrize("body", [LINEAR, NEO_HOOKE, MOONEY, YEOH], ids=lambda body: body["model"])
 def test_req_si_033_create_a_material_of_each_model(api: TestClient, body: dict[str, Any]) -> None:
     created = create(api, {**body, "name": f"  {body['name']}  "})
     assert created == {

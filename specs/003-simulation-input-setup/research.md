@@ -241,13 +241,15 @@ order of the readiness findings and the report for a setup without geometry are 
 
 ## R11. Material models and their parameters
 
-- **Decision**: Three models, each with a fixed parameter set and fixed units:
+- **Decision**: Three models at first, each with a fixed parameter set and fixed units; a
+  fourth, `yeoh`, was added on 2026-12-16 (below):
 
   | Model | Parameters |
   |-------|------------|
   | `linear_elastic` | Young's modulus E [MPa] > 0; Poisson's ratio ν, 0 ≤ ν < 0.5 |
   | `neo_hooke` | C10 [MPa] > 0; bulk modulus K [MPa] > 0; optional Shore A hardness it was estimated from |
   | `mooney_rivlin` | C10 [MPa] > 0; C01 [MPa] ≥ 0; bulk modulus K [MPa] > 0 |
+  | `yeoh` | C10 [MPa] > 0; C20 [MPa] and C30 [MPa], any finite number; bulk modulus K [MPa] > 0 |
 
   Every material also has a density [kg/m³] > 0.
 - **Rationale**: These are the models on the project partner's FEM slide. C10/C01/K is the common
@@ -256,8 +258,24 @@ order of the readiness findings and the report for a setup without geometry are 
   `Mooney-Rivlin` takes c1, c2, k: **verify** in the simulation feature), and converts
   density to solver units there.
 - **Alternatives considered**: storing FEBio's native parameters (ties the data model to
-  one solver, against Principle V); Ogden or Yeoh models (not requested; can be added as
-  further model types without schema changes, see data-model.md).
+  one solver, against Principle V); an Ogden model (not requested; can be added as a
+  further model type; it needs only a new parameter set and the `CHECK` on `model`, see
+  data-model.md).
+- **Yeoh added (2026-12-16, #93, REQ-SI-044)**: the project partner's reference case uses a
+  Yeoh material (#75), so the reference setup could only be entered with the provisional
+  Neo-Hooke of R12.
+  - Strain energy: W = C10·(I1−3) + C20·(I1−3)² + C30·(I1−3)³ plus a volumetric term.
+  - C20 and C30 may be zero or negative: the partner's C20 is negative. Whether a set of
+    coefficients is stable over the strains of a run is not checked here.
+  - The compressibility is entered as the bulk modulus K, like the other rubber models. A
+    data sheet with the Abaqus-style D1 has K = 2 / D1; the form says so.
+  - FEBio 4.13 has a `Yeoh` material with `c1`, `c2`, `c3` and `k`, which take C10, C20, C30
+    and K unchanged (checked in solver spike 1, `spikes/021-oring-febio/NOTES.md`).
+  - The table needed one change after all: the `CHECK` on `material.model` lists the models
+    (migration `0011`).
+  - The predefined rubber (REQ-SI-032) stays the Neo-Hooke estimate. Whether the partner's
+    rubber becomes a predefined material is left open until the partner says whether their
+    values may be shown to every user.
 
 ## R12. Estimating Neo-Hooke coefficients from Shore A hardness
 
@@ -293,8 +311,9 @@ order of the readiness findings and the report for a setup without geometry are 
   40 are less reliable. Whether the screen should say so is an open question for the spec.
 - The predefined rubber is replaced when the project partner's material list arrives.
   **2026-12-16**: the partner's constants for the reference case arrived (R19). They are for
-  a Yeoh model, which the library does not have yet (#93), so the predefined rubber is
-  unchanged for now.
+  a Yeoh model, which the library has since #93 (R11, REQ-SI-044), so a user can enter them
+  as a material of their own. The predefined rubber is unchanged for now: whether the
+  partner's values may be shown to every user is open (R11).
 - **Alternatives considered**: a lookup table (same information, harder to cite); asking an
   LLM (forbidden as a first step by Principle IV, and unnecessary).
 
@@ -403,9 +422,9 @@ overall values that the tests and specs may use.
     −1.5 % (friction 0.05, friction ramped in after seating; from the start it does not
     converge) at the peak, and within 0.23 N of the curve from 1.7 to 4.0 mm of travel
     (`spikes/021-oring-febio/NOTES.md`).
-  - The material library needs the Yeoh model to enter the reference case with the
-    partner's material (#93). Until then the provisional Neo-Hooke of R12 stays; it gives
-    peaks 1 to 4 % above the reference.
+  - The material library needed the Yeoh model to enter the reference case with the
+    partner's material. It has it since #93 (R11, REQ-SI-044). The predefined rubber is
+    still the provisional Neo-Hooke of R12, which gives peaks 1 to 4 % above the reference.
   - The defaults of #75 apply to the unanswered questions: the team proposes the tolerance
     and states it in the validation spec (#76); no GPL tools and FEBio built from source
     (the mesher decision is #42); the provided files are not committed (R17).

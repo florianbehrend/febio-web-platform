@@ -69,6 +69,7 @@ function numberCheck(valid: (value: number) => boolean, message: string): Valida
 }
 
 const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
+const anyNumber = numberCheck(() => true, 'Enter a number.');
 
 /**
  * Create or edit a material (REQ-SI-033 to REQ-SI-036, REQ-SI-041 to REQ-SI-043).
@@ -163,6 +164,9 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
               />
               @if (field.unit) {
                 <span matTextSuffix>{{ field.unit }}</span>
+              }
+              @if (field.hint) {
+                <mat-hint>{{ field.hint }}</mat-hint>
               }
               <mat-error>{{ message(form.controls.parameters.controls[field.key]) }}</mat-error>
             </mat-form-field>
@@ -292,6 +296,9 @@ export class MaterialDialog {
           stored.c01_mpa,
           numberCheck((v) => v >= 0, 'Enter a number of 0 or above.'),
         ),
+        // The higher Yeoh coefficients may be zero or negative (REQ-SI-044).
+        c20_mpa: number(stored.c20_mpa, anyNumber),
+        c30_mpa: number(stored.c30_mpa, anyNumber),
         bulk_modulus_mpa: number(stored.bulk_modulus_mpa, positive),
       }),
     });

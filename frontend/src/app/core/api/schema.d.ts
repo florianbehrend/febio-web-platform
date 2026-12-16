@@ -867,7 +867,8 @@ export interface components {
       parameters:
         | components['schemas']['LinearElasticParameters']
         | components['schemas']['NeoHookeParameters']
-        | components['schemas']['MooneyRivlinParameters'];
+        | components['schemas']['MooneyRivlinParameters']
+        | components['schemas']['YeohParameters'];
       /**
        * Source Material Id
        * @description The library material the values were copied from.
@@ -918,14 +919,15 @@ export interface components {
       parameters:
         | components['schemas']['LinearElasticParameters']
         | components['schemas']['NeoHookeParameters']
-        | components['schemas']['MooneyRivlinParameters'];
+        | components['schemas']['MooneyRivlinParameters']
+        | components['schemas']['YeohParameters'];
     };
     /**
      * MaterialModel
      * @description The material models the platform knows (REQ-SI-033).
      * @enum {string}
      */
-    MaterialModel: 'linear_elastic' | 'neo_hooke' | 'mooney_rivlin';
+    MaterialModel: 'linear_elastic' | 'neo_hooke' | 'mooney_rivlin' | 'yeoh';
     /**
      * MaterialView
      * @description One material of the library (REQ-SI-030).
@@ -963,7 +965,8 @@ export interface components {
       parameters:
         | components['schemas']['LinearElasticParameters']
         | components['schemas']['NeoHookeParameters']
-        | components['schemas']['MooneyRivlinParameters'];
+        | components['schemas']['MooneyRivlinParameters']
+        | components['schemas']['YeohParameters'];
       /**
        * Predefined
        * @description Predefined materials cannot be changed or deleted (REQ-SI-037).
@@ -1297,6 +1300,33 @@ export interface components {
        * @default about:blank
        */
       type: string;
+    };
+    /**
+     * YeohParameters
+     * @description Yeoh model (REQ-SI-044): W = C10·(I1−3) + C20·(I1−3)² + C30·(I1−3)³ plus a volumetric
+     *     term with bulk modulus K. A data sheet that gives D1 instead has K = 2 / D1.
+     */
+    YeohParameters: {
+      /**
+       * Bulk Modulus Mpa
+       * @description Bulk modulus K in MPa.
+       */
+      bulk_modulus_mpa: number;
+      /**
+       * C10 Mpa
+       * @description Coefficient C10 in MPa.
+       */
+      c10_mpa: number;
+      /**
+       * C20 Mpa
+       * @description Coefficient C20 in MPa; may be zero or negative.
+       */
+      c20_mpa: number;
+      /**
+       * C30 Mpa
+       * @description Coefficient C30 in MPa; may be zero or negative.
+       */
+      c30_mpa: number;
     };
   };
   responses: never;

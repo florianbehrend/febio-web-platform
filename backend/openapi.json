@@ -799,6 +799,9 @@
               },
               {
                 "$ref": "#/components/schemas/MooneyRivlinParameters"
+              },
+              {
+                "$ref": "#/components/schemas/YeohParameters"
               }
             ],
             "title": "Parameters"
@@ -890,6 +893,9 @@
               },
               {
                 "$ref": "#/components/schemas/MooneyRivlinParameters"
+              },
+              {
+                "$ref": "#/components/schemas/YeohParameters"
               }
             ],
             "description": "The parameter set of `model`; unknown keys are rejected.",
@@ -916,7 +922,8 @@
         "enum": [
           "linear_elastic",
           "neo_hooke",
-          "mooney_rivlin"
+          "mooney_rivlin",
+          "yeoh"
         ],
         "title": "MaterialModel",
         "type": "string"
@@ -986,6 +993,9 @@
               },
               {
                 "$ref": "#/components/schemas/MooneyRivlinParameters"
+              },
+              {
+                "$ref": "#/components/schemas/YeohParameters"
               }
             ],
             "title": "Parameters"
@@ -1710,6 +1720,42 @@
           "errors"
         ],
         "title": "ValidationProblem",
+        "type": "object"
+      },
+      "YeohParameters": {
+        "additionalProperties": false,
+        "description": "Yeoh model (REQ-SI-044): W = C10\u00b7(I1\u22123) + C20\u00b7(I1\u22123)\u00b2 + C30\u00b7(I1\u22123)\u00b3 plus a volumetric\nterm with bulk modulus K. A data sheet that gives D1 instead has K = 2 / D1.",
+        "properties": {
+          "bulk_modulus_mpa": {
+            "description": "Bulk modulus K in MPa.",
+            "exclusiveMinimum": 0.0,
+            "title": "Bulk Modulus Mpa",
+            "type": "number"
+          },
+          "c10_mpa": {
+            "description": "Coefficient C10 in MPa.",
+            "exclusiveMinimum": 0.0,
+            "title": "C10 Mpa",
+            "type": "number"
+          },
+          "c20_mpa": {
+            "description": "Coefficient C20 in MPa; may be zero or negative.",
+            "title": "C20 Mpa",
+            "type": "number"
+          },
+          "c30_mpa": {
+            "description": "Coefficient C30 in MPa; may be zero or negative.",
+            "title": "C30 Mpa",
+            "type": "number"
+          }
+        },
+        "required": [
+          "c10_mpa",
+          "c20_mpa",
+          "c30_mpa",
+          "bulk_modulus_mpa"
+        ],
+        "title": "YeohParameters",
         "type": "object"
       }
     },

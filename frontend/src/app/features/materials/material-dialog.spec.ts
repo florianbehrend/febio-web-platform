@@ -123,6 +123,8 @@ describe('MaterialDialog', () => {
     'poissons_ratio',
     'c10_mpa',
     'c01_mpa',
+    'c20_mpa',
+    'c30_mpa',
     'bulk_modulus_mpa',
   ];
 
@@ -135,6 +137,52 @@ describe('MaterialDialog', () => {
     expect(visible()).toEqual(['c10_mpa', 'bulk_modulus_mpa']);
     await choose('mooney_rivlin');
     expect(visible()).toEqual(['c10_mpa', 'c01_mpa', 'bulk_modulus_mpa']);
+    await choose('yeoh');
+    expect(visible()).toEqual(['c10_mpa', 'c20_mpa', 'c30_mpa', 'bulk_modulus_mpa']);
+  });
+
+  it('REQ-SI-044: a Yeoh material has C10, C20, C30 and the bulk modulus in MPa, with the D1 hint', async () => {
+    await open();
+    await choose('yeoh');
+    for (const [name, label] of [
+      ['c10_mpa', 'C10'],
+      ['c20_mpa', 'C20'],
+      ['c30_mpa', 'C30'],
+      ['bulk_modulus_mpa', 'Bulk modulus'],
+    ]) {
+      expect(field(name)).toContain(label);
+      expect(field(name)).toContain('MPa');
+    }
+    expect(field('bulk_modulus_mpa')).toContain('K = 2 / D1');
+    await choose('mooney_rivlin');
+    expect(field('bulk_modulus_mpa')).not.toContain('D1');
+  });
+
+  it('REQ-SI-044: the higher Yeoh coefficients may be negative or zero, C10 may not', async () => {
+    await open();
+    await choose('yeoh');
+    await type('name', 'Rubber, three terms');
+    await type('density_kg_m3', '1400');
+    await type('c10_mpa', '-0.3901');
+    await type('c20_mpa', '-0.0048');
+    await type('c30_mpa', '0');
+    await type('bulk_modulus_mpa', '2000');
+    await save();
+    expect(field('c10_mpa')).toContain('Enter a number above 0.');
+    http.expectNone(URL);
+    await type('c10_mpa', '0.3901');
+    await save();
+    const request = await sent(URL);
+    expect(request.request.body).toEqual({
+      name: 'Rubber, three terms',
+      model: 'yeoh',
+      density_kg_m3: 1400,
+      parameters: { c10_mpa: 0.3901, c20_mpa: -0.0048, c30_mpa: 0, bulk_modulus_mpa: 2000 },
+      estimated_from_shore_a: null,
+    });
+    request.flush({ ...NBR, name: 'Rubber, three terms' }, { status: 201, statusText: 'Created' });
+    await settle();
+    expect(closedWith).toBe(true);
   });
 
   it('REQ-SI-040: every value it asks for has its unit', async () => {

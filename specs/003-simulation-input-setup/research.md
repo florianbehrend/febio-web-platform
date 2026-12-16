@@ -311,8 +311,9 @@ order of the readiness findings and the report for a setup without geometry are 
   40 are less reliable. Whether the screen should say so is an open question for the spec.
 - The predefined rubber is replaced when the project partner's material list arrives.
   **2026-12-16**: the partner's constants for the reference case arrived (R19). They are for
-  a Yeoh model, which the library does not have yet (#93), so the predefined rubber is
-  unchanged for now.
+  a Yeoh model, which the library has since #93 (R11, REQ-SI-044), so a user can enter them
+  as a material of their own. The predefined rubber is unchanged for now: whether the
+  partner's values may be shown to every user is open (R11).
 - **Alternatives considered**: a lookup table (same information, harder to cite); asking an
   LLM (forbidden as a first step by Principle IV, and unnecessary).
 
@@ -421,9 +422,9 @@ overall values that the tests and specs may use.
     −1.5 % (friction 0.05, friction ramped in after seating; from the start it does not
     converge) at the peak, and within 0.23 N of the curve from 1.7 to 4.0 mm of travel
     (`spikes/021-oring-febio/NOTES.md`).
-  - The material library needs the Yeoh model to enter the reference case with the
-    partner's material (#93). Until then the provisional Neo-Hooke of R12 stays; it gives
-    peaks 1 to 4 % above the reference.
+  - The material library needed the Yeoh model to enter the reference case with the
+    partner's material. It has it since #93 (R11, REQ-SI-044). The predefined rubber is
+    still the provisional Neo-Hooke of R12, which gives peaks 1 to 4 % above the reference.
   - The defaults of #75 apply to the unanswered questions: the team proposes the tolerance
     and states it in the validation spec (#76); no GPL tools and FEBio built from source
     (the mesher decision is #42); the provided files are not committed (R17).

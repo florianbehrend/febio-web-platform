@@ -6,7 +6,9 @@ Create Date: 2026-12-16
 
 The check on ``material.model`` lists the known models; this revision adds ``yeoh``
 (spec 003, REQ-SI-044). The parameters live in the ``parameters`` JSON column, so no column
-changes. Going back is refused while a Yeoh material exists: the old check would reject it.
+changes. Going back is refused while a Yeoh material exists, because the old check would
+reject it, and while a part holds a copy of one (``setup_part.material_snapshot``,
+REQ-SI-038), because the code before this revision cannot read such a copy.
 """
 
 from collections.abc import Sequence
@@ -29,8 +31,18 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    yeoh = op.get_bind().execute(sa.text("SELECT count(*) FROM material WHERE model = 'yeoh'"))
-    if yeoh.scalar_one():
-        raise RuntimeError("Delete or convert the Yeoh materials before downgrading below 0011.")
+    bind = op.get_bind()
+    materials = bind.execute(
+        sa.text("SELECT count(*) FROM material WHERE model = 'yeoh'")
+    ).scalar_one()
+    parts = bind.execute(
+        sa.text("SELECT count(*) FROM setup_part WHERE material_snapshot->>'model' = 'yeoh'")
+    ).scalar_one()
+    if materials or parts:
+        raise RuntimeError(
+            f"{materials} Yeoh materials in the library and {parts} part(s) with a copy of one. "
+            "Delete or convert these materials and give these parts another material before "
+            "downgrading below 0011."
+        )
     op.drop_constraint("ck_material_model", "material", type_="check")
     op.create_check_constraint("ck_material_model", "material", _BEFORE)

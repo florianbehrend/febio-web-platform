@@ -392,7 +392,7 @@ overall values that the tests and specs may use.
 | 3 | Force normalisation | The quoted 1.9 N and 2.6 N are **half-model** forces. Full-model peaks: **3.89 N at 2.43 mm** travel (friction 0.01) and **5.18 N at 2.62 mm** (friction 0.05). The force is the sum of the reaction forces on the seating's fixed nodes. |
 | 4 | Reference curve as data | Received for both friction values: force over housing travel from 0 to 4 mm. The contact pressure result is **not included**. |
 | 5 | Acceptable tolerance | **Not answered.** |
-| 6 | Rigid housing and seating | The partner models steel as elastic (E = 210000 MPa, ν = 0.3). Rigid steel parts reproduce their curve (solver spike 1, #21), so rigid is acceptable for this case. |
+| 6 | Rigid housing and seating | **Not answered directly.** The partner models steel as elastic (E = 210000 MPa, ν = 0.3). Team decision: rigid steel parts reproduce their curve (solver spike 1, #21), so rigid is acceptable for this case. |
 | 7 | Interference | Resolved in the "Fitting" step with the solver's interference-fit contact initialisation; the contact uses an exponential pressure-overclosure law. The O-ring's inner radius is 0.12 mm smaller than the groove bottom. |
 | 8 | Licences (GPL tools, redistributing the solver) | **Not answered.** |
 | 9 | May the provided files be committed | **Not answered** (R17). |
@@ -400,7 +400,8 @@ overall values that the tests and specs may use.
 - **Decisions that follow**:
   - The reference values for validation (#76) are the **full-model** peaks and curves, with
     the partner's Yeoh constants. With them, FEBio 4.13 is within +0.1 % (friction 0.01) and
-    −1.5 % (friction 0.05) at the peak and within 0.23 N along the curve
+    −1.5 % (friction 0.05, friction ramped in after seating; from the start it does not
+    converge) at the peak, and within 0.23 N of the curve from 1.7 to 4.0 mm of travel
     (`spikes/021-oring-febio/NOTES.md`).
   - The material library needs the Yeoh model to enter the reference case with the
     partner's material (#93). Until then the provisional Neo-Hooke of R12 stays; it gives

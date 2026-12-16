@@ -34,6 +34,7 @@ export class SetupStore {
   private readonly selected = signal<string | null>(null);
   private readonly selectedContact = signal<string | null>(null);
   private readonly pending = signal(0);
+  private readonly sending = signal(0);
   /** Saves that wait for the running ones, in the order they were asked for (REQ-SI-094). */
   private readonly queue = new Map<string, Queued>();
 
@@ -43,6 +44,8 @@ export class SetupStore {
   /** The contact a readiness finding led to, until a part is selected (REQ-SI-087). */
   readonly selectedContactId = this.selectedContact.asReadonly();
   readonly saving = computed(() => this.pending() > 0);
+  /** A geometry file is being sent; false during every other save (REQ-SI-107). */
+  readonly uploading = computed(() => this.sending() > 0);
   readonly parts = computed(() => this.detail()?.parts ?? []);
   readonly contacts = computed(() => this.detail()?.contacts ?? []);
   /** Inputs that refer to parts are offered only while there is a geometry (REQ-SI-027). */
@@ -115,10 +118,14 @@ export class SetupStore {
     return this.change(this.api.renameSetup(this.id(), name), (setup) => this.show(setup));
   }
 
-  upload(file: File, replace: boolean): Promise<FormErrors | null> {
-    return this.change(this.api.uploadSetupGeometry(this.id(), file, replace), (setup) =>
-      this.show(setup),
-    );
+  async upload(file: File, replace: boolean): Promise<FormErrors | null> {
+    const request = this.api.uploadSetupGeometry(this.id(), file, replace);
+    this.sending.update((n) => n + 1);
+    try {
+      return await this.change(request, (setup) => this.show(setup));
+    } finally {
+      this.sending.update((n) => n - 1);
+    }
   }
 
   /** Remove a failed upload; the setup keeps its geometry and inputs (REQ-SI-105). */

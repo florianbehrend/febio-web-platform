@@ -51,7 +51,7 @@ export class GeometryStep {
   protected readonly pendingImport = computed(() => this.store.setup()?.geometry_import ?? null);
   /** No new file while one is being sent or processed, nor in a setup of someone else. */
   protected readonly locked = computed(
-    () => this.store.saving() || this.store.processing() || this.store.readOnly(),
+    () => this.store.uploading() || this.store.processing() || this.store.readOnly(),
   );
   /** The failed upload with its reason, or null (REQ-SI-016, REQ-SI-029). */
   protected readonly failedUpload = computed(() => {

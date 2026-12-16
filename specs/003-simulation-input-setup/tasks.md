@@ -333,6 +333,17 @@ model (REQ-SI-044; REQ-SI-033, REQ-SI-034 and REQ-SI-088 name the new model).
 
 ---
 
+## Phase 15: The upload area stays still while a part is renamed
+
+**Purpose**: Every save replaced the upload area by "Sending the file…" for a moment, so
+the page jumped on each rename (REQ-SI-107). Frontend only; no API change.
+
+- [x] T116 Spec first: REQ-SI-107 in `spec.md` and the Geometry step in `contracts/ui-screens.md`.
+- [x] T117 Component test first, in `frontend/src/app/features/setups/steps/geometry-step.spec.ts`: the upload area is unchanged while a rename is being stored, and shows "Sending the file…" while a file is being sent.
+- [x] T118 Add `uploading` to `setup.store.ts` and use it in `frontend/src/app/features/setups/steps/geometry-step.*`; make T117 pass.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase dependencies

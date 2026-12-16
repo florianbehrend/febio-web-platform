@@ -92,6 +92,10 @@ Measured in solver spike 2 (#42, `spikes/042-mesher-idealisation/`) on 2026-12-1
   hundred elements instead of several hundred thousand.
 - Good: the designer enters nothing new. The wedge angle, the interference ramp, the
   seating move and the solver settings are defaults of the generator.
+- **Spec first (Principle I).** Spec 003 lists "automatic or manual use of symmetries" as
+  out of scope. While this ADR is proposed, the spec stays as it is. The pull request that
+  accepts this ADR, or the specs of #44 and #45, must amend that exclusion in spec 003 or
+  state the scope in the new spec, so that the specs do not contradict the ADR (#97).
 - Bad: only bodies of revolution with axisymmetric loading. A seal with a non-round
   housing, a tilted mounting or a cut ring cannot be simulated.
 - Bad: the result for display is a wedge. The results view (#46) has to show the section

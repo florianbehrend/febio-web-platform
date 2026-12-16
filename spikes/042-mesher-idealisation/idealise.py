@@ -3,7 +3,8 @@
 Reads a STEP file with the CAD kernel (ADR-007) and derives, without manual input:
 
 1. the common axis of revolution (the solids are B-spline surfaces, so the axis is found by
-   comparing half-plane sections at several angles, not from surface types);
+   rotating sampled surface points about each global axis and measuring their distance to
+   the surface, not from surface types or from boolean sections at several angles);
 2. the half-plane section of every part as a planar face, and its boundary as a polyline;
 3. the interference between the seal and the part it sits on, as the radial pull-back that
    separates them, and the axial move that seats the seal on the flank it will be pushed to;

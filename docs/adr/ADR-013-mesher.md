@@ -85,6 +85,12 @@ Same generated model (ADR-014), the project partner's Yeoh material, 3° wedge, 
 
 - Good: the licence question is settled without waiting for the project partner (#75,
   question 8). Netgen's own OCCT build (`netgen-occt`) is LGPL as well.
+- **Obligations of the LGPL.** Handing an image to the project partner is distribution.
+  For `netgen-mesher` and `netgen-occt` it requires shipping the LGPL-2.1 text and the
+  copyright notices, offering the corresponding source (or naming the exact upstream
+  version), and leaving the recipient able to replace the library; the wheel links
+  dynamically, which allows that. The same holds for OCCT in `cadquery-ocp` (ADR-007).
+  To be done when the image is built (#99) and confirmed with the partner (#75).
 - Good: hexahedra at the reference accuracy without a GPL tool and without writing a
   quadrilateral mesher ourselves.
 - Bad: **no Linux arm64 wheel.** `netgen-mesher` 6.2.2608 has wheels for Linux x86-64,

@@ -310,6 +310,9 @@ order of the readiness findings and the report for a setup without geometry are 
   below 40 Shore A. The allowed input range stays 30 to 90 (REQ-SI-042); values from 30 to
   40 are less reliable. Whether the screen should say so is an open question for the spec.
 - The predefined rubber is replaced when the project partner's material list arrives.
+  **2026-12-16**: the partner's constants for the reference case arrived (R19). They are for
+  a Yeoh model, which the library does not have yet (#93), so the predefined rubber is
+  unchanged for now.
 - **Alternatives considered**: a lookup table (same information, harder to cite); asking an
   LLM (forbidden as a first step by Principle IV, and unnecessary).
 
@@ -377,6 +380,10 @@ order of the readiness findings and the report for a setup without geometry are 
   them into the git-ignored folder `backend/tests/fixtures/geometry/reference/` and are
   skipped otherwise, so they do not run in CI. If the team may commit the files, they move
   into that folder and the ignore rule is removed.
+- **2026-12-16, answer from the project partner (#75)**: the partner sent the model and
+  results of the reference case on 9 Dec (R19) but did not answer whether the provided
+  files may be committed. Nothing changes: the files stay local and git-ignored, and the
+  tests keep using the generated files.
 - **Found while generating**: a part bounded by a single closed surface (torus, sphere)
   is not put into a shell by sewing. The kernel code therefore also accepts a face that is
   closed in itself as a part (`cad_kernel._single_face_shell`); otherwise an IGES file with
@@ -388,3 +395,37 @@ order of the readiness findings and the report for a setup without geometry are 
   and the existing Playwright tests that open `/` for the demo are pointed there.
 - **Rationale**: Spec 002 calls the demo temporary and says it "will be replaced by real
   screens"; no REQ-FE requirement names the path, so spec 002 does not change.
+
+## R19. Reference case: the project partner's model and results
+
+Recorded on 2026-12-16 from the answers to the consolidated questions (#75). The project
+partner sent their solver input and a results table for the O-ring mounting case on
+2026-12-09. Both stay local and are not in the repository (R17); the values below are
+overall values that the tests and specs may use.
+
+| # | Question (#75) | Answer |
+|---|---|---|
+| 1 | Material model and constants | **Yeoh**: C10 = 0.3901 MPa, C20 = −0.0048 MPa, C30 = 0.0015 MPa, D1 = 0.001 (K = 2/D1 = 2000 MPa, nearly incompressible). Density 1.4e-9 t/mm³ (1400 kg/m³). |
+| 2 | Idealisation | Abaqus/Standard, 3D **half-model** (180°) with a symmetry plane, large deformation. The O-ring is meshed with hybrid hexahedra. Two steps: "Fitting" (resolves the interference), then "Mounting" (housing −4.0 mm in y). |
+| 3 | Force normalisation | The quoted 1.9 N and 2.6 N are **half-model** forces. Full-model peaks: **3.89 N at 2.43 mm** travel (friction 0.01) and **5.18 N at 2.62 mm** (friction 0.05). The force is the sum of the reaction forces on the seating's fixed nodes. |
+| 4 | Reference curve as data | Received for both friction values: force over housing travel from 0 to 4 mm. The contact pressure result is **not included**. |
+| 5 | Acceptable tolerance | **Not answered.** |
+| 6 | Rigid housing and seating | **Not answered directly.** The partner models steel as elastic (E = 210000 MPa, ν = 0.3). Team decision: rigid steel parts reproduce their curve (solver spike 1, #21), so rigid is acceptable for this case. |
+| 7 | Interference | Resolved in the "Fitting" step with the solver's interference-fit contact initialisation; the contact uses an exponential pressure-overclosure law. The O-ring's inner radius is 0.12 mm smaller than the groove bottom. |
+| 8 | Licences (GPL tools, redistributing the solver) | **Not answered.** |
+| 9 | May the provided files be committed | **Not answered** (R17). |
+
+- **Decisions that follow**:
+  - The reference values for validation (#76) are the **full-model** peaks and curves, with
+    the partner's Yeoh constants. With them, FEBio 4.13 is within +0.1 % (friction 0.01) and
+    −1.5 % (friction 0.05, friction ramped in after seating; from the start it does not
+    converge) at the peak, and within 0.23 N of the curve from 1.7 to 4.0 mm of travel
+    (`spikes/021-oring-febio/NOTES.md`).
+  - The material library needs the Yeoh model to enter the reference case with the
+    partner's material (#93). Until then the provisional Neo-Hooke of R12 stays; it gives
+    peaks 1 to 4 % above the reference.
+  - The defaults of #75 apply to the unanswered questions: the team proposes the tolerance
+    and states it in the validation spec (#76); no GPL tools and FEBio built from source
+    (the mesher decision is #42); the provided files are not committed (R17).
+- **Still open with the project partner**: the contact pressure result (4), the tolerance
+  (5), the licences (8) and committing the files (9).

@@ -38,6 +38,7 @@ independent-modules relation above is added to the layers contract as
 | `delete_material` | `(material_id: UUID) -> None` | Raises `MaterialNotFound`, `MaterialReadOnly`. |
 | `copy_material` | `(material_id: UUID) -> MaterialView` | New user material with a unique name. |
 | `material_versions` | `(ids: Collection[UUID]) -> dict[UUID, int]` | Current versions of existing materials; missing IDs are absent. Used for `library_state`. |
+| `material_warnings` | `(parameters: MaterialParameters) -> list[str]` | Pure function: the warnings of REQ-SI-108 for these values, in the order of data-model.md; empty for every model but Yeoh. `MaterialView.warnings` and the readiness check (REQ-SI-089) use it. |
 | `estimate_neo_hooke_from_shore_a` | `(shore_a: float) -> HardnessEstimate` | Pure function (research R12). Raises `ValueError` outside 30–90. |
 | `router` | `APIRouter` | `/api/v1/materials…` |
 

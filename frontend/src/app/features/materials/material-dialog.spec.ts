@@ -6,7 +6,7 @@ import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import type { ApiSchemas } from '../../core/api/api-client';
 import { chooseOption, shownValue } from '../../testing/mat-select';
-import { MODEL_LABELS } from './material-format';
+import { BULK_MODULUS_LOW_WARNING, MODEL_LABELS, STIFFNESS_LOST_WARNING } from './material-format';
 import { MaterialDialog, MaterialDialogData } from './material-dialog';
 import {
   ANNAS,
@@ -183,6 +183,61 @@ describe('MaterialDialog', () => {
     request.flush({ ...NBR, name: 'Rubber, three terms' }, { status: 201, statusText: 'Created' });
     await settle();
     expect(closedWith).toBe(true);
+  });
+
+  describe('warnings for Yeoh values (REQ-SI-108)', () => {
+    const warnings = () =>
+      [...overlay().querySelectorAll('.warnings .warning span')].map((span) =>
+        (span.textContent ?? '').trim(),
+      );
+
+    async function enter(c20: string, c30: string, bulk: string) {
+      await open();
+      await choose('yeoh');
+      await type('name', 'Rubber, fitted');
+      await type('density_kg_m3', '1400');
+      await type('c10_mpa', '0.39');
+      await type('c20_mpa', c20);
+      await type('c30_mpa', c30);
+      await type('bulk_modulus_mpa', bulk);
+    }
+
+    it('REQ-SI-108: the reference values show no warning', async () => {
+      await enter('-0.0048', '0.0015', '2000');
+      expect(warnings()).toEqual([]);
+      expect(overlay().querySelector('.warnings')?.getAttribute('role')).toBe('status');
+    });
+
+    it('REQ-SI-108: warns while the values are entered and goes when they are corrected', async () => {
+      await enter('-5', '-5', '0.001');
+      expect(warnings()).toEqual([STIFFNESS_LOST_WARNING, BULK_MODULUS_LOW_WARNING]);
+      await type('bulk_modulus_mpa', '2000');
+      expect(warnings()).toEqual([STIFFNESS_LOST_WARNING]);
+      await type('c20_mpa', '-0.0048');
+      await type('c30_mpa', '0.0015');
+      expect(warnings()).toEqual([]);
+    });
+
+    it('REQ-SI-108: a material with warnings is still saved', async () => {
+      await enter('-5', '-5', '0.001');
+      await save();
+      const request = await sent(URL);
+      expect(request.request.body.parameters).toEqual({
+        c10_mpa: 0.39,
+        c20_mpa: -5,
+        c30_mpa: -5,
+        bulk_modulus_mpa: 0.001,
+      });
+      request.flush({ ...NBR, name: 'Rubber, fitted' }, { status: 201, statusText: 'Created' });
+      await settle();
+      expect(closedWith).toBe(true);
+    });
+
+    it('REQ-SI-108: the other models have no warning', async () => {
+      await enter('-5', '-5', '0.001');
+      await choose('neo_hooke');
+      expect(warnings()).toEqual([]);
+    });
   });
 
   it('REQ-SI-040: every value it asks for has its unit', async () => {

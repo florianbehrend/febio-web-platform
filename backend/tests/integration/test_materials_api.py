@@ -74,6 +74,7 @@ def test_req_si_031_032_the_library_starts_with_steel_and_rubber(api: TestClient
         "updated_at": steel["updated_at"],
         "owner_display_name": None,  # predefined materials have no owner (REQ-OW-005)
         "may_change": False,
+        "warnings": [],
     }
     assert rubber["material_id"] == str(RUBBER_50_SHORE_A_ID)
     assert (rubber["model"], rubber["density_kg_m3"], rubber["predefined"]) == (
@@ -115,11 +116,38 @@ def test_req_si_033_create_a_material_of_each_model(api: TestClient, body: dict[
         "updated_at": created["updated_at"],
         "owner_display_name": "Anna Example",  # REQ-OW-001
         "may_change": True,
+        "warnings": [],  # REQ-SI-108: also none for the reference Yeoh values
     }
     read = api.get(f"{URL}/{created['material_id']}")
     assert read.status_code == 200
     assert read.json() == created
     assert created in api.get(URL).json()
+
+
+def test_req_si_108_yeoh_values_worth_a_second_look_are_saved_with_warnings(
+    api: TestClient,
+) -> None:
+    """The example of issue 116: no stiffness at larger strains, and a D1 typed in as K."""
+    parameters = {"c10_mpa": 0.39, "c20_mpa": -5.0, "c30_mpa": -5.0, "bulk_modulus_mpa": 0.001}
+    created = create(api, {**YEOH, "parameters": parameters})
+    assert created["parameters"] == parameters
+    stiffness, bulk = created["warnings"]
+    assert "loses its stiffness" in stiffness
+    assert "bulk modulus" in bulk and "K = 2 / D1" in bulk
+    assert api.get(f"{URL}/{created['material_id']}").json()["warnings"] == [stiffness, bulk]
+    [listed] = [m for m in api.get(URL).json() if m["material_id"] == created["material_id"]]
+    assert listed["warnings"] == [stiffness, bulk]
+
+    # Correcting the values removes the warnings; a copy carries those of its values.
+    copy = api.post(f"{URL}/{created['material_id']}/copy").json()
+    assert copy["warnings"] == [stiffness, bulk]
+    updated = api.put(f"{URL}/{created['material_id']}", json=YEOH)
+    assert updated.status_code == 200
+    assert updated.json()["warnings"] == []
+
+
+def test_req_si_108_the_predefined_materials_have_no_warnings(api: TestClient) -> None:
+    assert [m["warnings"] for m in api.get(URL).json() if m["predefined"]] == [[], []]
 
 
 def test_req_si_034_invalid_values_are_refused_with_every_field(api: TestClient) -> None:
@@ -181,6 +209,7 @@ def test_req_si_036_update_replaces_the_values_and_raises_the_version(api: TestC
         "updated_at": body["updated_at"],
         "owner_display_name": "Anna Example",
         "may_change": True,
+        "warnings": [],
     }
     assert body["updated_at"] > created["updated_at"]
     assert api.get(url).json() == body
@@ -211,6 +240,7 @@ def test_req_si_036_copy_gives_an_editable_material_with_a_new_name(api: TestCli
         "updated_at": copy["updated_at"],
         "owner_display_name": "Anna Example",  # the copy belongs to the copier (REQ-OW-003)
         "may_change": True,
+        "warnings": [],
     }
     assert copy["material_id"] != str(STEEL_ID)
 

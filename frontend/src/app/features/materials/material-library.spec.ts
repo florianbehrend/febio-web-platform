@@ -118,6 +118,19 @@ describe('MaterialLibrary page', () => {
     expect([...row('NBR 70').querySelectorAll('.label')].map(text)).toEqual(['Bert Example']);
   });
 
+  it('REQ-SI-108: a row shows the warnings of its material', async () => {
+    const warned = {
+      ...NBR,
+      model: 'yeoh' as const,
+      name: 'Rubber, fitted',
+      warnings: ['Check the coefficients.', 'The bulk modulus is low.'],
+    };
+    await open([RUBBER, STEEL, NBR, warned]);
+    const shown = [...row(warned.name).querySelectorAll('.warning span')].map(text);
+    expect(shown).toEqual(warned.warnings);
+    expect(row(NBR.name).querySelector('.warning')).toBeNull();
+  });
+
   it('REQ-SI-037: predefined rows offer only "copy"', async () => {
     await open([RUBBER, STEEL, NBR]);
     const labels = (name: string) =>

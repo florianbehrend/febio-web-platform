@@ -91,6 +91,11 @@ preview canvas has `role="img"` and a label listing the part names.
   field; on a valid value the dialog calls the estimate endpoint and fills C10 and bulk
   modulus, which stay editable (REQ-SI-041).
 - Predefined rows offer only "copy" (REQ-SI-037).
+- Warnings (REQ-SI-108): a row shows each entry of the material's `warnings` under its
+  parameters, with a warning icon. The dialog shows the same sentences above its buttons
+  while the entered Yeoh values meet a condition, in a live region (`role="status"`), and
+  still saves. The dialog works them out itself from the two rules of data-model.md; the
+  sentences are the ones the API returns.
 
 ## Errors, loading and empty states
 

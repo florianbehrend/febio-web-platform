@@ -365,6 +365,45 @@ def test_req_si_088_rubber_with_only_a_force_is_not_warned() -> None:
     assert only(report, "rubber_held_stiff") == []
 
 
+UNSTABLE = YEOH.model_copy(
+    update={
+        "name": "Rubber, fitted",
+        "parameters": YeohParameters(c10_mpa=0.39, c20_mpa=-5, c30_mpa=-5, bulk_modulus_mpa=0.001),
+    }
+)
+
+
+def test_req_si_089_a_material_with_warnings_is_reported_for_its_part() -> None:
+    """One finding per warning of REQ-SI-108, on the copy the part holds; the setup stays ready."""
+    case = reference_case()
+    housing, seating, ring = case.parts
+    ring = ring.model_copy(update={"material": UNSTABLE})
+    report = evaluate_readiness(case.model_copy(update={"parts": [housing, seating, ring]}))
+    assert report.ready is True
+    stiffness, bulk = report.findings
+    for finding in (stiffness, bulk):
+        assert (finding.code, finding.severity, finding.step) == (
+            "material_warning",
+            "warning",
+            "materials",
+        )
+        assert finding.part_id == ring.part_id
+        assert finding.message.startswith("O-Ring (Rubber, fitted): ")
+    assert "loses its stiffness" in stiffness.message
+    assert "bulk modulus" in bulk.message
+
+
+@pytest.mark.parametrize("material", [STEEL, RUBBER, MOONEY, YEOH], ids=lambda m: m.model.value)
+def test_req_si_089_materials_without_warnings_are_not_reported(
+    material: MaterialAssignment,
+) -> None:
+    case = reference_case()
+    housing, seating, ring = case.parts
+    ring = ring.model_copy(update={"material": material})
+    report = evaluate_readiness(case.model_copy(update={"parts": [housing, seating, ring]}))
+    assert only(report, "material_warning") == []
+
+
 def test_req_si_062_friction_above_one_is_a_warning_naming_both_parts() -> None:
     case = reference_case()
     housing, _, ring = case.parts
@@ -425,7 +464,7 @@ def test_req_si_080_findings_are_ordered_blocking_first_then_by_part_order() -> 
 def test_req_si_080_warnings_are_ordered_by_rule_then_by_part_and_contact_order() -> None:
     """Every warning that can occur together (``contacts_missing`` excludes ``friction_high``)."""
     case = reference_case()
-    gasket = part("Gasket", RUBBER, fixation=FIXED)
+    gasket = part("Gasket", UNSTABLE, fixation=FIXED)
     spare = part("Spare", STEEL)
     high = [
         case.contacts[0].model_copy(update={"friction_coefficient": 1.5}),
@@ -440,6 +479,8 @@ def test_req_si_080_warnings_are_ordered_by_rule_then_by_part_and_contact_order(
         ("rubber_held_stiff", gasket.part_id, None),
         ("friction_high", None, high[0].contact_id),
         ("friction_high", None, high[1].contact_id),
+        ("material_warning", gasket.part_id, None),
+        ("material_warning", gasket.part_id, None),
     ]
 
 

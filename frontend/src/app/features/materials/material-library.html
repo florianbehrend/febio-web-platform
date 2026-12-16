@@ -65,7 +65,15 @@
               </th>
               <td>{{ modelLabels[material.model] }}</td>
               <td class="number">{{ material.density_kg_m3 }} {{ densityUnit }}</td>
-              <td><app-material-values [material]="material" [withDensity]="false" /></td>
+              <td>
+                <app-material-values [material]="material" [withDensity]="false" />
+                @for (warning of material.warnings; track warning) {
+                  <p class="warning">
+                    <mat-icon aria-hidden="true">warning</mat-icon>
+                    <span>{{ warning }}</span>
+                  </p>
+                }
+              </td>
               <td class="actions">
                 @if (material.may_change) {
                   <button

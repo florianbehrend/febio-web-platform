@@ -274,6 +274,7 @@ class FindingCode(StrEnum):
     PART_UNUSED = "part_unused"
     RUBBER_HELD_STIFF = "rubber_held_stiff"
     FRICTION_HIGH = "friction_high"
+    MATERIAL_WARNING = "material_warning"
 
 
 class Severity(StrEnum):

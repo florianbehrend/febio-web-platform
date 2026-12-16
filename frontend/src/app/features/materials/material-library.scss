@@ -106,3 +106,18 @@ tbody th {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+// A warning about the values of a material (REQ-SI-108); long, so it may wrap.
+.warning {
+  display: flex;
+  align-items: start;
+  gap: var(--app-space-2);
+  max-width: 60ch;
+  margin: var(--app-space-1) 0 0;
+  white-space: normal;
+
+  mat-icon {
+    flex: none;
+    color: var(--mat-sys-tertiary);
+  }
+}

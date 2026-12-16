@@ -42,9 +42,14 @@ while the project partner's answer on licences is open.
 
 Chosen option: **Netgen** meshes the section; our own code revolves the section mesh into
 one layer of **hex8** elements. The default is Netgen's triangle mesh with every triangle
-split into three quadrilaterals: it always gives an all-hexahedral mesh for any section
-shape and had the best results below. Netgen's quad-dominated mode is the alternative; it
-leaves a few triangles, which become wedge elements. Pure triangle meshes are not used.
+split into three quadrilaterals. **The triangles are made at twice the requested size**, so
+that the quadrilaterals have about the requested size: for 0.1 mm, 0.2 mm triangles are
+split into quadrilaterals of about 0.1 mm (252 hex8 for the reference seal; 0.1 mm triangles
+would give about 1,100). The splitting always gives an all-hexahedral mesh, for any section
+shape, and its results below are as good as those of the other hexahedral meshes. Only a
+circular section was meshed: element quality for X-rings, lip seals and similar sections is
+untested. Netgen's quad-dominated mode is the alternative; it leaves a few triangles, which
+become wedge elements. Pure triangle meshes are not used.
 
 Netgen is LGPL-2.1, is used unmodified as a library, and is replaceable behind one function
 (section shape and size in, nodes and elements out). The O-grid of spike 1 stays in the
@@ -52,8 +57,11 @@ spike as a reference mesh for circular sections; it is not product code.
 
 ### Measurements (solver spike 2, #42, 2026-12-16)
 
-Same generated model (ADR-014), the project partner's Yeoh material, 3° wedge, mesh size
-0.1 mm, FEBio 4.13. Reference peaks: 3.893 N (friction 0.01) and 5.177 N (friction 0.05).
+Same generated model (ADR-014), the project partner's Yeoh material, 3° wedge, requested
+mesh size 0.1 mm, FEBio 4.13. The split-triangle meshes and the tet10 meshes are generated
+at 0.2 mm (the split brings the first back to about 0.1 mm; the tet10 elements stay at
+0.2 mm with mid-side nodes). Reference peaks: 3.893 N (friction 0.01) and 5.177 N
+(friction 0.05).
 
 | Seal mesh | Elements | Peak, friction 0.01 | Peak, friction 0.05 |
 |---|---|---:|---:|
@@ -70,18 +78,25 @@ Same generated model (ADR-014), the project partner's Yeoh material, 3° wedge, 
 | Netgen quadratic tetrahedra | 421 tet10 | 4.104 N (+5.4 %) | not run |
 
 - **Element type decides more than the mesher.** Every hexahedral mesh is within 3 % of
-  the reference at the peak. Linear tetrahedra lock: they overestimate the force by 75 to 79 %. Wedge
+  the reference at the peak. The hexahedral meshes differ from each other by less than the
+  unexplained spread of about 5 % between meshes and wedge angles (ADR-014), so the table
+  does not rank them: it shows that Netgen is as good as Gmsh, not that one mesh is best.
+  Linear tetrahedra lock: they overestimate the force by 75 to 79 %. Wedge
   elements from triangles are 5 % off or do not finish. FEBio uses its three-field
   formulation for nearly incompressible materials with hex8 by default (FEBio User Manual
   4.7, sections 3.7.1 and 4.1.2). Quadratic tetrahedra (tet10) do not lock like tet4: the Netgen
-  tet10 mesh finished after the time box at +5.4 %, with 25 minutes of solver time
-  (the Gmsh one was not waited for). That is less accurate and much slower than hex8, so they
-  remain a fallback for geometry that cannot be meshed by revolving a section.
+  tet10 mesh reached +5.4 % with 25 minutes of solver time (the Gmsh one was not waited
+  for). That mesh has 0.2 mm elements, so it is coarser than the hex8 meshes and the
+  comparison of accuracy is not like for like; the run time is the clearer difference.
+  tet10 is not used: every model that ADR-014 plans revolves a section mesh into hexahedra.
 - **Meshing time** is below one second for every candidate on the section and on the wedge.
 - **Full 3D for comparison**: the whole O-ring at 0.1 mm has 362,000 (Netgen) to 421,000
   (Gmsh) tetrahedra and takes 16 to 28 s to mesh. This is why ADR-014 chooses the wedge.
 - **One process**: Netgen, Gmsh and the CAD kernel (`cadquery-ocp`) load side by side in
-  one Python process without a clash; shapes are passed as BREP files.
+  one Python process without a clash; shapes are passed as BREP files. This was checked on
+  macOS (arm64) only. `netgen-mesher` 6.2.2608 pins `netgen-occt` 7.8.1 while the backend
+  uses `cadquery-ocp` 8.0, so two OCCT versions share the process, and Linux resolves
+  shared-library symbols differently from macOS. See the open risk under Consequences.
 
 ### Consequences
 
@@ -102,6 +117,18 @@ Same generated model (ADR-014), the project partner's Yeoh material, 3° wedge, 
   source build).
 - Bad: the wheel brings a second copy of OCCT (about 140 MB of libraries plus 29 MB for
   Netgen) next to the one in `cadquery-ocp`.
+- Risk: **two OCCT versions in one process on Linux** are unconfirmed (see "One process"
+  above). To be checked in the Linux x86-64 backend image before the mesh job is built
+  (#99, #101). If they clash, the mesher runs in its own process or its own image.
+- Bad: **finer meshes are unproven.** The runs at 0.05 mm (own O-grid and Gmsh) did not
+  finish in the time box, and there is no refinement study of the Netgen mesh. A designer
+  can enter 0.05 mm (REQ-SI-072), so the mesh spec (#44) needs either a measured lower
+  limit or a warning about run time (#56).
+- Bad: **the mesh sizes of the steel parts have no effect** in the wedge model, where these
+  parts are rigid outlines (ADR-014), although the designer enters them (REQ-SI-071). The
+  screens must not suggest otherwise (#98).
+- **Version pin.** The exact Netgen version is pinned, not a range: another version can
+  give a different mesh and shift the validated result (#76).
 - Bad: Netgen silently ignores unknown meshing parameters. `quad_dominant` instead of
   `quad_dominated` gives triangles without an error. The product code must check that the
   mesh contains the element types it asked for.

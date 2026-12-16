@@ -117,8 +117,9 @@ All runs with a force in the table reach the full 4.0 mm with normal termination
 tet10 runs were queued behind the others and were at 1.9 and 2.2 mm travel when the time
 box ended. The Gmsh one was stopped there. The Netgen one was left running and finished:
 peak 4.104 N at 2.48 mm (+5.4 %), 25 minutes of solver time.
-So tet10 does not lock like tet4 and is usable as a fallback, but it is less accurate and
-much slower than the hexahedral meshes.
+So tet10 does not lock like tet4, but it is much slower than the hexahedral meshes. Its
+elements are 0.2 mm (`2 * h` in `meshers.py`, like the triangles that are split into
+quadrilaterals), so the accuracy is not compared like for like.
 
 ### Wedge angle (own O-grid, friction 0.01)
 

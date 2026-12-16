@@ -37,9 +37,11 @@ exclusion for the solver path (#97).
 
 ## Decision Outcome
 
-Chosen option: **A, the generated wedge model**, for assemblies whose parts are bodies of
-revolution about one common axis. Other assemblies get a readable finding ("this geometry
-cannot be simulated yet") instead of a run.
+Chosen option: **A, the generated wedge model**, as the default for assemblies whose parts
+are bodies of revolution about one common axis. It is the only path that was measured. What
+happens when it does not fit is planned in "When the default model does not fit" below; an
+assembly that none of those steps covers gets a readable finding ("this geometry cannot be
+simulated yet") instead of a run.
 
 Measured in solver spike 2 (#42, `spikes/042-mesher-idealisation/`) on 2026-12-16:
 
@@ -47,7 +49,13 @@ Measured in solver spike 2 (#42, `spikes/042-mesher-idealisation/`) on 2026-12-1
   read from cylinders or tori. Rotating sampled surface points about each global axis
   through the bounding-box centre and measuring their distance to the surface finds it: the
   largest deviation is 0.003 mm and 0.0001 mm for the two models. Proposed tolerance:
-  0.01 mm, the sewing tolerance of spec 003 research R2.
+  0.01 mm, the sewing tolerance of spec 003 research R2. Two limits of this check:
+  - It samples about 40 points per solid, so a small hole or notch can be missed and the
+    wrong shape simulated without a warning. The product adds a second check: the volume of
+    each solid must equal the volume of its revolved section (2π × centroid radius × section
+    area) within a tolerance. The spike script already computes the three values but does
+    not compare them.
+  - It tries the global x, y and z axes only, so a round but tilted assembly is rejected.
 - **Sections and roles.** The half-plane section of each solid is one planar face. The seal
   is the part with the smallest section; the part it overlaps is its seat; the third part
   is the one that moves. In the product the roles come from the setup instead: materials,
@@ -86,6 +94,50 @@ Measured in solver spike 2 (#42, `spikes/042-mesher-idealisation/`) on 2026-12-1
    step of 0.05 mm travel; `sliding-elastic` contact with a fixed penalty. Skyline solver
    (FEBio built without Intel MKL: MKL is free of charge but not open source).
 
+### When the default model does not fit
+
+The wedge is the default, not the only path. An upload the wedge cannot represent, or a run
+that stops early, moves to the next step below. **Only the plain wedge was measured in
+spike 2, and only for the reference type of assembly. The steps below are planned work,
+proposed in the review of this ADR; none of them is promised in a spec yet.**
+
+1. **Extend the wedge.** These cases stay a wedge model and need only generator work:
+   - an assembly tilted against the global axes is rotated onto its own axis first;
+   - with more than three parts, the roles come from the setup (materials, fixation,
+     prescribed movement), not from the section sizes;
+   - for a face or axial seal, the interference search also runs along the axis.
+2. **Retry when the solver stops.** The job retries with a fixed, logged sequence: round
+   sharp corners of the rigid profiles, refine the seal mesh at the contact, then use
+   augmented-Lagrangian contact. Only rounding by 0.1 mm has been tried. It moved the failure
+   of the second example model from 1.7 to 2.1 mm and did not remove it.
+3. **Half-model or full 3D with hexahedra.** If the seal is a body of revolution but another
+   part is not, the seal's section mesh is revolved by 180° when the assembly and its loading
+   share a mirror plane, otherwise by 360°: about 15,000 or 30,000 hex8 at the density of
+   the reference mesh (estimated from 252 per 3°, not built). It runs as a long job, and the
+   user is told so before it starts.
+4. **Partial result.** If every attempt stops early, the user gets the force curve up to the
+   travel reached, marked as incomplete, with the reason and a suggested next step. The
+   highest force of an incomplete curve is not reported as the peak mounting force.
+
+Two rules apply to every step:
+
+- The result names the model used, every automatic change to geometry or settings, and
+  whether it is validated.
+- A geometry is never simplified silently. If the parts deviate from bodies of revolution,
+  the user must confirm before a wedge is used as an approximation.
+
+Some setups still cannot be simulated, for example when the parts never touch or the seal is
+not a body of revolution. They are reported before a run starts, with the reason and what
+the user can change.
+
+**To be confirmed before step 3 is promised in a spec.** A time-boxed test runs the
+reference case as a 180° hex8 model on the staging VM and records run time, memory and peak
+force. Two points are open: Skyline may be too slow at this size, and the interference can no
+longer be resolved by moving the seat along one bisector.
+
+For the final presentation, steps 1 and 4 bring the most for the least work; the scope is
+decided in #97.
+
 ### Consequences
 
 - Good: the reference case is reproduced from the uploaded file and the setup, with a few
@@ -96,8 +148,9 @@ Measured in solver spike 2 (#42, `spikes/042-mesher-idealisation/`) on 2026-12-1
   out of scope. While this ADR is proposed, the spec stays as it is. The pull request that
   accepts this ADR, or the specs of #44 and #45, must amend that exclusion in spec 003 or
   state the scope in the new spec, so that the specs do not contradict the ADR (#97).
-- Bad: only bodies of revolution with axisymmetric loading. A seal with a non-round
-  housing, a tilted mounting or a cut ring cannot be simulated.
+- Bad: the measured path covers only bodies of revolution with axisymmetric loading. A seal
+  with a non-round housing or a tilted mounting waits for the planned steps above; a cut
+  ring, or any seal that is not a body of revolution, is not planned at all.
 - Bad: the result for display is a wedge. The results view (#46) has to show the section
   or revolve the wedge for display.
 - Bad: "maximum mesh size" keeps its meaning only in the section plane. Along the
@@ -114,7 +167,11 @@ Measured in solver spike 2 (#42, `spikes/042-mesher-idealisation/`) on 2026-12-1
   sharp chamfer edge. The run stops when the seal first touches it (at 1.7 mm travel;
   spike 1 saw 2.1 mm). Rounding sharp corners of the rigid profiles by 0.1 mm leaves the
   reference result unchanged but only moves the failure to 2.1 mm (see the spike notes).
-  Until this is solved, it is the main limit for "other designs".
+  Until this is solved, it is the main limit for "other designs": one of the two example
+  models does not finish. It has its own follow-up issue (#117), to be resolved before the
+  simulation spec (#45) is final. The generator can already find such corners
+  (`round_corners` in the spike's `build_feb.py`), so the user can at least be warned before
+  the run starts.
 - Risk: role detection assumes one seal, one seat and one moving part. More parts, or a
   seal that is not the softest part, need rules in the simulation spec (#45).
 - Risk: the interference search assumes a radial fit. An axial or face seal needs another
@@ -127,10 +184,12 @@ Measured in solver spike 2 (#42, `spikes/042-mesher-idealisation/`) on 2026-12-1
   overestimate the force by 75 to 79 %, and the only direct solver in our FEBio build is
   Skyline, which the FEBio manual does not recommend for large problems. The interference
   can no longer be resolved by a rigid translation. Out of reach for the final
-  presentation and for a 2-vCPU VM.
+  presentation and for a 2-vCPU VM. A full ring of hexahedra revolved from the section mesh
+  (about 30,000 hex8) is far smaller and is kept as planned step 3 above, untested.
 - **C. Half-model**: what the partner uses, so the comparison would be like for like. It
   has the cost of B divided by two and none of the wedge's simplicity. The wedge matches
   the partner's half-model result, so the extra cost buys nothing for axisymmetric cases.
+  For an assembly with one mirror plane it is planned step 3 above.
 - **D. 2D axisymmetric elements**: the natural formulation, and the cheapest. To our knowledge FEBio has no
   axisymmetric solid element; a one-element-thick wedge with symmetry constraints is how
   axisymmetry is modelled in FEBio.

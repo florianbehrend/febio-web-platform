@@ -323,6 +323,29 @@ describe('MaterialLibrary page', () => {
       await settle();
     });
 
+    it('REQ-OW-038: the mark goes when "Edit" starts', async () => {
+      button(await refuse('FKM 80', true), 'Discard and show it').click();
+      await settle();
+      expect(row(ANNAS.name).getAttribute('aria-current')).toBe('true');
+      button(row(NBR.name), `Edit ${NBR.name}`).click();
+      await settle();
+      expect(row(ANNAS.name).hasAttribute('aria-current')).toBe(false);
+      button(overlay(), 'Cancel').click();
+      await settle();
+    });
+
+    it('REQ-OW-038: the mark goes when "Copy" starts', async () => {
+      button(await refuse('FKM 80', true), 'Discard and show it').click();
+      await settle();
+      expect(row(ANNAS.name).getAttribute('aria-current')).toBe('true');
+      button(row(ANNAS.name), `Copy ${ANNAS.name}`).click();
+      const request = await sent(`${URL}/${ANNAS.material_id}/copy`);
+      request.flush({ ...NBR, material_id: 'x', name: 'FKM 80 copy' });
+      (await sent(URL)).flush([RUBBER, STEEL, NBR, ANNAS, OLD]);
+      await settle();
+      expect(row(ANNAS.name).hasAttribute('aria-current')).toBe(false);
+    });
+
     it('REQ-OW-038: the mark goes when "Delete" starts, also when it is not confirmed', async () => {
       button(await refuse('FKM 80', true), 'Discard and show it').click();
       await settle();

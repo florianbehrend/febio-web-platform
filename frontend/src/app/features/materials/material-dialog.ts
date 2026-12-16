@@ -220,11 +220,14 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
       font: var(--mat-sys-body-small);
     }
 
+    /* A form taller than the dialog must scroll, not squeeze the message into the button. */
     .show {
+      flex-shrink: 0;
       align-self: start;
     }
 
     .message {
+      flex-shrink: 0;
       min-height: 1lh;
       margin: 0;
       color: var(--mat-sys-error);

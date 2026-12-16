@@ -136,6 +136,7 @@ export class MaterialLibrary {
   }
 
   protected async remove(material: Material): Promise<void> {
+    this.shownId.set(null); // also when the user does not confirm (REQ-OW-038)
     const confirmed = await firstValueFrom(
       this.dialog
         .open<ConfirmDialog, ConfirmDialogData, boolean>(ConfirmDialog, {

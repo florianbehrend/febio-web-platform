@@ -323,6 +323,17 @@ describe('MaterialLibrary page', () => {
       await settle();
     });
 
+    it('REQ-OW-038: the mark goes when "Delete" starts, also when it is not confirmed', async () => {
+      button(await refuse('FKM 80', true), 'Discard and show it').click();
+      await settle();
+      expect(row(ANNAS.name).getAttribute('aria-current')).toBe('true');
+      button(row(NBR.name), `Delete ${NBR.name}`).click();
+      await settle();
+      button(overlay(), 'Cancel').click();
+      await settle();
+      expect(row(ANNAS.name).hasAttribute('aria-current')).toBe(false);
+    });
+
     it('REQ-OW-038: no such action for a name that is not of a colleague', async () => {
       const dialog = await refuse(NBR.name, false);
       expect(() => button(dialog, 'Discard and show it')).toThrow();

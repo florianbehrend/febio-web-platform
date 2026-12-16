@@ -204,4 +204,6 @@ review, not on every push. To get another review after new commits, add the labe
 [ADR-010](docs/adr/ADR-010-password-hashing.md) Argon2id password hashing ·
 [ADR-011](docs/adr/ADR-011-session-cookies.md) server-side sessions in cookies ·
 [ADR-012](docs/adr/ADR-012-deployment-target.md) deployment: one VM with Docker Compose and
-Caddy
+Caddy ·
+[ADR-013](docs/adr/ADR-013-febio-solver-image.md) FEBio 4.13 from source in the backend image,
+own solver worker (proposed)

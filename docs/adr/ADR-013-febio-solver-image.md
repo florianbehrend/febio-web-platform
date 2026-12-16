@@ -130,8 +130,16 @@ and solves there with the same options (ADR-012 appendix). CI and staging stay x
 ### W2: a `solver-worker` service
 
 - `compose.yaml` gets a service `solver-worker` from the backend image:
-  `celery -A febio_platform.app.worker worker -Q solver --concurrency 1`. The existing
-  `worker` gets `-Q celery` (Celery's default queue), so it never takes a simulation.
+  `celery -A febio_platform.app.worker worker -Q solver --concurrency 1 -n solver@%h`. The
+  existing `worker` gets `-Q celery -n default@%h` (Celery's default queue), so it never
+  takes a simulation. The beat task `jobs.reconcile` stays on the default queue.
+- **Health**: `check_workers` today pings with `limit=1` and reports `ok` as soon as any
+  worker answers, so `/health` would stay green while `solver-worker` is down. It changes to
+  ping with `limit=2` (one per worker service; it stops early when both answer and waits the
+  whole timeout only when one is missing) and reports the solver worker as its own
+  informational component, `solver_worker`, recognised by the `solver@` name. Like `workers`
+  (REQ-BF-014), it does not make `/health` fail. `solver-worker` also gets a Compose
+  healthcheck: `celery -A febio_platform.app.worker inspect ping -d solver@$$HOSTNAME`.
 - `register_job_type` gets an optional `queue` argument (default: the default queue). The
   simulation job type of #45 registers with `queue="solver"`. This is a change to the job
   module's Celery routing, and this ADR is the ADR that `jobs/internal/celery_app.py`
@@ -179,10 +187,11 @@ it. Three layers:
    max_runtime_seconds=…)`, at most `JOB_MAX_RUNTIME_LIMIT_SECONDS`. The broker's
    visibility timeout stays derived from that limit, so a running job is never redelivered
    (REQ-BF-047).
-2. **Limit per run**: `submit_job` gets an optional `max_runtime_seconds`, capped at the job
-   type's ceiling; without it, the ceiling applies. The job row already stores the value, and
-   the reconciler and the Celery soft and hard limits already read it per job, so only the
-   submit path changes. The simulation feature (#45) sets it to
+2. **Limit per run**: `submit_job` gets an optional `max_runtime_seconds`. A value above the
+   job type's ceiling, or not positive, is rejected with `ValueError`, so a caller's bug is
+   visible instead of silently clamped; without it, the ceiling applies. The job row already
+   stores the value, and the reconciler and the Celery soft and hard limits already read it
+   per job, so only the submit path changes. The simulation feature (#45) sets it to
    `clamp(k × estimate, floor, ceiling)` from a run-time estimate; how it estimates is #45's
    decision.
 3. **Stall timeout in the adapter**: while FEBio runs, the adapter reads the simulation time
@@ -246,6 +255,12 @@ This decision is followed when:
 - a test shows that a run past its time limit leaves no `febio4` process in the container;
 - `submit_job` accepts a per-run `max_runtime_seconds` and rejects one above the job type's
   ceiling, and a test shows the stall timeout stops a run whose time steps stop converging;
+- `specs/001-backend-foundation/contracts/jobs-module.md` documents the `queue` argument of
+  `register_job_type` and the per-run `max_runtime_seconds` of `submit_job`, each with a
+  REQ-ID, and spec 001 notes that a job type on a queue other than the default needs a worker
+  that consumes it (an exception to REQ-BF-043);
+- `/health` reports `solver_worker` separately, and a test shows it is `unavailable` while
+  `worker` answers and `solver-worker` does not;
 - `compose.yaml`, `deploy/compose.prod.yaml`, `.env.example`,
   `contracts/configuration-and-logs.md` (new `SOLVER_THREADS`, `SOLVER_MEMORY_LIMIT`,
   `SOLVER_CPUS`, `SOLVER_STALL_TIMEOUT_SECONDS`) and the README describe it.

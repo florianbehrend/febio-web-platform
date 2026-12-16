@@ -38,9 +38,12 @@ def main() -> None:
         m = re.search(r"Elapsed time\s*:\s*([\d:]+)", log)
         steps = len(re.findall(r"converged at time", log))
         els = ", ".join(f"{n} {k}" for k, n in info["elements"].items())
+        # a run that stops early gives a partial curve; its highest force is not the peak (ADR-014)
+        if status == "FAILED" and rows:
+            status = f"INCOMPLETE, stopped at {rows[-1][1]:.2f} mm"
         if rows:
             t, x, f = max(rows, key=lambda r: r[2])
-            ref = REFERENCE.get(info["mu"])
+            ref = REFERENCE.get(info["mu"]) if status == "ok" else None
             dev = f"{(f / ref - 1) * 100:+.1f}%" if ref else ""
             print(f"{d.name:34} {els:24} {f:7.3f} {x:6.2f} {dev:>7} {rows[-1][1]:6.2f} {steps:5} {m.group(1) if m else '':>7}  {status}")
         else:

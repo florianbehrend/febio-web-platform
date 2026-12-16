@@ -28,7 +28,9 @@
           />
           <span matTextSuffix>mm</span>
         </mat-form-field>
-        <span class="limit" [id]="'mesh-limit-' + part.part_id">At most {{ limit(part) }} mm</span>
+        <span class="limit" [id]="'mesh-limit-' + part.part_id"
+          >{{ minimum }} to {{ limit(part) }} mm</span
+        >
         <p class="error" role="alert" [id]="'mesh-error-' + part.part_id">
           {{ errors()[part.part_id] }}
         </p>

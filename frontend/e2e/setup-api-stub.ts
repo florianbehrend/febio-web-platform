@@ -640,9 +640,12 @@ export async function stubSetupApi(
     const size = body.max_mesh_size_mm;
     if (size !== undefined) {
       const largest = Math.max(...Object.values(part.dimensions_mm));
-      if (typeof size !== 'number' || !(size > 0)) {
+      if (typeof size !== 'number' || !(size >= 0.01)) {
         return route.fulfill(
-          validationProblem('body.max_mesh_size_mm', 'Input should be greater than 0'),
+          validationProblem(
+            'body.max_mesh_size_mm',
+            'Input should be greater than or equal to 0.01',
+          ),
         );
       }
       if (size > largest) {

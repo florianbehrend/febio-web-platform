@@ -268,29 +268,29 @@ test.describe('US5: the reference case, its readiness and a second variant', () 
     await expect(page.getByRole('row').filter({ hasText: 'O-ring reference' })).toHaveCount(2);
   });
 
-  test('REQ-SI-072: a mesh size above the largest dimension is refused at its field', async ({
+  test('REQ-SI-072: a mesh size outside the range allowed is refused at its field', async ({
     page,
   }) => {
     const api = await stubSetupApi(page, WITH_PARTS);
     await page.goto(`/setups/${SETUP_ID}/mesh`);
     const field = page.getByLabel('Maximum mesh size of Assembly.3 in mm');
     await expect(field).toHaveValue('0.4');
-    await expect(page.locator('app-mesh-step [data-part]').nth(2)).toContainText('At most 17.9 mm');
+    await expect(page.locator('app-mesh-step [data-part]').nth(2)).toContainText('0.01 to 17.9 mm');
 
     await field.fill('18');
     await field.press('Enter');
     await expect(
       page.getByText('Enter at most 17.9 mm, the largest dimension of the part.'),
     ).toBeVisible();
-    await field.fill('0');
+    await field.fill('0.0099');
     await field.press('Tab');
-    await expect(page.getByText('Enter a number greater than 0.')).toBeVisible();
+    await expect(page.getByText('Enter a number of at least 0.01.')).toBeVisible();
     expect(api.state.parts[2].max_mesh_size_mm).toBe(0.4);
 
     await field.fill('0,5');
     await field.press('Enter');
     await expect.poll(() => api.state.parts[2].max_mesh_size_mm).toBe(0.5);
-    await expect(page.getByText('Enter a number greater than 0.')).toHaveCount(0);
+    await expect(page.getByText('Enter a number of at least 0.01.')).toHaveCount(0);
   });
 });
 

@@ -1,8 +1,9 @@
-"""Default maximum mesh size of a part (REQ-SI-070, research R14)."""
+"""Smallest and default maximum mesh size of a part (REQ-SI-070, REQ-SI-072, research R14)."""
 
 from collections.abc import Sequence
 from math import floor, log10
 
+#: No maximum mesh size may be smaller, entered or default (REQ-SI-072).
 MIN_MESH_SIZE_MM = 0.01
 
 

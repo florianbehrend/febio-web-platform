@@ -4,7 +4,10 @@ import { MatInputModule } from '@angular/material/input';
 import { Part, SetupStore } from '../setup.store';
 import { parseNumber } from './vector-input';
 
-const NUMBER_MESSAGE = 'Enter a number greater than 0.';
+/** The smallest maximum mesh size in mm that the API accepts (REQ-SI-072). */
+const MIN_MESH_SIZE_MM = 0.01;
+
+const NUMBER_MESSAGE = `Enter a number of at least ${MIN_MESH_SIZE_MM}.`;
 
 /** The largest bounding-box dimension of a part in mm: the upper limit of its mesh size. */
 export function largestDimension(part: Part): number {
@@ -41,6 +44,8 @@ export class MeshStep {
   /** Why the size of a part was not saved, by part ID. */
   protected readonly errors = signal<Record<string, string>>({});
 
+  protected readonly minimum = MIN_MESH_SIZE_MM;
+
   protected limit(part: Part): string {
     return formatLimit(largestDimension(part));
   }
@@ -52,7 +57,7 @@ export class MeshStep {
    */
   protected async save(part: Part, input: HTMLInputElement): Promise<void> {
     const value = parseNumber(input.value);
-    if (Number.isNaN(value) || value <= 0) {
+    if (Number.isNaN(value) || value < MIN_MESH_SIZE_MM) {
       this.setError(part.part_id, NUMBER_MESSAGE);
       return;
     }

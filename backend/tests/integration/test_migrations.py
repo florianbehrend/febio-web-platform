@@ -20,7 +20,7 @@ BROKEN_REVISION = '''"""broken on purpose"""
 from alembic import op
 
 revision = "9999"
-down_revision = "0010"
+down_revision = "0011"
 branch_labels = None
 depends_on = None
 
@@ -129,6 +129,42 @@ def test_req_ow_006_materials_from_before_0010_have_no_owner(migrated_database: 
         get_engine().dispose()
         with get_engine().begin() as conn:
             conn.execute(text("DELETE FROM material WHERE name = 'old material'"))
+
+
+def test_req_si_072_mesh_sizes_from_before_0011_are_raised_to_the_minimum(
+    migrated_database: None,
+) -> None:
+    """REQ-SI-072: smaller stored sizes become 0.01 mm, the others stay; it round-trips."""
+    cfg = alembic_config()
+    command.downgrade(cfg, "0010")
+    get_engine().dispose()
+    try:
+        with get_engine().begin() as conn:
+            conn.execute(text("INSERT INTO setup (id, name) VALUES (gen_random_uuid(), 'fine')"))
+            for name, size in (("tiny", 1e-9), ("limit", 0.01), ("usual", 0.15)):
+                conn.execute(
+                    text(
+                        "INSERT INTO setup_part (id, setup_id, body_id, name, max_mesh_size_mm) "
+                        "SELECT gen_random_uuid(), id, gen_random_uuid(), :name, :size "
+                        "FROM setup WHERE name = 'fine'"
+                    ),
+                    {"name": name, "size": size},
+                )
+        command.upgrade(cfg, "head")
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            sizes = conn.execute(
+                text(
+                    "SELECT p.name, p.max_mesh_size_mm FROM setup_part p "
+                    "JOIN setup s ON s.id = p.setup_id WHERE s.name = 'fine'"
+                )
+            ).all()
+        assert {name: size for name, size in sizes} == {"tiny": 0.01, "limit": 0.01, "usual": 0.15}
+    finally:
+        command.upgrade(cfg, "head")
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            conn.execute(text("DELETE FROM setup WHERE name = 'fine'"))
 
 
 def test_req_ow_005_check_refuses_owner_on_predefined_material(

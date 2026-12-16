@@ -131,7 +131,7 @@ describe('MeshStep', () => {
     await settle();
   }
 
-  it('REQ-SI-070: every part shows its default, the unit and the largest size allowed', async () => {
+  it('REQ-SI-070: every part shows its default, the unit and the sizes allowed', async () => {
     await open();
     expect(rows().map((row) => text(row.querySelector('[data-name]')))).toEqual([
       'Housing',
@@ -142,8 +142,8 @@ describe('MeshStep', () => {
     for (const row of rows()) {
       expect(text(row)).toContain('mm');
     }
-    expect(text(rows()[2])).toContain('At most 17.9 mm');
-    expect(described(field(2))).toContain('At most 17.9 mm');
+    expect(text(rows()[2])).toContain('0.01 to 17.9 mm');
+    expect(described(field(2))).toContain('0.01 to 17.9 mm');
     expect(field(2).getAttribute('aria-label')).toBe('Maximum mesh size of O-Ring in mm');
   });
 
@@ -169,12 +169,12 @@ describe('MeshStep', () => {
     http.expectNone(partUrl(HOUSING));
   });
 
-  it('REQ-SI-072: zero, negative, text and too large are flagged with the reason, not sent', async () => {
+  it('REQ-SI-072: zero, negative, text, too small and too large are flagged with the reason, not sent', async () => {
     await open();
-    for (const value of ['0', '-1', 'fine', '']) {
+    for (const value of ['0', '-1', 'fine', '', '0.0099', '1e-9']) {
       await type(2, value);
       expect(text(rows()[2].querySelector('[role="alert"]'))).toBe(
-        'Enter a number greater than 0.',
+        'Enter a number of at least 0.01.',
       );
       expect(field(2).getAttribute('aria-invalid')).toBe('true');
     }
@@ -192,10 +192,17 @@ describe('MeshStep', () => {
     expect(field(2).getAttribute('aria-invalid')).toBeNull();
   });
 
+  it('REQ-SI-072: the smallest size allowed can be entered', async () => {
+    await open();
+    await type(2, '0.01');
+    await saved(RING, 0.01, [HOUSING, SEATING, { ...RING, max_mesh_size_mm: 0.01 }]);
+    expect(text(rows()[2].querySelector('[role="alert"]'))).toBe('');
+  });
+
   it('REQ-SI-072: the limit that is shown can be entered', async () => {
     const odd = { ...RING, dimensions_mm: { x: 12.3456789, y: 1.5, z: 12.3456789 } };
     await open([HOUSING, SEATING, odd]);
-    expect(text(rows()[2])).toContain('At most 12.3456 mm');
+    expect(text(rows()[2])).toContain('0.01 to 12.3456 mm');
     await type(2, '12.3457');
     expect(text(rows()[2])).toContain('Enter at most 12.3456 mm');
     http.expectNone(partUrl(RING));

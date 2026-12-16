@@ -241,13 +241,15 @@ order of the readiness findings and the report for a setup without geometry are 
 
 ## R11. Material models and their parameters
 
-- **Decision**: Three models, each with a fixed parameter set and fixed units:
+- **Decision**: Three models at first, each with a fixed parameter set and fixed units; a
+  fourth, `yeoh`, was added on 2026-12-16 (below):
 
   | Model | Parameters |
   |-------|------------|
   | `linear_elastic` | Young's modulus E [MPa] > 0; Poisson's ratio ν, 0 ≤ ν < 0.5 |
   | `neo_hooke` | C10 [MPa] > 0; bulk modulus K [MPa] > 0; optional Shore A hardness it was estimated from |
   | `mooney_rivlin` | C10 [MPa] > 0; C01 [MPa] ≥ 0; bulk modulus K [MPa] > 0 |
+  | `yeoh` | C10 [MPa] > 0; C20 [MPa] and C30 [MPa], any finite number; bulk modulus K [MPa] > 0 |
 
   Every material also has a density [kg/m³] > 0.
 - **Rationale**: These are the models on the project partner's FEM slide. C10/C01/K is the common
@@ -258,6 +260,21 @@ order of the readiness findings and the report for a setup without geometry are 
 - **Alternatives considered**: storing FEBio's native parameters (ties the data model to
   one solver, against Principle V); Ogden or Yeoh models (not requested; can be added as
   further model types without schema changes, see data-model.md).
+- **Yeoh added (2026-12-16, #93, REQ-SI-044)**: the project partner's reference case uses a
+  Yeoh material (#75), so the reference setup could only be entered with the provisional
+  Neo-Hooke of R12.
+  - Strain energy: W = C10·(I1−3) + C20·(I1−3)² + C30·(I1−3)³ plus a volumetric term.
+  - C20 and C30 may be zero or negative: the partner's C20 is negative. Whether a set of
+    coefficients is stable over the strains of a run is not checked here.
+  - The compressibility is entered as the bulk modulus K, like the other rubber models. A
+    data sheet with the Abaqus-style D1 has K = 2 / D1; the form says so.
+  - FEBio 4.13 has a `Yeoh` material with `c1`, `c2`, `c3` and `k`, which take C10, C20, C30
+    and K unchanged (checked in solver spike 1, `spikes/021-oring-febio/NOTES.md`).
+  - The table needed one change after all: the `CHECK` on `material.model` lists the models
+    (migration `0011`).
+  - The predefined rubber (REQ-SI-032) stays the Neo-Hooke estimate. Whether the partner's
+    rubber becomes a predefined material is left open until the partner says whether their
+    values may be shown to every user.
 
 ## R12. Estimating Neo-Hooke coefficients from Shore A hardness
 

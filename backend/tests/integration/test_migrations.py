@@ -20,7 +20,7 @@ BROKEN_REVISION = '''"""broken on purpose"""
 from alembic import op
 
 revision = "9999"
-down_revision = "0010"
+down_revision = "0011"
 branch_labels = None
 depends_on = None
 
@@ -143,3 +143,34 @@ def test_req_ow_005_check_refuses_owner_on_predefined_material(
                 text("UPDATE material SET owner_id = :owner WHERE id = :id"),
                 {"owner": account_id, "id": STEEL_ID},
             )
+
+
+def test_req_si_044_the_yeoh_model_is_allowed_from_0011_on(
+    migrated_database: None, log_capture: list[dict[str, object]]
+) -> None:
+    """REQ-SI-044: before 0011 the check refuses a Yeoh material; going back is refused while
+    one exists, because the old check would not accept it."""
+    cfg = alembic_config()
+    insert = text(
+        "INSERT INTO material (id, name, model, density_kg_m3, parameters) VALUES "
+        "(gen_random_uuid(), 'yeoh rubber', 'yeoh', 1400, "
+        """'{"c10_mpa": 0.39, "c20_mpa": -0.005, "c30_mpa": 0.0015, "bulk_modulus_mpa": 2000}')"""
+    )
+    try:
+        with get_engine().begin() as conn:
+            conn.execute(insert)
+        with pytest.raises(SystemExit):  # migrations/env.py logs the error and exits
+            command.downgrade(cfg, "0010")
+        assert any("Yeoh materials" in str(e.get("error")) for e in log_capture)
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            conn.execute(text("DELETE FROM material WHERE name = 'yeoh rubber'"))
+        command.downgrade(cfg, "0010")
+        get_engine().dispose()
+        with pytest.raises(IntegrityError, match="ck_material_model"), get_engine().begin() as conn:
+            conn.execute(insert)
+    finally:
+        command.upgrade(cfg, "head")
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            conn.execute(text("DELETE FROM material WHERE name = 'yeoh rubber'"))

@@ -16,6 +16,7 @@ from febio_platform.materials.schemas import (
     MaterialModel,
     MooneyRivlinParameters,
     NeoHookeParameters,
+    YeohParameters,
 )
 from febio_platform.simulation_setup import evaluate_readiness
 from febio_platform.simulation_setup.schemas import (
@@ -57,6 +58,15 @@ MOONEY = MaterialAssignment(
     model=MaterialModel.MOONEY_RIVLIN,
     density_kg_m3=1400,
     parameters=MooneyRivlinParameters(c10_mpa=0.3, c01_mpa=0.1, bulk_modulus_mpa=40),
+    library_state=LibraryState.CURRENT,
+)
+YEOH = MaterialAssignment(
+    name="Rubber, three terms",
+    model=MaterialModel.YEOH,
+    density_kg_m3=1400,
+    parameters=YeohParameters(
+        c10_mpa=0.3901, c20_mpa=-0.0048, c30_mpa=0.0015, bulk_modulus_mpa=2000
+    ),
     library_state=LibraryState.CURRENT,
 )
 FIXED = Fixation(x=True, y=True, z=True)
@@ -329,7 +339,9 @@ def test_req_si_084_a_part_with_no_input_at_all_is_named() -> None:
     assert finding.step == "loads"
 
 
-@pytest.mark.parametrize(("material", "warned"), [(RUBBER, True), (MOONEY, True), (STEEL, False)])
+@pytest.mark.parametrize(
+    ("material", "warned"), [(RUBBER, True), (MOONEY, True), (YEOH, True), (STEEL, False)]
+)
 @pytest.mark.parametrize("held", [{"fixation": FIXED}, {"movement": DOWN}])
 def test_req_si_088_rubber_that_is_held_stiff_is_a_warning(
     material: MaterialAssignment, warned: bool, held: dict[str, Any]

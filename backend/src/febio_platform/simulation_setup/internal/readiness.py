@@ -21,7 +21,7 @@ from febio_platform.simulation_setup.schemas import (
     Step,
 )
 
-_RUBBER_MODELS = (MaterialModel.NEO_HOOKE, MaterialModel.MOONEY_RIVLIN)
+_RUBBER_MODELS = (MaterialModel.NEO_HOOKE, MaterialModel.MOONEY_RIVLIN, MaterialModel.YEOH)
 
 
 def _finding(

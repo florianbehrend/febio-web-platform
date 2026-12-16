@@ -110,12 +110,15 @@ ramped in after seating. Reference peaks: 3.893 N (friction 0.01), 5.177 N (fric
 | Netgen triangles | 368 penta6 | stopped at 2.2 mm | not run |
 | Gmsh tetrahedra | 4,092 tet4 | 6.976 N (+79 %) | not run |
 | Netgen tetrahedra | 3,261 tet4 | 6.814 N (+75 %) | not run |
-| Quadratic tetrahedra | 639 / 421 tet10 | not finished in the time box | not run |
+| Gmsh quadratic tetrahedra | 639 tet10 | not finished in the time box | not run |
+| Netgen quadratic tetrahedra | 421 tet10 | 4.104 N (+5.4 %) | not run |
 
 All runs with a force in the table reach the full 4.0 mm with normal termination. The two
-tet10 runs were still at 1.9 and 2.2 mm travel after more than an hour (run with up to
-eight others at once) and were not waited for. Up to there the Netgen tet10 mesh showed no
-locking (3.5 N at 2.2 mm, on the way to the peak).
+tet10 runs were queued behind the others and were at 1.9 and 2.2 mm travel when the time
+box ended. The Gmsh one was stopped there. The Netgen one was left running and finished:
+peak 4.104 N at 2.48 mm (+5.4 %), 25 minutes of solver time.
+So tet10 does not lock like tet4 and is usable as a fallback, but it is less accurate and
+much slower than the hexahedral meshes.
 
 ### Wedge angle (own O-grid, friction 0.01)
 

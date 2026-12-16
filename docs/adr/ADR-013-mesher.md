@@ -66,15 +66,17 @@ Same generated model (ADR-014), the project partner's Yeoh material, 3° wedge, 
 | Netgen triangles | 368 penta6 | stopped at 2.2 mm travel | not run |
 | Gmsh tetrahedra of the wedge solid | 4,092 tet4 | 6.976 N (+79 %) | not run |
 | Netgen tetrahedra of the wedge solid | 3,261 tet4 | 6.814 N (+75 %) | not run |
-| Quadratic tetrahedra (Gmsh, Netgen) | 639 / 421 tet10 | not finished in the time box | not run |
+| Gmsh quadratic tetrahedra | 639 tet10 | not finished in the time box | not run |
+| Netgen quadratic tetrahedra | 421 tet10 | 4.104 N (+5.4 %) | not run |
 
 - **Element type decides more than the mesher.** Every hexahedral mesh is within 3 % of
   the reference at the peak. Linear tetrahedra lock: they overestimate the force by 75 to 79 %. Wedge
   elements from triangles are 5 % off or do not finish. FEBio uses its three-field
   formulation for nearly incompressible materials with hex8 by default (FEBio User Manual
-  4.7, sections 3.7.1 and 4.1.2). The runs with quadratic tetrahedra (tet10) did not
-  finish in the time box; up to the point they reached they showed no locking, so they
-  remain a candidate for geometry that cannot be meshed by revolving a section.
+  4.7, sections 3.7.1 and 4.1.2). Quadratic tetrahedra (tet10) do not lock like tet4: the Netgen
+  tet10 mesh finished after the time box at +5.4 %, with 25 minutes of solver time
+  (the Gmsh one was not waited for). That is less accurate and much slower than hex8, so they
+  remain a fallback for geometry that cannot be meshed by revolving a section.
 - **Meshing time** is below one second for every candidate on the section and on the wedge.
 - **Full 3D for comparison**: the whole O-ring at 0.1 mm has 362,000 (Netgen) to 421,000
   (Gmsh) tetrahedra and takes 16 to 28 s to mesh. This is why ADR-014 chooses the wedge.

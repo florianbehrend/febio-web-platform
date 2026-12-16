@@ -247,6 +247,19 @@ describe('MaterialLibrary page', () => {
     };
 
     async function create(name: string, everyone: boolean): Promise<string> {
+      const dialog = await refuse(name, everyone);
+      const message = text(dialog.querySelector('.message') as Element);
+      button(dialog, 'Cancel').click();
+      await settle();
+      return message;
+    }
+
+    function toggle(): HTMLButtonElement {
+      return el.querySelector('mat-slide-toggle button') as HTMLButtonElement;
+    }
+
+    /** Try to create a material under a name; the API refuses it. The dialog stays open. */
+    async function refuse(name: string, everyone: boolean): Promise<HTMLElement> {
       await open([RUBBER, STEEL, NBR, ANNAS, OLD]);
       if (everyone) {
         (el.querySelector('mat-slide-toggle button') as HTMLButtonElement).click();
@@ -271,11 +284,85 @@ describe('MaterialLibrary page', () => {
       button(dialog, 'Save').click();
       (await sent(URL)).flush(NAME_TAKEN, { status: 409, statusText: 'Conflict' });
       await settle();
-      const message = text(dialog.querySelector('.message') as Element);
+      return dialog;
+    }
+
+    for (const everyone of [false, true]) {
+      it(`REQ-OW-038: "Discard and show it" with the switch ${everyone ? 'on' : 'off'} leaves it on and the row focused and marked`, async () => {
+        const dialog = await refuse('fkm 80', everyone);
+        button(dialog, 'Discard and show it').click();
+        await settle();
+        expect(overlay().querySelector('mat-dialog-container')).toBeNull();
+        expect(toggle().getAttribute('aria-checked')).toBe('true');
+        const shown = row(ANNAS.name);
+        expect(shown.getAttribute('aria-current')).toBe('true');
+        expect(document.activeElement).toBe(shown);
+        expect(el.querySelectorAll('tbody tr[aria-current]').length).toBe(1);
+        // Nothing was saved and nothing is read again: http.verify() finds no request.
+      });
+    }
+
+    it('REQ-OW-038: the mark goes when the switch changes', async () => {
+      button(await refuse('FKM 80', true), 'Discard and show it').click();
+      await settle();
+      toggle().click();
+      await settle();
+      toggle().click();
+      await settle();
+      expect(row(ANNAS.name).hasAttribute('aria-current')).toBe(false);
+    });
+
+    it('REQ-OW-038: the mark goes when another action of the library starts', async () => {
+      button(await refuse('FKM 80', true), 'Discard and show it').click();
+      await settle();
+      expect(row(ANNAS.name).getAttribute('aria-current')).toBe('true');
+      button(el, 'New material').click();
+      await settle();
+      expect(row(ANNAS.name).hasAttribute('aria-current')).toBe(false);
+      button(overlay(), 'Cancel').click();
+      await settle();
+    });
+
+    it('REQ-OW-038: the mark goes when "Edit" starts', async () => {
+      button(await refuse('FKM 80', true), 'Discard and show it').click();
+      await settle();
+      expect(row(ANNAS.name).getAttribute('aria-current')).toBe('true');
+      button(row(NBR.name), `Edit ${NBR.name}`).click();
+      await settle();
+      expect(row(ANNAS.name).hasAttribute('aria-current')).toBe(false);
+      button(overlay(), 'Cancel').click();
+      await settle();
+    });
+
+    it('REQ-OW-038: the mark goes when "Copy" starts', async () => {
+      button(await refuse('FKM 80', true), 'Discard and show it').click();
+      await settle();
+      expect(row(ANNAS.name).getAttribute('aria-current')).toBe('true');
+      button(row(ANNAS.name), `Copy ${ANNAS.name}`).click();
+      const request = await sent(`${URL}/${ANNAS.material_id}/copy`);
+      request.flush({ ...NBR, material_id: 'x', name: 'FKM 80 copy' });
+      (await sent(URL)).flush([RUBBER, STEEL, NBR, ANNAS, OLD]);
+      await settle();
+      expect(row(ANNAS.name).hasAttribute('aria-current')).toBe(false);
+    });
+
+    it('REQ-OW-038: the mark goes when "Delete" starts, also when it is not confirmed', async () => {
+      button(await refuse('FKM 80', true), 'Discard and show it').click();
+      await settle();
+      expect(row(ANNAS.name).getAttribute('aria-current')).toBe('true');
+      button(row(NBR.name), `Delete ${NBR.name}`).click();
+      await settle();
+      button(overlay(), 'Cancel').click();
+      await settle();
+      expect(row(ANNAS.name).hasAttribute('aria-current')).toBe(false);
+    });
+
+    it('REQ-OW-038: no such action for a name that is not of a colleague', async () => {
+      const dialog = await refuse(NBR.name, false);
+      expect(() => button(dialog, 'Discard and show it')).toThrow();
       button(dialog, 'Cancel').click();
       await settle();
-      return message;
-    }
+    });
 
     it('REQ-OW-037: with the switch off, the dialog names the owner of the hidden material', async () => {
       const message = await create('FKM 80', false);

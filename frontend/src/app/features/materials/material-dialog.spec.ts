@@ -53,10 +53,11 @@ describe('MaterialDialog', () => {
     forbidden: () => void = () => undefined,
     ofOthers: ApiSchemas['MaterialView'][] = [],
     everyoneShown = false,
+    show?: (material: ApiSchemas['MaterialView']) => void,
   ) {
     ref = fixture.componentInstance.dialog.open<MaterialDialog, MaterialDialogData, boolean>(
       MaterialDialog,
-      { data: { material, forbidden, ofOthers, everyoneShown } },
+      { data: { material, forbidden, ofOthers, everyoneShown, show } },
     );
     ref.afterClosed().subscribe((result) => (closedWith = result));
     await settle();
@@ -306,8 +307,9 @@ describe('MaterialDialog', () => {
     name: string,
     ofOthers: ApiSchemas['MaterialView'][],
     everyoneShown = false,
+    show?: (material: ApiSchemas['MaterialView']) => void,
   ) {
-    await open(NBR, undefined, ofOthers, everyoneShown);
+    await open(NBR, undefined, ofOthers, everyoneShown, show);
     await type('name', name);
     await save();
     (await sent(`${URL}/${NBR.material_id}`)).flush(NAME_TAKEN, {
@@ -347,6 +349,49 @@ describe('MaterialDialog', () => {
 
   it('REQ-OW-037: another name of a colleague does not explain the refusal', async () => {
     expect(await saveUnderTakenName('Steel', [ANNAS])).toBe(NAME_TAKEN.detail);
+  });
+
+  function showButton(): HTMLButtonElement | undefined {
+    return [...overlay().querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Discard and show it',
+    );
+  }
+
+  for (const everyoneShown of [false, true]) {
+    it(`REQ-OW-038: "Discard and show it" hands over the material that has the name and closes without saving (switch ${everyoneShown ? 'on' : 'off'})`, async () => {
+      const shown: ApiSchemas['MaterialView'][] = [];
+      await open(NBR, undefined, [ANNAS], everyoneShown, (material) => shown.push(material));
+      expect(showButton()).toBeUndefined();
+      await type('name', 'fkm 80');
+      await save();
+      (await sent(`${URL}/${NBR.material_id}`)).flush(NAME_TAKEN, {
+        status: 409,
+        statusText: 'Conflict',
+      });
+      await settle();
+      showButton()?.click();
+      await settle();
+      expect(shown).toEqual([ANNAS]);
+      expect(closedWith).toBe(false);
+    });
+  }
+
+  it('REQ-OW-038: a name clash that is not with a material of a colleague offers no such action', async () => {
+    await saveUnderTakenName('FKM 80', [], false, () => undefined);
+    expect(showButton()).toBeUndefined();
+  });
+
+  it('REQ-OW-038: the action goes when the next save is refused for another reason', async () => {
+    await saveUnderTakenName('FKM 80', [ANNAS], false, () => undefined);
+    expect(showButton()).toBeDefined();
+    await type('name', 'Steel');
+    await save();
+    (await sent(`${URL}/${NBR.material_id}`)).flush(NAME_TAKEN, {
+      status: 409,
+      statusText: 'Conflict',
+    });
+    await settle();
+    expect(showButton()).toBeUndefined();
   });
 
   it('REQ-OW-037: only a conflict is explained, not another refusal', async () => {

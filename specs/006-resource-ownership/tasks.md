@@ -274,6 +274,14 @@ Frontend only; the API and its message stay as they are.
 - [x] T068 Tests first, seen failing: in `frontend/src/app/features/materials/material-dialog.spec.ts` a 409 for a name of a colleague's material names the owner with the switch on (no hint) and off (with the hint); a clash with a material of the user's own, a predefined one or one without an owner keeps the API's message. Change the switch-on test in `material-library.spec.ts` and the second half of the REQ-OW-037 test in `frontend/e2e/ownership.spec.ts` to match
 - [x] T069 Replace `MaterialDialogData.hidden` by `ofOthers` and `everyoneShown` in `frontend/src/app/features/materials/material-dialog.ts`, filled by `material-library.ts` with every material of another user and the state of the switch (REQ-OW-037)
 
+## Phase 14: Go to the material that has the name (issue 83)
+
+**Goal**: From the message of REQ-OW-037 the user reaches the clashing material in one step
+(REQ-OW-038). Frontend only.
+
+- [x] T070 Tests first, seen failing: in `frontend/src/app/features/materials/material-dialog.spec.ts` the button "Discard and show it" appears with the message of REQ-OW-037 only, hands the clashing material to the caller and closes the dialog without a request; in `material-library.spec.ts` choosing it with the switch off and on leaves the switch on and the row of the material focused and marked, and the mark goes when the switch changes or another action starts; the end-to-end test of REQ-OW-037 in `frontend/e2e/ownership.spec.ts` goes on to the action (REQ-OW-038)
+- [x] T071 `MaterialDialogData.show` and the button in `frontend/src/app/features/materials/material-dialog.ts`; the marked row (`aria-current`, focus, background) in `material-library.ts`, `.html` and `.scss` (REQ-OW-038)
+
 ---
 
 ## Dependencies & Execution Order

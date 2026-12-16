@@ -51,6 +51,12 @@ export interface MaterialDialogData {
   ofOthers?: readonly Material[];
   /** Whether the list behind the dialog shows them ("Show everyone's" is on). */
   everyoneShown?: boolean;
+  /**
+   * Called with the material of another user that has the wanted name, when the user chooses
+   * to go to it; the dialog then closes without saving (REQ-OW-038). Without it the action
+   * is not offered.
+   */
+  show?: (material: Material) => void;
 }
 
 export const MAX_NAME_LENGTH = 100;
@@ -177,6 +183,11 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
         }
 
         <p class="message" role="alert">{{ formMessage() }}</p>
+        @if (data.show && nameTakenByOther(); as taken) {
+          <button mat-stroked-button type="button" class="show" (click)="showTaken(taken)">
+            Discard and show it
+          </button>
+        }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button mat-button type="button" mat-dialog-close>Cancel</button>
@@ -209,6 +220,10 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
       font: var(--mat-sys-body-small);
     }
 
+    .show {
+      align-self: start;
+    }
+
     .message {
       min-height: 1lh;
       margin: 0;
@@ -233,6 +248,8 @@ export class MaterialDialog {
   protected readonly maxShoreA = MAX_SHORE_A;
   protected readonly busy = signal(false);
   protected readonly formMessage = signal('');
+  /** The material of another user that has the name the last save was refused for. */
+  protected readonly nameTakenByOther = signal<Material | null>(null);
 
   /**
    * The last estimate: a hardness and the coefficients it gave. The material is stored as
@@ -379,6 +396,7 @@ export class MaterialDialog {
     }
     this.busy.set(true);
     this.formMessage.set('');
+    this.nameTakenByOther.set(null);
     const value = this.form.getRawValue();
     const body = {
       name: value.name.trim(),
@@ -398,7 +416,9 @@ export class MaterialDialog {
       );
       this.ref.close(true);
     } catch (error) {
-      const owner = isConflict(error) ? this.otherOwnerOf(body.name) : null;
+      const taken = isConflict(error) ? this.ofOtherUser(body.name) : null;
+      const owner = taken?.owner_display_name ?? null;
+      this.nameTakenByOther.set(taken);
       this.showErrors(
         owner === null
           ? toFormErrors(error)
@@ -413,15 +433,20 @@ export class MaterialDialog {
   }
 
   /**
-   * The owner of another user's material that uses this name, or null (REQ-OW-037). Names
-   * are compared without letter case, as the API does (REQ-SI-035).
+   * Another user's material that uses this name, or null (REQ-OW-037). Names are compared
+   * without letter case, as the API does (REQ-SI-035).
    */
-  private otherOwnerOf(name: string): string | null {
+  private ofOtherUser(name: string): Material | null {
     const wanted = name.toLowerCase();
-    const clash = (this.data.ofOthers ?? []).find(
-      (material) => material.name.toLowerCase() === wanted,
+    return (
+      (this.data.ofOthers ?? []).find((material) => material.name.toLowerCase() === wanted) ?? null
     );
-    return clash?.owner_display_name ?? null;
+  }
+
+  /** Leave without saving and let the caller show the material that has the name (REQ-OW-038). */
+  protected showTaken(material: Material): void {
+    this.data.show?.(material);
+    this.ref.close(false);
   }
 
   /** Whose material has the name, and where to find it while the list hides it (REQ-OW-037). */

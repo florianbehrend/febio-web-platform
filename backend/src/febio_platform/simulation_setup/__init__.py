@@ -8,7 +8,8 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
 - :func:`transfer_setups` gives setups another owner inside the caller's transaction; only
   the ownership transfer command calls it (spec 006, REQ-OW-040);
 - :func:`evaluate_readiness` is the deterministic readiness check; a later feature that
-  runs a simulation reads ``get_setup(...).readiness`` before it submits a run;
+  runs a simulation reads ``get_setup(...).readiness`` before it submits a run (a setup is
+  not ready while a replacement geometry is processing, REQ-SI-081);
 - :func:`register_job_types` registers the ``geometry_import`` job; the composition root
   calls it in the API and in the worker;
 - ``router`` serves ``/api/v1/setups…`` (setups, duplicate, readiness, geometry upload,

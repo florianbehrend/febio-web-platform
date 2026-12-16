@@ -218,10 +218,15 @@ def test_req_si_018_replacement_swaps_parts_and_removes_the_old_geometry(
     during = upload(api, setup_id, fixture_file("assembly.iges"), replace=True).json()
     # Until the new file is ready the old geometry and its parts stay.
     assert during["geometry"] == old["geometry"] and during["parts"] == old["parts"]
+    # REQ-SI-081: not ready while the replacement may still change the parts.
+    assert "geometry_processing" not in [f["code"] for f in old["readiness"]["findings"]]
+    assert during["readiness"]["ready"] is False
+    assert during["readiness"]["findings"][0]["code"] == "geometry_processing"
     run_jobs()
 
     new = get_setup(api, setup_id)
     assert new["geometry_import"] is None
+    assert "geometry_processing" not in [f["code"] for f in new["readiness"]["findings"]]
     assert new["geometry"]["original_filename"] == "assembly.iges"
     assert new["geometry"]["geometry_id"] != old["geometry"]["geometry_id"]
     assert [p["name"] for p in new["parts"]] == ["Part 1", "Part 2", "Part 3"]

@@ -63,6 +63,16 @@ models (`Models v1`: `circular_model`; `Models v2`: `oring_assembly`).
   otherwise it is a neutral note. Either way the designer can dismiss it, and it stays
   dismissed (REQ-SI-104 to REQ-SI-106).
 
+### Session 2026-12-14 (issue 55, review of pull request #37)
+
+- Q: A setup is ready and the designer uploads a replacement geometry. While that file is
+  processed the parts may be about to change. Is the setup still "ready"? → A: No. While a
+  replacement is being processed the report has a blocking finding for it, next to the
+  findings of the geometry still in use, so a run cannot start on parts that are about to
+  be replaced (REQ-SI-081, REQ-SI-082). This matches duplicating, which is refused in the
+  same state (REQ-SI-008). A replacement that failed does not block: the geometry in use
+  stays as it is (REQ-SI-029).
+
 ## User Scenarios & Testing *(mandatory)*
 
 The user of this feature is a product designer at the project partner who knows the component and its
@@ -556,9 +566,10 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   findings, each with a severity (blocking or warning), a readable message and the part or
   input it concerns.
 - **REQ-SI-081**: The system shall report a setup as "ready" only if its geometry is
-  "ready", every part has a material (including parts that are "held stiff"), at least one
-  part is fixed in at least one direction, at least one prescribed movement or force
-  exists, and at least one part is not "held stiff".
+  "ready", no replacement geometry is still being processed, every part has a material
+  (including parts that are "held stiff"), at least one part is fixed in at least one
+  direction, at least one prescribed movement or force exists, and at least one part is not
+  "held stiff".
 - **REQ-SI-082**: If a setup fails a condition of REQ-SI-081, then the readiness report
   shall contain one blocking finding for each failed condition and, for missing materials,
   one for each part without a material. While a setup has no geometry that is "ready", the

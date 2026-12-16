@@ -230,6 +230,14 @@ function readiness(state: State): { ready: boolean; findings: Finding[] } {
     add('blocking', 'geometry_missing', 'geometry', 'Upload a geometry file.');
     return { ready: false, findings };
   }
+  if (state.pollsLeft !== null && state.failure === null) {
+    add(
+      'blocking',
+      'geometry_processing',
+      'geometry',
+      `${state.pendingFile} is still being processed. The parts may change when it is finished.`,
+    );
+  }
   const { parts, contacts } = state;
   const heldStiff = (part: Part) => !!part.fixation || !!part.movement;
   for (const part of parts.filter((p) => !p.assigned)) {

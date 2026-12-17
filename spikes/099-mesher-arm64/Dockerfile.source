@@ -1,0 +1,41 @@
+# Variant D of the spike for #99: Netgen 6.2.2608, the version of the PyPI wheel, built from
+# source against Debian's OCCT 7.8.1 (the OCCT version the wheel brings as netgen-occt).
+# No GUI, no MPI, no video libraries. Builds on arm64 and on x86-64.
+#   docker build --platform linux/arm64 -f Dockerfile.source ...
+FROM python:3.13-slim AS netgen-build
+ARG NETGEN_TAG=v6.2.2608
+ARG NETGEN_COMMIT=96e5682f6ea43ba77ba3bb2ae4bb4bd1791f506e
+# GCC on arm64 refuses the implicit conversions between NEON vector types in Netgen's
+# simd_arm64.hpp (clang on macOS accepts them). Leave empty on x86-64.
+ARG NETGEN_CXX_FLAGS=-flax-vector-conversions
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential cmake git ca-certificates zlib1g-dev \
+        libocct-foundation-dev libocct-modeling-data-dev libocct-modeling-algorithms-dev \
+        libocct-data-exchange-dev libocct-ocaf-dev libfontconfig-dev libtbb-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch "$NETGEN_TAG" https://github.com/NGSolve/netgen /src \
+    && test "$(git -C /src rev-parse HEAD)" = "$NETGEN_COMMIT" \
+    && git -C /src submodule update --init --depth 1 external_dependencies/pybind11
+RUN cmake -S /src -B /build \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_CXX_FLAGS="$NETGEN_CXX_FLAGS" \
+        -DCMAKE_INSTALL_PREFIX=/opt/netgen \
+        -DUSE_SUPERBUILD=OFF -DUSE_GUI=OFF -DUSE_MPI=OFF -DUSE_NATIVE_ARCH=OFF \
+        -DUSE_PYTHON=ON -DUSE_OCC=ON -DUSE_JPEG=OFF -DUSE_MPEG=OFF -DUSE_CGNS=OFF \
+        -DBUILD_STUB_FILES=OFF -DENABLE_UNIT_TESTS=OFF \
+        -DNG_INSTALL_DIR_PYTHON=lib/python \
+        -DPython3_EXECUTABLE=/usr/local/bin/python \
+    && cmake --build /build -j "$(nproc)" \
+    && cmake --install /build
+
+FROM python:3.13-slim
+COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /usr/local/bin/uv
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 \
+        libocct-foundation-7.8 libocct-modeling-data-7.8 libocct-modeling-algorithms-7.8 \
+        libocct-data-exchange-7.8 libocct-ocaf-7.8 zlib1g \
+    && rm -rf /var/lib/apt/lists/*
+RUN uv pip install --system --no-cache "cadquery-ocp>=8.0"
+COPY --from=netgen-build /opt/netgen /opt/netgen
+ENV PYTHONPATH=/opt/netgen/lib/python LD_LIBRARY_PATH=/opt/netgen/lib
+COPY check_mesher.py /check_mesher.py
+CMD ["python", "/check_mesher.py"]

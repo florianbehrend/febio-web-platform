@@ -216,7 +216,10 @@ Other runs that were tried:
 
 The peak does not depend on the step size, the segment length or a radius of 0.1 or 0.2 mm
 (6.17 to 6.19 N, penalty 500). The contact settings matter: penalty 100 instead of 500 lowers
-it by about 5 %, and single-pass instead of two-pass by another 4 to 6 %. So two-pass
+it by about 5 %. At penalty 100, single-pass instead of two-pass lowers it by another 4 to
+6 % on this model; on the reference the same change is 2.8 % at penalty 100 (table below)
+and about 0.8 % at penalty 500 (3.924 N against 3.891 N, a comparison that also differs in
+rounding and segment length). So two-pass
 contact and the fine segments are not needed for the run to finish, but two-pass contact
 does change the force.
 
@@ -234,8 +237,9 @@ The lower force goes with a larger penetration. On the reference, 2.9 µm more p
 2.4 % of the 0.120 mm interference and the peak drops by 2.6 %; 6.3 µm more (5.3 %) goes
 with a drop of 5.3 %. So on the reference the lower force is a softer contact that lets the
 seal squeeze less, not a different solution. On the second model the same 3.0 µm (2.5 %)
-goes with a drop of 4.4 %, so its contact at the corner reacts more to the penalty. The gap was logged with a `face_data` entry added to the
-model by hand; the generator does not write it.
+goes with a drop of 4.4 %, so its contact at the corner reacts more to the penalty. The gap
+was logged with a `face_data` entry added to the model by hand; the generator does not
+write it.
 
 Reference assembly, split triangles, 0.1 mm:
 
@@ -244,6 +248,21 @@ Reference assembly, split triangles, 0.1 mm:
 | Defaults (this machine) | 3.891 N (0.0 %) | 5.024 N (−2.9 %) |
 | Rounding, 0.03 mm segments, two-pass, penalty 500 | 3.921 N (+0.7 %) | 5.059 N (−2.3 %) |
 | Sharp-corner settings (penalty 100) | 3.821 N (−1.8 %) | 4.922 N (−4.9 %) |
+
+Percentages are against the partner's peaks, from the unrounded forces (5.0243 N is
+−2.95 %). Against the default run on this machine, the sharp-corner settings move the peaks
+by −1.8 % and −2.0 %.
+
+**The default run at friction 0.05 differs from section 3.** It gave 5.024 N here and
+5.136 N in spike 2, for the same mesher, mesh type, element count (252 hex8) and settings;
+at friction 0.01 the two agree (3.891 N and 3.889 N). The same input run four more times on
+this machine gave 5.024 to 5.047 N, with the peak between 2.52 and 2.66 mm, and with 1, 2
+or 4 threads. So runs at friction 0.05 scatter by about 0.5 % here, which explains only part
+of the 2.2 %. The rest is unknown. The likeliest cause is the input: this study used another
+copy of the reference STEP file (see the side finding below), so the sections and the mesh
+may differ slightly. The original input was not available to check. Either way, a
+difference of about 2 % between runs that should match uses up part of the tolerance by
+itself.
 
 The sharp-corner settings use up nearly all of the proposed 5 % tolerance, so they are a
 retry and not the default.

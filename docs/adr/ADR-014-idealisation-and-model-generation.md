@@ -115,17 +115,21 @@ none of them is promised in a spec yet.**
    settings measured in #117: round sharp corners of the rigid profiles by 0.1 mm, divide
    the profiles into segments of at most 0.03 mm, two-pass contact, contact penalty 100
    instead of 500. With them the second example model reaches the full travel for both
-   friction values on three seal meshes. They shift the reference peaks to −1.8 % and
-   −4.9 %, so they are a retry, not the default. The rounding and the softer penalty are what
+   friction values on three seal meshes. On the reference they give −1.8 % and −4.9 %
+   against the partner's peaks, or −1.8 % and −2.0 % against the default run on the same
+   machine, so they are a retry, not the default. The rounding and the softer penalty are what
    let the run finish. Two-pass contact and the fine segments are not needed for that, but
-   two-pass contact changes the force: by 4 to 6 % on the second model and by about 0.8 %
-   on the reference. The softer penalty lowers the force because the seal penetrates the
+   two-pass contact changes the force, more so at the retry's penalty: by 4 to 6 % on the
+   second model (penalty 100), and on the reference by 2.8 % at penalty 100 and about
+   0.8 % at penalty 500. The softer penalty lowers the force because the seal penetrates the
    rigid surfaces further (3.7 µm instead of 0.8 µm at the reference peak).
    Augmented-Lagrangian contact did not help in the two runs tried (friction 0.01, 0.05 mm
    segments).
 
    **Open for the simulation spec (#45):** −4.9 % uses up nearly all of the proposed 5 %
-   tolerance, on top of the unexplained spread of about 5 % between meshes. A retried run
+   tolerance, on top of the unexplained spread of about 5 % between meshes. Part of that
+   −4.9 % is not the retry: the default run at friction 0.05 already gave 5.024 N here
+   against 5.136 N in spike 2 (see the spike notes). A retried run
    can therefore fall outside the tolerance. The spec decides whether retried runs get their
    own tolerance or only a clear mark on the result.
    If the corner check (see Consequences) reports a corner before the run, the job can start

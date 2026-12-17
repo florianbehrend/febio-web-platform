@@ -3,6 +3,9 @@ import {
   ChangeDetectorRef,
   Component,
   DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
   inject,
   signal,
 } from '@angular/core';
@@ -258,6 +261,13 @@ const anyNumber = numberCheck(() => true, 'Enter a number.');
       color: var(--mat-sys-tertiary);
     }
 
+    /* What a refused save scrolls to keeps a little room to the edge (REQ-SI-109). */
+    .show,
+    .message,
+    mat-form-field {
+      scroll-margin-block: var(--app-space-2);
+    }
+
     /* A form taller than the dialog must scroll, not squeeze the message into the button. */
     .show {
       flex-shrink: 0;
@@ -279,6 +289,8 @@ export class MaterialDialog {
   private readonly api = inject(ApiClient);
   private readonly changes = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   protected readonly maxLength = MAX_NAME_LENGTH;
   protected readonly models = MODELS;
@@ -440,13 +452,15 @@ export class MaterialDialog {
     if (this.busy()) {
       return;
     }
+    // What an earlier save was refused for is no longer the reason (REQ-SI-109).
+    this.formMessage.set('');
+    this.nameTakenByOther.set(null);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      this.revealRefusal();
       return;
     }
     this.busy.set(true);
-    this.formMessage.set('');
-    this.nameTakenByOther.set(null);
     const value = this.form.getRawValue();
     const body = {
       name: value.name.trim(),
@@ -477,9 +491,33 @@ export class MaterialDialog {
       if (isForbidden(error)) {
         this.data.forbidden?.();
       }
+      this.revealRefusal();
     }
     this.busy.set(false);
     this.changes.markForCheck();
+  }
+
+  /**
+   * Once the refusal is rendered, scroll to what explains it: a form taller than the dialog
+   * can hide it, and "Save" then seems to do nothing (REQ-SI-109). The action under the
+   * message comes first, so that both are in view; without a message for the form, the first
+   * field that has one.
+   */
+  private revealRefusal(): void {
+    afterNextRender(
+      {
+        read: () => {
+          const dialog = this.host.nativeElement;
+          const target =
+            dialog.querySelector('.show') ??
+            dialog.querySelector(
+              this.formMessage() ? '.message' : 'mat-form-field.mat-form-field-invalid',
+            );
+          target?.scrollIntoView({ block: 'nearest' });
+        },
+      },
+      { injector: this.injector },
+    );
   }
 
   /**

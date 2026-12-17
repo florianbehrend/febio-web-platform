@@ -2,6 +2,9 @@ import { expect, test } from '@playwright/test';
 import { StubAccount, presetPreference, shownTheme, stubSignedIn, wcagViolations } from './helpers';
 import { SETUP_ID, STEEL_ID, referenceCase, stubSetupApi } from './setup-api-stub';
 
+/** All of it, but for the half pixel a scroll position cannot reach (see materials.spec.ts). */
+const IN_VIEW = 0.95;
+
 /** Bert looks at Anna's setup (spec 006, User Story 2). */
 const BERT: StubAccount = { sign_in_name: 'bert@example.com', display_name: 'Bert Example' };
 const ANNAS_SETUP = { ...referenceCase(), owner: 'Anna Example', mine: false };
@@ -191,6 +194,26 @@ test.describe("US1: another user's material can be copied, not changed", () => {
       await expect(shown).toBeFocused();
       await expect(page.getByRole('switch', { name: "Show everyone's" })).toBeChecked();
       expect(await wcagViolations(page)).toEqual([]);
+    },
+  );
+
+  test(
+    'REQ-SI-109, REQ-OW-038: on a phone the message and "Discard and show it" are in view',
+    { tag: '@cross-browser' },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 667 });
+      await page.goto('/materials');
+      await page.getByRole('button', { name: 'New material' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('Name').fill('nbr 70');
+      await dialog.getByLabel('Density').fill('1250');
+      await dialog.getByLabel(/^Young/).fill('10');
+      await dialog.getByLabel(/^Poisson/).fill('0.49');
+      await dialog.getByLabel('Name').scrollIntoViewIfNeeded();
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      const action = dialog.getByRole('button', { name: 'Discard and show it' });
+      await expect(action).toBeInViewport({ ratio: IN_VIEW });
+      await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: IN_VIEW });
     },
   );
 });

@@ -54,7 +54,9 @@ Measured in solver spike 2 (#42, `spikes/042-mesher-idealisation/`) on 2026-12-1
     wrong shape simulated without a warning. The product adds a second check: the volume of
     each solid must equal the volume of its revolved section (2π × centroid radius × section
     area) within a tolerance. The spike script already computes the three values but does
-    not compare them.
+    not compare them. The tolerance must allow for the sections themselves: the section
+    area of the seating varied by 0.2 % with the angle, so a very small hole can still be
+    missed. The value is settled in #100.
   - It tries the global x, y and z axes only, so a round but tilted assembly is rejected.
 - **Sections and roles.** The half-plane section of each solid is one planar face. The seal
   is the part with the smallest section; the part it overlaps is its seat; the third part

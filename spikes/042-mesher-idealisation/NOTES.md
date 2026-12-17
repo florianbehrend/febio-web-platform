@@ -190,7 +190,12 @@ Nearly all of the time is the Skyline linear solver (149 s of 167 s in one run).
 
 - The check that all parts are bodies of revolution about one axis, its tolerance
   (proposed 0.01 mm) and the finding shown when it fails (#97).
+- The second check of that shape: the volume of each solid against the volume of its
+  revolved section, with a tolerance that allows for the 0.2 % by which a section area
+  varied with the angle (#100).
 - What is meshed: the seal's section, with `max_mesh_size_mm` as the in-plane size (#98).
+  The triangles are made at twice that size and then split, so that the quadrilaterals
+  come out at about the size asked for (ADR-013).
   Steel parts are outlines, subdivided to at most 0.2 mm; their mesh size has no effect on
   the wedge model, and the spec should say what the designer sees for them.
 - The mesher behind one internal function (ADR-013); the requirement that the mesh contains
@@ -200,7 +205,9 @@ Nearly all of the time is the Skyline linear solver (149 s of 167 s in one run).
 - Statistics for the designer: elements, nodes, worst element quality, and a limit below
   which the mesh is refused.
 - Time limit for the mesh job (meshing took under 1 s; idealisation about 5 s).
-- Where the mesher runs given the missing arm64 wheels (#99).
+- Where the mesher runs given the missing arm64 wheels (#99), and the check in the Linux
+  x86-64 backend image that the two OCCT versions (netgen-occt 7.8.1, cadquery-ocp 8.0)
+  work in one process (#101).
 
 ## Inputs the simulation spec (#45) must contain
 

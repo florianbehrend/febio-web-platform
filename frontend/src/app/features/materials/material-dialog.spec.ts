@@ -647,6 +647,17 @@ describe('MaterialDialog', () => {
       expect(scrolled).toEqual([control('c10_mpa').closest('mat-form-field')]);
     });
 
+    it('REQ-SI-109: an earlier message of the form does not stand in for a field that is now wrong', async () => {
+      await saveUnderTakenName('FKM 80', [ANNAS], false, () => undefined);
+      scrolled.length = 0;
+      await type('name', 'FKM 81');
+      await type('density_kg_m3', '');
+      await save();
+      expect(overlay().querySelector('.message')?.textContent).toBe('');
+      expect(showButton()).toBeUndefined();
+      expect(scrolled).toEqual([control('density_kg_m3').closest('mat-form-field')]);
+    });
+
     it('REQ-SI-109: nothing moves when the material is saved', async () => {
       await open(NBR);
       await save();

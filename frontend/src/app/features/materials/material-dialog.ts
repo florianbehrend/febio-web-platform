@@ -412,14 +412,15 @@ export class MaterialDialog {
     if (this.busy()) {
       return;
     }
+    // What an earlier save was refused for is no longer the reason (REQ-SI-109).
+    this.formMessage.set('');
+    this.nameTakenByOther.set(null);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       this.revealRefusal();
       return;
     }
     this.busy.set(true);
-    this.formMessage.set('');
-    this.nameTakenByOther.set(null);
     const value = this.form.getRawValue();
     const body = {
       name: value.name.trim(),

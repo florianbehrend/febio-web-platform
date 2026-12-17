@@ -6,7 +6,7 @@ consulted: Claude Code (drafting agent, issue #43)
 informed: Course supervisors
 ---
 
-# ADR-013: Build FEBio 4.13 from source into the backend image; run it in its own solver worker
+# ADR-015: Build FEBio 4.13 from source into the backend image; run it in its own solver worker
 
 ## Context and Problem Statement
 
@@ -108,8 +108,11 @@ and run simulations only in a new `solver-worker` service.
   `symmetric_stiffness` 1, which converged in #21. For the O-ring wedge (about 2,700
   equations) Skyline factorises in well under 0.1 s, so the run time is in the number of
   solves (cutbacks), not the solver. Skyline becomes slow above roughly 20,000 equations
-  (ADR-012 appendix). Solver spike 3 (#122) compares SuperLU_MT, an open-source direct solver
-  for non-symmetric matrices, before that happens; see "Revisit" below.
+  (ADR-012 appendix). ADR-014's planned step 3 (the seal's section revolved by 180° or 360°,
+  about 15,000 or 30,000 hex8) is several times that size, and ADR-014 already notes that
+  Skyline may be too slow there. Solver spike 3 (#122) compares SuperLU_MT, an open-source
+  direct solver for non-symmetric matrices, before that step is promised in a spec; see
+  "Revisit" below.
 
 ### L1: FEBio in the backend image
 
@@ -126,6 +129,11 @@ laptop. On a 2-core runner, expect several minutes for a cold build (to be measu
 
 The same Dockerfile builds natively on arm64 laptops: the spike showed that FEBio compiles
 and solves there with the same options (ADR-012 appendix). CI and staging stay x86_64 only.
+This holds for FEBio, but the backend image as a whole is one image on arm64 only as long as
+the mesher of ADR-013 allows it: `netgen-mesher` has no Linux arm64 wheel (#99), and if its
+OCCT clashes with `cadquery-ocp`, the mesh job gets its own worker image (#101). Neither
+changes where FEBio lives: it stays in the image that runs `solver-worker`. The `queue`
+argument below would route a mesh job to such a worker in the same way.
 
 ### W2: a `solver-worker` service
 
@@ -153,7 +161,9 @@ and solves there with the same options (ADR-012 appendix). CI and staging stay x
     passes it as `OMP_NUM_THREADS`, with `OMP_WAIT_POLICY=passive`, so threads that wait do
     not spin against the CPU quota.
   - All numbers are first guesses. #43 measures the smoke model and the #21 O-ring model on
-    the VM and records the values in the spec.
+    the VM and records the values in the spec. It compares 1 and 2 threads under the
+    1.5-CPU quota: in #21, two runs side by side took 13 to 17 minutes instead of 2, so
+    oversubscription is expensive, and the default may become 1.
 - `init: true` on `solver-worker`, so that an orphaned process is reaped by an init process.
 - FEBio runs **in the `solver-worker` container**, as a child process of the Celery worker,
   not in a container of its own (L3): the adapter can then read its log, signal it and kill
@@ -173,6 +183,18 @@ and solves there with the same options (ADR-012 appendix). CI and staging stay x
 - When the handler ends early (Celery's `SoftTimeLimitExceeded`, a failed job, worker
   shutdown), the adapter sends `SIGTERM` to the process group, then `SIGKILL` after a grace
   period shorter than `HARD_LIMIT_EXTRA_SECONDS`.
+- When the Python pool process dies without running that code (killed by the memory limit,
+  for example), `timeout` alone would keep FEBio alive until `max_runtime_seconds`, next to
+  the next job, which `run_job` starts after marking the old one `worker_lost`. Two guards
+  close this gap:
+  - the adapter starts `timeout` with the parent-death signal set to `SIGTERM`
+    (`prctl(PR_SET_PDEATHSIG)` in the child before `exec`). `timeout` passes `SIGTERM` on
+    to FEBio and sends `SIGKILL` after 30 s;
+  - before it starts a run, the adapter ends any `febio4` process group still left in the
+    container. With concurrency 1 there is never a run that should still be going.
+- If FEBio ends by `SIGKILL` that the adapter did not send, the job fails with a message that
+  says the solver was killed from outside, most likely because the run needed more memory
+  than `SOLVER_MEMORY_LIMIT`, not a general failure.
 - The worker's `stop_grace_period` stays at 30 s. A deployment that restarts
   `solver-worker` therefore ends the running simulation. The reconciler (research R7) marks
   the job as failed. Resuming runs is out of scope.
@@ -207,6 +229,11 @@ it. Three layers:
 - The backend e2e job already builds the backend image. A new e2e test submits the spike's
   one-element smoke model (`spikes/021-oring-febio/smoke/cube.feb`, made by the team and
   moved to `backend/tests/fixtures/`) through the solver adapter in `solver-worker`.
+- Until #45 adds the simulation job type, the test goes through a test-only job type,
+  `solver_smoke`, registered on the `solver` queue only when `DUMMY_JOBS_ENABLED` is set,
+  as the `dummy` job type is. It runs the fixture through `SolverAdapter` and returns the
+  reaction force. Going through the job system rather than `docker compose exec` also tests
+  the queue routing, the limits and the stopping code that a real simulation uses.
 - It checks that FEBio reports `N O R M A L   T E R M I N A T I O N`, and that the reaction
   force is within 2 % of E·A·ε. The spike got +1 %.
 - The test fails if FEBio is missing, fails to start, or fails. The partner's reference case
@@ -252,7 +279,11 @@ This decision is followed when:
   `solver_adapter` starts a process (REQ-BF-053);
 - the CI e2e job runs the smoke model through the adapter and fails without normal
   termination;
-- a test shows that a run past its time limit leaves no `febio4` process in the container;
+- a test shows that a run past its time limit leaves no `febio4` process in the container,
+  and another that killing the pool process during a run ends FEBio before the next job
+  starts;
+- a test shows that a FEBio process killed from outside fails the job with the
+  memory-limit message;
 - `submit_job` accepts a per-run `max_runtime_seconds` and rejects one above the job type's
   ceiling, and a test shows the stall timeout stops a run whose time steps stop converging;
 - `specs/001-backend-foundation/contracts/jobs-module.md` documents the `queue` argument of
@@ -363,6 +394,8 @@ only.
 - Good, because simulations run one at a time, within their own limits, and imports never
   wait behind them. (Driver 5)
 - Good, because the limits sit on the one container that runs FEBio, as ADR-012 asked for.
+- Good, because the `queue` argument also serves a mesher worker, if ADR-013's mesh job needs
+  its own image (#101).
 - Bad, because the job module gains a queue argument, a change to code that ADR-002 guards.
 - Bad, because one more long-running container on the VM (one more Python process, about
   150 MB memory, estimated).
@@ -400,6 +433,11 @@ SuperLU_MT v4.1.0 (#122); the memory a simulation of the #21 O-ring model needs 
   (#76) and faster or more robust than Skyline: amend the build in a follow-up ADR;
 - a model of #42 or #45 does not converge with the symmetric stiffness, or takes longer than
   its time limit on staging, before #122 is done;
+- ADR-014's step 3 (a revolved 180° or 360° hex8 model, about 15,000 to 30,000 elements) is
+  to be promised in a spec: #122 must first show which solver runs that size within the
+  limits on staging;
+- the mesher of ADR-013 needs its own worker image (#99, #101): then decide whether FEBio
+  moves with `solver-worker` into a second image (L2);
 - the team wants Pardiso: that needs a constitution amendment for the MKL licence first, then
   a new ADR;
 - FEBio publishes a release that changes the build (for example the non-MKL OpenMP link), or

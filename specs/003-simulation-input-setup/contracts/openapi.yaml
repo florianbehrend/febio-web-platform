@@ -133,7 +133,7 @@ paths:
     get:
       tags: [setups]
       operationId: getSetupReadiness
-      summary: Deterministic readiness report (REQ-SI-080 to REQ-SI-088)
+      summary: Deterministic readiness report (REQ-SI-080 to REQ-SI-089)
       responses:
         "200":
           description: Report.
@@ -836,7 +836,7 @@ components:
 
     MaterialModel:
       type: string
-      enum: [linear_elastic, neo_hooke, mooney_rivlin]
+      enum: [linear_elastic, neo_hooke, mooney_rivlin, yeoh]
 
     MaterialParameters:
       description: Keys depend on `model`; see data-model.md. Unknown keys are rejected.
@@ -862,6 +862,15 @@ components:
           properties:
             c10_mpa: { type: number, exclusiveMinimum: 0 }
             c01_mpa: { type: number, minimum: 0 }
+            bulk_modulus_mpa: { type: number, exclusiveMinimum: 0 }
+        - title: YeohParameters
+          type: object
+          additionalProperties: false
+          required: [c10_mpa, c20_mpa, c30_mpa, bulk_modulus_mpa]
+          properties:
+            c10_mpa: { type: number, exclusiveMinimum: 0 }
+            c20_mpa: { type: number }
+            c30_mpa: { type: number }
             bulk_modulus_mpa: { type: number, exclusiveMinimum: 0 }
 
     MaterialInput:
@@ -893,6 +902,12 @@ components:
         version: { type: integer }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        warnings:
+          type: array
+          items: { type: string }
+          description: >-
+            Readable warnings about the values, for example Yeoh coefficients that lose
+            their stiffness at larger strains (REQ-SI-108). Empty when there is none.
 
     MaterialAssignment:
       description: The setup's own copy of a material (REQ-SI-048).
@@ -934,6 +949,7 @@ components:
                   - part_unused
                   - rubber_held_stiff
                   - friction_high
+                  - material_warning
               severity: { type: string, enum: [blocking, warning] }
               message: { type: string }
               step: { type: string, enum: [geometry, materials, loads, interactions, mesh] }

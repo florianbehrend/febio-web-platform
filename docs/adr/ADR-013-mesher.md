@@ -119,7 +119,9 @@ at 0.2 mm (the split brings the first back to about 0.1 mm; the tet10 elements s
   Netgen) next to the one in `cadquery-ocp`.
 - Risk: **two OCCT versions in one process on Linux** are unconfirmed (see "One process"
   above). To be checked in the Linux x86-64 backend image before the mesh job is built
-  (#99, #101). If they clash, the mesher runs in its own process or its own image.
+  (#99, #101). If they clash, the mesh job runs in its own worker image without
+  `cadquery-ocp`. A child process of the backend is not an option under the current module
+  rules: only `solver_adapter` may start processes.
 - Bad: **finer meshes are unproven.** The runs at 0.05 mm (own O-grid and Gmsh) did not
   finish in the time box, and there is no refinement study of the Netgen mesh. A designer
   can enter 0.05 mm (REQ-SI-072), so the mesh spec (#44) needs either a measured lower

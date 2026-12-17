@@ -24,6 +24,7 @@ from febio_platform.materials.internal.errors import (
     MaterialNotFound,
 )
 from febio_platform.materials.internal.models import Material
+from febio_platform.materials.internal.warnings import material_warnings
 from febio_platform.materials.schemas import (
     MAX_NAME_LENGTH,
     MaterialInput,
@@ -45,12 +46,13 @@ def _owner_names(rows: Collection[Material]) -> dict[uuid.UUID, str]:
 def _view(row: Material, *, viewer: uuid.UUID, owner_names: dict[uuid.UUID, str]) -> MaterialView:
     """The material as ``viewer`` sees it (REQ-OW-013, REQ-OW-014)."""
     model = MaterialModel(row.model)
+    parameters = parse_parameters(model, row.parameters)
     return MaterialView(
         material_id=row.id,
         name=row.name,
         model=model,
         density_kg_m3=row.density_kg_m3,
-        parameters=parse_parameters(model, row.parameters),
+        parameters=parameters,
         predefined=row.predefined,
         estimated_from_shore_a=row.estimated_from_shore_a,
         version=row.version,
@@ -59,6 +61,7 @@ def _view(row: Material, *, viewer: uuid.UUID, owner_names: dict[uuid.UUID, str]
         # Never the owner's ID or sign-in name (REQ-OW-050).
         owner_display_name=owner_names.get(row.owner_id) if row.owner_id else None,
         may_change=row.owner_id is not None and row.owner_id == viewer,
+        warnings=material_warnings(parameters),
     )
 
 

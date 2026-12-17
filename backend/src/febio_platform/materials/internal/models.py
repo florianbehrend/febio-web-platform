@@ -57,7 +57,8 @@ class Material(Base):
     __table_args__ = (
         CheckConstraint("char_length(name) BETWEEN 1 AND 100", name="ck_material_name_length"),
         CheckConstraint(
-            "model IN ('linear_elastic', 'neo_hooke', 'mooney_rivlin')", name="ck_material_model"
+            "model IN ('linear_elastic', 'neo_hooke', 'mooney_rivlin', 'yeoh')",
+            name="ck_material_model",
         ),
         CheckConstraint("density_kg_m3 > 0", name="ck_material_density_positive"),
         CheckConstraint("version >= 1", name="ck_material_version_positive"),

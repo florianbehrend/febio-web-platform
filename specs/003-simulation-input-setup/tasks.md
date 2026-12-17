@@ -322,6 +322,52 @@ and without the app header (REQ-SI-097 to REQ-SI-103). Frontend only; no API cha
 
 ---
 
+## Phase 13: Yeoh material model (issue #93)
+
+**Goal**: The reference case can be entered with the project partner's material, a Yeoh
+model (REQ-SI-044; REQ-SI-033, REQ-SI-034 and REQ-SI-088 name the new model).
+
+- [x] T110 Tests first, seen failing: in `backend/tests/unit/test_material_schemas.py` the Yeoh parameter set (`c10_mpa` > 0, `c20_mpa` and `c30_mpa` any finite number, `bulk_modulus_mpa` > 0; missing and unknown keys named; no hardness); in `backend/tests/unit/test_readiness.py` `rubber_held_stiff` for a Yeoh material (REQ-SI-088); in `backend/tests/integration/test_materials_api.py` creating and reading a Yeoh material; in `backend/tests/contract/test_openapi_contract.py` `YeohParameters` as the fourth designed set; in `frontend/src/app/features/materials/material-dialog.spec.ts` the Yeoh fields with units, a negative C20 accepted and the D1 hint
+- [x] T111 Add `MaterialModel.YEOH` and `YeohParameters` in `backend/src/febio_platform/materials/schemas.py`, the model in the `CHECK` of `materials/internal/models.py` with migration `backend/migrations/versions/0011_material_model_yeoh.py`, and the model in `_RUBBER_MODELS` of `simulation_setup/internal/readiness.py`; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`
+- [x] T112 Add the model, its fields and the D1 hint in `frontend/src/app/features/materials/material-format.ts` and `material-dialog.ts`
+
+---
+
+## Phase 15: The upload area stays still while a part is renamed
+
+**Purpose**: Every save replaced the upload area by "Sending the file…" for a moment, so
+the page jumped on each rename (REQ-SI-107). Frontend only; no API change.
+
+- [x] T116 Spec first: REQ-SI-107 in `spec.md` and the Geometry step in `contracts/ui-screens.md`.
+- [x] T117 Component test first, in `frontend/src/app/features/setups/steps/geometry-step.spec.ts`: the upload area is unchanged while a rename is being stored, and shows "Sending the file…" while a file is being sent.
+- [x] T118 Add `uploading` to `setup.store.ts` and use it in `frontend/src/app/features/setups/steps/geometry-step.*`; make T117 pass.
+
+---
+
+## Phase 16: Warnings for Yeoh values (issue #116)
+
+**Goal**: Yeoh values that lose their stiffness at larger strains, or a bulk modulus that is
+far too small, are saved and reported with a warning (REQ-SI-108, REQ-SI-089). Phase 14 and
+T113 to T115 are taken by the lower bound of the mesh size (issue #56, pull request 118).
+
+- [x] T119 Tests first, seen failing: `backend/tests/unit/test_material_warnings.py` (each rule at and around its limit, the reference values without a warning, no rule for the other models); in `backend/tests/unit/test_readiness.py` the finding `material_warning` (one per warning, part and material named, setup stays ready, order); in `backend/tests/integration/test_materials_api.py` that such a material is saved and read with `warnings`; in `backend/tests/integration/test_reference_case.py` that the reference Yeoh rubber has none; in `backend/tests/contract/test_openapi_contract.py` the new field and code; in `frontend/src/app/features/materials/material-format.spec.ts`, `material-dialog.spec.ts` and `material-library.spec.ts` the warnings in the form and in the row
+- [x] T120 Add `material_warnings` in `backend/src/febio_platform/materials/internal/warnings.py` and export it from `materials/__init__.py`; add `warnings` to `MaterialView` in `materials/schemas.py` and fill it in `materials/internal/service.py`; add `FindingCode.MATERIAL_WARNING` in `simulation_setup/schemas.py` and its rule in `simulation_setup/internal/readiness.py`; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`. No migration: nothing is stored
+- [x] T121 Add `yeohWarnings` in `frontend/src/app/features/materials/material-format.ts`, the live warning in `material-dialog.ts` and the warnings of a row in `material-library.html`
+
+---
+
+## Phase 17: A refused save in the material dialog is in view (issue #120)
+
+**Purpose**: In a form taller than the dialog the message after a refused save was below the
+visible area (REQ-SI-109). Frontend only; no API change. Phase 14 (T113 to T115) is taken by
+pull request 118.
+
+- [x] T122 Spec first: REQ-SI-109 in `spec.md`, the material dialog in `contracts/ui-screens.md` and the row in `plan.md`.
+- [x] T123 Tests first, seen failing: in `frontend/src/app/features/materials/material-dialog.spec.ts` what the dialog scrolls to (the message, its action, the first field with a message, nothing after a save); in `frontend/e2e/materials.spec.ts` and `frontend/e2e/ownership.spec.ts` that it is in view at 1366×768, 1366×650 and 375×667.
+- [x] T124 Scroll to it after the refusal is rendered, in `frontend/src/app/features/materials/material-dialog.ts`; make T123 pass.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase dependencies

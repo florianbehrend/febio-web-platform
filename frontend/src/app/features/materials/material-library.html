@@ -10,7 +10,7 @@
       <mat-slide-toggle
         aria-label="Show everyone's"
         [checked]="showEveryone()"
-        (change)="showEveryone.set($event.checked)"
+        (change)="setShowEveryone($event.checked)"
         >Show everyone's</mat-slide-toggle
       >
       <button mat-flat-button type="button" (click)="edit(null)">
@@ -49,7 +49,10 @@
         </thead>
         <tbody>
           @for (material of rows; track material.material_id) {
-            <tr>
+            <tr
+              [attr.aria-current]="material.material_id === shownId() ? 'true' : null"
+              [attr.tabindex]="material.material_id === shownId() ? -1 : null"
+            >
               <th scope="row">
                 <span class="name">{{ material.name }}</span>
                 @if (material.predefined) {
@@ -65,7 +68,15 @@
               </th>
               <td>{{ modelLabels[material.model] }}</td>
               <td class="number">{{ material.density_kg_m3 }} {{ densityUnit }}</td>
-              <td><app-material-values [material]="material" [withDensity]="false" /></td>
+              <td>
+                <app-material-values [material]="material" [withDensity]="false" />
+                @for (warning of material.warnings; track warning) {
+                  <p class="warning">
+                    <mat-icon aria-hidden="true">warning</mat-icon>
+                    <span>{{ warning }}</span>
+                  </p>
+                }
+              </td>
               <td class="actions">
                 @if (material.may_change) {
                   <button

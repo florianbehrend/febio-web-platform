@@ -71,6 +71,11 @@ tbody tr {
   border-top: 1px solid var(--mat-sys-outline-variant);
 }
 
+// The material the user asked to see (REQ-OW-038).
+tbody tr[aria-current] {
+  background-color: var(--mat-sys-surface-container-highest);
+}
+
 tbody th {
   font: var(--mat-sys-body-large);
 }
@@ -105,4 +110,23 @@ tbody th {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+// A warning about the values of a material (REQ-SI-108); long, so it may wrap.
+.warning {
+  display: flex;
+  align-items: start;
+  gap: var(--app-space-2);
+
+  // Not narrower than a readable line: in a table that scrolls sideways the column would
+  // otherwise shrink to one word per line and the row would grow very tall.
+  min-width: min(40ch, 75vw);
+  max-width: 60ch;
+  margin: var(--app-space-1) 0 0;
+  white-space: normal;
+
+  mat-icon {
+    flex: none;
+    color: var(--mat-sys-tertiary);
+  }
 }

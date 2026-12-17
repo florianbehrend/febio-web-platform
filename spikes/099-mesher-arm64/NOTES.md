@@ -68,8 +68,9 @@ Details:
 2. **arm64 (Apple-silicon laptops)**: a build stage in the backend Dockerfile that compiles
    the same Netgen version from source (`Dockerfile.source` is the pattern), chosen by
    `TARGETARCH`. In `pyproject.toml` the dependency gets the marker
-   `platform_machine == "x86_64"` (or `sys_platform != "linux"`), so `uv sync` does not fail on
-   arm64 Linux.
+   `sys_platform != "linux" or platform_machine != "aarch64"`, which leaves out Linux arm64
+   only (checked with `packaging`: true for Linux x86-64, macOS arm64 and Windows, false for
+   Linux arm64), so `uv sync` does not fail there.
 3. Not option 1 (emulation hangs here), not option 3 (cannot share a process with the CAD
    kernel, older version, larger), and not option 2 (a mesher worker for x86-64 only would
    leave arm64 laptops without meshing).

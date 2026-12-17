@@ -125,9 +125,10 @@ at 0.2 mm (the split brings the first back to about 0.1 mm; the tet10 elements s
 
   Proposed for the meshing plan (#44, #101): the wheel on x86-64, and on arm64 a build stage
   in the backend Dockerfile that compiles the same version from source, chosen by
-  `TARGETARCH`; the dependency in `pyproject.toml` gets a platform marker. Driver 5 ("installs
-  with `uv`") then holds on x86-64 only. A mesher worker for x86-64 only is not proposed: it
-  would leave arm64 laptops without meshing.
+  `TARGETARCH`; the dependency in `pyproject.toml` gets a platform marker that leaves out
+  Linux arm64 only. Driver 5 ("installs with `uv`") then holds everywhere but on Linux
+  arm64. A mesher worker for x86-64 only is not proposed: it would leave arm64 laptops
+  without meshing.
 - Bad: the wheel brings a second copy of OCCT (about 140 MB of libraries plus 29 MB for
   Netgen) next to the one in `cadquery-ocp`.
 - Risk: **two OCCT versions in one process on Linux** are unconfirmed (see "One process"

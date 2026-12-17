@@ -1,6 +1,6 @@
 # Variant D of the spike for #99: Netgen 6.2.2608, the version of the PyPI wheel, built from
 # source against Debian's OCCT 7.8.1 (the OCCT version the wheel brings as netgen-occt).
-# No GUI, no MPI, no video libraries. Builds on arm64 and on x86-64.
+# No GUI, no MPI, no video libraries. Built on arm64; not yet built on x86-64.
 #   docker build --platform linux/arm64 -f Dockerfile.source ...
 FROM python:3.13-slim AS netgen-build
 ARG NETGEN_TAG=v6.2.2608

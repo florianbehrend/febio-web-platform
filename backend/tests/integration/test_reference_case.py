@@ -98,6 +98,7 @@ def test_req_si_044_the_reference_case_is_ready_with_the_partners_yeoh_rubber(
         },
     }
     created = ok(api.post("/api/v1/materials", json=yeoh), 201)
+    assert created["warnings"] == []  # REQ-SI-108: the reference values pass both rules
     ok(
         api.put(
             f"/api/v1/setups/{setup_id}/parts/{ids['O-Ring']}/material",

@@ -1,4 +1,4 @@
-"""Deterministic readiness check (REQ-SI-080 to REQ-SI-088, research R15).
+"""Deterministic readiness check (REQ-SI-080 to REQ-SI-089, research R15).
 
 One small rule per finding code of data-model.md, "Readiness report". The rules read only
 the setup they are given, so the same setup always gives the same report (REQ-SI-085).
@@ -7,6 +7,7 @@ the setup they are given, so the same setup always gives the same report (REQ-SI
 from collections.abc import Callable, Iterator
 from uuid import UUID
 
+from febio_platform.materials import material_warnings
 from febio_platform.materials.schemas import MaterialModel
 from febio_platform.simulation_setup.internal.loads import friction_is_high
 from febio_platform.simulation_setup.schemas import (
@@ -157,6 +158,21 @@ def _friction_high(setup: SetupDetail) -> Iterator[Finding]:
             )
 
 
+def _material_warning(setup: SetupDetail) -> Iterator[Finding]:
+    """The warnings of the copy a part holds, not of the library material (REQ-SI-089)."""
+    for part in setup.parts:
+        if part.material is None:
+            continue
+        for warning in material_warnings(part.material.parameters):
+            yield _finding(
+                FindingCode.MATERIAL_WARNING,
+                Severity.WARNING,
+                f"{part.name} ({part.material.name}): {warning}",
+                Step.MATERIALS,
+                part,
+            )
+
+
 #: In the order of the report: blocking rules first, then warnings (REQ-SI-080).
 _RULES: tuple[Callable[[SetupDetail], Iterator[Finding]], ...] = (
     _geometry_processing,
@@ -168,6 +184,7 @@ _RULES: tuple[Callable[[SetupDetail], Iterator[Finding]], ...] = (
     _part_unused,
     _rubber_held_stiff,
     _friction_high,
+    _material_warning,
 )
 
 

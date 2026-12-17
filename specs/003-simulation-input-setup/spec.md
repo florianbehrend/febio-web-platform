@@ -73,6 +73,21 @@ models (`Models v1`: `circular_model`; `Models v2`: `oring_assembly`).
   same state (REQ-SI-008). A replacement that failed does not block: the geometry in use
   stays as it is (REQ-SI-029).
 
+### Session 2026-12-16 (issue 116)
+
+- Q: A Yeoh material accepts any finite C20 and C30, because good materials can have a
+  negative C20. Some sets of values make the rubber lose its stiffness at larger strains,
+  and a D1 value typed in as the bulk modulus is far too small. Should such values be
+  refused? → A: No. They are saved, and the system warns: a material can still be usable at
+  the small strains of one run (REQ-SI-108).
+- Q: Where is the warning shown? → A: In the material form while the values are entered,
+  with the material in the library, and in the readiness report of every setup in which a
+  part holds such a material (REQ-SI-108, REQ-SI-089).
+- Q: From which value on is the bulk modulus reported as too small? → A: Below 100 times
+  C10, which is a Poisson's ratio of about 0.49 at small strains. The reference values
+  (K = 2000 MPa, C10 = 0.3901 MPa) are far above it. The rule is for Yeoh materials only,
+  where the form asks for K and data sheets give D1.
+
 ## User Scenarios & Testing *(mandatory)*
 
 The user of this feature is a product designer at the project partner who knows the component and its
@@ -497,6 +512,12 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-044**: Where the user chooses the material model Yeoh, the system shall ask for
   the coefficients C10, C20 and C30 in MPa and the bulk modulus K in MPa, and shall state
   next to the bulk modulus that a data sheet giving D1 instead has K = 2 / D1.
+- **REQ-SI-108**: If the values of a Yeoh material meet one of the conditions below, then the
+  system shall still save the material and shall show a warning that names the condition:
+  in the material form while the values are entered, and with the material in the library.
+  - The material loses its stiffness at larger strains: C30 is negative, or C20 is negative
+    and C20² is not smaller than 3 · C10 · C30.
+  - The bulk modulus is smaller than 100 times C10.
 
 **Material assignment**
 
@@ -592,6 +613,9 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-088**: If a part with a Neo-Hooke, Mooney-Rivlin or Yeoh material is "held stiff", then
   the readiness report shall contain a warning naming that part and saying that it will not
   deform.
+- **REQ-SI-089**: If the material a part holds has a warning of REQ-SI-108, then the
+  readiness report shall contain a warning that names the part and the material and states
+  that warning; the warning shall not stop the setup from being "ready".
 
 **Access and interface**
 

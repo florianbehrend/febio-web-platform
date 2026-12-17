@@ -344,6 +344,18 @@ the page jumped on each rename (REQ-SI-107). Frontend only; no API change.
 
 ---
 
+## Phase 16: Warnings for Yeoh values (issue #116)
+
+**Goal**: Yeoh values that lose their stiffness at larger strains, or a bulk modulus that is
+far too small, are saved and reported with a warning (REQ-SI-108, REQ-SI-089). Phase 14 and
+T113 to T115 are taken by the lower bound of the mesh size (issue #56, pull request 118).
+
+- [x] T119 Tests first, seen failing: `backend/tests/unit/test_material_warnings.py` (each rule at and around its limit, the reference values without a warning, no rule for the other models); in `backend/tests/unit/test_readiness.py` the finding `material_warning` (one per warning, part and material named, setup stays ready, order); in `backend/tests/integration/test_materials_api.py` that such a material is saved and read with `warnings`; in `backend/tests/integration/test_reference_case.py` that the reference Yeoh rubber has none; in `backend/tests/contract/test_openapi_contract.py` the new field and code; in `frontend/src/app/features/materials/material-format.spec.ts`, `material-dialog.spec.ts` and `material-library.spec.ts` the warnings in the form and in the row
+- [x] T120 Add `material_warnings` in `backend/src/febio_platform/materials/internal/warnings.py` and export it from `materials/__init__.py`; add `warnings` to `MaterialView` in `materials/schemas.py` and fill it in `materials/internal/service.py`; add `FindingCode.MATERIAL_WARNING` in `simulation_setup/schemas.py` and its rule in `simulation_setup/internal/readiness.py`; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`. No migration: nothing is stored
+- [x] T121 Add `yeohWarnings` in `frontend/src/app/features/materials/material-format.ts`, the live warning in `material-dialog.ts` and the warnings of a row in `material-library.html`
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase dependencies

@@ -18,6 +18,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { CommitTypeahead } from '../../core/forms/commit-typeahead';
@@ -35,6 +36,7 @@ import {
   MaterialModel,
   PARAMETER_FIELDS,
   ParameterKey,
+  yeohWarnings,
 } from './material-format';
 
 export interface MaterialDialogData {
@@ -89,6 +91,7 @@ const anyNumber = numberCheck(() => true, 'Enter a number.');
     MatCheckboxModule,
     MatDialogModule,
     MatFormFieldModule,
+    MatIconModule,
     MatInputModule,
     MatSelectModule,
     CommitTypeahead,
@@ -186,6 +189,16 @@ const anyNumber = numberCheck(() => true, 'Enter a number.');
           </p>
         }
 
+        <!-- Always in the page, so that a warning that appears is announced (REQ-SI-108). -->
+        <div class="warnings" role="status">
+          @for (warning of warnings(); track warning) {
+            <p class="warning">
+              <mat-icon aria-hidden="true">warning</mat-icon>
+              <span>{{ warning }}</span>
+            </p>
+          }
+        </div>
+
         <p class="message" role="alert">{{ formMessage() }}</p>
         @if (data.show && nameTakenByOther(); as taken) {
           <button mat-stroked-button type="button" class="show" (click)="showTaken(taken)">
@@ -222,6 +235,27 @@ const anyNumber = numberCheck(() => true, 'Enter a number.');
       margin: 0;
       color: var(--mat-sys-on-surface-variant);
       font: var(--mat-sys-body-small);
+    }
+
+    .warnings {
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      gap: var(--app-space-2);
+    }
+
+    .warning {
+      display: flex;
+      align-items: start;
+      gap: var(--app-space-2);
+      max-width: 44ch;
+      margin: 0;
+      font: var(--mat-sys-body-medium);
+    }
+
+    .warning mat-icon {
+      flex: none;
+      color: var(--mat-sys-tertiary);
     }
 
     /* A form taller than the dialog must scroll, not squeeze the message into the button. */
@@ -328,6 +362,12 @@ export class MaterialDialog {
   protected message(control: AbstractControl): string {
     const errors = control.errors ?? {};
     return String(errors['server'] ?? errors['message'] ?? '');
+  }
+
+  /** What is worth a second look in the entered Yeoh values; saving stays possible (REQ-SI-108). */
+  protected warnings(): string[] {
+    const { model, parameters } = this.form.controls;
+    return model.value === 'yeoh' ? yeohWarnings(parameters.getRawValue()) : [];
   }
 
   /** Only the fields of the chosen model take part in checking and saving (REQ-SI-033). */

@@ -259,6 +259,25 @@ def test_req_si_033_material_parameters_are_one_of_the_designed_sets(
     )
 
 
+def test_req_si_108_a_library_material_carries_its_warnings(
+    si_design: dict[str, Any], generated: dict[str, Any]
+) -> None:
+    designed = si_design["components"]["schemas"]["Material"]["properties"]["warnings"]
+    built = generated["components"]["schemas"]["MaterialView"]
+    assert designed["type"] == built["properties"]["warnings"]["type"] == "array"
+    assert designed["items"] == built["properties"]["warnings"]["items"] == {"type": "string"}
+    assert "warnings" in built["required"]
+
+
+def test_req_si_089_the_finding_codes_are_the_designed_ones(
+    si_design: dict[str, Any], generated: dict[str, Any]
+) -> None:
+    report = si_design["components"]["schemas"]["ReadinessReport"]
+    designed = report["properties"]["findings"]["items"]["properties"]["code"]["enum"]
+    assert "material_warning" in designed
+    assert generated["components"]["schemas"]["FindingCode"]["enum"] == designed
+
+
 def test_req_si_047_a_part_carries_its_material_or_null(generated: dict[str, Any]) -> None:
     material = generated["components"]["schemas"]["PartView"]["properties"]["material"]
     options = material["anyOf"]

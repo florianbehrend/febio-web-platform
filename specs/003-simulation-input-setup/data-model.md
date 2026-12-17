@@ -60,6 +60,15 @@ All values must be finite numbers. Unknown keys are rejected. A further model is
 adding a parameter set here and in the schema; the table does not change, only the `CHECK`
 on `model` (as migration `0011` did for `yeoh`).
 
+**Warnings (REQ-SI-108).** Computed from the parameters on every read, never stored, and
+returned as `warnings[]` (readable sentences) with a material of the library. Only `yeoh`
+has rules; every other model gives an empty list. Research R11 has the reasoning.
+
+| Warning | Condition |
+|---------|-----------|
+| Loses its stiffness at larger strains | `c30_mpa` < 0, or `c20_mpa` < 0 and `c20_mpa`² ≥ 3 · `c10_mpa` · `c30_mpa` |
+| Bulk modulus unusually low | `bulk_modulus_mpa` < 100 · `c10_mpa` |
+
 **Seeded rows** (Alembic data migration; REQ-SI-031, REQ-SI-032):
 
 | Name | Model | Density | Parameters | Note |
@@ -287,7 +296,7 @@ Computed by `evaluate_readiness` on every read (research R15).
 | Field | Type | Notes |
 |-------|------|-------|
 | `ready` | boolean | True when there is no `blocking` finding. |
-| `findings[]` | list | Ordered: blocking first, then warnings; within each severity in the order of the codes below, and findings of one code by part order (`friction_high`: by contact order). |
+| `findings[]` | list | Ordered: blocking first, then warnings; within each severity in the order of the codes below, and findings of one code by part order (`friction_high`: by contact order; `material_warning`: by part order, then in the order of the warnings above). |
 | `findings[].code` | text | Stable code, see below. |
 | `findings[].severity` | text | `blocking` or `warning`. |
 | `findings[].message` | text | Readable sentence naming the part (for `friction_high`: both parts). |
@@ -307,6 +316,7 @@ Computed by `evaluate_readiness` on every read (research R15).
 | `part_unused` | warning | Part has no fixation, movement, force or contact | `loads` | REQ-SI-084 |
 | `rubber_held_stiff` | warning | Held-stiff part with a `neo_hooke`, `mooney_rivlin` or `yeoh` material | `loads` | REQ-SI-088 |
 | `friction_high` | warning | Contact with friction above 1 | `interactions` | REQ-SI-062 |
+| `material_warning` | warning | One per warning (REQ-SI-108) of the material a part holds | `materials` | REQ-SI-089 |
 
 Without a current geometry the report contains only `geometry_missing` (REQ-SI-082): there
 are no parts yet, and the steps of the other findings are not offered (REQ-SI-027). That

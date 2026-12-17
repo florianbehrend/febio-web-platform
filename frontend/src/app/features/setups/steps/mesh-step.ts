@@ -7,7 +7,7 @@ import { parseNumber } from './vector-input';
 /** The smallest maximum mesh size in mm that the API accepts (REQ-SI-072). */
 const MIN_MESH_SIZE_MM = 0.01;
 
-const NUMBER_MESSAGE = `Enter a number of at least ${MIN_MESH_SIZE_MM}.`;
+const NUMBER_MESSAGE = `Enter a number of at least ${MIN_MESH_SIZE_MM} mm.`;
 
 /** The largest bounding-box dimension of a part in mm: the upper limit of its mesh size. */
 export function largestDimension(part: Part): number {

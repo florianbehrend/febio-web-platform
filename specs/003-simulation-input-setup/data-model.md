@@ -32,7 +32,7 @@ Lengths are in mm, forces in N, stiffness in MPa, density in kg/m³.
 |-------|------|------|-------|
 | `id` | UUID | no | Primary key. Predefined materials have fixed, documented IDs. |
 | `name` | text | no | 1–100 characters after trimming. Unique, case-insensitive (REQ-SI-035). |
-| `model` | text | no | `linear_elastic`, `neo_hooke` or `mooney_rivlin`. `CHECK`. |
+| `model` | text | no | `linear_elastic`, `neo_hooke`, `mooney_rivlin` or `yeoh` (migration `0011`). `CHECK`. |
 | `density_kg_m3` | double | no | `CHECK > 0`. |
 | `parameters` | jsonb | no | Validated against the model's parameter set below. |
 | `predefined` | boolean | no | True for seeded materials; they cannot be edited or deleted (REQ-SI-037). |
@@ -51,9 +51,23 @@ Lengths are in mm, forces in N, stiffness in MPa, density in kg/m³.
 | `mooney_rivlin` | `c10_mpa` | > 0 |
 | | `c01_mpa` | ≥ 0 |
 | | `bulk_modulus_mpa` | > 0 |
+| `yeoh` (REQ-SI-044) | `c10_mpa` | > 0 |
+| | `c20_mpa` | any finite number |
+| | `c30_mpa` | any finite number |
+| | `bulk_modulus_mpa` | > 0 |
 
 All values must be finite numbers. Unknown keys are rejected. A further model is added by
-adding a parameter set here and in the schema; the table does not change.
+adding a parameter set here and in the schema; the table does not change, only the `CHECK`
+on `model` (as migration `0011` did for `yeoh`).
+
+**Warnings (REQ-SI-108).** Computed from the parameters on every read, never stored, and
+returned as `warnings[]` (readable sentences) with a material of the library. Only `yeoh`
+has rules; every other model gives an empty list. Research R11 has the reasoning.
+
+| Warning | Condition |
+|---------|-----------|
+| Loses its stiffness at larger strains | `c30_mpa` < 0, or `c20_mpa` < 0 and `c20_mpa`² ≥ 3 · `c10_mpa` · `c30_mpa` |
+| Bulk modulus unusually low | `bulk_modulus_mpa` < 100 · `c10_mpa` |
 
 **Seeded rows** (Alembic data migration; REQ-SI-031, REQ-SI-032):
 
@@ -185,7 +199,7 @@ a part.
 | `setup_id` | UUID | no | FK → `setup`, `ON DELETE CASCADE`. |
 | `body_id` | UUID | no | The geometry body this part represents. Unique per setup. |
 | `name` | text | no | 1–100 characters; unique per setup, case-insensitive (REQ-SI-021 to REQ-SI-023). |
-| `max_mesh_size_mm` | double | no | ≥ 0.01 and ≤ largest bounding-box extent (REQ-SI-072); the service checks the upper limit, a `CHECK` that the value is at least 0.01 and finite. Migration `0011` raised smaller values to 0.01. Default: research R14. |
+| `max_mesh_size_mm` | double | no | ≥ 0.01 and ≤ largest bounding-box extent (REQ-SI-072); the service checks the upper limit, a `CHECK` that the value is at least 0.01 and finite. Migration `0012` raised smaller values to 0.01 and logs how many. A part whose largest extent is below 0.01 mm has no size it can be given; it keeps its default of 0.01 mm. Default: research R14. |
 | `material_snapshot` | jsonb | yes | Copy of name, model, density, parameters, `estimated_from_shore_a` (REQ-SI-048). Null = no material. |
 | `material_source_id` | UUID | yes | Library material the snapshot came from. Not a foreign key: the material may be deleted. |
 | `material_source_version` | integer | yes | Library `version` at assignment or last update. |
@@ -282,7 +296,7 @@ Computed by `evaluate_readiness` on every read (research R15).
 | Field | Type | Notes |
 |-------|------|-------|
 | `ready` | boolean | True when there is no `blocking` finding. |
-| `findings[]` | list | Ordered: blocking first, then warnings; within each severity in the order of the codes below, and findings of one code by part order (`friction_high`: by contact order). |
+| `findings[]` | list | Ordered: blocking first, then warnings; within each severity in the order of the codes below, and findings of one code by part order (`friction_high`: by contact order; `material_warning`: by part order, then in the order of the warnings above). |
 | `findings[].code` | text | Stable code, see below. |
 | `findings[].severity` | text | `blocking` or `warning`. |
 | `findings[].message` | text | Readable sentence naming the part (for `friction_high`: both parts). |
@@ -300,8 +314,9 @@ Computed by `evaluate_readiness` on every read (research R15).
 | `no_deformable_part` | blocking | Every part is held stiff | `loads` | REQ-SI-081 |
 | `contacts_missing` | warning | More than one part and no contact | `interactions` | REQ-SI-083 |
 | `part_unused` | warning | Part has no fixation, movement, force or contact | `loads` | REQ-SI-084 |
-| `rubber_held_stiff` | warning | Held-stiff part with a `neo_hooke` or `mooney_rivlin` material | `loads` | REQ-SI-088 |
+| `rubber_held_stiff` | warning | Held-stiff part with a `neo_hooke`, `mooney_rivlin` or `yeoh` material | `loads` | REQ-SI-088 |
 | `friction_high` | warning | Contact with friction above 1 | `interactions` | REQ-SI-062 |
+| `material_warning` | warning | One per warning (REQ-SI-108) of the material a part holds | `materials` | REQ-SI-089 |
 
 Without a current geometry the report contains only `geometry_missing` (REQ-SI-082): there
 are no parts yet, and the steps of the other findings are not offered (REQ-SI-027). That

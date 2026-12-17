@@ -29,6 +29,8 @@ SHORE_A_RANGE_MESSAGE = f"Enter a Shore A hardness from {MIN_SHORE_A:g} to {MAX_
 # Strict: a text like "0.4" or a boolean is not a number here (REQ-SI-034).
 _Positive = Annotated[float, Field(gt=0, allow_inf_nan=False, strict=True)]
 _NotNegative = Annotated[float, Field(ge=0, allow_inf_nan=False, strict=True)]
+# May be zero or negative: the higher Yeoh coefficients (REQ-SI-044).
+_Finite = Annotated[float, Field(allow_inf_nan=False, strict=True)]
 _ShoreA = Annotated[float, Field(ge=MIN_SHORE_A, le=MAX_SHORE_A, allow_inf_nan=False, strict=True)]
 
 
@@ -38,6 +40,7 @@ class MaterialModel(StrEnum):
     LINEAR_ELASTIC = "linear_elastic"
     NEO_HOOKE = "neo_hooke"
     MOONEY_RIVLIN = "mooney_rivlin"
+    YEOH = "yeoh"
 
 
 class LinearElasticParameters(BaseModel):
@@ -64,13 +67,28 @@ class MooneyRivlinParameters(BaseModel):
     bulk_modulus_mpa: _Positive = Field(description="Bulk modulus K in MPa.")
 
 
-MaterialParameters = LinearElasticParameters | NeoHookeParameters | MooneyRivlinParameters
+class YeohParameters(BaseModel):
+    """Yeoh model (REQ-SI-044): W = C10·(I1−3) + C20·(I1−3)² + C30·(I1−3)³ plus a volumetric
+    term with bulk modulus K. A data sheet that gives D1 instead has K = 2 / D1."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    c10_mpa: _Positive = Field(description="Coefficient C10 in MPa.")
+    c20_mpa: _Finite = Field(description="Coefficient C20 in MPa; may be zero or negative.")
+    c30_mpa: _Finite = Field(description="Coefficient C30 in MPa; may be zero or negative.")
+    bulk_modulus_mpa: _Positive = Field(description="Bulk modulus K in MPa.")
+
+
+MaterialParameters = (
+    LinearElasticParameters | NeoHookeParameters | MooneyRivlinParameters | YeohParameters
+)
 
 #: The parameter set of each model. A further model is added here and in ``MaterialModel``.
 PARAMETERS_BY_MODEL: dict[MaterialModel, type[MaterialParameters]] = {
     MaterialModel.LINEAR_ELASTIC: LinearElasticParameters,
     MaterialModel.NEO_HOOKE: NeoHookeParameters,
     MaterialModel.MOONEY_RIVLIN: MooneyRivlinParameters,
+    MaterialModel.YEOH: YeohParameters,
 }
 
 
@@ -171,6 +189,12 @@ class MaterialView(BaseModel):
             "True exactly when the signed-in account owns the material and may change and "
             "delete it (REQ-OW-014). Always false for predefined materials and materials "
             "without an owner."
+        ),
+    )
+    warnings: list[str] = Field(
+        description=(
+            "Readable warnings about the values, for example Yeoh coefficients that lose "
+            "their stiffness at larger strains (REQ-SI-108). Empty when there is none."
         ),
     )
 

@@ -10,6 +10,7 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
   transaction;
 - :func:`material_versions` tells callers whether a copy they hold is older than the library;
 - :func:`estimate_neo_hooke_from_shore_a`, the fixed hardness formula of research R12;
+- :func:`material_warnings`, the warnings about valid values worth a second look (REQ-SI-108);
 - ``STEEL_ID`` and ``RUBBER_50_SHORE_A_ID``, the fixed IDs of the predefined materials;
 - ``router`` serves ``/api/v1/materials``.
 
@@ -35,6 +36,7 @@ from febio_platform.materials.internal.service import (
     transfer_materials,
     update_material,
 )
+from febio_platform.materials.internal.warnings import material_warnings
 from febio_platform.materials.router import router
 
 __all__ = [
@@ -51,6 +53,7 @@ __all__ = [
     "get_material",
     "list_materials",
     "material_versions",
+    "material_warnings",
     "router",
     "transfer_materials",
     "update_material",

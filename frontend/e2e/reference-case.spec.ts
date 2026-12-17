@@ -284,13 +284,13 @@ test.describe('US5: the reference case, its readiness and a second variant', () 
     ).toBeVisible();
     await field.fill('0.0099');
     await field.press('Tab');
-    await expect(page.getByText('Enter a number of at least 0.01.')).toBeVisible();
+    await expect(page.getByText('Enter a number of at least 0.01 mm.')).toBeVisible();
     expect(api.state.parts[2].max_mesh_size_mm).toBe(0.4);
 
     await field.fill('0,5');
     await field.press('Enter');
     await expect.poll(() => api.state.parts[2].max_mesh_size_mm).toBe(0.5);
-    await expect(page.getByText('Enter a number of at least 0.01.')).toHaveCount(0);
+    await expect(page.getByText('Enter a number of at least 0.01 mm.')).toHaveCount(0);
   });
 });
 

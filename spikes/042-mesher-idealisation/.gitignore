@@ -1,0 +1,4 @@
+# partner geometry, meshes and solver output stay local (AGENTS.md rule 8)
+local*/
+runs/
+__pycache__/

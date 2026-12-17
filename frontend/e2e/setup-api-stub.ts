@@ -62,6 +62,7 @@ function predefinedMaterials(): Material[] {
       updated_at: CREATED,
       owner_display_name: null,
       may_change: false,
+      warnings: [],
     },
     {
       material_id: STEEL_ID,
@@ -76,6 +77,7 @@ function predefinedMaterials(): Material[] {
       updated_at: CREATED,
       owner_display_name: null,
       may_change: false,
+      warnings: [],
     },
   ];
 }
@@ -828,6 +830,8 @@ export async function stubSetupApi(
       // The new material belongs to the signed-in user (REQ-OW-001).
       owner_display_name: viewer,
       may_change: true,
+      // The stub does not work out the warnings of REQ-SI-108.
+      warnings: [],
     };
     state.materials.push(material);
     return route.fulfill({ status: 201, json: material });

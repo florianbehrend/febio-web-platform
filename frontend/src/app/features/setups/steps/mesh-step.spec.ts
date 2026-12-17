@@ -174,7 +174,7 @@ describe('MeshStep', () => {
     for (const value of ['0', '-1', 'fine', '', '0.0099', '1e-9']) {
       await type(2, value);
       expect(text(rows()[2].querySelector('[role="alert"]'))).toBe(
-        'Enter a number of at least 0.01.',
+        'Enter a number of at least 0.01 mm.',
       );
       expect(field(2).getAttribute('aria-invalid')).toBe('true');
     }

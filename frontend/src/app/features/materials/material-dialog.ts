@@ -6,10 +6,11 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  computed,
   inject,
   signal,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   FormControl,
@@ -308,17 +309,45 @@ export class MaterialDialog {
    * The last estimate: a hardness and the coefficients it gave. The material is stored as
    * "estimated from hardness" only while the form still holds exactly these (REQ-SI-043).
    */
-  private estimated: { shoreA: number; c10: number; bulk: number } | null = null;
+  private readonly estimated = signal<{ shoreA: number; c10: number; bulk: number } | null>(null);
   private estimateCalls = 0;
 
   protected readonly form = this.buildForm();
+  /**
+   * Changes with every value of the form, whatever set it. What the template derives from the
+   * values reads it, so that it never depends on something else re-rendering the dialog.
+   *
+   * Switching a field on or off does not change it (`setEnabled` uses `emitEvent: false`).
+   * That is safe only because `enableFields` runs in the subscriptions of `model` and
+   * `from_hardness`, which fire before the form emits its own `valueChanges`. Anything else
+   * that switches a field on or off must let the form emit, or the note goes stale.
+   */
+  private readonly formValues = toSignal(this.form.valueChanges);
+
+  /** What is worth a second look in the entered Yeoh values; saving stays possible (REQ-SI-108). */
+  protected readonly warnings = computed(() => {
+    this.formValues();
+    const { model, parameters } = this.form.controls;
+    return model.value === 'yeoh' ? yeohWarnings(parameters.getRawValue()) : [];
+  });
+
+  /** The coefficients of the estimate for the entered hardness were changed by hand. */
+  protected readonly changedByHand = computed(() => {
+    this.formValues();
+    const shoreA = this.form.controls.shore_a;
+    return shoreA.enabled && shoreA.value === this.estimated()?.shoreA && !this.estimateShown();
+  });
 
   constructor() {
     const { model, from_hardness: fromHardness, shore_a: shoreA } = this.form.controls;
     const stored = this.form.controls.parameters.getRawValue();
     if (shoreA.value !== null && stored.c10_mpa !== null && stored.bulk_modulus_mpa !== null) {
       // A stored hardness belongs to the stored coefficients.
-      this.estimated = { shoreA: shoreA.value, c10: stored.c10_mpa, bulk: stored.bulk_modulus_mpa };
+      this.estimated.set({
+        shoreA: shoreA.value,
+        c10: stored.c10_mpa,
+        bulk: stored.bulk_modulus_mpa,
+      });
     }
     this.enableFields();
     const untilClosed = takeUntilDestroyed(this.destroyRef);
@@ -376,12 +405,6 @@ export class MaterialDialog {
     return String(errors['server'] ?? errors['message'] ?? '');
   }
 
-  /** What is worth a second look in the entered Yeoh values; saving stays possible (REQ-SI-108). */
-  protected warnings(): string[] {
-    const { model, parameters } = this.form.controls;
-    return model.value === 'yeoh' ? yeohWarnings(parameters.getRawValue()) : [];
-  }
-
   /** Only the fields of the chosen model take part in checking and saving (REQ-SI-033). */
   private enableFields(): void {
     const { model, from_hardness: fromHardness, shore_a: shoreA, parameters } = this.form.controls;
@@ -415,7 +438,11 @@ export class MaterialDialog {
       if (call !== this.estimateCalls || shoreA.value !== hardness) {
         return; // another hardness was entered in the meantime
       }
-      this.estimated = { shoreA: hardness, c10: estimate.c10_mpa, bulk: estimate.bulk_modulus_mpa };
+      this.estimated.set({
+        shoreA: hardness,
+        c10: estimate.c10_mpa,
+        bulk: estimate.bulk_modulus_mpa,
+      });
       this.form.controls.parameters.patchValue({
         c10_mpa: estimate.c10_mpa,
         bulk_modulus_mpa: estimate.bulk_modulus_mpa,
@@ -432,7 +459,7 @@ export class MaterialDialog {
   /** The form holds the entered hardness and exactly the coefficients estimated from it. */
   private estimateShown(): boolean {
     const { shore_a: shoreA, parameters } = this.form.controls;
-    const estimated = this.estimated;
+    const estimated = this.estimated();
     return (
       shoreA.enabled &&
       estimated !== null &&
@@ -440,12 +467,6 @@ export class MaterialDialog {
       parameters.controls.c10_mpa.value === estimated.c10 &&
       parameters.controls.bulk_modulus_mpa.value === estimated.bulk
     );
-  }
-
-  /** The coefficients of the estimate for the entered hardness were changed by hand. */
-  protected changedByHand(): boolean {
-    const shoreA = this.form.controls.shore_a;
-    return shoreA.enabled && shoreA.value === this.estimated?.shoreA && !this.estimateShown();
   }
 
   protected async submit(): Promise<void> {

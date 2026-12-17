@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ApplicationRef, Component, inject, isSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
@@ -65,6 +65,22 @@ describe('MaterialDialog', () => {
 
   function sent(url: string) {
     return vi.waitFor(() => http.expectOne(url));
+  }
+
+  /**
+   * Set parameters of the open dialog as code would: without an event. The form is protected,
+   * so the test reaches for it by name and says so if the dialog is ever restructured.
+   */
+  function setFromCode(parameters: Record<string, number>) {
+    const dialog = ref.componentInstance as unknown as {
+      form?: { controls?: { parameters?: { patchValue(value: Record<string, number>): void } } };
+    };
+    const group = dialog.form?.controls?.parameters;
+    if (!group) {
+      throw new Error('MaterialDialog no longer has form.controls.parameters: update this test');
+    }
+    group.patchValue(parameters);
+    TestBed.inject(ApplicationRef).tick();
   }
 
   async function settle() {
@@ -216,6 +232,14 @@ describe('MaterialDialog', () => {
       expect(warnings()).toEqual([STIFFNESS_LOST_WARNING]);
       await type('c20_mpa', '-0.0048');
       await type('c30_mpa', '0.0015');
+      expect(warnings()).toEqual([]);
+    });
+
+    it('REQ-SI-108: a value set from code changes the warnings without another event (#125)', async () => {
+      await enter('-0.0048', '0.0015', '2000');
+      setFromCode({ bulk_modulus_mpa: 0.001 });
+      expect(warnings()).toEqual([BULK_MODULUS_LOW_WARNING]);
+      setFromCode({ bulk_modulus_mpa: 2000 });
       expect(warnings()).toEqual([]);
     });
 
@@ -604,6 +628,24 @@ describe('MaterialDialog', () => {
     await type('bulk_modulus_mpa', '80');
     await save();
     http.expectNone(URL); // the hardness is still invalid
+  });
+
+  // The two tests with values set from code also pass when the template calls methods, because
+  // the form fields mark the dialog for checking. This one is what notices a return to methods.
+  it('REQ-SI-108, REQ-SI-043: the warnings and the note are signals (#125)', async () => {
+    await open();
+    const dialog = ref.componentInstance as unknown as Record<string, unknown>;
+    expect(isSignal(dialog['warnings'])).toBe(true);
+    expect(isSignal(dialog['changedByHand'])).toBe(true);
+  });
+
+  it('REQ-SI-043: a coefficient set from code shows the note without another event (#125)', async () => {
+    await open({ ...NBR, estimated_from_shore_a: 70 });
+    expect(overlay().querySelector('.note')).toBeNull();
+    setFromCode({ c10_mpa: 1 });
+    expect(overlay().querySelector('.note')?.textContent).toContain('changed by hand');
+    setFromCode({ c10_mpa: 0.92 });
+    expect(overlay().querySelector('.note')).toBeNull();
   });
 
   it('REQ-SI-043: an estimated material opens with its hardness and loses it when switched off', async () => {

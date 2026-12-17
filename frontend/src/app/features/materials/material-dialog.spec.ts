@@ -600,6 +600,63 @@ describe('MaterialDialog', () => {
     expect(forbidden).toHaveBeenCalledOnce();
   });
 
+  describe('what explains a refused save is brought into view (REQ-SI-109)', () => {
+    let scrolled: Element[];
+    let original: typeof Element.prototype.scrollIntoView;
+
+    beforeEach(() => {
+      scrolled = [];
+      original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (this: Element) {
+        scrolled.push(this);
+      };
+    });
+
+    afterEach(() => {
+      Element.prototype.scrollIntoView = original;
+    });
+
+    it('REQ-SI-109: the message of the form, when the server refuses the save', async () => {
+      await saveUnderTakenName('Steel', []);
+      expect(scrolled).toEqual([overlay().querySelector('.message')]);
+    });
+
+    it('REQ-SI-109, REQ-OW-038: the action under the message, when there is one', async () => {
+      await saveUnderTakenName('FKM 80', [ANNAS], false, () => undefined);
+      expect(scrolled).toEqual([showButton()]);
+    });
+
+    it('REQ-SI-109: the first field with a message, when the form has none', async () => {
+      await open();
+      await type('name', 'Odd');
+      await save();
+      expect(overlay().querySelector('.message')?.textContent).toBe('');
+      expect(scrolled).toEqual([control('density_kg_m3').closest('mat-form-field')]);
+    });
+
+    it('REQ-SI-109: the first field the server names', async () => {
+      await open(NBR);
+      await save();
+      (await sent(`${URL}/${NBR.material_id}`)).flush(
+        validationProblem([
+          { field: 'body.parameters.c10_mpa', message: 'Input should be a finite number' },
+        ]),
+        { status: 422, statusText: 'Unprocessable Content' },
+      );
+      await settle();
+      expect(scrolled).toEqual([control('c10_mpa').closest('mat-form-field')]);
+    });
+
+    it('REQ-SI-109: nothing moves when the material is saved', async () => {
+      await open(NBR);
+      await save();
+      (await sent(`${URL}/${NBR.material_id}`)).flush(NBR);
+      await settle();
+      expect(closedWith).toBe(true);
+      expect(scrolled).toEqual([]);
+    });
+  });
+
   it('keeps the values and says so when saving fails', async () => {
     await open(NBR);
     await save();

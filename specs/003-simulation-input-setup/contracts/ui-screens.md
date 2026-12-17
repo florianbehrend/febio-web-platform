@@ -90,6 +90,9 @@ preview canvas has `role="img"` and a label listing the part names.
   (REQ-SI-040). With model Neo-Hooke, the toggle "from Shore A hardness" shows a hardness
   field; on a valid value the dialog calls the estimate endpoint and fills C10 and bulk
   modulus, which stay editable (REQ-SI-041).
+- After a refused save the dialog scrolls to what explains it: the form-level error with
+  its action "Discard and show it", or else the first field with a message (REQ-SI-109).
+  The form can be taller than the dialog, at 375×667 and at 1366×768 alike.
 - Predefined rows offer only "copy" (REQ-SI-037).
 
 ## Errors, loading and empty states

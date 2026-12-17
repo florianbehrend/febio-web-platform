@@ -344,6 +344,18 @@ the page jumped on each rename (REQ-SI-107). Frontend only; no API change.
 
 ---
 
+## Phase 17: A refused save in the material dialog is in view (issue #120)
+
+**Purpose**: In a form taller than the dialog the message after a refused save was below the
+visible area (REQ-SI-109). Frontend only; no API change. Phase 14 (T113 to T115) and Phase 16
+(T119 to T121) are taken by pull requests 118 and 121.
+
+- [x] T122 Spec first: REQ-SI-109 in `spec.md`, the material dialog in `contracts/ui-screens.md` and the row in `plan.md`.
+- [x] T123 Tests first, seen failing: in `frontend/src/app/features/materials/material-dialog.spec.ts` what the dialog scrolls to (the message, its action, the first field with a message, nothing after a save); in `frontend/e2e/materials.spec.ts` and `frontend/e2e/ownership.spec.ts` that it is in view at 1366×768, 1366×650 and 375×667.
+- [x] T124 Scroll to it after the refusal is rendered, in `frontend/src/app/features/materials/material-dialog.ts`; make T123 pass.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase dependencies

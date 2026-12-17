@@ -73,6 +73,15 @@ models (`Models v1`: `circular_model`; `Models v2`: `oring_assembly`).
   same state (REQ-SI-008). A replacement that failed does not block: the geometry in use
   stays as it is (REQ-SI-029).
 
+### Session 2026-12-17 (issue 120)
+
+- Q: When the form of the material dialog is taller than the dialog, the message after a
+  refused save is below the visible area, so "Save" seems to do nothing. What should the
+  dialog do? → A: It scrolls to what explains the refusal: the message for the form
+  together with its action, or else the first field that has a message. Nothing else
+  changes: the message is announced once as before, and the focus stays where it is
+  (REQ-SI-109).
+
 ## User Scenarios & Testing *(mandatory)*
 
 The user of this feature is a product designer at the project partner who knows the component and its
@@ -603,6 +612,10 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-092**: If any input fails validation, then the system shall answer in the
   platform's standard error structure, listing each invalid field and the reason, and the
   input screens shall show each reason next to the field it concerns.
+- **REQ-SI-109**: If saving in the material dialog is refused, then the dialog shall bring
+  into view what explains the refusal: the message for the form and, where one is offered,
+  its action (REQ-OW-038); without a message for the form, the first field that has a
+  message.
 - **REQ-SI-093**: The input screens shall guide the user through the inputs in the order
   geometry, materials, boundary conditions and loads, interactions, mesh size, readiness,
   and shall let the user move freely between these steps once the geometry is "ready".

@@ -20,6 +20,7 @@ export const STEEL: Material = {
   updated_at: '2026-12-03T09:00:00Z',
   owner_display_name: null,
   may_change: false,
+  warnings: [],
 };
 
 export const RUBBER: Material = {

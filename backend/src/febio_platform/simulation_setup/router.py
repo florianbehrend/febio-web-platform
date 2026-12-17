@@ -199,7 +199,7 @@ def duplicate_setup(
     "/{setup_id}/readiness",
     operation_id="getSetupReadiness",
     tags=["setups"],
-    summary="Deterministic readiness report (REQ-SI-080 to REQ-SI-088)",
+    summary="Deterministic readiness report (REQ-SI-080 to REQ-SI-089)",
     description="The same report as `readiness` of `getSetup`, for callers that need only it.",
     response_model=ReadinessReport,
     responses=problem_responses(404, 422),

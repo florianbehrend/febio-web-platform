@@ -433,7 +433,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Deterministic readiness report (REQ-SI-080 to REQ-SI-088)
+     * Deterministic readiness report (REQ-SI-080 to REQ-SI-089)
      * @description The same report as `readiness` of `getSetup`, for callers that need only it.
      */
     get: operations['getSetupReadiness'];
@@ -620,7 +620,8 @@ export interface components {
       | 'contacts_missing'
       | 'part_unused'
       | 'rubber_held_stiff'
-      | 'friction_high';
+      | 'friction_high'
+      | 'material_warning';
     /**
      * Fixation
      * @description Directions in which a part cannot move; at least one (REQ-SI-050).
@@ -982,6 +983,11 @@ export interface components {
        * @description Starts at 1 and grows by 1 with every change.
        */
       version: number;
+      /**
+       * Warnings
+       * @description Readable warnings about the values, for example Yeoh coefficients that lose their stiffness at larger strains (REQ-SI-108). Empty when there is none.
+       */
+      warnings: string[];
     };
     /** MooneyRivlinParameters */
     MooneyRivlinParameters: {

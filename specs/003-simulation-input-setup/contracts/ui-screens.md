@@ -94,6 +94,11 @@ preview canvas has `role="img"` and a label listing the part names.
   its action "Discard and show it", or else the first field with a message (REQ-SI-109).
   The form can be taller than the dialog, at 375×667 and at 1366×768 alike.
 - Predefined rows offer only "copy" (REQ-SI-037).
+- Warnings (REQ-SI-108): a row shows each entry of the material's `warnings` under its
+  parameters, with a warning icon. The dialog shows the same sentences above its buttons
+  while the entered Yeoh values meet a condition, in a live region (`role="status"`), and
+  still saves. The dialog works them out itself from the two rules of data-model.md; the
+  sentences are the ones the API returns.
 
 ## Errors, loading and empty states
 

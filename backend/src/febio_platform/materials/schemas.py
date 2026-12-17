@@ -191,6 +191,12 @@ class MaterialView(BaseModel):
             "without an owner."
         ),
     )
+    warnings: list[str] = Field(
+        description=(
+            "Readable warnings about the values, for example Yeoh coefficients that lose "
+            "their stiffness at larger strains (REQ-SI-108). Empty when there is none."
+        ),
+    )
 
 
 class HardnessInput(BaseModel):

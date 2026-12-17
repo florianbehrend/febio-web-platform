@@ -308,7 +308,8 @@
           "contacts_missing",
           "part_unused",
           "rubber_held_stiff",
-          "friction_high"
+          "friction_high",
+          "material_warning"
         ],
         "title": "FindingCode",
         "type": "string"
@@ -1014,6 +1015,14 @@
             "description": "Starts at 1 and grows by 1 with every change.",
             "title": "Version",
             "type": "integer"
+          },
+          "warnings": {
+            "description": "Readable warnings about the values, for example Yeoh coefficients that lose their stiffness at larger strains (REQ-SI-108). Empty when there is none.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -1027,7 +1036,8 @@
           "created_at",
           "updated_at",
           "owner_display_name",
-          "may_change"
+          "may_change",
+          "warnings"
         ],
         "title": "MaterialView",
         "type": "object"
@@ -5129,7 +5139,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Deterministic readiness report (REQ-SI-080 to REQ-SI-088)",
+        "summary": "Deterministic readiness report (REQ-SI-080 to REQ-SI-089)",
         "tags": [
           "setups"
         ]

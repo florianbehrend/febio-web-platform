@@ -216,7 +216,26 @@ Other runs that were tried:
 
 The peak does not depend on the step size, the segment length or a radius of 0.1 or 0.2 mm
 (6.17 to 6.19 N, penalty 500). The contact settings matter: penalty 100 instead of 500 lowers
-it by about 5 %, and single-pass instead of two-pass by another 4 to 6 %.
+it by about 5 %, and single-pass instead of two-pass by another 4 to 6 %. So two-pass
+contact and the fine segments are not needed for the run to finish, but two-pass contact
+does change the force.
+
+**Penetration.** Largest penetration of the seal into a rigid surface at the peak, from the
+contact gap of `seal_outer` (friction 0.01, split triangles, 0.1 mm, rounding, 0.03 mm
+segments):
+
+| Contact | Reference: gap, peak | Second model: gap, peak |
+|---|---|---|
+| Two-pass, penalty 500 | 0.8 µm, 3.924 N | 0.8 µm, 6.166 N |
+| Two-pass, penalty 100 | 3.7 µm, 3.823 N | 3.8 µm, 5.897 N |
+| Single-pass, penalty 100 | 7.1 µm, 3.717 N | not run |
+
+The lower force goes with a larger penetration. On the reference, 2.9 µm more penetration is
+2.4 % of the 0.120 mm interference and the peak drops by 2.6 %; 6.3 µm more (5.3 %) goes
+with a drop of 5.3 %. So on the reference the lower force is a softer contact that lets the
+seal squeeze less, not a different solution. On the second model the same 3.0 µm (2.5 %)
+goes with a drop of 4.4 %, so its contact at the corner reacts more to the penalty. The gap was logged with a `face_data` entry added to the
+model by hand; the generator does not write it.
 
 Reference assembly, split triangles, 0.1 mm:
 

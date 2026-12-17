@@ -347,8 +347,8 @@ def build(case: dict, mesh: dict, mu: float, material: str, k: float, ramp: bool
       f'<value lc="3">{sign * to_flank:.6g}</value><relative>0</relative></bc></Boundary>')
     w("\t\t</step>")
     w('\t\t<step id="2" name="mounting">')
-    dt = max_step / TRAVEL
-    control(round(1 / dt), dt, 10)
+    steps = math.ceil(TRAVEL / max_step - 1e-9)  # equal steps that end exactly at the full travel
+    control(steps, 1 / steps, 10)
     w("\t\t</step>")
     w("\t</Step>")
     w("\t<LoadData>")
@@ -403,7 +403,11 @@ def main() -> None:
     (args.out / "model.feb").write_text(text)
     (args.out / "info.json").write_text(json.dumps({"mesh": args.mesh, "mu": args.mu, "material": args.material,
                                                      "k": args.k, "wedge_deg": case["wedge_deg"],
-                                                     "mover_com_y": case["mover"]["com_y"], **info}))
+                                                     "mover_com_y": case["mover"]["com_y"], "fillet": args.fillet,
+                                                     "hmax": args.hmax, "penalty": args.penalty,
+                                                     "laugon": args.laugon, "two_pass": args.two_pass,
+                                                     "max_step": args.max_step, "ramp": not args.no_ramp,
+                                                     "symmetric": not args.non_symmetric, **info}))
     print(args.out, info)
 
 

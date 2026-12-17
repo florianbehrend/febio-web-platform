@@ -50,6 +50,10 @@ Measured in solver spike 2 (#42, `spikes/042-mesher-idealisation/`) on 2026-12-1
   through the bounding-box centre and measuring their distance to the surface finds it: the
   largest deviation is 0.003 mm and 0.0001 mm for the two models. Proposed tolerance:
   0.01 mm, the sewing tolerance of spec 003 research R2. Two limits of this check:
+  - It depends on which surface points the triangulation yields. In the #117 study it
+    refused one copy of the reference file (0.024 mm, on the seat's bore, which the seal
+    never touches), so that study ran with the limit raised to 0.03 mm. The product check
+    should say where the deviation is and judge only the surfaces near the seal (#100).
   - It samples about 40 points per solid, so a small hole or notch can be missed and the
     wrong shape simulated without a warning. The product adds a second check: the volume of
     each solid must equal the volume of its revolved section (2π × centroid radius × section
@@ -112,8 +116,18 @@ none of them is promised in a spec yet.**
    the profiles into segments of at most 0.03 mm, two-pass contact, contact penalty 100
    instead of 500. With them the second example model reaches the full travel for both
    friction values on three seal meshes. They shift the reference peaks to −1.8 % and
-   −4.9 %, so they are a retry, not the default. The rounding and the softer penalty do the
-   work; the other two add margin. Augmented-Lagrangian contact did not help.
+   −4.9 %, so they are a retry, not the default. The rounding and the softer penalty are what
+   let the run finish. Two-pass contact and the fine segments are not needed for that, but
+   two-pass contact changes the force: by 4 to 6 % on the second model and by about 0.8 %
+   on the reference. The softer penalty lowers the force because the seal penetrates the
+   rigid surfaces further (3.7 µm instead of 0.8 µm at the reference peak).
+   Augmented-Lagrangian contact did not help in the two runs tried (friction 0.01, 0.05 mm
+   segments).
+
+   **Open for the simulation spec (#45):** −4.9 % uses up nearly all of the proposed 5 %
+   tolerance, on top of the unexplained spread of about 5 % between meshes. A retried run
+   can therefore fall outside the tolerance. The spec decides whether retried runs get their
+   own tolerance or only a clear mark on the result.
    If the corner check (see Consequences) reports a corner before the run, the job can start
    with these settings directly.
 3. **Half-model or full 3D with hexahedra.** If the seal is a body of revolution but another

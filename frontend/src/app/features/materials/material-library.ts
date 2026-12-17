@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -16,7 +25,7 @@ import { MaterialValues } from './material-values';
 
 /**
  * The material library (contracts/ui-screens.md; REQ-SI-030 to REQ-SI-043) with the owners
- * of its materials (spec 006, REQ-OW-030, REQ-OW-031, REQ-OW-035, REQ-OW-036).
+ * of its materials (spec 006, REQ-OW-030, REQ-OW-031, REQ-OW-035, REQ-OW-036, REQ-OW-038).
  */
 @Component({
   selector: 'app-material-library',
@@ -35,6 +44,8 @@ import { MaterialValues } from './material-values';
 export class MaterialLibrary {
   private readonly api = inject(ApiClient);
   private readonly dialog = inject(MatDialog);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   protected readonly modelLabels = MODEL_LABELS;
   protected readonly densityUnit = DENSITY_UNIT;
@@ -44,6 +55,11 @@ export class MaterialLibrary {
   protected readonly message = signal('');
   /** "Show everyone's": off shows the user's own, the unowned and the predefined materials. */
   protected readonly showEveryone = signal(false);
+  /**
+   * The material the user asked to see from the "name is used" message; its row is marked
+   * until the switch changes or another action starts (REQ-OW-038).
+   */
+  protected readonly shownId = signal<string | null>(null);
   protected readonly visible = computed(() => {
     const materials = this.materials();
     return materials && visibleItems(materials, this.showEveryone());
@@ -73,6 +89,8 @@ export class MaterialLibrary {
 
   /** Create (`null`) or edit a material; the list is read again after saving. */
   protected async edit(material: Material | null): Promise<void> {
+    this.shownId.set(null);
+    const asked: { toShow: Material | null } = { toShow: null };
     const saved = await firstValueFrom(
       this.dialog
         .open<MaterialDialog, MaterialDialogData, boolean>(MaterialDialog, {
@@ -82,6 +100,7 @@ export class MaterialLibrary {
             forbidden: () => this.load(),
             ofOthers: this.ofOthers(),
             everyoneShown: this.showEveryone(),
+            show: (taken) => (asked.toShow = taken),
           },
         })
         .afterClosed(),
@@ -90,6 +109,26 @@ export class MaterialLibrary {
       this.message.set('');
       this.load();
     }
+    if (asked.toShow) {
+      this.show(asked.toShow);
+    }
+  }
+
+  /** The switch was used: the rows change, so the mark of REQ-OW-038 goes. */
+  protected setShowEveryone(on: boolean): void {
+    this.shownId.set(null);
+    this.showEveryone.set(on);
+  }
+
+  /** List everyone's materials and put the focus on the row of this one (REQ-OW-038). */
+  private show(material: Material): void {
+    this.showEveryone.set(true);
+    this.shownId.set(material.material_id);
+    // After the row exists and the closed dialog has given the focus back to its opener.
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLElement>('tbody tr[aria-current]')?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected copy(material: Material): Promise<void> {
@@ -97,6 +136,7 @@ export class MaterialLibrary {
   }
 
   protected async remove(material: Material): Promise<void> {
+    this.shownId.set(null); // also when the user does not confirm (REQ-OW-038)
     const confirmed = await firstValueFrom(
       this.dialog
         .open<ConfirmDialog, ConfirmDialogData, boolean>(ConfirmDialog, {
@@ -115,6 +155,7 @@ export class MaterialLibrary {
 
   private async run(change: () => Promise<unknown>): Promise<void> {
     this.message.set('');
+    this.shownId.set(null);
     try {
       await change();
     } catch (error) {

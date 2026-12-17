@@ -181,6 +181,16 @@ test.describe("US1: another user's material can be copied, not changed", () => {
       await expect(dialog.getByRole('alert')).toHaveText(
         'This name is used by a material of Anna Example. Choose a different name.',
       );
+
+      // REQ-OW-038: from the message straight to Anna's material; nothing is saved.
+      await dialog.getByRole('button', { name: 'Discard and show it' }).click();
+      await expect(dialog).toHaveCount(0);
+      const shown = page.locator('tbody tr[aria-current="true"]');
+      await expect(shown).toHaveCount(1);
+      await expect(shown.getByRole('rowheader')).toContainText('NBR 70');
+      await expect(shown).toBeFocused();
+      await expect(page.getByRole('switch', { name: "Show everyone's" })).toBeChecked();
+      expect(await wcagViolations(page)).toEqual([]);
     },
   );
 });

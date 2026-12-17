@@ -71,6 +71,11 @@ tbody tr {
   border-top: 1px solid var(--mat-sys-outline-variant);
 }
 
+// The material the user asked to see (REQ-OW-038).
+tbody tr[aria-current] {
+  background-color: var(--mat-sys-surface-container-highest);
+}
+
 tbody th {
   font: var(--mat-sys-body-large);
 }

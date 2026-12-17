@@ -433,6 +433,9 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-106**: If the user dismisses an upload of a setup while that upload is still
   being processed, then the system shall refuse with a message to wait until processing
   has finished, and shall leave the upload and the setup unchanged.
+- **REQ-SI-107**: While an input other than the geometry file is being stored, the upload
+  area shall stay as it is: the system shall show that a file is being sent only while a
+  file is being sent.
 - **REQ-SI-017**: The system shall treat uploaded files as untrusted data: it shall store
   them under a name it generates itself, shall use the original file name only as display
   text, and shall never execute content of an uploaded file.

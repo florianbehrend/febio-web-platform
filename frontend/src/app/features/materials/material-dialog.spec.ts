@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ApplicationRef, Component, inject } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
@@ -65,6 +65,15 @@ describe('MaterialDialog', () => {
 
   function sent(url: string) {
     return vi.waitFor(() => http.expectOne(url));
+  }
+
+  /** The form of the open dialog, to set a value as code would: without an event. */
+  function setFromCode(parameters: Record<string, number>) {
+    const dialog = ref.componentInstance as unknown as {
+      form: { controls: { parameters: { patchValue(value: Record<string, number>): void } } };
+    };
+    dialog.form.controls.parameters.patchValue(parameters);
+    TestBed.inject(ApplicationRef).tick();
   }
 
   async function settle() {
@@ -216,6 +225,14 @@ describe('MaterialDialog', () => {
       expect(warnings()).toEqual([STIFFNESS_LOST_WARNING]);
       await type('c20_mpa', '-0.0048');
       await type('c30_mpa', '0.0015');
+      expect(warnings()).toEqual([]);
+    });
+
+    it('REQ-SI-108: a value set from code changes the warnings without another event (#125)', async () => {
+      await enter('-0.0048', '0.0015', '2000');
+      setFromCode({ bulk_modulus_mpa: 0.001 });
+      expect(warnings()).toEqual([BULK_MODULUS_LOW_WARNING]);
+      setFromCode({ bulk_modulus_mpa: 2000 });
       expect(warnings()).toEqual([]);
     });
 
@@ -604,6 +621,15 @@ describe('MaterialDialog', () => {
     await type('bulk_modulus_mpa', '80');
     await save();
     http.expectNone(URL); // the hardness is still invalid
+  });
+
+  it('REQ-SI-043: a coefficient set from code shows the note without another event (#125)', async () => {
+    await open({ ...NBR, estimated_from_shore_a: 70 });
+    expect(overlay().querySelector('.note')).toBeNull();
+    setFromCode({ c10_mpa: 1 });
+    expect(overlay().querySelector('.note')?.textContent).toContain('changed by hand');
+    setFromCode({ c10_mpa: 0.92 });
+    expect(overlay().querySelector('.note')).toBeNull();
   });
 
   it('REQ-SI-043: an estimated material opens with its hardness and loses it when switched off', async () => {

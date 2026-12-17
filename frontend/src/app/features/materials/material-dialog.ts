@@ -316,6 +316,11 @@ export class MaterialDialog {
   /**
    * Changes with every value of the form, whatever set it. What the template derives from the
    * values reads it, so that it never depends on something else re-rendering the dialog.
+   *
+   * Switching a field on or off does not change it (`setEnabled` uses `emitEvent: false`).
+   * That is safe only because `enableFields` runs in the subscriptions of `model` and
+   * `from_hardness`, which fire before the form emits its own `valueChanges`. Anything else
+   * that switches a field on or off must let the form emit, or the note goes stale.
    */
   private readonly formValues = toSignal(this.form.valueChanges);
 

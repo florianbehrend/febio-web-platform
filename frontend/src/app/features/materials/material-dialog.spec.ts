@@ -1,4 +1,4 @@
-import { ApplicationRef, Component, inject } from '@angular/core';
+import { ApplicationRef, Component, inject, isSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
@@ -67,12 +67,19 @@ describe('MaterialDialog', () => {
     return vi.waitFor(() => http.expectOne(url));
   }
 
-  /** The form of the open dialog, to set a value as code would: without an event. */
+  /**
+   * Set parameters of the open dialog as code would: without an event. The form is protected,
+   * so the test reaches for it by name and says so if the dialog is ever restructured.
+   */
   function setFromCode(parameters: Record<string, number>) {
     const dialog = ref.componentInstance as unknown as {
-      form: { controls: { parameters: { patchValue(value: Record<string, number>): void } } };
+      form?: { controls?: { parameters?: { patchValue(value: Record<string, number>): void } } };
     };
-    dialog.form.controls.parameters.patchValue(parameters);
+    const group = dialog.form?.controls?.parameters;
+    if (!group) {
+      throw new Error('MaterialDialog no longer has form.controls.parameters: update this test');
+    }
+    group.patchValue(parameters);
     TestBed.inject(ApplicationRef).tick();
   }
 
@@ -621,6 +628,15 @@ describe('MaterialDialog', () => {
     await type('bulk_modulus_mpa', '80');
     await save();
     http.expectNone(URL); // the hardness is still invalid
+  });
+
+  // The two tests with values set from code also pass when the template calls methods, because
+  // the form fields mark the dialog for checking. This one is what notices a return to methods.
+  it('REQ-SI-108, REQ-SI-043: the warnings and the note are signals (#125)', async () => {
+    await open();
+    const dialog = ref.componentInstance as unknown as Record<string, unknown>;
+    expect(isSignal(dialog['warnings'])).toBe(true);
+    expect(isSignal(dialog['changedByHand'])).toBe(true);
   });
 
   it('REQ-SI-043: a coefficient set from code shows the note without another event (#125)', async () => {

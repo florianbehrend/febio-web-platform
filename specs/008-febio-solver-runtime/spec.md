@@ -79,7 +79,7 @@ smoke test job fails and names the reason. Restore it; the job passes.
    smoke model through the adapter in the image built for deployment.
 2. **Given** a working solver, **When** the smoke model runs, **Then** it ends normally and
    the reaction force on the compressed face is within 2 % of the small-strain value
-   E·A·ε (0.0246 N for the smoke model's material and size).
+   E·A·ε (REQ-SR-062).
 3. **Given** an image without the solver, or with a solver that does not end normally, **When**
    CI runs, **Then** the job fails and its log names which of the two happened.
 
@@ -146,8 +146,9 @@ second simulation and check that it stays `queued` until the first ends.
 3. **Given** the configured CPU and memory limits for the solver worker, **When** a
    simulation runs, **Then** the solver worker uses no more than those limits.
 4. **Given** a simulation that needs more memory than the solver worker's limit, **When** it
-   runs, **Then** it ends, its job is `failed` with a reason that names the memory limit, and
-   the rest of the platform keeps working.
+   runs, **Then** it ends, its job is `failed` with a reason that names the memory limit
+   (REQ-SR-024, REQ-SR-026), or as `worker lost` if the system ended the worker process
+   itself (REQ-SR-036, REQ-BF-044), and the rest of the platform keeps working.
 
 ---
 
@@ -241,8 +242,9 @@ container status shows the solver worker as not running or unhealthy.
   solver's final status message or error.
 - **REQ-SR-015**: If a run is collected before it has ended, then the solver adapter shall
   raise a solver error (as the stub does, spec 001 contract).
-- **REQ-SR-016**: Where the solver is available, the configured solver adapter shall be the
-  FEBio adapter; the stub (REQ-BF-055) shall stay available for tests.
+- **REQ-SR-016**: The configured solver adapter shall be the FEBio adapter in every
+  environment of the stack; the stub (REQ-BF-055) shall be used only when a test selects it
+  explicitly, and shall never be selected because the solver is missing.
 - **REQ-SR-017**: If a run is started where the solver is not installed or cannot be
   executed, then the solver adapter shall raise a solver error that says so.
 - **REQ-SR-018**: The solver adapter shall start the solver with the configured number of
@@ -266,6 +268,8 @@ container status shows the solver worker as not running or unhealthy.
 - **REQ-SR-025**: When a feature registers a job type, it shall be able to name the worker
   queue its jobs run on; a job type registered without one shall run on the general worker,
   as today.
+- **REQ-SR-026**: When the solver worker reaches its memory limit while a run is active, the
+  solver process shall be the first process ended, before the worker process that started it.
 
 **Stopping runs**
 
@@ -324,6 +328,15 @@ container status shows the solver worker as not running or unhealthy.
   termination for the smoke model, then CI shall fail and name which of these happened.
 - **REQ-SR-062**: If the smoke model's reaction force on its compressed face deviates by more
   than 2 % from the small-strain value E·A·ε, then CI shall fail and report both values.
+  The smoke model is one 1 mm × 1 mm × 1 mm hex8 element of neo-Hookean rubber
+  (E = 2.456 MPa, ν = 0.495; spec 003 research R12), compressed by 1 % (0.01 mm) on its top
+  face. The bottom face and two adjacent side faces are on rollers (symmetry planes); the
+  other two side faces are free. This is uniaxial stress, so E·A·ε = 2.456 MPa × 1 mm² ×
+  0.01 = 0.0246 N. The compared value is the total reaction force normal to the top face.
+  For a nearly incompressible neo-Hookean solid at 1 % compression, the nominal stress is
+  (E/3)(λ⁻² − λ) ≈ 1.010·E·ε, so the exact solution is about 0.0248 N, +1.0 % from E·A·ε.
+  One linear hex8 element represents this homogeneous deformation exactly, so the remaining
+  1 % covers only the solver's convergence tolerance.
 - **REQ-SR-063**: The smoke model shall be made by the team, committed in the repository, and
   documented with its material, size, load and expected result; it shall contain nothing
   provided by the project partner.
@@ -349,6 +362,10 @@ container status shows the solver worker as not running or unhealthy.
   amendment to REQ-BF-043.
 - **REQ-SR-075**: After the health response changes (REQ-SR-050), the committed API
   description shall be regenerated (AGENTS.md).
+- **REQ-SR-076**: The solver adapter interface in spec 001 (REQ-BF-054,
+  `contracts/solver-adapter.md`) shall gain an operation that stops an active run, and the
+  outcome of a run shall state why it was stopped (time limit, stall, killed from outside,
+  worker shutdown); these amendments land in this feature's pull request.
 
 ### Key Entities
 
@@ -375,7 +392,9 @@ container status shows the solver worker as not running or unhealthy.
 - **SC-003**: A geometry import submitted while a simulation runs starts within 10 seconds
   and finishes within 20 % of its time without a simulation running.
 - **SC-004**: While a simulation runs on the staging instance, the platform's health endpoint
-  and sign-in respond as fast as without it (within 20 %).
+  responds as fast as without it (within 20 %), and sign-in completes within 1 second. Sign-in
+  gets an absolute bound because its password check is CPU-bound (about 50 ms with both
+  vCPUs, ADR-010) and shares the CPU left beside the solver worker.
 - **SC-005**: An operator can tell from the health endpoint, in one request taking under 2
   seconds, whether simulations can currently run.
 - **SC-006**: A team member who did not build this feature runs the smoke model on the local

@@ -222,11 +222,14 @@ def split_to_quads(mesh: dict) -> dict:
 
 
 def main() -> None:
+    global LOCAL
     ap = argparse.ArgumentParser()
+    ap.add_argument("--local", type=Path, default=LOCAL, help="directory written by idealise.py")
     ap.add_argument("--h", type=float, default=0.1, help="maximum mesh size in mm")
     ap.add_argument("--only", nargs="*", default=["ogrid", "gmsh", "netgen"])
     ap.add_argument("--full", action="store_true", help="also mesh the full 3D ring (large)")
     args = ap.parse_args()
+    LOCAL = args.local
     h = args.h
     jobs = []
     if "ogrid" in args.only:

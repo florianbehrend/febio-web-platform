@@ -161,9 +161,140 @@ Tried: rounding sharp corners of the rigid profiles with a 0.1 mm radius in the 
 
 Rounding does not disturb the reference result and moves the failure from first contact to
 2.1 mm, but it does not solve it. The second model has no reference values, so its forces
-cannot be judged. **Sharp edges on the moving part remain an open risk** for "other
-designs"; candidates not tried here are a larger radius, a finer seal mesh at the contact,
-and augmented-Lagrangian contact.
+cannot be judged. The follow-up study (#117) below found settings with which it finishes.
+
+### Follow-up: sharp corners (#117)
+
+Time-boxed study on 2026-12-16 with the second model, rebuilt from the IGES export by
+revolving the meridians stored in the file (the export lacks the seat's bore surface, so it
+does not sew into solids).
+
+**Cause.** The corner is sharp, and it also lands on the seal. Stretched over the seat, the
+seal is 0.13 mm larger in radius than the mouth of the housing. The reference housing has a
+lead-in that opens to the seal's radius, so the seal meets a gentle slope instead. The runs
+end with negative Jacobians.
+
+**What works.** "Sharp-corner settings" below means all of these together:
+
+```bash
+python build_feb.py --mesh netgen_trisplit_h0.1 --mu 0.05 --out runs/x \
+  --fillet 0.1 --hmax 0.03 --two-pass --penalty 100
+```
+
+Second model with the sharp-corner settings (no reference values exist for it):
+
+| Seal mesh (Netgen) | Elements | Friction 0.01 | Friction 0.05 |
+|---|---|---|---|
+| Split triangles, 0.1 mm | 270 hex8 | finished, 5.90 N | finished, 7.07 N |
+| Quad-dominated, 0.1 mm | 229 hex8 + 27 penta6 | finished, 5.85 N | finished, 7.04 N |
+| Split triangles, 0.07 mm | 558 hex8 | finished, 5.74 N | finished, 6.98 N |
+
+Leaving out one setting at a time (split triangles, 0.1 mm) shows that **the rounding and
+the softer penalty do the work**. Two-pass contact and the fine segments are not needed on
+this mesh; they were kept because the three meshes above were run with them.
+
+| Left out | Friction 0.01 | Friction 0.05 |
+|---|---|---|
+| Rounding | finished, 5.80 N | stopped at 2.1 mm |
+| Penalty 100 (500 instead) | finished, 6.19 N | stopped at 1.9 mm |
+| Two-pass contact | finished, 5.53 N | finished, 6.76 N |
+| Segments of 0.03 mm (0.05 mm instead) | finished, 5.78 N | finished, 7.09 N |
+| Everything except the penalty | stopped at 1.8 mm | stopped at 1.8 mm |
+
+Other runs that were tried:
+
+| Change against the sharp-corner settings | Friction | Result |
+|---|---:|---|
+| No rounding, penalty 500 | 0.01 | stopped at 1.7 mm |
+| Single-pass contact, penalty 500 | 0.01 | stopped at 1.8 mm |
+| Penalty 500, quad-dominated mesh | 0.01 | stopped at 2.9 mm |
+| Penalty 200 | 0.05 | stopped at 2.1 mm |
+| Penalty 500, segments 0.05 mm | 0.01 | stopped at 2.9 mm; finished with steps of 0.0125 mm, 6.17 N |
+| As above, radius 0.2 mm | 0.01 | stopped at 2.9 mm, after the same peak (6.18 N) |
+| As above, radius 0.3 mm | 0.01 | stopped at 2.2 mm |
+| Augmented Lagrangian, penalty 100, segments 0.05 mm | 0.01 | stopped at 1.9 mm (single-pass), 2.5 mm (two-pass) |
+
+The peak does not depend on the step size, the segment length or a radius of 0.1 or 0.2 mm
+(6.17 to 6.19 N, penalty 500). The contact settings matter: penalty 100 instead of 500 lowers
+it by about 5 %. At penalty 100, single-pass instead of two-pass lowers it by another 4 to
+6 % on this model; on the reference the same change is 2.8 % at penalty 100 (table below)
+and about 0.8 % at penalty 500 (3.924 N against 3.891 N, a comparison that also differs in
+rounding and segment length). So two-pass
+contact and the fine segments are not needed for the run to finish, but two-pass contact
+does change the force.
+
+**Penetration.** Largest penetration of the seal into a rigid surface at the peak, from the
+contact gap of `seal_outer` (friction 0.01, split triangles, 0.1 mm, rounding, 0.03 mm
+segments):
+
+| Contact | Reference: gap, peak | Second model: gap, peak |
+|---|---|---|
+| Two-pass, penalty 500 | 0.8 µm, 3.924 N | 0.8 µm, 6.166 N |
+| Two-pass, penalty 100 | 3.7 µm, 3.823 N | 3.8 µm, 5.897 N |
+| Single-pass, penalty 100 | 7.1 µm, 3.717 N | not run |
+
+The lower force goes with a larger penetration. On the reference, 2.9 µm more penetration is
+2.4 % of the 0.120 mm interference and the peak drops by 2.6 %; 6.3 µm more (5.3 %) goes
+with a drop of 5.3 %. So on the reference the lower force is a softer contact that lets the
+seal squeeze less, not a different solution. On the second model the same 3.0 µm (2.5 %)
+goes with a drop of 4.4 %, so its contact at the corner reacts more to the penalty. These
+gaps were first logged with an entry added to the model by hand. `build_feb.py` now always
+writes the contact gap of the seal (`gap.txt`), and `curve.py` reports the largest
+penetration at the peak (column `gap um`).
+
+Reference assembly, split triangles, 0.1 mm:
+
+| Settings | Friction 0.01 | Friction 0.05 |
+|---|---:|---:|
+| Defaults (this machine) | 3.891 N (0.0 %) | 5.024 N (−2.9 %) |
+| Rounding, 0.03 mm segments, two-pass, penalty 500 | 3.921 N (+0.7 %) | 5.059 N (−2.3 %) |
+| Sharp-corner settings (penalty 100) | 3.821 N (−1.8 %) | 4.922 N (−4.9 %) |
+
+Percentages are against the partner's peaks, from the unrounded forces (5.0243 N is
+−2.95 %). Against the default run on this machine, the sharp-corner settings move the peaks
+by −1.8 % and −2.0 %.
+
+**The default run at friction 0.05 differs from section 3.** It gave 5.024 N here and
+5.136 N in spike 2, for the same mesher, mesh type, element count (252 hex8) and settings;
+at friction 0.01 the two agree (3.891 N and 3.889 N).
+
+Runs of the same input on this machine, friction 0.05:
+
+| OpenMP threads | Runs | Peak | Output |
+|---:|---:|---|---|
+| 1 | 4 | 5.024 N at 2.65 mm, every run | byte-identical (three runs compared) |
+| 2 | 6 | 5.024 to 5.044 N, at 2.51 to 2.64 mm | different in every run |
+| 4 | 1 | 5.047 N at 2.66 mm | |
+
+With one thread FEBio gives the same result every time. With two threads the runs take 291
+to 312 steps, so the time stepper cuts back at different places; probably the order of the
+parallel sums changes from run to run. So the scatter is about 0.5 % across thread counts, and a fixed
+thread count above one does not remove it. One thread was barely slower here (76 s against
+70 s). This explains only part of the 2.2 %. The rest is unknown. The likeliest cause is the input: this study used another
+copy of the reference STEP file (see the side finding below), so the sections and the mesh
+may differ slightly. The original input was not available to check. The SHA-256 checksums
+of both files used here are kept in `local/SOURCE.txt` (git-ignored, rule 8). Either way, a
+difference of about 2 % between runs that should match uses up part of the tolerance by
+itself.
+
+The sharp-corner settings use up nearly all of the proposed 5 % tolerance, so they are a
+retry and not the default.
+
+**Warning before the run.** `build_feb.py` now reports a sharp convex corner of the moving
+part that lies in the stretched seal's path, with the missing lead-in. It fires for the
+second model (0.130 mm) and not for the reference. The margin there is only 3 µm, so the
+product should state a tolerance for this check. `curve.py` marks a run that stops early as
+incomplete and does not compare its highest force with the reference.
+
+**Limits.** One geometry with a sharp corner and one corner angle were tried. The forces of
+the second model are unvalidated. `curve.py` prints a deviation from the reference for every
+finished run; ignore it for the second model.
+
+**Side finding for #100.** With one copy of the reference STEP file and `cadquery-ocp`
+8.0.1.1.0, the axis check measured 0.024 mm instead of 0.003 mm and refused the model. The
+deviation is on the bore of the seat, far from the seal. The study ran with the tolerance
+raised to 0.03 mm. The product check should not depend on which surface points the
+triangulation yields, and should say where the deviation is.
 
 ### Run times
 
@@ -220,11 +351,19 @@ Nearly all of the time is the Skyline linear solver (149 s of 167 s in one run).
 - Solver defaults (ADR-014) and which of them a user may never change.
 - Force scaling from the wedge to the full ring (360° / wedge angle) and the wedge angle
   as a fixed default.
+- The warning for a sharp corner in the seal's path, the retry with the sharp-corner settings
+  (#117), and the note in the result that they were used.
 - Readable failures: not a body of revolution, no interference or no contact found,
   no convergence (with the travel reached), time limit.
 - A run-time expectation for the reference case on the staging VM (#94, #92).
 - The tolerance of the validation test (#76): not below 5 % on the peak until the spread
   between meshes and wedge angles is understood.
+- For #76: run FEBio with one thread (`OMP_NUM_THREADS=1`), so that the result is
+  reproducible, or give a tolerance that covers about 0.5 % of scatter. The team agrees
+  which copy of the reference STEP file is the input, by a checksum kept locally with the
+  file (rule 8); this study and spike 2 may have used different copies (#117).
+- The generated model always logs the contact gap of the seal, and the result reports the
+  largest penetration, at least for runs with the sharp-corner settings (#117).
 
 ## Open points
 
@@ -232,7 +371,8 @@ Nearly all of the time is the Skyline linear solver (149 s of 167 s in one run).
   Spike 1's O-grid model is within +0.1 % with the same material; the generated model with
   an O-grid is at +2.6 %. Differences: the rigid outline (complete here, selected
   stretches there), the springs (all core nodes here) and the mesh density.
-- Sharp corners on rigid profiles (second example model).
+- Sharp corners on rigid profiles: solved for the second example model (#117), but tried on
+  one corner only, and its forces have no reference.
 - Contact pressure was not compared: the partner's results do not include it (#75).
 - Only one seal shape (circular section) and one fit (radial, seal on a piston) were tried.
 - Non-symmetric contact stiffness needs a solver other than Skyline. FEBio without Intel

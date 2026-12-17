@@ -50,6 +50,10 @@ Measured in solver spike 2 (#42, `spikes/042-mesher-idealisation/`) on 2026-12-1
   through the bounding-box centre and measuring their distance to the surface finds it: the
   largest deviation is 0.003 mm and 0.0001 mm for the two models. Proposed tolerance:
   0.01 mm, the sewing tolerance of spec 003 research R2. Two limits of this check:
+  - It depends on which surface points the triangulation yields. In the #117 study it
+    refused one copy of the reference file (0.024 mm, on the seat's bore, which the seal
+    never touches), so that study ran with the limit raised to 0.03 mm. The product check
+    should say where the deviation is and judge only the surfaces near the seal (#100).
   - It samples about 40 points per solid, so a small hole or notch can be missed and the
     wrong shape simulated without a warning. The product adds a second check: the volume of
     each solid must equal the volume of its revolved section (2π × centroid radius × section
@@ -100,18 +104,40 @@ Measured in solver spike 2 (#42, `spikes/042-mesher-idealisation/`) on 2026-12-1
 
 The wedge is the default, not the only path. An upload the wedge cannot represent, or a run
 that stops early, moves to the next step below. **Only the plain wedge was measured in
-spike 2, and only for the reference type of assembly. The steps below are planned work,
-proposed in the review of this ADR; none of them is promised in a spec yet.**
+spike 2, and only for the reference type of assembly; the settings of step 2 were measured
+afterwards in #117. The steps below are planned work, proposed in the review of this ADR;
+none of them is promised in a spec yet.**
 
 1. **Extend the wedge.** These cases stay a wedge model and need only generator work:
    - an assembly tilted against the global axes is rotated onto its own axis first;
    - with more than three parts, the roles come from the setup (materials, fixation,
      prescribed movement), not from the section sizes;
    - for a face or axial seal, the interference search also runs along the axis.
-2. **Retry when the solver stops.** The job retries with a fixed, logged sequence: round
-   sharp corners of the rigid profiles, refine the seal mesh at the contact, then use
-   augmented-Lagrangian contact. Only rounding by 0.1 mm has been tried. It moved the failure
-   of the second example model from 1.7 to 2.1 mm and did not remove it.
+2. **Retry when the solver stops.** The job retries once, logged, with the sharp-corner
+   settings measured in #117: round sharp corners of the rigid profiles by 0.1 mm, divide
+   the profiles into segments of at most 0.03 mm, two-pass contact, contact penalty 100
+   instead of 500. With them the second example model reaches the full travel for both
+   friction values on three seal meshes. On the reference they give −1.8 % and −4.9 %
+   against the partner's peaks, or −1.8 % and −2.0 % against the default run on the same
+   machine, so they are a retry, not the default. The rounding and the softer penalty are what
+   let the run finish. Two-pass contact and the fine segments are not needed for that, but
+   two-pass contact changes the force, more so at the retry's penalty: by 4 to 6 % on the
+   second model (penalty 100), and on the reference by 2.8 % at penalty 100 and about
+   0.8 % at penalty 500. The softer penalty lowers the force because the seal penetrates the
+   rigid surfaces further (3.7 µm instead of 0.8 µm at the reference peak). The generated
+   model therefore always logs the seal's contact gap, and the result reports the largest
+   penetration, at least for retried runs.
+   Augmented-Lagrangian contact did not help in the two runs tried (friction 0.01, 0.05 mm
+   segments).
+
+   **Open for the simulation spec (#45):** −4.9 % uses up nearly all of the proposed 5 %
+   tolerance, on top of the unexplained spread of about 5 % between meshes. Part of that
+   −4.9 % is not the retry: the default run at friction 0.05 already gave 5.024 N here
+   against 5.136 N in spike 2 (see the spike notes). A retried run
+   can therefore fall outside the tolerance. The spec decides whether retried runs get their
+   own tolerance or only a clear mark on the result.
+   If the corner check (see Consequences) reports a corner before the run, the job can start
+   with these settings directly.
 3. **Half-model or full 3D with hexahedra.** If the seal is a body of revolution but another
    part is not, the seal's section mesh is revolved by 180° when the assembly and its loading
    share a mirror plane, otherwise by 360°: about 15,000 or 30,000 hex8 at the density of
@@ -169,11 +195,12 @@ decided in #97.
   sharp chamfer edge. The run stops when the seal first touches it (at 1.7 mm travel;
   spike 1 saw 2.1 mm). Rounding sharp corners of the rigid profiles by 0.1 mm leaves the
   reference result unchanged but only moves the failure to 2.1 mm (see the spike notes).
-  Until this is solved, it is the main limit for "other designs": one of the two example
-  models does not finish. It has its own follow-up issue (#117), to be resolved before the
-  simulation spec (#45) is final. The generator can already find such corners
-  (`round_corners` in the spike's `build_feb.py`), so the user can at least be warned before
-  the run starts.
+  The follow-up (#117) found the cause: the mouth of that housing is 0.13 mm smaller in
+  radius than the stretched seal, so the edge lands on the seal. With the settings of step 2
+  above the model finishes. What remains is that only one such corner was tried, its forces
+  have no reference, and rounding changes the geometry, which the result must state. The
+  generator can find such corners (`reachable_corners` in the spike's `build_feb.py`), so the
+  user is warned before the run starts that the lead-in is too small.
 - Risk: role detection assumes one seal, one seat and one moving part. More parts, or a
   seal that is not the softest part, need rules in the simulation spec (#45).
 - Risk: the interference search assumes a radial fit. An axial or face seal needs another

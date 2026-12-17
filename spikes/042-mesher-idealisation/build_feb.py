@@ -76,6 +76,27 @@ def round_corners(run, radius, min_angle=math.radians(20), steps=6):
     return out
 
 
+def reachable_corners(case: dict, min_angle=math.radians(20)) -> list[dict]:
+    """Sharp convex corners of the moving part that land on the seal during the travel (#117).
+
+    The seal is taken as stretched over its seat (moved outward by the interference). A
+    corner is reachable if it starts ahead of the seal and its radius lies inside the seal's
+    radial band. ``overlap`` is the radial distance (mm) from the corner to the nearer edge
+    of that band: how much the lead-in is too small. Outlines are clockwise, so a convex
+    corner turns right."""
+    seal, sign, outline = case["seal"], case["travel_sign"], case["mover"]["outline"]
+    centre = seal["rc"] + case["interference"]
+    found = []
+    for a, b, c in zip(outline[-1:] + outline[:-1], outline, outline[1:] + outline[:1]):
+        u, v = (b[0] - a[0], b[1] - a[1]), (c[0] - b[0], c[1] - b[1])
+        turn = math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])
+        overlap = seal["r"] - abs(b[0] - centre)
+        ahead = (seal["yc"] - b[1]) * sign
+        if turn < -min_angle and overlap > 0 and 0 < ahead < TRAVEL + seal["r"]:
+            found.append({"r": b[0], "y": b[1], "turn_deg": -math.degrees(turn), "overlap": overlap})
+    return found
+
+
 def near_runs(outline, centre, reach):
     """The parts of a closed outline within ``reach`` of ``centre``, as open polylines."""
     n = len(outline)
@@ -96,7 +117,9 @@ def near_runs(outline, centre, reach):
 
 
 def build(case: dict, mesh: dict, mu: float, material: str, k: float, ramp: bool, hmax: float,
-          symmetric: bool = True, fillet: float = 0.0) -> tuple[str, dict]:
+          symmetric: bool = True, fillet: float = 0.0, contact: dict | None = None,
+          max_step: float = 0.05) -> tuple[str, dict]:
+    contact = {"penalty": 500.0, "laugon": 0, "tolerance": 0.2, "two_pass": 0, **(contact or {})}
     alpha = math.radians(case["wedge_deg"])
     sign = case["travel_sign"]
     rc, yc, rad = case["seal"]["rc"], case["seal"]["yc"], case["seal"]["r"]
@@ -297,7 +320,10 @@ def build(case: dict, mesh: dict, mu: float, material: str, k: float, ramp: bool
     w("\t<Contact>")
     for name, pair in (("seat_contact", "seat_pair"), ("mover_contact", "mover_pair")):
         w(f'\t\t<contact name="{name}" type="sliding-elastic" surface_pair="{pair}">')
-        w("\t\t\t<laugon>0</laugon><penalty>500</penalty><auto_penalty>0</auto_penalty><two_pass>0</two_pass>"
+        laugon = f"<laugon>1</laugon><tolerance>{contact['tolerance']}</tolerance><maxaug>10</maxaug>" \
+            if contact["laugon"] else "<laugon>0</laugon>"
+        w(f"\t\t\t{laugon}<penalty>{contact['penalty']:g}</penalty><auto_penalty>0</auto_penalty>"
+          f"<two_pass>{contact['two_pass']}</two_pass>"
           f"<symmetric_stiffness>{1 if symmetric else 0}</symmetric_stiffness><search_tol>0.01</search_tol>"
           f"<search_radius>1</search_radius>{fric}")
         w("\t\t</contact>")
@@ -321,7 +347,8 @@ def build(case: dict, mesh: dict, mu: float, material: str, k: float, ramp: bool
       f'<value lc="3">{sign * to_flank:.6g}</value><relative>0</relative></bc></Boundary>')
     w("\t\t</step>")
     w('\t\t<step id="2" name="mounting">')
-    control(80, 0.0125, 10)
+    steps = math.ceil(TRAVEL / max_step - 1e-9)  # equal steps that end exactly at the full travel
+    control(steps, 1 / steps, 10)
     w("\t\t</step>")
     w("\t</Step>")
     w("\t<LoadData>")
@@ -335,6 +362,8 @@ def build(case: dict, mesh: dict, mu: float, material: str, k: float, ramp: bool
     w("\t\t<logfile>")
     w('\t\t\t<rigid_body_data data="y;Fy" file="mover_fy.txt" delim=",">3</rigid_body_data>')
     w('\t\t\t<rigid_body_data data="Fx;Fy;Fz" file="seat_f.txt" delim=",">2</rigid_body_data>')
+    # penetration of the seal into the rigid surfaces: the check on a softened contact (#117)
+    w('\t\t\t<face_data data="contact gap" file="gap.txt" delim="," surface="seal_outer"/>')
     w("\t\t</logfile>")
     w("\t</Output>")
     w("</febio_spec>")
@@ -354,6 +383,10 @@ def main() -> None:
     ap.add_argument("--wedge", type=float, help="wedge angle in degrees (2D section meshes only)")
     ap.add_argument("--fillet", type=float, default=0.0, help="round sharp corners of the rigid profiles (mm)")
     ap.add_argument("--hmax", type=float, default=0.2, help="rigid profile segment length")
+    ap.add_argument("--penalty", type=float, default=500.0, help="contact penalty")
+    ap.add_argument("--laugon", action="store_true", help="augmented-Lagrangian contact")
+    ap.add_argument("--two-pass", action="store_true", help="two-pass contact")
+    ap.add_argument("--max-step", type=float, default=0.05, help="largest step of the mounting travel (mm)")
     ap.add_argument("--local", type=Path, default=HERE / "local")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
@@ -362,13 +395,21 @@ def main() -> None:
     if args.wedge:
         assert mesh["dim"] == 2, "a 3D mesh has its wedge angle built in"
         case["wedge_deg"] = args.wedge
+    for corner in reachable_corners(case):
+        print(f"WARNING: a sharp corner of the moving part ({corner['turn_deg']:.0f} degrees) lands on the seal, "
+              f"{corner['overlap']:.3f} mm inside its radial band: the lead-in is too small for this seal")
     text, info = build(case, mesh, args.mu, args.material, args.k, not args.no_ramp, args.hmax, not args.non_symmetric,
-                       args.fillet)
+                       args.fillet, {"penalty": args.penalty, "laugon": int(args.laugon), "two_pass": int(args.two_pass)},
+                       args.max_step)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "model.feb").write_text(text)
     (args.out / "info.json").write_text(json.dumps({"mesh": args.mesh, "mu": args.mu, "material": args.material,
                                                      "k": args.k, "wedge_deg": case["wedge_deg"],
-                                                     "mover_com_y": case["mover"]["com_y"], **info}))
+                                                     "mover_com_y": case["mover"]["com_y"], "fillet": args.fillet,
+                                                     "hmax": args.hmax, "penalty": args.penalty,
+                                                     "laugon": args.laugon, "two_pass": args.two_pass,
+                                                     "max_step": args.max_step, "ramp": not args.no_ramp,
+                                                     "symmetric": not args.non_symmetric, **info}))
     print(args.out, info)
 
 

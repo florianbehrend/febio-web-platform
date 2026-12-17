@@ -23,8 +23,17 @@ def blocks(fn: Path):
     return out
 
 
+def gap_blocks(fn: Path) -> dict[float, list[list[float]]]:
+    """Contact gap of every seal facet, per output time."""
+    out: dict[float, list[list[float]]] = {}
+    for t, values in blocks(fn) if fn.is_file() else []:
+        out.setdefault(t, []).append(values[1:])
+    return out
+
+
 def main() -> None:
-    print(f"{'run':34} {'elements':24} {'peak N':>7} {'at mm':>6} {'vs ref':>7} {'end mm':>6} {'steps':>5} {'time':>7}  status")
+    print(f"{'run':34} {'elements':24} {'peak N':>7} {'at mm':>6} {'vs ref':>7} {'gap um':>6} {'end mm':>6} {'steps':>5} "
+          f"{'time':>7}  status")
     for d in map(Path, sys.argv[1:]):
         if not (d / "info.json").is_file():
             continue
@@ -45,9 +54,13 @@ def main() -> None:
             t, x, f = max(rows, key=lambda r: r[2])
             ref = REFERENCE.get(info["mu"]) if status == "ok" else None
             dev = f"{(f / ref - 1) * 100:+.1f}%" if ref else ""
-            print(f"{d.name:34} {els:24} {f:7.3f} {x:6.2f} {dev:>7} {rows[-1][1]:6.2f} {steps:5} {m.group(1) if m else '':>7}  {status}")
+            # largest penetration of the seal at the peak (positive contact gap), in micrometres
+            gaps = {g_t: max(v[0] for v in vals) for g_t, vals in gap_blocks(d / "gap.txt").items()}
+            gap = f"{max(0.0, gaps[min(gaps, key=lambda g_t: abs(g_t - t))]) * 1000:.1f}" if gaps else ""
+            print(f"{d.name:34} {els:24} {f:7.3f} {x:6.2f} {dev:>7} {gap:>6} {rows[-1][1]:6.2f} {steps:5} "
+                  f"{m.group(1) if m else '':>7}  {status}")
         else:
-            print(f"{d.name:34} {els:24} {'':7} {'':6} {'':7} {'':6} {steps:5} {'':>7}  {status}")
+            print(f"{d.name:34} {els:24} {'':7} {'':6} {'':7} {'':6} {'':6} {steps:5} {'':>7}  {status}")
 
 
 if __name__ == "__main__":

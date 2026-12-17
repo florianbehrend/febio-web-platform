@@ -122,7 +122,9 @@ none of them is promised in a spec yet.**
    two-pass contact changes the force, more so at the retry's penalty: by 4 to 6 % on the
    second model (penalty 100), and on the reference by 2.8 % at penalty 100 and about
    0.8 % at penalty 500. The softer penalty lowers the force because the seal penetrates the
-   rigid surfaces further (3.7 µm instead of 0.8 µm at the reference peak).
+   rigid surfaces further (3.7 µm instead of 0.8 µm at the reference peak). The generated
+   model therefore always logs the seal's contact gap, and the result reports the largest
+   penetration, at least for retried runs.
    Augmented-Lagrangian contact did not help in the two runs tried (friction 0.01, 0.05 mm
    segments).
 

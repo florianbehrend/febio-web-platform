@@ -237,9 +237,10 @@ The lower force goes with a larger penetration. On the reference, 2.9 µm more p
 2.4 % of the 0.120 mm interference and the peak drops by 2.6 %; 6.3 µm more (5.3 %) goes
 with a drop of 5.3 %. So on the reference the lower force is a softer contact that lets the
 seal squeeze less, not a different solution. On the second model the same 3.0 µm (2.5 %)
-goes with a drop of 4.4 %, so its contact at the corner reacts more to the penalty. The gap
-was logged with a `face_data` entry added to the model by hand; the generator does not
-write it.
+goes with a drop of 4.4 %, so its contact at the corner reacts more to the penalty. These
+gaps were first logged with an entry added to the model by hand. `build_feb.py` now always
+writes the contact gap of the seal (`gap.txt`), and `curve.py` reports the largest
+penetration at the peak (column `gap um`).
 
 Reference assembly, split triangles, 0.1 mm:
 
@@ -255,12 +256,24 @@ by −1.8 % and −2.0 %.
 
 **The default run at friction 0.05 differs from section 3.** It gave 5.024 N here and
 5.136 N in spike 2, for the same mesher, mesh type, element count (252 hex8) and settings;
-at friction 0.01 the two agree (3.891 N and 3.889 N). The same input run four more times on
-this machine gave 5.024 to 5.047 N, with the peak between 2.52 and 2.66 mm, and with 1, 2
-or 4 threads. So runs at friction 0.05 scatter by about 0.5 % here, which explains only part
-of the 2.2 %. The rest is unknown. The likeliest cause is the input: this study used another
+at friction 0.01 the two agree (3.891 N and 3.889 N).
+
+Runs of the same input on this machine, friction 0.05:
+
+| OpenMP threads | Runs | Peak | Output |
+|---:|---:|---|---|
+| 1 | 4 | 5.024 N at 2.65 mm, every run | byte-identical (three runs compared) |
+| 2 | 6 | 5.024 to 5.044 N, at 2.51 to 2.64 mm | different in every run |
+| 4 | 1 | 5.047 N at 2.66 mm | |
+
+With one thread FEBio gives the same result every time. With two threads the runs take 291
+to 312 steps, so the time stepper cuts back at different places; probably the order of the
+parallel sums changes from run to run. So the scatter is about 0.5 % across thread counts, and a fixed
+thread count above one does not remove it. One thread was barely slower here (76 s against
+70 s). This explains only part of the 2.2 %. The rest is unknown. The likeliest cause is the input: this study used another
 copy of the reference STEP file (see the side finding below), so the sections and the mesh
-may differ slightly. The original input was not available to check. Either way, a
+may differ slightly. The original input was not available to check. The SHA-256 checksums
+of both files used here are kept in `local/SOURCE.txt` (git-ignored, rule 8). Either way, a
 difference of about 2 % between runs that should match uses up part of the tolerance by
 itself.
 
@@ -338,6 +351,12 @@ Nearly all of the time is the Skyline linear solver (149 s of 167 s in one run).
 - A run-time expectation for the reference case on the staging VM (#94, #92).
 - The tolerance of the validation test (#76): not below 5 % on the peak until the spread
   between meshes and wedge angles is understood.
+- For #76: run FEBio with one thread (`OMP_NUM_THREADS=1`), so that the result is
+  reproducible, or give a tolerance that covers about 0.5 % of scatter. The team agrees
+  which copy of the reference STEP file is the input, by a checksum kept locally with the
+  file (rule 8); this study and spike 2 may have used different copies (#117).
+- The generated model always logs the contact gap of the seal, and the result reports the
+  largest penetration, at least for runs with the sharp-corner settings (#117).
 
 ## Open points
 

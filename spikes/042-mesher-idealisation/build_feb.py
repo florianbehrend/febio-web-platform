@@ -362,6 +362,8 @@ def build(case: dict, mesh: dict, mu: float, material: str, k: float, ramp: bool
     w("\t\t<logfile>")
     w('\t\t\t<rigid_body_data data="y;Fy" file="mover_fy.txt" delim=",">3</rigid_body_data>')
     w('\t\t\t<rigid_body_data data="Fx;Fy;Fz" file="seat_f.txt" delim=",">2</rigid_body_data>')
+    # penetration of the seal into the rigid surfaces: the check on a softened contact (#117)
+    w('\t\t\t<face_data data="contact gap" file="gap.txt" delim="," surface="seal_outer"/>')
     w("\t\t</logfile>")
     w("\t</Output>")
     w("</febio_spec>")

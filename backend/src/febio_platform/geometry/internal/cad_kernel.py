@@ -285,7 +285,6 @@ def find_common_revolution_axis(
     """
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-    from OCP.TopAbs import TopAbs_SHELL
     from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt
 
     solids = _raw_solids(path, fmt)
@@ -328,8 +327,8 @@ def write_section_brep(
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
     from OCP.BRepTools import BRepTools
-    from OCP.TopAbs import TopAbs_FACE
     from OCP.gp import gp_Pnt
+    from OCP.TopAbs import TopAbs_FACE
 
     solid = _solid_at(path, fmt, body_index)
     axes = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}

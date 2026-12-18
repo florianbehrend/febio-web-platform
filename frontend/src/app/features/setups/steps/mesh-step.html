@@ -59,7 +59,7 @@
           <button type="button" (click)="dismissFailure()">Dismiss</button>
         }
       }
-      @if (m.parts.length) {
+      @if (m.parts?.length) {
         <table>
           <caption>Per-part statistics</caption>
           <thead>
@@ -71,7 +71,7 @@
             </tr>
           </thead>
           <tbody>
-            @for (row of m.parts; track row.part_id) {
+            @for (row of m.parts ?? []; track row.part_id) {
               <tr>
                 <td>{{ row.part_name || row.part_id }}</td>
                 <td>{{ row.element_count }}</td>

@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import type { ApiSchemas } from '../../../core/api/api-client';
-import { SetupStore } from '../setup.store';
+import { POLL_INTERVAL_MS, SetupStore } from '../setup.store';
 import { PARTS, SETUP_ID, othersSetup, readySetup } from '../testing/setup-fixtures';
 import { MeshStep, formatLimit } from './mesh-step';
 
@@ -48,7 +48,7 @@ describe('formatLimit', () => {
 });
 
 describe('MeshStep', () => {
-  let fixture: ComponentFixture<MeshStep>;
+  let fixture: ComponentFixture<MeshStep> | undefined;
   let http: HttpTestingController;
   let store: SetupStore;
   let el: HTMLElement;
@@ -67,8 +67,10 @@ describe('MeshStep', () => {
   });
 
   afterEach(() => {
-    http.verify();
+    fixture?.destroy();
     TestBed.resetTestingModule();
+    http.verify();
+    vi.useRealTimers();
   });
 
   async function open(parts: Part[] = ALL) {
@@ -85,8 +87,8 @@ describe('MeshStep', () => {
 
   async function settle() {
     await new Promise((resolve) => setTimeout(resolve));
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await fixture!.whenStable();
+    fixture!.detectChanges();
   }
 
   function text(node: Element | null): string {
@@ -339,16 +341,23 @@ describe('MeshStep', () => {
   });
 
   it('REQ-ME-064: polls while generating', async () => {
-    await open();
-    const generate = el.querySelector('.generation .actions button') as HTMLButtonElement;
-    generate.click();
-    (await sent(`${URL}/mesh`)).flush({
+    vi.useFakeTimers();
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(readySetup({ parts: ALL }));
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+
+    (el.querySelector('.generation .actions button') as HTMLButtonElement).click();
+    await Promise.resolve();
+    http.expectOne(`${URL}/mesh`).flush({
       state: 'generating',
       preview_available: false,
       may_change: true,
       parts: [],
     });
-    (await sent(URL)).flush(
+    await Promise.resolve();
+    http.expectOne(URL).flush(
       readySetup({
         parts: ALL,
         mesh: {
@@ -359,9 +368,10 @@ describe('MeshStep', () => {
         } as never,
       }),
     );
-    await settle();
-    const poll = await sent(URL);
-    poll.flush(
+
+    http.expectNone(URL);
+    vi.advanceTimersByTime(POLL_INTERVAL_MS);
+    http.expectOne(URL).flush(
       readySetup({
         parts: ALL,
         mesh: {
@@ -376,7 +386,7 @@ describe('MeshStep', () => {
         } as never,
       }),
     );
-    await settle();
+    fixture.detectChanges();
   });
 
   it('REQ-ME-030: shows totals and per-part stats when ready', async () => {

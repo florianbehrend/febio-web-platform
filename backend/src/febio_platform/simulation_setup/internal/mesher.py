@@ -14,6 +14,10 @@ from typing import Any
 # RNG seed for deterministic element/node counts where Netgen supports it (REQ-ME-011, R12).
 NETGEN_SEED = 42
 
+# Sector triangles start at twice the requested size (R2). If Netgen produces a section
+# whose split/revolved edges overshoot the 1.25× acceptance limit (R5), retry more finely.
+SECTOR_TRIANGLE_SIZE_FACTORS = (2.0, 1.5, 1.25, 1.0, 0.75, 0.5)
+
 
 def mesh_section_to_hex8(
     section_brep: Path,
@@ -26,22 +30,31 @@ def mesh_section_to_hex8(
     from netgen.meshing import MeshingParameters
     from netgen.occ import OCCGeometry
 
-    tri_size = 2.0 * max_mesh_size_mm
+    from febio_platform.simulation_setup.internal.mesh_stats import max_edge_ok
+
     geo = OCCGeometry(str(section_brep), dim=2)
-    mesh = geo.GenerateMesh(MeshingParameters(maxh=tri_size, quad_dominated=False))
-    section = _netgen_to_dict(mesh, dim=2)
-    if "tri3" not in section["elements"] or section["elements"].get("quad4"):
-        # Prefer pure triangles before split; unexpected quads are still split if present.
-        pass
-    if "tri3" not in section["elements"]:
-        raise MesherError(
-            "The section mesh did not contain triangles; check Netgen parameters "
-            "(use quad_dominated, not quad_dominant)."
-        )
-    quads = _split_triangles_to_quads(section)
-    if set(quads["elements"]) != {"quad4"} or not quads["elements"]["quad4"]:
-        raise MesherError("Section mesh is not all-quadrilateral after triangle split.")
-    return _revolve_quads_to_hex8(quads, sector_angle_deg, axis, origin)
+    for size_factor in SECTOR_TRIANGLE_SIZE_FACTORS:
+        tri_size = size_factor * max_mesh_size_mm
+        mesh = geo.GenerateMesh(MeshingParameters(maxh=tri_size, quad_dominated=False))
+        section = _netgen_to_dict(mesh, dim=2)
+        if "tri3" not in section["elements"] or section["elements"].get("quad4"):
+            # Prefer pure triangles before split; unexpected quads are still split if present.
+            pass
+        if "tri3" not in section["elements"]:
+            raise MesherError(
+                "The section mesh did not contain triangles; check Netgen parameters "
+                "(use quad_dominated, not quad_dominant)."
+            )
+        quads = _split_triangles_to_quads(section)
+        if set(quads["elements"]) != {"quad4"} or not quads["elements"]["quad4"]:
+            raise MesherError("Section mesh is not all-quadrilateral after triangle split.")
+        sector_mesh = _revolve_quads_to_hex8(quads, sector_angle_deg, axis, origin)
+        if max_edge_ok(sector_mesh, max_mesh_size_mm, section_plane_only=True):
+            return sector_mesh
+    raise MesherError(
+        "The sector mesh could not meet the 1.25-times maximum mesh-size edge limit "
+        "after progressively finer remeshing."
+    )
 
 
 def mesh_solid_volume(solid_brep: Path, max_mesh_size_mm: float) -> dict[str, Any]:
@@ -158,7 +171,7 @@ def _rotate(
     ux, uy, uz = axis
     cos_a, sin_a = math.cos(angle), math.sin(angle)
     dot = ux * px + uy * py + uz * pz
-    cx, cy, cz = uy * pz - uz * py, uz * px - ux * pz, ux * py - uy * px
+    cx, cy, cz = uy * pz - uz * py, uz * px - ux * pz, ux * py - uy * pz
     rx = px * cos_a + cx * sin_a + ux * dot * (1 - cos_a)
     ry = py * cos_a + cy * sin_a + uy * dot * (1 - cos_a)
     rz = pz * cos_a + cz * sin_a + uz * dot * (1 - cos_a)

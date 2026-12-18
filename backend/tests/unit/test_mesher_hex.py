@@ -28,3 +28,4 @@ def test_req_me_013_section_size_rule_uses_twice_max_for_triangles() -> None:
     """Documented R2: triangles at 2× size before split (constant used by mesh_section_to_hex8)."""
     max_size = 0.1
     assert 2.0 * max_size == 0.2
+    assert mesher.SECTOR_TRIANGLE_SIZE_FACTORS[0] == 2.0

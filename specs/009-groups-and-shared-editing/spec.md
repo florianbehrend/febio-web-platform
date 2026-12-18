@@ -17,7 +17,7 @@ with a group, and the members of that group may edit it, not only its owner. Bui
 - Q: Who creates groups and manages their members? → A: Any signed-in user, in the app. The
   creator becomes a group manager. Managers add and remove members, make other members managers
   or take that back, rename the group and delete it. Every member can leave. An administrator
-  role inside the app is useful in general but is a separate issue.
+  role inside the app is useful in general but is a separate issue (#131).
 - Q: Can an account be in several groups, and can an item be shared with several groups? → A:
   Yes to both.
 - Q: How does a manager pick the account to add, when spec 006 hides account identifiers and
@@ -48,7 +48,7 @@ with a group, and the members of that group may edit it, not only its owner. Bui
   changed the item and when, keeps the typed values visible, and offers to reload, saying that
   the typed values are discarded. It does not merge.
 - Q: Is there a history of changes? → A: No. Each item shows who changed it last and when. A
-  history is a separate issue.
+  history is a separate issue (#132).
 - Q: What does an account outside the group hear when it tries to change a shared item? → A:
   Exactly what it hears today (REQ-OW-020, REQ-OW-021). A member who tries to delete or share
   gets its own message. Refusals never name groups.
@@ -588,9 +588,9 @@ member of the item.
     clarification of 2026-12-05, REQ-OW-014, REQ-OW-031 to REQ-OW-033, REQ-OW-035, REQ-OW-044,
     REQ-OW-050, REQ-OW-060 and the assumption on runs — PR 2 and PR 3.
 - **No administrator role in the app.** The administrator still acts only through commands on the
-  server. An in-app administrator role is a separate issue.
+  server. An in-app administrator role is a separate issue (#131).
 - **No history of changes.** The platform records only who changed an item last and when. A
-  history is a separate issue.
+  history is a separate issue (#132).
 - **No notifications** exist in the platform; being added to a group or receiving a sharing shows
   only in the lists.
 - **No merging** of conflicting changes. The setup is the unit of the version; a refused user

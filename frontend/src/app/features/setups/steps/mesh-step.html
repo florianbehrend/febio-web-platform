@@ -22,13 +22,20 @@
             [aria-describedby]="'mesh-limit-' + part.part_id + ' mesh-error-' + part.part_id"
             [value]="part.max_mesh_size_mm"
             [disabled]="store.readOnly()"
+            [readonly]="tooSmall(part)"
             (focus)="store.select(part.part_id)"
             (blur)="save(part, size)"
             (keydown.enter)="save(part, size)"
           />
           <span matTextSuffix>mm</span>
         </mat-form-field>
-        <span class="limit" [id]="'mesh-limit-' + part.part_id">At most {{ limit(part) }} mm</span>
+        <span class="limit" [id]="'mesh-limit-' + part.part_id">
+          @if (tooSmall(part)) {
+            Smaller than {{ minimum }} mm, so it keeps {{ minimum }} mm
+          } @else {
+            {{ minimum }} to {{ limit(part) }} mm
+          }
+        </span>
         <p class="error" role="alert" [id]="'mesh-error-' + part.part_id">
           {{ errors()[part.part_id] }}
         </p>

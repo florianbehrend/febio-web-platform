@@ -333,6 +333,17 @@ model (REQ-SI-044; REQ-SI-033, REQ-SI-034 and REQ-SI-088 name the new model).
 
 ---
 
+## Phase 14: Lower limit of the maximum mesh size (issue #56)
+
+**Goal**: A maximum mesh size below 0.01 mm is refused with the reason (REQ-SI-072).
+
+- [x] T113 Tests first, seen failing: in `backend/tests/unit/test_setup_router.py` and `backend/tests/integration/test_mesh_size_api.py` a size below 0.01 mm is a 422 at its field that states the limit, 0.01 itself is stored, and the database refuses less; in `backend/tests/integration/test_migrations.py` migration `0012` raises smaller stored sizes to 0.01 and leaves the others; in `frontend/src/app/features/setups/steps/mesh-step.spec.ts` and `frontend/e2e/reference-case.spec.ts` the Mesh step shows the range and flags smaller sizes without sending them (REQ-SI-072)
+- [x] T114 Use `MIN_MESH_SIZE_MM` of `backend/src/febio_platform/simulation_setup/internal/mesh_defaults.py` in `PartUpdate` and in the `CHECK` of `internal/models.py`, with migration `backend/migrations/versions/0012_mesh_size_minimum.py`; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts` (REQ-SI-072)
+- [x] T115 Show the range and check the lower limit in `frontend/src/app/features/setups/steps/mesh-step.*`; mirror the rule in `frontend/e2e/setup-api-stub.ts` (REQ-SI-072)
+- [x] T125 Review of pull request 118: a part smaller than 0.01 mm shows that it keeps 0.01 mm instead of an empty range, and its field is read-only; test first in `frontend/src/app/features/setups/steps/mesh-step.spec.ts` (REQ-SI-072). A readiness finding for such a part is a follow-up issue
+
+---
+
 ## Phase 15: The upload area stays still while a part is renamed
 
 **Purpose**: Every save replaced the upload area by "Sending the file…" for a moment, so

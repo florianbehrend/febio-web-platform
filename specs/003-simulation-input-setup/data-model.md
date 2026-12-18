@@ -199,7 +199,7 @@ a part.
 | `setup_id` | UUID | no | FK → `setup`, `ON DELETE CASCADE`. |
 | `body_id` | UUID | no | The geometry body this part represents. Unique per setup. |
 | `name` | text | no | 1–100 characters; unique per setup, case-insensitive (REQ-SI-021 to REQ-SI-023). |
-| `max_mesh_size_mm` | double | no | > 0 and ≤ largest bounding-box extent (REQ-SI-072); the service checks the upper limit, a `CHECK` that the value is positive and finite. Default: research R14. |
+| `max_mesh_size_mm` | double | no | ≥ 0.01 and ≤ largest bounding-box extent (REQ-SI-072); the service checks the upper limit, a `CHECK` that the value is at least 0.01 and finite. Migration `0012` raised smaller values to 0.01 and logs how many. A part whose largest extent is below 0.01 mm has no size it can be given; it keeps its default of 0.01 mm. Default: research R14. |
 | `material_snapshot` | jsonb | yes | Copy of name, model, density, parameters, `estimated_from_shore_a` (REQ-SI-048). Null = no material. |
 | `material_source_id` | UUID | yes | Library material the snapshot came from. Not a foreign key: the material may be deleted. |
 | `material_source_version` | integer | yes | Library `version` at assignment or last update. |

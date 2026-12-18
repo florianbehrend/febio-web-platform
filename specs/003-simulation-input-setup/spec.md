@@ -73,6 +73,15 @@ models (`Models v1`: `circular_model`; `Models v2`: `oring_assembly`).
   same state (REQ-SI-008). A replacement that failed does not block: the geometry in use
   stays as it is (REQ-SI-029).
 
+### Session 2026-12-16 (issue 56)
+
+- Q: A maximum mesh size of 0.000000001 mm is accepted today, and a later meshing job would
+  try to create an enormous number of elements. What is the smallest size allowed? → A:
+  0.01 mm for every part, the value below which the default never goes either (research
+  R14). It refuses sizes that can only be a mistake; it does not promise that a run at
+  0.01 mm finishes in a useful time, which is for the mesh generation feature to judge
+  (REQ-SI-072).
+
 ### Session 2026-12-16 (issue 116)
 
 - Q: A Yeoh material accepts any finite C20 and C30, because good materials can have a
@@ -309,9 +318,9 @@ reload.
    every part shows a default maximum mesh size in mm.
 2. **Given** the mesh settings, **When** the designer sets the O-Ring's maximum mesh size to
    0.5 mm, **Then** that value is shown and kept.
-3. **Given** the mesh settings, **When** the designer enters zero, a negative value or a
-   value larger than the part itself, **Then** the value is not saved and the reason is
-   shown.
+3. **Given** the mesh settings, **When** the designer enters zero, a negative value, a
+   value below 0.01 mm or a value larger than the part itself, **Then** the value is not
+   saved and the reason is shown.
 
 ---
 
@@ -589,9 +598,9 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   size derived from the part's dimensions.
 - **REQ-SI-071**: The system shall let the user set the maximum mesh size of each part in
   mm.
-- **REQ-SI-072**: If a user enters a maximum mesh size that is not a number, not greater
-  than zero or larger than the largest dimension of the part, then the system shall not
-  save it and shall state the reason.
+- **REQ-SI-072**: If a user enters a maximum mesh size that is not a number, smaller than
+  0.01 mm or larger than the largest dimension of the part, then the system shall not save
+  it and shall state the reason, including the limit that was not met.
 
 **Readiness check**
 

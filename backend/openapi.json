@@ -1127,7 +1127,7 @@
           "max_mesh_size_mm": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
+                "minimum": 0.01,
                 "type": "number"
               },
               {

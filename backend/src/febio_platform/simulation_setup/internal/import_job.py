@@ -107,6 +107,10 @@ def _run(params: GeometryImportParams) -> dict[str, Any]:
     if discard_reason is not None:
         delete_geometry_if_unused(params.geometry_id)
         return _discarded(params, discard_reason)
+    # New geometry ready: drop any previous mesh (REQ-ME-053).
+    from febio_platform.simulation_setup.internal.mesh_service import delete_mesh_for_setup
+
+    delete_mesh_for_setup(params.setup_id)
     delete_geometry_if_unused(replaced)
     return {"geometry_id": str(params.geometry_id), "part_count": len(view.bodies)}
 

@@ -215,7 +215,8 @@ def process_geometry(geometry_id: uuid.UUID) -> GeometryView | None:
         fmt = GeometryFormat(row.format)
 
     try:
-        kernel_bodies = cad_kernel.read_bodies(storage.source_path(geometry_id), fmt)
+        source = storage.source_path(geometry_id)
+        kernel_bodies = cad_kernel.read_bodies(source, fmt)
         body_ids = [uuid.uuid4() for _ in kernel_bodies]
         glb.write_glb(
             [
@@ -224,6 +225,8 @@ def process_geometry(geometry_id: uuid.UUID) -> GeometryView | None:
             ],
             storage.preview_tmp_path(geometry_id),
         )
+        # Store once at import so request handlers never open the CAD (REQ-ME-013).
+        revolution = cad_kernel.find_common_revolution_axis(source, fmt)
     except KernelError as exc:
         if not _fail(geometry_id, str(exc)):
             storage.delete(geometry_id)
@@ -263,6 +266,17 @@ def process_geometry(geometry_id: uuid.UUID) -> GeometryView | None:
             row.status = GeometryStatus.READY.value
             row.error_message = None
             row.processed_at = datetime.now(UTC)
+            if revolution is None:
+                row.revolution_axis = None
+                row.revolution_origin_x = None
+                row.revolution_origin_y = None
+                row.revolution_origin_z = None
+            else:
+                axis_name, origin, _worst = revolution
+                row.revolution_axis = axis_name
+                row.revolution_origin_x = origin[0]
+                row.revolution_origin_y = origin[1]
+                row.revolution_origin_z = origin[2]
             s.flush()
             storage.preview_tmp_path(geometry_id).replace(storage.preview_path(geometry_id))
         view = _view(row, repo.list_bodies(s, geometry_id))
@@ -273,6 +287,76 @@ def process_geometry(geometry_id: uuid.UUID) -> GeometryView | None:
         duration_ms=round((time.perf_counter() - started) * 1000, 2),
     )
     return view
+
+
+def export_body_brep(geometry_id: uuid.UUID, body_id: uuid.UUID, dest: Path) -> None:
+    """Write one solid of a ready geometry as BREP for meshing (spec 009)."""
+    from febio_platform.geometry.internal import cad_kernel
+
+    fmt, index = _ready_body_index(geometry_id, body_id)
+    cad_kernel.write_body_brep(storage.source_path(geometry_id), fmt, index, dest)
+
+
+def analyse_revolution(
+    geometry_id: uuid.UUID,
+) -> tuple[str, tuple[float, float, float], float] | None:
+    """Common revolution axis stored at import, or ``None`` (ADR-014 / REQ-ME-013).
+
+    Reads only the geometry row — never opens the CAD file (request-path safe).
+    """
+    with session_scope() as s:
+        row = repo.get(s, geometry_id)
+        if row is None or row.status != GeometryStatus.READY.value:
+            raise GeometryNotFound
+        if row.revolution_axis is None:
+            return None
+        if (
+            row.revolution_origin_x is None
+            or row.revolution_origin_y is None
+            or row.revolution_origin_z is None
+        ):
+            return None
+        return (
+            row.revolution_axis,
+            (row.revolution_origin_x, row.revolution_origin_y, row.revolution_origin_z),
+            0.0,
+        )
+
+
+def export_section_brep(
+    geometry_id: uuid.UUID,
+    body_id: uuid.UUID,
+    axis_name: str,
+    origin: tuple[float, float, float],
+    dest: Path,
+) -> None:
+    """Half-plane section BREP of one body for Netgen (spec 009 sector path)."""
+    from febio_platform.geometry.internal import cad_kernel
+
+    fmt, index = _ready_body_index(geometry_id, body_id)
+    cad_kernel.write_section_brep(
+        storage.source_path(geometry_id), fmt, index, axis_name, origin, dest
+    )
+
+
+def _ready_format(geometry_id: uuid.UUID) -> GeometryFormat:
+    with session_scope() as s:
+        row = repo.get(s, geometry_id)
+        if row is None or row.status != GeometryStatus.READY.value:
+            raise GeometryNotFound
+        return GeometryFormat(row.format)
+
+
+def _ready_body_index(geometry_id: uuid.UUID, body_id: uuid.UUID) -> tuple[GeometryFormat, int]:
+    with session_scope() as s:
+        row = repo.get(s, geometry_id)
+        if row is None or row.status != GeometryStatus.READY.value:
+            raise GeometryNotFound
+        bodies = repo.list_bodies(s, geometry_id)
+        for body in bodies:
+            if body.id == body_id:
+                return GeometryFormat(row.format), body.index
+    raise GeometryNotFound
 
 
 def remove_orphan_files() -> int:

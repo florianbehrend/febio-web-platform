@@ -16,6 +16,7 @@ dependencies = [
     "structlog>=24.4",
     "cadquery-ocp>=8.0",
     "python-multipart>=0.0.18",
+    "netgen-mesher==6.2.2608",
 ]
 
 [dependency-groups]
@@ -83,6 +84,10 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = ["OCP", "OCP.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["netgen", "netgen.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
@@ -293,3 +298,39 @@ source_modules = [
     "febio_platform.geometry.internal.service",
 ]
 forbidden_modules = ["OCP"]
+
+# Netgen is imported only in simulation_setup/internal/mesher.py (ADR-013, spec 009).
+[[tool.importlinter.contracts]]
+name = "netgen is used only by simulation_setup.internal.mesher"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "febio_platform.jobs",
+    "febio_platform.solver_adapter",
+    "febio_platform.projects",
+    "febio_platform.geometry",
+    "febio_platform.results",
+    "febio_platform.materials",
+    "febio_platform.identity",
+    "febio_platform.core",
+    "febio_platform.app",
+    "febio_platform.simulation_setup.schemas",
+    "febio_platform.simulation_setup.router",
+    "febio_platform.simulation_setup.internal.errors",
+    "febio_platform.simulation_setup.internal.models",
+    "febio_platform.simulation_setup.internal.mesh_models",
+    "febio_platform.simulation_setup.internal.repository",
+    "febio_platform.simulation_setup.internal.service",
+    "febio_platform.simulation_setup.internal.import_job",
+    "febio_platform.simulation_setup.internal.mesh_job",
+    "febio_platform.simulation_setup.internal.mesh_service",
+    "febio_platform.simulation_setup.internal.mesh_repository",
+    "febio_platform.simulation_setup.internal.mesh_stats",
+    "febio_platform.simulation_setup.internal.mesh_preview",
+    "febio_platform.simulation_setup.internal.mesh_storage",
+    "febio_platform.simulation_setup.internal.sector",
+    "febio_platform.simulation_setup.internal.readiness",
+    "febio_platform.simulation_setup.internal.naming",
+    "febio_platform.simulation_setup.internal.mesh_defaults",
+]
+forbidden_modules = ["netgen"]

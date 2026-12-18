@@ -1,0 +1,134 @@
+"""Mesh stays in step with setup inputs (REQ-ME-050…058)."""
+
+from __future__ import annotations
+
+import time
+import uuid
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.integration.geometry_helpers import get_setup, upload
+from tests.integration.reference_helpers import enter_reference_case, ok
+
+pytestmark = pytest.mark.integration
+
+pytest.importorskip("netgen")
+
+
+def _mesh_ready(api: TestClient, setup_id: str, run_jobs: Callable[[], list[uuid.UUID]]) -> dict:
+    ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
+    run_jobs()
+    for _ in range(40):
+        mesh = get_setup(api, setup_id).get("mesh")
+        if mesh and mesh["state"] == "ready":
+            return mesh
+        time.sleep(0.05)
+        run_jobs()
+    mesh = get_setup(api, setup_id).get("mesh")
+    assert mesh and mesh["state"] == "ready", mesh
+    return mesh
+
+
+@pytest.fixture
+def meshed(
+    api: TestClient,
+    fixture_file: Callable[[str], Path],
+    run_jobs: Callable[[], list[uuid.UUID]],
+) -> tuple[str, dict[str, str]]:
+    setup_id, parts = enter_reference_case(api, fixture_file, run_jobs)
+    _mesh_ready(api, setup_id, run_jobs)
+    return setup_id, parts
+
+
+def test_req_me_051_mesh_size_change_marks_out_of_date(
+    api: TestClient, meshed: tuple[str, dict[str, str]]
+) -> None:
+    setup_id, parts = meshed
+    ok(
+        api.patch(
+            f"/api/v1/setups/{setup_id}/parts/{parts['O-Ring']}",
+            json={"max_mesh_size_mm": 0.2},
+        )
+    )
+    mesh = get_setup(api, setup_id)["mesh"]
+    assert mesh["state"] == "out_of_date"
+    assert mesh["out_of_date_reason"]
+
+
+def test_req_me_052_friction_or_rename_keeps_ready(
+    api: TestClient, meshed: tuple[str, dict[str, str]]
+) -> None:
+    setup_id, parts = meshed
+    setup = get_setup(api, setup_id)
+    contact_id = setup["contacts"][0]["contact_id"]
+    ok(
+        api.patch(
+            f"/api/v1/setups/{setup_id}/contacts/{contact_id}",
+            json={"friction_coefficient": 0.2},
+        )
+    )
+    ok(
+        api.patch(
+            f"/api/v1/setups/{setup_id}/parts/{parts['O-Ring']}",
+            json={"name": "Seal ring"},
+        )
+    )
+    assert get_setup(api, setup_id)["mesh"]["state"] == "ready"
+
+
+def test_req_me_050_off_axis_load_change_flips_kind_marks_out_of_date(
+    api: TestClient, meshed: tuple[str, dict[str, str]]
+) -> None:
+    setup_id, parts = meshed
+    ok(api.delete(f"/api/v1/setups/{setup_id}/parts/{parts['Housing']}/movement"))
+    ok(
+        api.put(
+            f"/api/v1/setups/{setup_id}/parts/{parts['Housing']}/force",
+            json={"fx_n": 10.0, "fy_n": 0.0, "fz_n": 0.0},
+        )
+    )
+    # Off-axis force → full3d fingerprint differs from sector mesh.
+    mesh = get_setup(api, setup_id)["mesh"]
+    assert mesh["state"] == "out_of_date"
+
+
+def test_req_me_053_new_geometry_ready_deletes_mesh(
+    api: TestClient,
+    meshed: tuple[str, dict[str, str]],
+    fixture_file: Callable[[str], Path],
+    run_jobs: Callable[[], list[uuid.UUID]],
+) -> None:
+    setup_id, _ = meshed
+    assert upload(api, setup_id, fixture_file("assembly.step"), replace=True).status_code == 202
+    run_jobs()
+    assert get_setup(api, setup_id).get("mesh") is None
+
+
+def test_req_me_055_060_owner_deletes_mesh(
+    api: TestClient, meshed: tuple[str, dict[str, str]]
+) -> None:
+    setup_id, _ = meshed
+    assert api.delete(f"/api/v1/setups/{setup_id}/mesh").status_code == 204
+    assert get_setup(api, setup_id).get("mesh") is None
+
+
+def test_req_me_056_duplicate_has_no_mesh(
+    api: TestClient, meshed: tuple[str, dict[str, str]]
+) -> None:
+    setup_id, _ = meshed
+    copy = ok(api.post(f"/api/v1/setups/{setup_id}/duplicate", json={}), 201)
+    assert get_setup(api, copy["setup_id"]).get("mesh") is None
+
+
+def test_req_me_025_delete_while_generating_conflict(
+    api: TestClient,
+    fixture_file: Callable[[str], Path],
+    run_jobs: Callable[[], list[uuid.UUID]],
+) -> None:
+    setup_id, _ = enter_reference_case(api, fixture_file, run_jobs)
+    ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
+    response = api.delete(f"/api/v1/setups/{setup_id}/mesh")
+    assert response.status_code == 409, response.text

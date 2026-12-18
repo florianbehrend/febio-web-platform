@@ -1,6 +1,10 @@
 # Local stack (spec 001 research R15; frontend service from ADR-009).
 #   Start:  cp .env.example .env && docker compose up --build
 #   Stop:   docker compose down        Reset all data: docker compose down -v
+#
+# Mesh generation (spec 009 / ADR-013): `netgen-mesher` ships Linux x86-64 (amd64) wheels
+# only. Build and run backend/worker images as amd64. Linux arm64 is blocked until #99.
+# Confirm Netgen + cadquery-ocp coexist in that image before merge (#101).
 
 x-backend-environment: &backend-environment
   # Read from .env (true in .env.example); off when unset (REQ-BF-045).

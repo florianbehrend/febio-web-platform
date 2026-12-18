@@ -1,0 +1,72 @@
+"""Edge-length and volume checks for sector vs full-3D meshes (REQ-ME-005, REQ-ME-021, R5)."""
+
+from febio_platform.simulation_setup.internal.mesh_stats import (
+    _element_volume,
+    has_nonpositive_volume,
+    max_edge_ok,
+    total_volume,
+)
+
+
+def _sector_hex(*, radius: float, angle_deg: float = 3.0) -> dict:
+    """One hex from a section edge of length 0.4 revolved by ``angle_deg`` at ``radius``."""
+    import math
+
+    angle = math.radians(angle_deg)
+    # Bottom quad in the section plane (edges ≤ 0.4); pillars are the long arcs.
+    nodes0 = [
+        [radius, 0.0, 0.0],
+        [radius + 0.4, 0.0, 0.0],
+        [radius + 0.4, 0.4, 0.0],
+        [radius, 0.4, 0.0],
+    ]
+    nodes1 = [
+        [radius * math.cos(angle), 0.0, radius * math.sin(angle)],
+        [(radius + 0.4) * math.cos(angle), 0.0, (radius + 0.4) * math.sin(angle)],
+        [(radius + 0.4) * math.cos(angle), 0.4, (radius + 0.4) * math.sin(angle)],
+        [radius * math.cos(angle), 0.4, radius * math.sin(angle)],
+    ]
+    return {"dim": 3, "nodes": nodes0 + nodes1, "elements": {"hex8": [[0, 1, 2, 3, 4, 5, 6, 7]]}}
+
+
+def _unit_cube_hex8() -> list[list[float]]:
+    """Unit cube [0,1]^3 in right-handed hex8 order (bottom 0-1-2-3, top 4-5-6-7)."""
+    return [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [1.0, 0.0, 1.0],
+        [1.0, 1.0, 1.0],
+        [0.0, 1.0, 1.0],
+    ]
+
+
+def test_req_me_005_sector_ignores_circumferential_edges() -> None:
+    """Outer radius arcs exceed 1.25×0.4; section edges stay under the limit (R5)."""
+    mesh = _sector_hex(radius=15.0)
+    assert not max_edge_ok(mesh, 0.4)
+    assert max_edge_ok(mesh, 0.4, section_plane_only=True)
+
+
+def test_req_me_005_full3d_checks_all_edges() -> None:
+    mesh = _sector_hex(radius=15.0)
+    assert not max_edge_ok(mesh, 0.4, section_plane_only=False)
+
+
+def test_req_me_021_hex8_volume_is_signed() -> None:
+    """Signed hex8 volume: unit cube → 1.0; reversed node order → -1.0."""
+    pts = _unit_cube_hex8()
+    assert _element_volume("hex8", pts) == 1.0
+    reversed_bottom = [pts[i] for i in (0, 3, 2, 1, 4, 7, 6, 5)]
+    assert _element_volume("hex8", reversed_bottom) == -1.0
+
+
+def test_req_me_021_nonpositive_volume_detected() -> None:
+    """One inverted hex8 makes has_nonpositive_volume True (REQ-ME-021)."""
+    pts = _unit_cube_hex8()
+    inverted = [pts[i] for i in (0, 3, 2, 1, 4, 7, 6, 5)]
+    mesh = {"dim": 3, "nodes": inverted, "elements": {"hex8": [[0, 1, 2, 3, 4, 5, 6, 7]]}}
+    assert has_nonpositive_volume(mesh) is True
+    assert total_volume(mesh) == -1.0

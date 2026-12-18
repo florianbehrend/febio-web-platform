@@ -6,6 +6,8 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
 - :func:`process_geometry` reads it with the CAD kernel in a worker and writes the preview;
 - :func:`get_geometry`, :func:`open_preview`, :func:`attach_job`, :func:`delete_geometry`,
   :func:`remove_orphan_files`;
+- :func:`export_body_brep`, :func:`analyse_revolution`, :func:`export_section_brep` for
+  mesh generation (spec 009);
 - ``GENERIC_IMPORT_ERROR``, the sentence shown when an import fails for an internal reason;
 - ``router`` serves ``GET /api/v1/geometries/{geometry_id}/preview``.
 
@@ -26,8 +28,11 @@ from febio_platform.geometry.internal.errors import (
 )
 from febio_platform.geometry.internal.service import (
     GENERIC_IMPORT_ERROR,
+    analyse_revolution,
     attach_job,
     delete_geometry,
+    export_body_brep,
+    export_section_brep,
     get_geometry,
     open_preview,
     process_geometry,
@@ -51,8 +56,11 @@ __all__ = [
     "GeometryStatus",
     "GeometryView",
     "UnsupportedFormat",
+    "analyse_revolution",
     "attach_job",
     "delete_geometry",
+    "export_body_brep",
+    "export_section_brep",
     "get_geometry",
     "open_preview",
     "process_geometry",

@@ -811,5 +811,9 @@ the project partner's reference results belongs to the simulation and results fe
 - **Out of scope**: generating the mesh, running the simulation, generating solver input,
   solver integration, result visualisation and reports, AI assistance, in-app CAD modelling,
   automatic or manual use of symmetries, importing or exporting materials or setups.
+  *Amended by spec 010 (REQ-RN-064):* the mesh (spec 009) and the simulation (spec 010) use
+  a sector model with symmetry planes for setups whose parts are bodies of revolution about
+  one common axis. A tilted assembly, a face or axial seal and a half model stay out of
+  scope.
 - **Dependencies**: the job queue, error structure, API description and module layout of
   spec 001, and the app shell, theme and accessibility baseline of spec 002.

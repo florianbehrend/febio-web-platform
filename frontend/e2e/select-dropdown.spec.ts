@@ -28,7 +28,7 @@ function contrast(a: Rgba, b: Rgba): number {
 
 for (const theme of ['light', 'dark'] as const) {
   test(
-    `REQ-FE-011: the option list of a dropdown has AA contrast in ${theme} theme (issue #63)`,
+    `REQ-FE-011, REQ-FE-020: the option list of a dropdown has AA contrast in ${theme} theme (issue #63)`,
     { tag: '@cross-browser' },
     async ({ page }) => {
       await stubSignedIn(page);

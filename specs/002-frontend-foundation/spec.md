@@ -106,6 +106,8 @@ Requirements use EARS notation. Each has a unique REQ-ID that commits, tests and
 - **REQ-FE-016**: The frontend shall be buildable and runnable as a self-contained container image (Constitution: everything runs in Docker).
 - **REQ-FE-017**: The frontend's automated quality checks shall cover linting, static type checking, formatting and unit tests, and shall fail when line, branch, function or statement test coverage drops below 70 %.
 - **REQ-FE-018**: The frontend shall live in its own top-level `frontend/` folder of the repository, separate from backend code.
+- **REQ-FE-019**: The app shall work, and shall meet REQ-FE-011, in the latest two versions of Chrome, Edge, Firefox and Safari.
+- **REQ-FE-020**: The app shall take the colours and corner radii of its controls from the shared design definitions (REQ-FE-012) in every supported browser (REQ-FE-019), and shall not use controls of which the browser draws a part outside the theme, such as the option list of a native `<select>`. Dialogs of the operating system, such as the file chooser, are exempt.
 
 ### Key Entities
 
@@ -124,10 +126,13 @@ Requirements use EARS notation. Each has a unique REQ-ID that commits, tests and
 - **SC-005**: 100 % of directly opened or reloaded app URLs load the app instead of a server error.
 - **SC-006**: Changing a brand colour requires editing exactly one place, and the change appears on every screen in both themes.
 - **SC-007**: The automated quality checks pass on the delivered foundation, with test coverage at or above 70 %.
+- **SC-008**: The end-to-end and accessibility tests pass in Chromium, Firefox and WebKit (REQ-FE-019).
+- **SC-009**: The automated quality checks reject the native controls listed in the design-tokens contract, and find none in the app (REQ-FE-020).
 
 ## Assumptions
 
-- Users are product designers on current desktop browsers (latest two versions of Chrome, Edge, Firefox, Safari); phone layouts are not a goal for this foundation, but nothing should prevent them later.
+- Users are product designers on desktop computers with a supported browser (REQ-FE-019); phone layouts are not a goal for this foundation, but nothing should prevent them later.
+- REQ-FE-019 is tested with the browser builds that come with Playwright, one version each: Chromium stands in for Chrome and Edge, which share its engine, and WebKit stands in for Safari. A fault seen only in a real supported browser is still a fault against REQ-FE-019. "Work" does not mean "look identical": fonts, scrollbars and autofill differ slightly between browsers.
 - "Saved in the browser" means per browser and device; there is no user account yet, so preferences do not follow a user across devices.
 - The theme control's placement is temporary; it will move into the app's navigation once page structure is specified.
 - A small temporary demo view showing common interface elements (button, input, card, status tag, theme control) is acceptable to verify the theme, and will be replaced by real screens.

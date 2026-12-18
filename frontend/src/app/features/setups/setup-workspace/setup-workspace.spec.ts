@@ -46,6 +46,7 @@ const NO_CONTACTS: Finding = {
 const NOT_READY = { ready: false, findings: [NO_MATERIAL, NO_FIXATION, NO_CONTACTS] };
 
 /** Stands in for the 3D preview, which needs WebGL. */
+// meshPreviewKey is bound so regenerate/delete reloads the mesh GLB (REQ-ME-040).
 @Component({
   selector: 'app-model-viewer',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -53,6 +54,10 @@ const NOT_READY = { ready: false, findings: [NO_MATERIAL, NO_FIXATION, NO_CONTAC
 })
 class ViewerStub {
   readonly geometryId = input<string | null>(null);
+  readonly setupId = input<string | null>(null);
+  readonly meshPreviewKey = input<string | null>(null);
+  readonly previewMode = input<'geometry' | 'mesh'>('geometry');
+  readonly hiddenBodyIds = input<readonly string[]>([]);
   readonly parts = input<unknown[]>([]);
   readonly selectedBodyId = input<string | null>(null);
   readonly bodyPicked = output<string | null>();
@@ -115,6 +120,27 @@ describe('SetupWorkspace', () => {
   function selectedRow(): string {
     return text(el.querySelector('[role="option"][aria-selected="true"] .part-name'));
   }
+
+  it('REQ-ME-040: meshPreviewKey follows generated_at so regenerate/delete reloads the preview', async () => {
+    const generatedAt = '2026-12-18T12:00:00Z';
+    await open(
+      'mesh',
+      readySetup({
+        mesh: {
+          state: 'ready',
+          kind: 'sector',
+          generated_at: generatedAt,
+          preview_available: true,
+          may_change: true,
+          parts: [],
+        } as never,
+      }),
+    );
+    const viewer = harness.fixture.debugElement.query(
+      (node) => node.componentInstance instanceof ViewerStub,
+    );
+    expect(viewer?.componentInstance.meshPreviewKey()).toBe(generatedAt);
+  });
 
   it('REQ-SI-086: the chip counts what is left to fix and leads to the Readiness step', async () => {
     await open('geometry', readySetup({ readiness: NOT_READY }));

@@ -52,11 +52,16 @@ def refuse_if_over_limit(
     return total
 
 
-def edge_lengths(mesh: dict[str, Any]) -> list[float]:
+def edge_lengths(mesh: dict[str, Any], *, section_plane_only: bool = False) -> list[float]:
+    """Edge lengths of the mesh.
+
+    When ``section_plane_only`` is true (sector hex path, research R5), skip the
+    circumferential extrusion edges that come from revolving the section.
+    """
     nodes = mesh["nodes"]
     lengths: list[float] = []
     for kind, conn in mesh["elements"].items():
-        edges = _edges_for(kind)
+        edges = _edges_for(kind, section_plane_only=section_plane_only)
         for element in conn:
             for a, b in edges:
                 pa, pb = nodes[element[a]], nodes[element[b]]
@@ -64,10 +69,19 @@ def edge_lengths(mesh: dict[str, Any]) -> list[float]:
     return lengths
 
 
-def max_edge_ok(mesh: dict[str, Any], max_mesh_size_mm: float, factor: float = 1.25) -> bool:
-    """REQ-ME-005: no edge longer than factor × size."""
+def max_edge_ok(
+    mesh: dict[str, Any],
+    max_mesh_size_mm: float,
+    factor: float = 1.25,
+    *,
+    section_plane_only: bool = False,
+) -> bool:
+    """REQ-ME-005: no edge longer than factor × size (section-plane edges for sector, R5)."""
     limit = factor * max_mesh_size_mm
-    return all(length <= limit + 1e-9 for length in edge_lengths(mesh))
+    return all(
+        length <= limit + 1e-9
+        for length in edge_lengths(mesh, section_plane_only=section_plane_only)
+    )
 
 
 def element_volumes(mesh: dict[str, Any]) -> list[float]:
@@ -109,7 +123,7 @@ def element_type_counts(mesh: dict[str, Any]) -> dict[str, int]:
     return {kind: len(conn) for kind, conn in mesh["elements"].items()}
 
 
-def _edges_for(kind: str) -> list[tuple[int, int]]:
+def _edges_for(kind: str, *, section_plane_only: bool = False) -> list[tuple[int, int]]:
     if kind == "tri3":
         return [(0, 1), (1, 2), (2, 0)]
     if kind == "quad4":
@@ -117,7 +131,8 @@ def _edges_for(kind: str) -> list[tuple[int, int]]:
     if kind == "tet4":
         return [(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)]
     if kind == "hex8":
-        return [
+        # Bottom and top faces are the section (and its rotate); pillars are extrusion.
+        section = [
             (0, 1),
             (1, 2),
             (2, 3),
@@ -126,6 +141,11 @@ def _edges_for(kind: str) -> list[tuple[int, int]]:
             (5, 6),
             (6, 7),
             (7, 4),
+        ]
+        if section_plane_only:
+            return section
+        return [
+            *section,
             (0, 4),
             (1, 5),
             (2, 6),

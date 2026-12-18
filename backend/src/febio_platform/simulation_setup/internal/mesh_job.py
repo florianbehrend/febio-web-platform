@@ -172,7 +172,13 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
                     "Try a smaller maximum mesh size.",
                     part_id=part.id,
                 )
-            if not max_edge_ok(mesh, part.max_mesh_size_mm):
+            # Sector: check section-plane edges only; circumferential pitch is set by the
+            # sector angle, not max_mesh_size_mm (research R5 / REQ-ME-005).
+            if not max_edge_ok(
+                mesh,
+                part.max_mesh_size_mm,
+                section_plane_only=choice.kind == "sector",
+            ):
                 _fail(
                     params.setup_id,
                     f"The mesh of part {part.name} has edges longer than allowed for its "

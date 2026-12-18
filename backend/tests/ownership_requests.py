@@ -6,10 +6,10 @@ needs an entry in ``OPEN_TO_EVERY_USER`` (only by changing the spec) or ``OWNER_
 the contract test fails and names it otherwise (research R5).
 
 Path placeholders of setup requests are filled from the setup the integration test builds
-(``owned_setup`` in ``tests/integration/conftest.py``): three parts; ``part_id`` is fixed in x,
-y and z, ``other_part_id`` moves -4 mm in y, ``third_part_id`` has a force; one contact between
-``part_id`` and ``other_part_id`` is ``contact_id``. Material requests use ``material_id`` from
-``owned_material``.
+(``owned_setup`` in ``tests/integration/conftest.py``): three parts with materials (ready for
+meshing); ``part_id`` is fixed in x, y and z, ``other_part_id`` moves -4 mm in y,
+``third_part_id`` has a force; one contact between ``part_id`` and ``other_part_id`` is
+``contact_id``. Material requests use ``material_id`` from ``owned_material``.
 """
 
 from dataclasses import dataclass, field

@@ -171,6 +171,10 @@ def start_mesh_generation(setup_id: uuid.UUID, *, actor: uuid.UUID) -> MeshView:
     )
     from febio_platform.simulation_setup.internal.service import get_setup
 
+    # Ownership before readiness so a non-owner always gets 403 (REQ-ME-060, REQ-OW-020).
+    with session_scope() as s:
+        repo.lock_setup_for_change(s, setup_id, actor)
+
     detail = get_setup(setup_id, viewer=actor)
     if not detail.readiness.ready or detail.geometry is None:
         raise MeshNotReady("The setup must be ready for simulation before generating a mesh.")

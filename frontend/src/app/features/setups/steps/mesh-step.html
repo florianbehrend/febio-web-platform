@@ -46,9 +46,18 @@
   <section class="generation" aria-label="Mesh generation">
     <h3>Finite-element mesh</h3>
     @if (mesh(); as m) {
-      <p class="status" role="status">State: {{ m.state }}
-        @if (m.kind) { ({{ m.kind }}@if (m.sector_angle_deg) {, {{ m.sector_angle_deg }}°}) }
-        @if (m.total_elements !== null) { — {{ m.total_elements }} elements, {{ m.total_nodes }} nodes }
+      <p class="status" role="status">
+        State: {{ m.state }}
+        @if (m.kind) {
+          ({{ m.kind }}
+          @if (m.sector_angle_deg) {
+            , {{ m.sector_angle_deg }}°
+          }
+          )
+        }
+        @if (m.total_elements !== null) {
+          — {{ m.total_elements }} elements, {{ m.total_nodes }} nodes
+        }
       </p>
       @if (m.out_of_date_reason) {
         <p class="note" role="status">{{ m.out_of_date_reason }}</p>
@@ -61,7 +70,9 @@
       }
       @if (m.parts?.length) {
         <table>
-          <caption>Per-part statistics</caption>
+          <caption>
+            Per-part statistics
+          </caption>
           <thead>
             <tr>
               <th scope="col">Part</th>
@@ -76,7 +87,9 @@
                 <td>{{ row.part_name || row.part_id }}</td>
                 <td>{{ row.element_count }}</td>
                 <td>{{ row.node_count }}</td>
-                <td>{{ row.quality_min | number: '1.2-2' }} / {{ row.quality_mean | number: '1.2-2' }}</td>
+                <td>
+                  {{ row.quality_min | number: '1.2-2' }} / {{ row.quality_mean | number: '1.2-2' }}
+                </td>
               </tr>
             }
           </tbody>
@@ -87,7 +100,9 @@
     }
     @if (!store.readOnly()) {
       <div class="actions">
-        <button type="button" (click)="generate()" [disabled]="!canGenerate()">Generate mesh</button>
+        <button type="button" (click)="generate()" [disabled]="!canGenerate()">
+          Generate mesh
+        </button>
         @if (mesh()) {
           <button type="button" (click)="removeMesh()" [disabled]="mesh()?.state === 'generating'">
             Delete mesh

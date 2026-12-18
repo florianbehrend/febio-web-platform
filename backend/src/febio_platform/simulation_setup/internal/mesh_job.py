@@ -103,9 +103,10 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
                 reason="setup_deleted",
             )
             return {"discarded": "setup_deleted"}
-        if setup.geometry_id is None:
-            _fail(params.setup_id, "The setup has no geometry to mesh.")
         geometry_id = setup.geometry_id
+        if geometry_id is None:
+            _fail(params.setup_id, "The setup has no geometry to mesh.")
+            return {"discarded": "no_geometry"}
         inputs = _read_inputs(s, params.setup_id)
         mesh_row = mesh_repo.get_by_setup(s, params.setup_id, for_update=True)
         if mesh_row is None:

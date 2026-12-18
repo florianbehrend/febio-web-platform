@@ -291,7 +291,11 @@ def find_common_revolution_axis(
     if not solids:
         return None
     model_low, model_high = _bounding_box_of_shapes(solids)
-    origin = tuple((model_low[k] + model_high[k]) / 2 for k in range(3))
+    origin: tuple[float, float, float] = (
+        (model_low[0] + model_high[0]) / 2,
+        (model_low[1] + model_high[1]) / 2,
+        (model_low[2] + model_high[2]) / 2,
+    )
     samples = [(_first_shell(solid), _surface_points(solid)) for solid in solids]
     axes = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
     best: tuple[str, tuple[float, float, float], float] | None = None

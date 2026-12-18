@@ -6,7 +6,7 @@ import json
 import shutil
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from febio_platform.core.config import get_settings
 
@@ -35,7 +35,10 @@ def write_part_mesh(setup_id: uuid.UUID, part_id: uuid.UUID, mesh: dict[str, Any
 
 
 def read_part_mesh(setup_id: uuid.UUID, part_id: uuid.UUID) -> dict[str, Any]:
-    return json.loads(part_path(setup_id, part_id).read_text(encoding="utf-8"))
+    return cast(
+        dict[str, Any],
+        json.loads(part_path(setup_id, part_id).read_text(encoding="utf-8")),
+    )
 
 
 def delete_mesh_files(setup_id: uuid.UUID) -> None:

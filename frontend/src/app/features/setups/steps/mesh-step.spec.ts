@@ -332,9 +332,10 @@ describe('MeshStep', () => {
     store.load(SETUP_ID);
     (await sent(URL)).flush(othersSetup({ parts: ALL }));
     await settle();
-    expect((el.querySelector('.generation .actions button') as HTMLButtonElement | null)?.disabled ?? true).toBe(
-      true,
-    );
+    expect(
+      (el.querySelector('.generation .actions button') as HTMLButtonElement | null)?.disabled ??
+        true,
+    ).toBe(true);
   });
 
   it('REQ-ME-064: polls while generating', async () => {

@@ -126,7 +126,7 @@ def _mesh_view(
 
     return MeshView(
         state=state,
-        kind=mesh.kind,  # type: ignore[arg-type]
+        kind=mesh.kind,
         sector_angle_deg=mesh.sector_angle_deg,
         generated_at=mesh.generated_at,
         duration_ms=mesh.duration_ms,

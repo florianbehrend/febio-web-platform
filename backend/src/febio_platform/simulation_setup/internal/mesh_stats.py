@@ -213,11 +213,11 @@ def _radius_ratio(kind: str, pts: list[list[float]]) -> float:
         s = (a + b + c) / 2
         area = math.sqrt(max(s * (s - a) * (s - b) * (s - c), 0.0))
         return 0.0 if area == 0 else min(1.0, 2 * (area / s) / (a * b * c / (4 * area)))
-    # tet
-    a = _sub(pts[1], pts[0])
-    b = _sub(pts[2], pts[0])
-    c = _sub(pts[3], pts[0])
-    vol = abs(_dot(a, _cross(b, c))) / 6.0
+    # tet (distinct names: tri3 branch above binds a/b/c as floats)
+    va = _sub(pts[1], pts[0])
+    vb = _sub(pts[2], pts[0])
+    vc = _sub(pts[3], pts[0])
+    vol = abs(_dot(va, _cross(vb, vc))) / 6.0
     if vol == 0:
         return 0.0
     faces = [(0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)]
@@ -226,8 +226,11 @@ def _radius_ratio(kind: str, pts: list[list[float]]) -> float:
         area += _norm(_cross(_sub(pts[j], pts[i]), _sub(pts[k], pts[i]))) / 2.0
     num = _norm(
         _add(
-            _scale(_cross(b, c), _dot(a, a)),
-            _add(_scale(_cross(c, a), _dot(b, b)), _scale(_cross(a, b), _dot(c, c))),
+            _scale(_cross(vb, vc), _dot(va, va)),
+            _add(
+                _scale(_cross(vc, va), _dot(vb, vb)),
+                _scale(_cross(va, vb), _dot(vc, vc)),
+            ),
         )
     )
     circum = num / (12 * vol) if vol > 0 else float("inf")

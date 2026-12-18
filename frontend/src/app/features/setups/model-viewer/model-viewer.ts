@@ -274,11 +274,7 @@ export class ModelViewer {
 
   private stopObserving: () => void = () => undefined;
 
-  private load(
-    geometryId: string | null,
-    setupId: string | null,
-    mode: 'geometry' | 'mesh',
-  ): void {
+  private load(geometryId: string | null, setupId: string | null, mode: 'geometry' | 'mesh'): void {
     this.download?.unsubscribe();
     this.download = null;
     this.removeModel();
@@ -369,11 +365,7 @@ export class ModelViewer {
     this.requestRender();
   }
 
-  private setMaterial(
-    bodyIds: string[],
-    meshMaterial: Material,
-    lineMaterial: Material,
-  ): void {
+  private setMaterial(bodyIds: string[], meshMaterial: Material, lineMaterial: Material): void {
     for (const bodyId of bodyIds) {
       this.model?.getObjectByName(bodyId)?.traverse((object) => {
         if (object instanceof Mesh) {

@@ -68,7 +68,7 @@ No open NEEDS CLARIFICATION items. All technical questions are resolved in
 | I | Feature starts as a Spec Kit spec | ✅ Pass | [spec.md](spec.md), from the design walk-through of 2026-12-18 (issue #91) |
 | I | EARS requirements with unique REQ-IDs | ✅ Pass | `REQ-GR-001` … `REQ-GR-124` |
 | I | Commits, tests, PRs reference REQ-IDs | ✅ Pass (planned) | Test names start with the REQ-ID (`test_req_gr_053_stale_version_is_refused`) |
-| I | Behaviour change updates the spec in the same PR | ⚠️ Action required | Spec 003 (REQ-SI-096 and every change operation now needs the version; log events) in PR 1. Spec 006 (assumption "One kind of user", clarification 2026-12-05, REQ-OW-014, 031–033, 035, 044, 050, 060, runs) in PR 2 for setups and PR 3 for materials |
+| I | Behaviour change updates the spec in the same PR | ⚠️ Action required | Spec 003 (REQ-SI-096 and every change operation now needs the version; log events) in PR 1. Spec 006 (assumption "One kind of user", clarification 2026-12-05, REQ-OW-014, 031–033, 035, 044, 050, 060, 061 with `createGroup` on the open list, runs) in PR 2 for setups and PR 3 for materials |
 | II | Acceptance tests from EARS criteria, written first | ✅ Pass (planned) | Each story's tests precede its implementation in tasks.md and must fail first |
 | II | Coverage ≥ 70 % enforced by CI | ✅ Pass | Existing gates (REQ-GR-124) |
 | II | Reference-case tests for simulation features | N/A | No simulation feature |

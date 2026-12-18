@@ -498,7 +498,9 @@ member of the item.
 - **REQ-GR-100**: The system shall provide an administrator command on the server, like the
   commands of spec 004 and REQ-OW-040, that lists groups with their managers and members, makes a
   member of a group its manager, deletes a group, and shares an item with a group or takes the
-  sharing back.
+  sharing back. The command may share any item that has an owner and is not predefined, with any
+  group, whether or not the owner is active or a member of that group, and may take back any
+  sharing.
 - **REQ-GR-101**: If the command names a group, account or item that does not exist, an account
   that is deactivated or not a member when it must be one, or an item that cannot be shared
   (REQ-GR-023), then it shall change nothing and state the reason.
@@ -533,8 +535,9 @@ member of the item.
   fail unless every answer is the declared one.
 - **REQ-GR-122**: When CI runs and an operation that changes a setup, a material or a group has
   no declared answers and is not on the fixed list of REQ-OW-061, CI shall fail and name the
-  operation. Creating a group and sharing or taking back a sharing are operations that change a
-  group or an item, and need declared answers.
+  operation. Sharing and taking back a sharing change an item and need declared answers.
+  Creating a group is open to every signed-in user and joins the fixed list of REQ-OW-061
+  (`createGroup`), because the group it creates has no managers or members yet.
 - **REQ-GR-123**: When CI runs, an automated check shall send every operation of REQ-GR-052 once
   without a version and once with an old version, and shall fail unless each is refused as
   required and the item is unchanged.
@@ -586,7 +589,8 @@ member of the item.
     required) — PR 1;
   - spec 006: the assumption "One kind of user" (groups exist; still no roles in the app), the
     clarification of 2026-12-05, REQ-OW-014, REQ-OW-031 to REQ-OW-033, REQ-OW-035, REQ-OW-044,
-    REQ-OW-050, REQ-OW-060 and the assumption on runs — PR 2 and PR 3.
+    REQ-OW-050, REQ-OW-060, REQ-OW-061 (`createGroup` joins the fixed list, and `/api/v1/groups`
+    is covered) and the assumption on runs — PR 2 and PR 3.
 - **No administrator role in the app.** The administrator still acts only through commands on the
   server. An in-app administrator role is a separate issue (#131).
 - **No history of changes.** The platform records only who changed an item last and when. A

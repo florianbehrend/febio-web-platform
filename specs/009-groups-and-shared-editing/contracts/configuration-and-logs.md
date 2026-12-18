@@ -15,7 +15,7 @@ REQ-GR-111 … REQ-GR-114).
 | `version_missing` | info | `account_id`, `item_kind`, `item_id` | 1 |
 | `group_created` | info | `account_id`, `group_id` | 2 |
 | `group_renamed` | info | `account_id`, `group_id` | 2 |
-| `group_deleted` | info | `account_id`, `group_id`, `setups_unshared`, `materials_unshared` | 2 |
+| `group_deleted` | info | `account_id`, `group_id` (no counts: `groups` sits below the features and cannot see their sharing tables, research R1, R11; the administrator command logs counts in `groups_admin_command`) | 2 |
 | `group_member_added` | info | `account_id`, `group_id`, `member_id` | 2 |
 | `group_member_removed` | info | `account_id`, `group_id`, `member_id`, `left` (bool) | 2 |
 | `group_manager_changed` | info | `account_id`, `group_id`, `member_id`, `manager` (bool) | 2 |

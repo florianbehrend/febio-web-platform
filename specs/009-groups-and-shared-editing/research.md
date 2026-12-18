@@ -104,6 +104,13 @@ Group refusals use `NotGroupManager` → 403 "Only a manager of this group can c
   last change.
 - `repo.touch(setup, actor)` (already called on every change of a setup) raises the version and
   sets `last_changed_by`. The material service does the same where it raises `version` today.
+- Exception, the geometry upload: `_start_geometry_upload` stores the pending geometry and
+  touches the setup in a first transaction, then submits the import job. When the queue is
+  unavailable (503), the second transaction that resets `pending_geometry_id` also restores the
+  previous `version`, `last_changed_by` and `updated_at`, provided the version is still the one
+  the first transaction set (no other change came in between; otherwise it leaves them). A
+  failed upload therefore never makes the uploader's next change stale. The version integration
+  test (REQ-GR-123) covers this case.
 - `getSetup`, `getMaterial` and every successful write return `ETag: "<version>"` (a strong
   validator). Every item in a response also carries `version`, because list responses cannot
   carry one header per item.
@@ -190,7 +197,9 @@ are small (hundreds of items, plan Scale).
 - `GROUP_WRITE_REQUESTS` does the same for `MANAGER`, `MEMBER`, `NON_MEMBER` (REQ-GR-121).
 - The contract test fails for any write operation under `/api/v1/setups`, `/api/v1/materials`
   or `/api/v1/groups` that is in neither table nor the open list (REQ-GR-122). `createGroup`
-  joins the open list.
+  joins the open list (`OPEN_TO_EVERY_USER`): it has no group yet, so the manager/member
+  callers mean nothing for it. This amends the fixed list of REQ-OW-061 in spec 006, listed in
+  the plan's Constitution Check.
 - A new integration test sends every item write once without `If-Match` (428) and once with an
   old version (412), and checks the item is unchanged (REQ-GR-123).
 
@@ -202,8 +211,11 @@ second group with Dora, and Clara with no group.
 **Decision**: `python -m febio_platform.app.groups` in the composition root, next to `accounts`
 and `ownership`, with subcommands `list`, `make-manager`, `delete`, `share`, `unshare`
 ([contracts/groups-cli.md](contracts/groups-cli.md)). It calls the public surfaces of `groups`,
-`simulation_setup` and `materials` with an "administrator" actor that bypasses the owner check
-only for `share`/`unshare` of items whose owner is deactivated (REQ-GR-100).
+`simulation_setup` and `materials` through `share_as_administrator` /
+`unshare_as_administrator`, which skip the access decision of R4 and the "owner's own groups"
+rule of REQ-GR-020: the command shares any item that has an owner and is not predefined with any
+group, and takes back any sharing, whether the owner is active or deactivated (REQ-GR-100). It
+is mainly needed for deactivated owners, but is not limited to them.
 
 ## R14 Simulation runs
 

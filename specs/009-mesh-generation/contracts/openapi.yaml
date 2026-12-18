@@ -1,0 +1,175 @@
+# Design contract: Mesh Generation HTTP API (spec 009).
+# Source of truth at runtime remains backend/openapi.json; contract tests assert these
+# operations and fields exist (REQ-ME-062).
+openapi: 3.1.0
+info:
+  title: FEBio Web Platform API - mesh generation
+  version: 0.1.0
+tags:
+  - name: mesh
+  - name: setups
+
+paths:
+  /api/v1/setups/{setup_id}/mesh:
+    post:
+      tags: [mesh]
+      operationId: startSetupMesh
+      summary: Start mesh generation for a ready setup (REQ-ME-001, REQ-ME-003)
+      parameters:
+        - $ref: "#/components/parameters/SetupId"
+      responses:
+        "202":
+          description: Generation started; mesh state is generating.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MeshView" }
+        "403":
+          description: Not the owner (REQ-ME-060).
+        "404":
+          description: Unknown setup.
+        "409":
+          description: Already generating, or not ready (REQ-ME-002, REQ-ME-004).
+        "422":
+          description: Estimated elements exceed MESH_ELEMENT_LIMIT (REQ-ME-012).
+        "503":
+          description: Job queue unavailable.
+    get:
+      tags: [mesh]
+      operationId: getSetupMesh
+      summary: Mesh state, statistics and failure note (REQ-ME-030, REQ-ME-027)
+      parameters:
+        - $ref: "#/components/parameters/SetupId"
+      responses:
+        "200":
+          description: Current mesh view, or null body if none.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/MeshView" }
+                  - { type: "null" }
+        "404":
+          description: Unknown setup.
+    delete:
+      tags: [mesh]
+      operationId: deleteSetupMesh
+      summary: Delete the setup's mesh (REQ-ME-055)
+      parameters:
+        - $ref: "#/components/parameters/SetupId"
+      responses:
+        "204":
+          description: Deleted.
+        "403":
+          description: Not the owner.
+        "404":
+          description: Unknown setup.
+        "409":
+          description: Generating (REQ-ME-025).
+
+  /api/v1/setups/{setup_id}/mesh/failure:
+    delete:
+      tags: [mesh]
+      operationId: dismissSetupMeshFailure
+      summary: Dismiss a failed generation note (REQ-ME-024)
+      parameters:
+        - $ref: "#/components/parameters/SetupId"
+      responses:
+        "204":
+          description: Dismissed.
+        "403":
+          description: Not the owner.
+        "404":
+          description: Unknown setup.
+        "409":
+          description: Generating (REQ-ME-025).
+
+  /api/v1/setups/{setup_id}/mesh/preview:
+    get:
+      tags: [mesh]
+      operationId: getSetupMeshPreview
+      summary: Binary glTF of mesh surface edges (REQ-ME-040, REQ-ME-044)
+      parameters:
+        - $ref: "#/components/parameters/SetupId"
+      responses:
+        "200":
+          description: model/gltf-binary
+          content:
+            model/gltf-binary:
+              schema: { type: string, format: binary }
+        "404":
+          description: No mesh, or preview unavailable for this size.
+        "409":
+          description: Mesh out of date still serves preview if file exists (REQ-ME-043 banner is UI).
+
+components:
+  parameters:
+    SetupId:
+      name: setup_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  schemas:
+    MeshView:
+      type: object
+      required: [state, may_change]
+      properties:
+        state:
+          type: string
+          enum: [generating, ready, out_of_date, failed]
+        kind:
+          type: string
+          enum: [sector, full3d]
+          nullable: true
+        sector_angle_deg:
+          type: number
+          nullable: true
+        generated_at:
+          type: string
+          format: date-time
+          nullable: true
+        duration_ms:
+          type: integer
+          nullable: true
+        total_elements:
+          type: integer
+          nullable: true
+        total_nodes:
+          type: integer
+          nullable: true
+        preview_available:
+          type: boolean
+        out_of_date_reason:
+          type: string
+          nullable: true
+        failure_detail:
+          type: string
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        may_change:
+          type: boolean
+          description: Owner may start/delete/dismiss (REQ-ME-060).
+        parts:
+          type: array
+          items: { $ref: "#/components/schemas/MeshPartStats" }
+
+    MeshPartStats:
+      type: object
+      required:
+        [part_id, max_mesh_size_mm, element_count, node_count, element_types,
+         quality_min, quality_mean, quality_below_threshold]
+      properties:
+        part_id: { type: string, format: uuid }
+        part_name: { type: string }
+        max_mesh_size_mm: { type: number }
+        element_count: { type: integer }
+        node_count: { type: integer }
+        element_types:
+          type: object
+          additionalProperties: { type: integer }
+        quality_min: { type: number }
+        quality_mean: { type: number }
+        quality_below_threshold: { type: integer }

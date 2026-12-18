@@ -1,0 +1,46 @@
+# Contract: Module interfaces (mesh generation)
+
+**Feature**: [spec.md](../spec.md) | **Plan**: [plan.md](../plan.md)
+
+## Module map
+
+```text
+app → simulation_setup → geometry, jobs, identity, core
+                      ↘ internal/mesher.py (netgen only here)
+```
+
+No other module imports `netgen` or `simulation_setup.internal`.
+
+## Public additions on `simulation_setup`
+
+| Symbol | Signature (sketch) | Notes |
+|--------|-------------------|--------|
+| `register_job_types` | existing; also registers `mesh_generation` | Called from app/worker |
+| `start_mesh_generation` | `(setup_id, *, actor) -> MeshView` | 202 path; ownership + ready + estimate |
+| `delete_mesh` | `(setup_id, *, actor) -> None` | |
+| `dismiss_mesh_failure` | `(setup_id, *, actor) -> None` | |
+| `get_mesh` | `(setup_id) -> MeshView \| None` | Embedded in setup detail preferred |
+| `open_mesh_preview` | `(setup_id) -> Path` | glTF edges; 404 if unavailable |
+
+`SetupDetail` gains optional `mesh: MeshView | null` (state, stats, failure note,
+`preview_available`, `kind`, `sector_angle_deg`).
+
+## Job type `mesh_generation`
+
+| | |
+|--|--|
+| Params | `setup_id`, `mesh_id` (row created at start), fingerprint |
+| Handler | Load geometry BREPs → choose sector/full3d → mesh each part → validate → write files → commit stats; on failure set `failure_detail` without removing prior files unless first mesh |
+| Max runtime | `settings.mesh_generation_max_runtime_seconds` |
+| Failures | Raise after recording readable reason; jobs module marks job failed |
+
+## `geometry` usage
+
+Read-only: body ids, solid shapes/BREP paths already available from import. If BREP is not
+yet a public export, add a narrow public helper (e.g. `export_body_brep(geometry_id,
+body_id, dest: Path)`) — no OCP leakage into `simulation_setup` except through that helper.
+
+## Import-linter
+
+- Forbidden: `netgen` / `netgen.*` except `febio_platform.simulation_setup.internal.mesher`
+- Existing OCP rule unchanged

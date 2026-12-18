@@ -33,5 +33,6 @@
 
 - The three open questions were resolved on 2026-12-09 (see the spec's Clarifications):
   sector meshes for axisymmetric setups, held-stiff parts as solids, 2 minutes on staging.
-- The mesher is not named; it is decided in ADR-013 (#42). The plan must confirm the sector
-  angle and the edge-length factor 1.25 against it.
+- Spec renumbered 008 → 009 (2026-12-18) after FEBio solver runtime claimed 008.
+- ADR-013 and ADR-014 are on main; the plan confirms sector angle, edge-length factor 1.25,
+  and how held-stiff parts relate to ADR-014's rigid steel outlines.

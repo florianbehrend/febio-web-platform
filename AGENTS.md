@@ -204,4 +204,8 @@ review, not on every push. To get another review after new commits, add the labe
 [ADR-010](docs/adr/ADR-010-password-hashing.md) Argon2id password hashing ·
 [ADR-011](docs/adr/ADR-011-session-cookies.md) server-side sessions in cookies ·
 [ADR-012](docs/adr/ADR-012-deployment-target.md) deployment: one VM with Docker Compose and
-Caddy
+Caddy ·
+[ADR-013](docs/adr/ADR-013-mesher.md) Netgen section→hex8 meshing (import only in
+`simulation_setup.internal.mesher`, like OCP in `geometry.internal.cad_kernel`) ·
+[ADR-014](docs/adr/ADR-014-idealisation-and-model-generation.md) sector wedge idealisation
+(rigid steel outlines out of scope for mesh generation)

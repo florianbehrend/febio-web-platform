@@ -20,6 +20,8 @@ import {
   Box3,
   Color,
   DirectionalLight,
+  LineBasicMaterial,
+  LineSegments,
   Material,
   Mesh,
   MeshStandardMaterial,
@@ -117,6 +119,12 @@ const AXIS_LENGTH = 22;
 export class ModelViewer {
   /** The geometry to show, or null while the setup has none. */
   readonly geometryId = input<string | null>(null);
+  /** When set with ``previewMode`` ``mesh``, load the setup mesh edge preview (REQ-ME-040). */
+  readonly setupId = input<string | null>(null);
+  /** Geometry solids vs mesh surface edges (REQ-ME-040). */
+  readonly previewMode = input<'geometry' | 'mesh'>('geometry');
+  /** Body IDs hidden from the view (REQ-ME-042). */
+  readonly hiddenBodyIds = input<readonly string[]>([]);
   /** The parts of the geometry; a part is the node of the model named like its `body_id`. */
   readonly parts = input<ViewerPart[]>([]);
   readonly selectedBodyId = input<string | null>(null);
@@ -165,6 +173,8 @@ export class ModelViewer {
     roughness: 0.6,
     metalness: 0.05,
   });
+  private readonly lineMaterial = new LineBasicMaterial();
+  private readonly lineHighlightMaterial = new LineBasicMaterial();
   private model: Object3D | null = null;
   private bounds = new Sphere(new Vector3(), 1);
   private download: Subscription | null = null;
@@ -182,14 +192,22 @@ export class ModelViewer {
 
     effect(() => {
       const geometryId = this.geometryId();
+      const setupId = this.setupId();
+      const mode = this.previewMode();
       if (this.ready()) {
-        untracked(() => this.load(geometryId));
+        untracked(() => this.load(geometryId, setupId, mode));
       }
     });
     effect(() => {
       const next = this.selectedBodyId();
       if (this.loaded()) {
         untracked(() => this.highlight(next));
+      }
+    });
+    effect(() => {
+      const hidden = this.hiddenBodyIds();
+      if (this.loaded()) {
+        untracked(() => this.applyVisibility(hidden));
       }
     });
     effect(() => {
@@ -256,11 +274,36 @@ export class ModelViewer {
 
   private stopObserving: () => void = () => undefined;
 
-  private load(geometryId: string | null): void {
+  private load(
+    geometryId: string | null,
+    setupId: string | null,
+    mode: 'geometry' | 'mesh',
+  ): void {
     this.download?.unsubscribe();
     this.download = null;
     this.removeModel();
     this.problem.set('none');
+    if (mode === 'mesh') {
+      if (setupId === null) {
+        this.requestRender();
+        return;
+      }
+      this.download = this.api.getSetupMeshPreview(setupId).subscribe({
+        next: (data) =>
+          new GLTFLoader().parse(
+            data,
+            '',
+            (gltf) => {
+              if (!this.destroyed && this.setupId() === setupId && this.previewMode() === 'mesh') {
+                this.show(gltf.scene);
+              }
+            },
+            () => this.problem.set('load-failed'),
+          ),
+        error: () => this.problem.set('load-failed'),
+      });
+      return;
+    }
     if (geometryId === null) {
       this.requestRender();
       return;
@@ -271,7 +314,11 @@ export class ModelViewer {
           data,
           '',
           (gltf) => {
-            if (!this.destroyed && this.geometryId() === geometryId) {
+            if (
+              !this.destroyed &&
+              this.geometryId() === geometryId &&
+              this.previewMode() === 'geometry'
+            ) {
               this.show(gltf.scene);
             }
           },
@@ -286,6 +333,9 @@ export class ModelViewer {
       if (object instanceof Mesh) {
         disposeMaterial(object.material as Material | Material[]);
         object.material = this.baseMaterial;
+      } else if (object instanceof LineSegments) {
+        disposeMaterial(object.material as Material | Material[]);
+        object.material = this.lineMaterial;
       }
     });
     this.model = model;
@@ -293,13 +343,14 @@ export class ModelViewer {
     this.bounds = new Box3().setFromObject(model).getBoundingSphere(new Sphere());
     this.frameModel();
     this.loaded.set(true); // the selection effect highlights the selected part
+    this.applyVisibility(this.hiddenBodyIds());
   }
 
   private removeModel(): void {
     if (this.model) {
       this.scene.remove(this.model);
       this.model.traverse((object) => {
-        if (object instanceof Mesh) {
+        if (object instanceof Mesh || object instanceof LineSegments) {
           object.geometry.dispose();
         }
       });
@@ -312,20 +363,43 @@ export class ModelViewer {
   private highlight(next: string | null): void {
     const present = next !== null && this.model?.getObjectByName(next) ? next : null;
     const change = highlightChange(this.shownBodyId(), present);
-    this.setMaterial(change.base, this.baseMaterial);
-    this.setMaterial(change.highlight, this.highlightMaterial);
+    this.setMaterial(change.base, this.baseMaterial, this.lineMaterial);
+    this.setMaterial(change.highlight, this.highlightMaterial, this.lineHighlightMaterial);
     this.shownBodyId.set(present);
     this.requestRender();
   }
 
-  private setMaterial(bodyIds: string[], material: Material): void {
+  private setMaterial(
+    bodyIds: string[],
+    meshMaterial: Material,
+    lineMaterial: Material,
+  ): void {
     for (const bodyId of bodyIds) {
       this.model?.getObjectByName(bodyId)?.traverse((object) => {
         if (object instanceof Mesh) {
-          object.material = material;
+          object.material = meshMaterial;
+        } else if (object instanceof LineSegments) {
+          object.material = lineMaterial;
         }
       });
     }
+  }
+
+  private applyVisibility(hidden: readonly string[]): void {
+    const hide = new Set(hidden);
+    this.model?.traverse((object) => {
+      if (object.name && (object instanceof Mesh || object instanceof LineSegments)) {
+        object.visible = !hide.has(object.name);
+      }
+    });
+    // Also hide named group nodes used as part roots.
+    for (const part of this.parts()) {
+      const node = this.model?.getObjectByName(part.body_id);
+      if (node) {
+        node.visible = !hide.has(part.body_id);
+      }
+    }
+    this.requestRender();
   }
 
   /** Put the camera where the whole model is in view. The model itself is not touched. */
@@ -358,6 +432,8 @@ export class ModelViewer {
     this.scene.background = toColor(colors.background);
     this.baseMaterial.color = toColor(colors.part);
     this.highlightMaterial.color = toColor(colors.highlight);
+    this.lineMaterial.color = toColor(colors.part);
+    this.lineHighlightMaterial.color = toColor(colors.highlight);
     this.requestRender();
   }
 
@@ -414,6 +490,8 @@ export class ModelViewer {
     this.controls?.dispose();
     this.baseMaterial.dispose();
     this.highlightMaterial.dispose();
+    this.lineMaterial.dispose();
+    this.lineHighlightMaterial.dispose();
     this.renderer?.dispose();
     this.renderer?.forceContextLoss();
   }

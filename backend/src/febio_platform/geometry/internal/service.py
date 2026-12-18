@@ -275,6 +275,60 @@ def process_geometry(geometry_id: uuid.UUID) -> GeometryView | None:
     return view
 
 
+def export_body_brep(geometry_id: uuid.UUID, body_id: uuid.UUID, dest: Path) -> None:
+    """Write one solid of a ready geometry as BREP for meshing (spec 009)."""
+    from febio_platform.geometry.internal import cad_kernel
+
+    fmt, index = _ready_body_index(geometry_id, body_id)
+    cad_kernel.write_body_brep(storage.source_path(geometry_id), fmt, index, dest)
+
+
+def analyse_revolution(
+    geometry_id: uuid.UUID,
+) -> tuple[str, tuple[float, float, float], float] | None:
+    """Common revolution axis for all solids, or ``None`` (ADR-014 / REQ-ME-013)."""
+    from febio_platform.geometry.internal import cad_kernel
+
+    fmt = _ready_format(geometry_id)
+    return cad_kernel.find_common_revolution_axis(storage.source_path(geometry_id), fmt)
+
+
+def export_section_brep(
+    geometry_id: uuid.UUID,
+    body_id: uuid.UUID,
+    axis_name: str,
+    origin: tuple[float, float, float],
+    dest: Path,
+) -> None:
+    """Half-plane section BREP of one body for Netgen (spec 009 sector path)."""
+    from febio_platform.geometry.internal import cad_kernel
+
+    fmt, index = _ready_body_index(geometry_id, body_id)
+    cad_kernel.write_section_brep(
+        storage.source_path(geometry_id), fmt, index, axis_name, origin, dest
+    )
+
+
+def _ready_format(geometry_id: uuid.UUID) -> GeometryFormat:
+    with session_scope() as s:
+        row = repo.get(s, geometry_id)
+        if row is None or row.status != GeometryStatus.READY.value:
+            raise GeometryNotFound
+        return GeometryFormat(row.format)
+
+
+def _ready_body_index(geometry_id: uuid.UUID, body_id: uuid.UUID) -> tuple[GeometryFormat, int]:
+    with session_scope() as s:
+        row = repo.get(s, geometry_id)
+        if row is None or row.status != GeometryStatus.READY.value:
+            raise GeometryNotFound
+        bodies = repo.list_bodies(s, geometry_id)
+        for body in bodies:
+            if body.id == body_id:
+                return GeometryFormat(row.format), body.index
+    raise GeometryNotFound
+
+
 def remove_orphan_files() -> int:
     """Remove storage folders that have no row and are older than the import time limit.
 

@@ -4,7 +4,7 @@ import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { SetupStore } from '../setup.store';
-import { PARTS, SETUP_ID, readySetup } from '../testing/setup-fixtures';
+import { PARTS, SETUP_ID, othersSetup, readySetup } from '../testing/setup-fixtures';
 import { MeshStep, formatLimit } from './mesh-step';
 
 const URL = `/api/v1/setups/${SETUP_ID}`;
@@ -322,5 +322,176 @@ describe('MeshStep', () => {
     await settle();
     expect(store.selectedPartId()).toBe(SEATING.part_id);
     expect(rows().map((row) => row.classList.contains('selected'))).toEqual([false, true, false]);
+  });
+
+  it('REQ-ME-063: generate only when may_change and ready', async () => {
+    await open();
+    const generate = el.querySelector('.generation .actions button') as HTMLButtonElement;
+    expect(generate.disabled).toBe(false);
+
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(othersSetup({ parts: ALL }));
+    await settle();
+    expect((el.querySelector('.generation .actions button') as HTMLButtonElement | null)?.disabled ?? true).toBe(
+      true,
+    );
+  });
+
+  it('REQ-ME-064: polls while generating', async () => {
+    await open();
+    const generate = el.querySelector('.generation .actions button') as HTMLButtonElement;
+    generate.click();
+    (await sent(`${URL}/mesh`)).flush({
+      state: 'generating',
+      preview_available: false,
+      may_change: true,
+      parts: [],
+    });
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'generating',
+          preview_available: false,
+          may_change: true,
+          parts: [],
+        } as never,
+      }),
+    );
+    await settle();
+    const poll = await sent(URL);
+    poll.flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'ready',
+          kind: 'sector',
+          sector_angle_deg: 3,
+          total_elements: 100,
+          total_nodes: 200,
+          preview_available: true,
+          may_change: true,
+          parts: [],
+        } as never,
+      }),
+    );
+    await settle();
+  });
+
+  it('REQ-ME-030: shows totals and per-part stats when ready', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'ready',
+          kind: 'sector',
+          sector_angle_deg: 3,
+          total_elements: 1200,
+          total_nodes: 900,
+          preview_available: true,
+          may_change: true,
+          parts: [
+            {
+              part_id: RING.part_id,
+              part_name: 'O-Ring',
+              max_mesh_size_mm: 0.1,
+              element_count: 400,
+              node_count: 300,
+              element_types: { hex8: 400 },
+              quality_min: 0.5,
+              quality_mean: 0.7,
+              quality_below_threshold: 0,
+            },
+          ],
+        } as never,
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation'))).toContain('1200');
+    expect(text(el.querySelector('.generation'))).toContain('O-Ring');
+    expect(text(el.querySelector('.generation'))).toContain('sector');
+  });
+
+  it('REQ-ME-051: shows out_of_date reason', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'out_of_date',
+          preview_available: true,
+          may_change: true,
+          out_of_date_reason: 'An input of the mesh has changed.',
+          parts: [],
+        } as never,
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation'))).toContain('An input of the mesh has changed.');
+  });
+
+  it('REQ-ME-055: delete control when may_change', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'ready',
+          preview_available: true,
+          may_change: true,
+          total_elements: 10,
+          parts: [],
+        } as never,
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation .actions'))).toContain('Delete mesh');
+  });
+
+  it('REQ-ME-027: failure note vs error state', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'failed',
+          preview_available: false,
+          may_change: true,
+          failure_detail: 'Could not mesh part O-Ring.',
+          parts: [],
+        } as never,
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation [role="alert"]'))).toContain('Could not mesh');
+  });
+
+  it('REQ-ME-024: dismiss control', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'failed',
+          preview_available: false,
+          may_change: true,
+          failure_detail: 'Too thin.',
+          parts: [],
+        } as never,
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation'))).toContain('Dismiss');
   });
 });

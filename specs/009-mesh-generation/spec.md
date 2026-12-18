@@ -1,16 +1,16 @@
 # Feature Specification: Mesh Generation
 
-**Feature Branch**: `008-mesh-generation`
+**Feature Branch**: `009-mesh-generation`
 
 **Created**: 2026-12-09
 
-**Status**: Draft
+**Status**: Approved (2026-12-18, renumbered from 008 after FEBio solver runtime took that number)
 
-**Input**: User description: "Spec 008: mesh generation from a ready setup (issue #44). Goal: a designer generates a finite-element mesh from a setup that is ready (spec 003), using each part's max_mesh_size_mm, and sees mesh statistics and a 3D preview in the workspace before any simulation runs. Scope: mesh all parts of a ready setup with the mesher from #42 (ADR-013, do not name a library in the spec), honouring each part's max_mesh_size_mm; meshing runs as a job, progress and failure are reported the same way as the geometry import (spec 003); apply the idealisation decided in #42 (wedge with symmetry planes, rigid steel parts) only if it belongs to meshing, otherwise state it as out of scope; mesh statistics (element count, node count, element types, a quality measure) and a 3D mesh preview in the workspace; what happens to an existing mesh when the geometry, a part, a material assignment or a mesh size changes; readable errors when meshing fails; only the setup owner may generate or delete a mesh (spec 006). Acceptance: the spec 003 reference case (Seating 1.0 mm, Housing 0.4 mm, O-Ring 0.1 mm) meshes successfully within a stated time on the staging VM (spec 005). Out of scope: running FEBio, writing solver input files, results, contact definition."
+**Input**: User description: "Spec 009: mesh generation from a ready setup (issue #44). Goal: a designer generates a finite-element mesh from a setup that is ready (spec 003), using each part's max_mesh_size_mm, and sees mesh statistics and a 3D preview in the workspace before any simulation runs. Scope: mesh all parts of a ready setup with the mesher from #42 (ADR-013, do not name a library in the spec), honouring each part's max_mesh_size_mm; meshing runs as a job, progress and failure are reported the same way as the geometry import (spec 003); apply the idealisation decided in #42 (wedge with symmetry planes, rigid steel parts) only if it belongs to meshing, otherwise state it as out of scope; mesh statistics (element count, node count, element types, a quality measure) and a 3D mesh preview in the workspace; what happens to an existing mesh when the geometry, a part, a material assignment or a mesh size changes; readable errors when meshing fails; only the setup owner may generate or delete a mesh (spec 006). Acceptance: the spec 003 reference case (Seating 1.0 mm, Housing 0.4 mm, O-Ring 0.1 mm) meshes successfully within a stated time on the staging VM (spec 005). Out of scope: running FEBio, writing solver input files, results, contact definition."
 
 **Sources**: issue #44; spec 003 (User Story 6, REQ-SI-070 to REQ-SI-072, Reference Case);
-spec 006 (ownership); solver spike 1 notes (`spikes/021-oring-febio/NOTES.md`), which list
-the mesher choice and the meaning of "maximum mesh size" as open for spike 2 (#42).
+spec 006 (ownership); ADR-013 (mesher) and ADR-014 (wedge idealisation) from spike 2
+(`spikes/042-mesher-idealisation/`, #42).
 
 ## Clarifications
 
@@ -435,10 +435,12 @@ mounting force) belongs to the simulation feature.
 
 ## Assumptions
 
-- **The meshing method is decided in spike 2 (#42, ADR-013).** This spec names no library. The
-  plan uses the mesher, element types and idealisation recorded there. Choosing element types
-  that suit nearly incompressible rubber is part of that decision; this spec only requires
-  that the types are shown (REQ-ME-030).
+- **The meshing method is decided in spike 2 (#42, ADR-013, ADR-014).** This spec names no
+  library. The plan uses Netgen section meshing revolved to hex8 (ADR-013) and the 3° sector
+  for bodies of revolution (ADR-014 / REQ-ME-013). Choosing element types that suit nearly
+  incompressible rubber is part of that decision; this spec only requires that the types are
+  shown (REQ-ME-030). How held-stiff parts are represented in the stored mesh versus ADR-014's
+  rigid steel outlines is settled in the plan without changing REQ-ME-006's acceptance.
 - **Edge-length tolerance.** Meshers treat a maximum size as a target and may exceed it
   slightly; "honours the maximum mesh size" is therefore defined as no edge longer than
   1.25 times that size (REQ-ME-005). The plan checks this factor against the chosen mesher.
@@ -463,7 +465,7 @@ mounting force) belongs to the simulation feature.
   #42 and the plan. Applying symmetry conditions on the cut planes and scaling forces belong
   to the simulation feature; this feature only records what it needs (REQ-ME-013).
 - **Spec 006 is not changed by this spec. Spec 003 is changed in one place only**: its
-  out-of-scope note on symmetries now says that spec 008 meshes axisymmetric setups as a
+  out-of-scope note on symmetries now says that spec 009 meshes axisymmetric setups as a
   sector. No requirement of spec 003 changes.
 - **Out of scope**: running FEBio, writing solver input files, results, contact definition,
   symmetry conditions on the cut planes, sectors of non-axisymmetric setups (for example

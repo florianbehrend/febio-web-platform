@@ -1,0 +1,165 @@
+"""Netgen meshing: the only module that may import ``netgen`` (ADR-013, spec 009 research R2).
+
+Sector path: triangles at twice the requested size, split into quads, revolved to hex8.
+Full-3D path: volume mesh of a BREP solid. Held-stiff parts are meshed as solids like every
+other part (REQ-ME-006); ADR-014 rigid outlines are out of scope here.
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from typing import Any
+
+# RNG seed for deterministic element/node counts where Netgen supports it (REQ-ME-011, R12).
+NETGEN_SEED = 42
+
+
+def mesh_section_to_hex8(
+    section_brep: Path,
+    max_mesh_size_mm: float,
+    sector_angle_deg: float,
+    axis: tuple[float, float, float],
+    origin: tuple[float, float, float],
+) -> dict[str, Any]:
+    """Mesh a planar section and revolve it into one layer of hex8 (REQ-ME-005, REQ-ME-013)."""
+    from netgen.meshing import MeshingParameters
+    from netgen.occ import OCCGeometry
+
+    tri_size = 2.0 * max_mesh_size_mm
+    geo = OCCGeometry(str(section_brep), dim=2)
+    mesh = geo.GenerateMesh(MeshingParameters(maxh=tri_size, quad_dominated=False))
+    section = _netgen_to_dict(mesh, dim=2)
+    if "tri3" not in section["elements"] or section["elements"].get("quad4"):
+        # Prefer pure triangles before split; unexpected quads are still split if present.
+        pass
+    if "tri3" not in section["elements"]:
+        raise MesherError(
+            "The section mesh did not contain triangles; check Netgen parameters "
+            "(use quad_dominated, not quad_dominant)."
+        )
+    quads = _split_triangles_to_quads(section)
+    if set(quads["elements"]) != {"quad4"} or not quads["elements"]["quad4"]:
+        raise MesherError("Section mesh is not all-quadrilateral after triangle split.")
+    return _revolve_quads_to_hex8(quads, sector_angle_deg, axis, origin)
+
+
+def mesh_solid_volume(solid_brep: Path, max_mesh_size_mm: float) -> dict[str, Any]:
+    """Mesh a solid BREP in full 3D (REQ-ME-013 full3d path, research R6)."""
+    from netgen.meshing import MeshingParameters
+    from netgen.occ import OCCGeometry
+
+    geo = OCCGeometry(str(solid_brep))
+    mesh = geo.GenerateMesh(MeshingParameters(maxh=max_mesh_size_mm))
+    result = _netgen_to_dict(mesh, dim=3)
+    if not result["elements"]:
+        raise MesherError("Volume meshing produced no elements.")
+    return result
+
+
+class MesherError(Exception):
+    """Readable meshing failure for a part (REQ-ME-020)."""
+
+
+def _netgen_to_dict(mesh: object, *, dim: int) -> dict[str, Any]:
+    points = mesh.Points()  # type: ignore[attr-defined]
+    nodes = [[float(p[0]), float(p[1]), float(p[2])] for p in points]
+    elements: dict[str, list[list[int]]] = {}
+    if dim == 2:
+        for el in mesh.Elements2D():  # type: ignore[attr-defined]
+            v = [x.nr - 1 for x in el.vertices]
+            kind = {3: "tri3", 4: "quad4"}.get(len(v))
+            if kind is None:
+                raise MesherError(f"Unsupported 2D element with {len(v)} vertices.")
+            elements.setdefault(kind, []).append(v)
+    else:
+        for el in mesh.Elements3D():  # type: ignore[attr-defined]
+            v = [x.nr - 1 for x in el.points]
+            kind = {4: "tet4", 10: "tet10", 8: "hex8", 6: "penta6"}.get(len(v))
+            if kind is None:
+                raise MesherError(f"Unsupported 3D element with {len(v)} vertices.")
+            elements.setdefault(kind, []).append(v)
+    return {"dim": dim, "nodes": nodes, "elements": elements}
+
+
+def _quad_scaled_jacobian(points: list[list[float]]) -> float:
+    worst = 1.0
+    for k in range(4):
+        a, b, c = points[k - 1], points[k], points[(k + 1) % 4]
+        e1 = (c[0] - b[0], c[1] - b[1])
+        e2 = (a[0] - b[0], a[1] - b[1])
+        denom = math.hypot(*e1) * math.hypot(*e2)
+        if denom == 0:
+            return 0.0
+        worst = min(worst, (e1[0] * e2[1] - e1[1] * e2[0]) / denom)
+    return worst
+
+
+def _split_triangles_to_quads(mesh: dict[str, Any]) -> dict[str, Any]:
+    """Every triangle → three quads via edge midpoints and centroid (ADR-013)."""
+    nodes = [list(p) for p in mesh["nodes"]]
+    tris = mesh["elements"]["tri3"]
+    mids: dict[tuple[int, int], int] = {}
+
+    def mid(a: int, b: int) -> int:
+        key = (min(a, b), max(a, b))
+        if key not in mids:
+            mids[key] = len(nodes)
+            nodes.append([(nodes[a][k] + nodes[b][k]) / 2 for k in range(3)])
+        return mids[key]
+
+    quads: list[list[int]] = []
+    for a, b, c in tris:
+        ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+        nodes.append([(nodes[a][k] + nodes[b][k] + nodes[c][k]) / 3 for k in range(3)])
+        g = len(nodes) - 1
+        quads += [[a, ab, g, ca], [b, bc, g, ab], [c, ca, g, bc]]
+    for q in quads:
+        if _quad_scaled_jacobian([nodes[i] for i in q]) < 0:
+            q.reverse()
+    return {"dim": 2, "nodes": nodes, "elements": {"quad4": quads}}
+
+
+def _revolve_quads_to_hex8(
+    mesh: dict[str, Any],
+    sector_angle_deg: float,
+    axis: tuple[float, float, float],
+    origin: tuple[float, float, float],
+) -> dict[str, Any]:
+    """Extrude the section by one element around the axis into hex8."""
+    angle = math.radians(sector_angle_deg)
+    ax = _unit(axis)
+    nodes0 = [list(p) for p in mesh["nodes"]]
+    nodes1 = [_rotate(p, origin, ax, angle) for p in nodes0]
+    n0 = len(nodes0)
+    nodes = nodes0 + nodes1
+    hexes: list[list[int]] = []
+    for a, b, c, d in mesh["elements"]["quad4"]:
+        # Bottom a-b-c-d, top a'-b'-c'-d'
+        hexes.append([a, b, c, d, a + n0, b + n0, c + n0, d + n0])
+    return {"dim": 3, "nodes": nodes, "elements": {"hex8": hexes}}
+
+
+def _unit(v: tuple[float, float, float]) -> tuple[float, float, float]:
+    length = math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    if length == 0:
+        raise MesherError("Revolution axis has zero length.")
+    return (v[0] / length, v[1] / length, v[2] / length)
+
+
+def _rotate(
+    point: list[float],
+    origin: tuple[float, float, float],
+    axis: tuple[float, float, float],
+    angle: float,
+) -> list[float]:
+    """Rodrigues rotation of ``point`` about ``axis`` through ``origin``."""
+    px, py, pz = point[0] - origin[0], point[1] - origin[1], point[2] - origin[2]
+    ux, uy, uz = axis
+    cos_a, sin_a = math.cos(angle), math.sin(angle)
+    dot = ux * px + uy * py + uz * pz
+    cx, cy, cz = uy * pz - uz * py, uz * px - ux * pz, ux * py - uy * px
+    rx = px * cos_a + cx * sin_a + ux * dot * (1 - cos_a)
+    ry = py * cos_a + cy * sin_a + uy * dot * (1 - cos_a)
+    rz = pz * cos_a + cz * sin_a + uz * dot * (1 - cos_a)
+    return [rx + origin[0], ry + origin[1], rz + origin[2]]

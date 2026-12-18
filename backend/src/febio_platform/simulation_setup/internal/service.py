@@ -236,6 +236,13 @@ def _detail(
             + (str(c.contact_id),)
         ),
     )
+    from febio_platform.simulation_setup.internal import mesh_service as mesh_svc
+
+    mesh_view = None
+    try:
+        mesh_view = mesh_svc.get_mesh(setup.id, viewer=viewer)
+    except SetupNotFound:
+        mesh_view = None
     detail = SetupDetail(
         setup_id=setup.id,
         name=setup.name,
@@ -243,6 +250,7 @@ def _detail(
         geometry_import=_pending_import(_geometry_or_none(setup.pending_geometry_id)),
         parts=part_views,
         contacts=contact_views,
+        mesh=mesh_view,
         readiness=ReadinessReport(ready=False, findings=[]),
         created_at=setup.created_at,
         updated_at=setup.updated_at,
@@ -328,11 +336,15 @@ def delete_setup(setup_id: uuid.UUID, *, actor: uuid.UUID) -> None:
 
     Answers at once even while an import is running: the worker later finds no row and
     discards its work (REQ-SI-004, REQ-SI-009). Raises ``SetupNotFound``, ``NotSetupOwner``.
+    Mesh files are removed with the setup (REQ-ME-054).
     """
+    from febio_platform.simulation_setup.internal.mesh_storage import delete_mesh_files
+
     with session_scope() as s:
         setup = repo.lock_setup_for_change(s, setup_id, actor)
         geometry_ids = (setup.geometry_id, setup.pending_geometry_id)
         s.delete(setup)
+    delete_mesh_files(setup_id)
     for geometry_id in geometry_ids:
         delete_geometry_if_unused(geometry_id)
     log.info("setup_changed", setup_id=str(setup_id), change="deleted", account_id=str(actor))

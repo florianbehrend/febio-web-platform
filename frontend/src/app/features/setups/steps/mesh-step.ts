@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { Part, SetupStore } from '../setup.store';
+import type { MeshViewDto } from '../../../core/api/api-client';
+import { Part, SetupDetail, SetupStore } from '../setup.store';
 import { parseNumber } from './vector-input';
 
 /** The smallest maximum mesh size in mm that the API accepts (REQ-SI-072). */
@@ -33,7 +35,7 @@ export function formatLimit(limit: number): string {
  */
 @Component({
   selector: 'app-mesh-step',
-  imports: [MatFormFieldModule, MatInputModule],
+  imports: [MatFormFieldModule, MatInputModule, DecimalPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mesh-step.html',
   styleUrl: './mesh-step.scss',
@@ -45,6 +47,34 @@ export class MeshStep {
   protected readonly errors = signal<Record<string, string>>({});
 
   protected readonly minimum = MIN_MESH_SIZE_MM;
+
+  protected readonly mesh = computed((): MeshViewDto | null => {
+    const setup = this.store.setup() as (SetupDetail & { mesh?: MeshViewDto | null }) | null;
+    return setup?.mesh ?? null;
+  });
+
+  protected canGenerate(): boolean {
+    const setup = this.store.setup();
+    if (!setup || this.store.readOnly()) {
+      return false;
+    }
+    if (this.mesh()?.state === 'generating') {
+      return false;
+    }
+    return setup.readiness.ready === true;
+  }
+
+  protected async generate(): Promise<void> {
+    await this.store.startMesh();
+  }
+
+  protected async removeMesh(): Promise<void> {
+    await this.store.deleteMesh();
+  }
+
+  protected async dismissFailure(): Promise<void> {
+    await this.store.dismissMeshFailure();
+  }
 
   /**
    * Whether the part is smaller than the smallest size allowed: then no size can be given, and

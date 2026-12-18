@@ -166,9 +166,39 @@
           </nav>
         </div>
 
+        @if (step() === 'mesh') {
+          <div class="preview-mode" role="group" aria-label="3D preview mode">
+            <button
+              type="button"
+              mat-stroked-button
+              [attr.aria-pressed]="store.previewMode() === 'geometry'"
+              (click)="store.setPreviewMode('geometry')"
+            >
+              Geometry
+            </button>
+            <button
+              type="button"
+              mat-stroked-button
+              [attr.aria-pressed]="store.previewMode() === 'mesh'"
+              [disabled]="!setup.mesh?.preview_available"
+              (click)="store.setPreviewMode('mesh')"
+            >
+              Mesh edges
+            </button>
+            @if (setup.mesh && !setup.mesh.preview_available && setup.mesh.state === 'ready') {
+              <span class="hint">Mesh preview is unavailable for this size (REQ-ME-044).</span>
+            }
+            @if (setup.mesh?.state === 'out_of_date') {
+              <span class="hint" role="status">{{ setup.mesh.out_of_date_reason }}</span>
+            }
+          </div>
+        }
         <app-model-viewer
           class="preview"
           [geometryId]="setup.geometry?.geometry_id ?? null"
+          [setupId]="setup.setup_id"
+          [previewMode]="store.previewMode()"
+          [hiddenBodyIds]="store.hiddenBodyIds()"
           [parts]="store.parts()"
           [selectedBodyId]="store.selectedBodyId()"
           (bodyPicked)="picked($event)"

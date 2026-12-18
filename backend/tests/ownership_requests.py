@@ -91,6 +91,9 @@ OWNER_ONLY_REQUESTS: dict[str, OwnerOnlyRequest] = {
         "PATCH", _SETUP + "/contacts/{contact_id}", json={"friction_coefficient": 0.2}
     ),
     "deleteContact": OwnerOnlyRequest("DELETE", _SETUP + "/contacts/{contact_id}"),
+    "startSetupMesh": OwnerOnlyRequest("POST", _SETUP + "/mesh"),
+    "deleteSetupMesh": OwnerOnlyRequest("DELETE", _SETUP + "/mesh"),
+    "dismissSetupMeshFailure": OwnerOnlyRequest("DELETE", _SETUP + "/mesh/failure"),
     "updateMaterial": OwnerOnlyRequest(
         "PUT",
         _MATERIAL,

@@ -263,3 +263,157 @@ def read_bodies(path: Path, fmt: GeometryFormat) -> list[KernelBody]:
         positions, normals, indices = _triangulate(solid, linear_deflection)
         bodies.append(KernelBody(name, low, high, volume, positions, normals, indices))
     return bodies
+
+
+def write_body_brep(path: Path, fmt: GeometryFormat, body_index: int, dest: Path) -> None:
+    """Write the solid at ``body_index`` (file order, same as :func:`read_bodies`) as BREP."""
+    solid = _solid_at(path, fmt, body_index)
+    from OCP.BRepTools import BRepTools
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not BRepTools.Write_s(solid, str(dest)):
+        raise KernelError("Could not write the part shape for meshing.")
+
+
+def find_common_revolution_axis(
+    path: Path, fmt: GeometryFormat, tolerance_mm: float = SEWING_TOLERANCE_MM
+) -> tuple[str, tuple[float, float, float], float] | None:
+    """Return ``(axis_name, origin, worst_mm)`` if every solid is a body of revolution.
+
+    Uses the spike-2 point-rotation test (ADR-014). Returns ``None`` when no global axis
+    stays within ``tolerance_mm``.
+    """
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from OCP.TopAbs import TopAbs_SHELL
+    from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt
+
+    solids = _raw_solids(path, fmt)
+    if not solids:
+        return None
+    model_low, model_high = _bounding_box_of_shapes(solids)
+    origin = tuple((model_low[k] + model_high[k]) / 2 for k in range(3))
+    samples = [(_first_shell(solid), _surface_points(solid)) for solid in solids]
+    axes = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
+    best: tuple[str, tuple[float, float, float], float] | None = None
+    for name, direction in axes.items():
+        ax = gp_Ax1(gp_Pnt(*origin), gp_Dir(*direction))
+        worst = 0.0
+        for shell, points in samples:
+            for theta in (0.65, 1.57, 3.5):
+                for point in points:
+                    q = gp_Pnt(*point).Rotated(ax, theta)
+                    dist = BRepExtrema_DistShapeShape(
+                        BRepBuilderAPI_MakeVertex(q).Vertex(), shell
+                    ).Value()
+                    worst = max(worst, dist)
+                if worst > 1.0:
+                    break
+        if best is None or worst < best[2]:
+            best = (name, origin, worst)
+    if best is None or best[2] > tolerance_mm:
+        return None
+    return best
+
+
+def write_section_brep(
+    path: Path,
+    fmt: GeometryFormat,
+    body_index: int,
+    axis_name: str,
+    origin: tuple[float, float, float],
+    dest: Path,
+) -> None:
+    """Half-plane section of a solid as a planar face BREP for Netgen (dim=2)."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+    from OCP.BRepTools import BRepTools
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.gp import gp_Pnt
+
+    solid = _solid_at(path, fmt, body_index)
+    axes = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
+    radial = {
+        "x": ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+        "y": ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
+        "z": ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+    }
+    if axis_name not in axes:
+        raise KernelError("Unknown revolution axis.")
+    low, high = _bounding_box(solid)
+    size = max(math.dist(low, high) * 2, 1.0)
+    u0, _w0 = radial[axis_name]
+    a = axes[axis_name]
+    pts = []
+    for r, y in ((0.0, -size), (size, -size), (size, size), (0.0, size)):
+        pts.append(
+            gp_Pnt(*(origin[k] + r * u0[k] + y * a[k] for k in range(3)))
+        )
+    plane = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakePolygon(*pts, True).Wire()).Face()
+    section = BRepAlgoAPI_Common(plane, solid).Shape()
+    faces = _sub_shapes(section, TopAbs_FACE)
+    if not faces:
+        raise KernelError("Could not cut a section of this part for meshing.")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not BRepTools.Write_s(faces[0], str(dest)):
+        raise KernelError("Could not write the section shape for meshing.")
+
+
+def _raw_solids(path: Path, fmt: GeometryFormat) -> list[Shape]:
+    _silence_kernel_output()
+    reader = STEPControl_Reader() if fmt is GeometryFormat.STEP else IGESControl_Reader()
+    if reader.ReadFile(str(path)) != IFSelect_RetDone:
+        raise UnreadableFileError(FORMAT_LABELS[fmt])
+    reader.TransferRoots()
+    shape = reader.OneShape()
+    if shape.IsNull():
+        raise NoSolidsError
+    solids = _sub_shapes(shape, TopAbs_SOLID)
+    loose_faces = _sub_shapes_outside(shape, TopAbs_FACE, TopAbs_SOLID)
+    if loose_faces:
+        solids += _sew_into_solids(loose_faces)
+    return [_outward(solid)[0] for solid in solids]
+
+
+def _solid_at(path: Path, fmt: GeometryFormat, body_index: int) -> Shape:
+    solids = _raw_solids(path, fmt)
+    if body_index < 0 or body_index >= len(solids):
+        raise KernelError("Unknown part shape for meshing.")
+    return solids[body_index]
+
+
+def _bounding_box_of_shapes(shapes: list[Shape]) -> tuple[Vector, Vector]:
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+
+    box = Bnd_Box()
+    for shape in shapes:
+        BRepBndLib.Add_s(shape, box)
+    low, high = box.CornerMin(), box.CornerMax()
+    return (low.X(), low.Y(), low.Z()), (high.X(), high.Y(), high.Z())
+
+
+def _first_shell(solid: Shape) -> Shape:
+    shells = _sub_shapes(solid, TopAbs_SHELL)
+    if not shells:
+        raise KernelError("Part has no boundary for revolution check.")
+    return shells[0]
+
+
+def _surface_points(solid: Shape, count: int = 40) -> list[Vector]:
+    BRepMesh_IncrementalMesh(solid, 0.05, False, 0.3, True)
+    points: list[Vector] = []
+    for face_shape in _sub_shapes(solid, TopAbs_FACE):
+        face = TopoDS.Face(face_shape)
+        location = TopLoc_Location()
+        triangulation = BRep_Tool.Triangulation_s(face, location)
+        if triangulation is None:
+            continue
+        transformation = location.Transformation()
+        for node in range(1, triangulation.NbNodes() + 1):
+            point = triangulation.Node(node).Transformed(transformation)
+            points.append((point.X(), point.Y(), point.Z()))
+    if not points:
+        return []
+    step = max(1, len(points) // count)
+    return points[::step]

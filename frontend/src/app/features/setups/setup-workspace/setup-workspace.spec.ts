@@ -53,6 +53,9 @@ const NOT_READY = { ready: false, findings: [NO_MATERIAL, NO_FIXATION, NO_CONTAC
 })
 class ViewerStub {
   readonly geometryId = input<string | null>(null);
+  readonly setupId = input<string | null>(null);
+  readonly previewMode = input<'geometry' | 'mesh'>('geometry');
+  readonly hiddenBodyIds = input<readonly string[]>([]);
   readonly parts = input<unknown[]>([]);
   readonly selectedBodyId = input<string | null>(null);
   readonly bodyPicked = output<string | null>();

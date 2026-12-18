@@ -38,11 +38,20 @@ class Geometry(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Common revolution axis from import (`x`/`y`/`z`), or null when full-3D only (spec 009).
+    revolution_axis: Mapped[str | None] = mapped_column(Text, nullable=True)
+    revolution_origin_x: Mapped[float | None] = mapped_column(Float, nullable=True)
+    revolution_origin_y: Mapped[float | None] = mapped_column(Float, nullable=True)
+    revolution_origin_z: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     __table_args__ = (
         CheckConstraint("format IN ('step','iges')", name="ck_geometry_format"),
         CheckConstraint("status IN ('processing','ready','failed')", name="ck_geometry_status"),
         CheckConstraint("size_bytes > 0", name="ck_geometry_size_positive"),
+        CheckConstraint(
+            "revolution_axis IS NULL OR revolution_axis IN ('x', 'y', 'z')",
+            name="ck_geometry_revolution_axis",
+        ),
     )
 
 

@@ -21,7 +21,7 @@ BROKEN_REVISION = '''"""broken on purpose"""
 from alembic import op
 
 revision = "9999"
-down_revision = "0012"
+down_revision = "0013"
 branch_labels = None
 depends_on = None
 
@@ -249,3 +249,15 @@ def test_req_si_044_a_yeoh_copy_on_a_part_also_blocks_the_downgrade(
             conn.execute(text("DELETE FROM setup WHERE name = 'yeoh'"))
         command.upgrade(cfg, "head")
         get_engine().dispose()
+
+
+def test_req_me_010_setup_mesh_tables_exist_after_0013(migrated_database: None) -> None:
+    cfg = alembic_config()
+    tables = {"setup_mesh", "setup_mesh_part"}
+    assert tables <= set(inspect(get_engine()).get_table_names())
+    command.downgrade(cfg, "0012")
+    get_engine().dispose()
+    assert not tables & set(inspect(get_engine()).get_table_names())
+    command.upgrade(cfg, "head")
+    get_engine().dispose()
+    assert tables <= set(inspect(get_engine()).get_table_names())

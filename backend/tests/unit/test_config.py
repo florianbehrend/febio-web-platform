@@ -128,3 +128,23 @@ def test_req_si_029_import_wait_must_exceed_the_import_runtime(
     with pytest.raises(SystemExit):
         load_settings_or_exit()
     assert "GEOMETRY_IMPORT_MAX_WAIT_SECONDS" in capsys.readouterr().err
+
+
+def test_req_me_067_mesh_defaults() -> None:
+    settings = Settings()  # type: ignore[call-arg]
+    assert settings.mesh_sector_angle_deg == 3.0
+    assert settings.mesh_generation_max_runtime_seconds == 1200
+    assert settings.mesh_generation_max_wait_seconds == 1800
+    assert settings.mesh_element_limit == 500_000
+    assert settings.mesh_quality_threshold == 0.3
+    assert settings.mesh_view_surface_element_limit == 250_000
+
+
+def test_req_me_067_mesh_wait_must_exceed_runtime(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("MESH_GENERATION_MAX_RUNTIME_SECONDS", "100")
+    monkeypatch.setenv("MESH_GENERATION_MAX_WAIT_SECONDS", "100")
+    with pytest.raises(SystemExit):
+        load_settings_or_exit()
+    assert "MESH_GENERATION_MAX_WAIT_SECONDS" in capsys.readouterr().err

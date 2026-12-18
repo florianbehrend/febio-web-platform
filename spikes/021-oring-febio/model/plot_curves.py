@@ -2,8 +2,8 @@
 
     python plot_curves.py ../runs/mu0.01/curve_mu0.01.csv ../runs/mu0.05/curve_mu0.05.csv > ../force_displacement.svg
 
-The reference points are the project partner's peak values (about 1.9 N at mu 0.01 and 2.6 N at
-mu 0.05, near 2.5 mm travel); the full reference curves are not available as data yet (#17).
+The reference points are the project partner's full-model peaks (3.89 N at 2.43 mm for mu 0.01,
+5.18 N at 2.62 mm for mu 0.05; #75). The partner's results table itself is not committed.
 """
 
 import csv
@@ -14,7 +14,7 @@ W, H = 720, 420
 L, R, T, B = 64, 150, 24, 52
 XMAX = 4.0
 COLORS = ["#2a6fdb", "#d9480f"]
-REFERENCE = {"0.01": 1.9, "0.05": 2.6}
+REFERENCE = {"0.01": (2.43, 3.89), "0.05": (2.62, 5.18)}  # (travel mm, force N), full model
 
 
 def load(path: str) -> list[tuple[float, float]]:
@@ -26,7 +26,7 @@ def load(path: str) -> list[tuple[float, float]]:
 def main() -> None:
     series = [(re.search(r"mu([0-9.]+?)\.csv", p).group(1), load(p)) for p in sys.argv[1:]]
     ymax = max(max(f for _, f in s) for _, s in series)
-    ymax = max(ymax, max(REFERENCE.values()))
+    ymax = max(ymax, max(f for _, f in REFERENCE.values()))
     ymax = (int(ymax) + 1) * 1.0
 
     def px(x: float) -> float:
@@ -51,7 +51,7 @@ def main() -> None:
         d = " ".join(f"{px(x):.1f},{py(max(f, 0)):.1f}" for x, f in pts if x <= XMAX + 1e-9)
         out.append(f'<polyline points="{d}" fill="none" stroke="{c}" stroke-width="2"/>')
         if mu in REFERENCE:
-            cx, cy = px(2.5), py(REFERENCE[mu])
+            cx, cy = px(REFERENCE[mu][0]), py(REFERENCE[mu][1])
             out.append(f'<circle cx="{cx}" cy="{cy}" r="5" fill="none" stroke="{c}" stroke-width="2"/>')
         ly = T + 18 + 40 * k
         out.append(f'<line x1="{W - R + 14}" y1="{ly}" x2="{W - R + 38}" y2="{ly}" stroke="{c}" stroke-width="2"/>')

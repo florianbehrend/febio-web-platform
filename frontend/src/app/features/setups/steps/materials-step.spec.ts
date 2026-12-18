@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { chooseOption, optionTexts, shownValue } from '../../../testing/mat-select';
-import { NBR, RUBBER, STEEL } from '../../materials/testing/material-fixtures';
+import { ANNAS, NBR, OLD, RUBBER, STEEL } from '../../materials/testing/material-fixtures';
 import { SetupStore } from '../setup.store';
 import { PARTS, SETUP_ID, readySetup } from '../testing/setup-fixtures';
 import { MaterialsStep } from './materials-step';
@@ -216,5 +216,56 @@ describe('MaterialsStep', () => {
     (await sent(LIBRARY_URL)).flush([STEEL]);
     await settle();
     expect(el.textContent).not.toContain('could not be loaded');
+  });
+
+  describe('ownership (spec 006)', () => {
+    const LIBRARY = [RUBBER, STEEL, NBR, ANNAS, OLD];
+
+    function toggle(): HTMLButtonElement {
+      return el.querySelector('mat-slide-toggle button') as HTMLButtonElement;
+    }
+
+    it('REQ-OW-035: material choice filters own, unowned and predefined; switch shows all', async () => {
+      await open(setupWith(), LIBRARY);
+      expect(await optionTexts(fixture, select(0))).toEqual([
+        'Rubber 50 Shore A',
+        'Steel',
+        'NBR 70',
+        'Old silicone',
+      ]);
+      expect(el.querySelector('mat-slide-toggle')?.textContent).toContain("Show everyone's");
+      expect(toggle().getAttribute('aria-checked')).toBe('false');
+      expect(toggle().getAttribute('aria-label')).toBe("Show everyone's");
+      expect(toggle().getAttribute('aria-labelledby')).toBeNull();
+
+      toggle().click();
+      await settle();
+      expect(await optionTexts(fixture, select(0))).toEqual([
+        'Rubber 50 Shore A',
+        'Steel',
+        'NBR 70',
+        'FKM 80',
+        'Old silicone',
+      ]);
+    });
+
+    it("REQ-OW-035: a part that uses a colleague's material still shows it with the switch off", async () => {
+      await open(setupWith(assignment(ANNAS)), LIBRARY);
+      expect(await shown(0)).toBe('FKM 80');
+    });
+
+    it("REQ-OW-012: any material can be chosen, a colleague's too", async () => {
+      await open(setupWith(), LIBRARY);
+      toggle().click();
+      await settle();
+      await chooseMaterial(1, ANNAS);
+      const request = await sent(materialUrl(1));
+      expect(request.request.method).toBe('PUT');
+      expect(request.request.body).toEqual({ material_id: ANNAS.material_id });
+      request.flush({ ...PARTS[1], material: assignment(ANNAS) });
+      (await sent(URL)).flush(setupWith(null, assignment(ANNAS)));
+      await settle();
+      expect(await shown(1)).toBe('FKM 80');
+    });
   });
 });

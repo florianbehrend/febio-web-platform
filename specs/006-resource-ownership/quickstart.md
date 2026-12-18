@@ -68,7 +68,9 @@ docker compose exec api python -m febio_platform.app.ownership transfer --unowne
 **Expected**: the first three report their counts. The setup from step 1 now belongs to Anna;
 the single item moves alone. The last command exits with code 1 and "is deactivated … Nothing
 was changed." (REQ-OW-040 to REQ-OW-042, SC-005: a team member who did not build the feature
-does this using only [contracts/ownership-cli.md](contracts/ownership-cli.md)).
+does this using only [contracts/ownership-cli.md](contracts/ownership-cli.md) for the transfer
+and [account-cli.md](../004-user-auth/contracts/account-cli.md) of spec 004 for `deactivate`
+and `list`).
 
 ### 4. Only the owner changes a material (User Story 1, PR 2)
 

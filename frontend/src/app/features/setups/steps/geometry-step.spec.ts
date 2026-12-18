@@ -281,6 +281,33 @@ describe('GeometryStep', () => {
     http.expectNone(`${URL}/parts/${PARTS[1].part_id}`);
   });
 
+  it('REQ-SI-107: the upload area stays as it is while a part name is being stored', async () => {
+    await open(readySetup());
+    const area = el.querySelector('.upload') as HTMLElement;
+    const before = area.textContent;
+    await typePartName(2, 'O-Ring', 'enter');
+    const request = await sent(`${URL}/parts/${PARTS[2].part_id}`);
+    expect(store.saving()).toBe(true);
+    expect(area.textContent).toBe(before);
+    expect(area.querySelector('mat-progress-bar')).toBeNull();
+    expect(fileInput().disabled).toBe(false);
+
+    request.flush({ ...PARTS[2], name: 'O-Ring' });
+    (await sent(URL)).flush(readySetup());
+    await settle();
+  });
+
+  it('REQ-SI-107: the upload area shows that a file is being sent', async () => {
+    await open();
+    await choose();
+    const request = await sent(`${URL}/geometry`);
+    expect(el.querySelector('.upload')?.textContent).toContain('Sending the file');
+    expect(fileInput().disabled).toBe(true);
+    request.flush(processingSetup());
+    await settle();
+    expect(store.uploading()).toBe(false);
+  });
+
   it('REQ-SI-023: the server reason of a refused name is shown at the field', async () => {
     await open(readySetup());
     await typePartName(1, 'Assembly', 'enter');

@@ -10,7 +10,8 @@ database unreachable, 2 usage error.
 The messages name the sign-in names the administrator typed; the one ``ownership_transferred``
 log event (service ``cli``, on stderr) carries only IDs and counts (REQ-OW-052).
 
-In this release only setups have owners: ``--only materials`` and material IDs are refused.
+Predefined materials never get an owner: ``--unowned`` and ``--from`` skip them, and
+``--item`` with a predefined material's ID is refused (REQ-OW-043).
 """
 
 import argparse
@@ -33,7 +34,6 @@ EXIT_REFUSED = 1
 EXIT_USAGE = 2
 
 NOTHING_CHANGED = "Nothing was changed."
-MATERIALS_LATER = "Materials get owners with a later update."
 
 log = structlog.get_logger(__name__)
 
@@ -88,9 +88,6 @@ def _plural(count: int, noun: str) -> str:
 
 def _transfer(args: argparse.Namespace, fields: dict[str, Any]) -> str:
     """Run the transfer; fill ``fields`` for the log event; return the message."""
-    if args.only == "materials":
-        raise Refused("materials_pending", MATERIALS_LATER)
-
     # The source first, so that every later refusal logs it (REQ-OW-052).
     source: OwnerSource
     if args.from_account is not None:
@@ -128,21 +125,25 @@ def _transfer(args: argparse.Namespace, fields: dict[str, Any]) -> str:
                 "target_inactive",
                 f"The account {args.to} is deactivated. Reactivate it or choose another account.",
             )
-        setups = simulation_setup.transfer_setups(
-            session=session, to=target.account_id, source=source
-        )
-    if isinstance(source, SingleItem) and setups == 0:
-        try:
-            materials.get_material(source.item_id)
-        except materials.MaterialNotFound:
-            raise Refused(
-                "item_not_found", f"No setup or material has the ID {source.item_id}."
-            ) from None
-        raise Refused("materials_pending", MATERIALS_LATER)
+        setups = moved = 0
+        if args.only != "materials":
+            setups = simulation_setup.transfer_setups(
+                session=session, to=target.account_id, source=source
+            )
+        # An item is a setup or a material; try the setups first (research R6).
+        if args.only != "setups" and not (isinstance(source, SingleItem) and setups):
+            try:
+                moved = materials.transfer_materials(
+                    session=session, to=target.account_id, source=source
+                )
+            except materials.MaterialReadOnly as exc:  # a predefined material (REQ-OW-043)
+                raise Refused("item_predefined", str(exc)) from None
+        if isinstance(source, SingleItem) and setups + moved == 0:
+            raise Refused("item_not_found", f"No setup or material has the ID {source.item_id}.")
 
-    fields["setups"] = setups
+    fields["materials"], fields["setups"] = moved, setups
     name = identity.display_names([target.account_id]).get(target.account_id, args.to)
-    return f"Transferred {_plural(0, 'material')} and {_plural(setups, 'setup')} to {name}."
+    return f"Transferred {_plural(moved, 'material')} and {_plural(setups, 'setup')} to {name}."
 
 
 def main(argv: Sequence[str] | None = None, stdin: TextIO | None = None) -> int:
@@ -176,7 +177,7 @@ def main(argv: Sequence[str] | None = None, stdin: TextIO | None = None) -> int:
 
 
 def _refuse(fields: dict[str, Any], outcome: str, reason: str) -> int:
-    log.warning("ownership_transferred", **fields | {"setups": 0}, outcome=outcome)
+    log.warning("ownership_transferred", **fields | {"materials": 0, "setups": 0}, outcome=outcome)
     sys.stderr.write(f"{reason} {NOTHING_CHANGED}\n")
     return EXIT_REFUSED
 

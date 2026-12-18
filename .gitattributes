@@ -1,0 +1,9 @@
+# API descriptions always use LF, also on Windows. Otherwise regenerating them can look like a
+# change of every line.
+backend/openapi.json                     text eol=lf linguist-generated=true
+frontend/src/app/core/api/schema.d.ts    text eol=lf linguist-generated=true
+# Written by hand, so GitHub shows its diff in full.
+specs/*/contracts/openapi.yaml           text eol=lf
+
+# linguist-generated: GitHub folds the diff of these files in a pull request ("Load diff").
+# CI regenerates both and fails if a committed one differs.

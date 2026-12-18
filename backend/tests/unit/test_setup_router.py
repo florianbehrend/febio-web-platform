@@ -282,10 +282,12 @@ def test_req_si_071_072_mesh_size_answers(
         PartUpdate(name="O-Ring", max_mesh_size_mm=1.0),
     ]
 
-    # REQ-SI-072: not a number, not greater than zero, or nothing to change.
+    # REQ-SI-072: not a number, below 0.01 mm, or nothing to change.
     for body in (
         {"max_mesh_size_mm": 0},
         {"max_mesh_size_mm": -0.5},
+        {"max_mesh_size_mm": 1e-9},
+        {"max_mesh_size_mm": 0.0099},
         {"max_mesh_size_mm": "0.5"},
         {"max_mesh_size_mm": True},
         {},
@@ -304,6 +306,19 @@ def test_req_si_071_072_mesh_size_answers(
     response = client.patch(url, json={"max_mesh_size_mm": 50})
     assert response.status_code == 422
     assert response.json()["errors"] == [{"field": "body.max_mesh_size_mm", "message": message}]
+
+
+def test_req_si_072_a_mesh_size_below_the_minimum_states_the_limit(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = f"/api/v1/setups/{SETUP_ID}/parts/{PART_ID}"
+    monkeypatch.setattr(service, "update_part", lambda *args, **kwargs: _part())
+    response = client.patch(url, json={"max_mesh_size_mm": 0.0099})
+    assert response.status_code == 422
+    [error] = response.json()["errors"]
+    assert error["field"] == "body.max_mesh_size_mm"
+    assert "0.01" in error["message"]
+    assert client.patch(url, json={"max_mesh_size_mm": 0.01}).status_code == 200
 
 
 def test_req_si_006_008_duplicate_answers(

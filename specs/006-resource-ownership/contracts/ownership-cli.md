@@ -4,7 +4,9 @@
 Requirements: REQ-OW-040 to REQ-OW-043, REQ-OW-052
 
 Run inside the API container, like the account commands of spec 004
-([../../004-user-auth/contracts/account-cli.md](../../004-user-auth/contracts/account-cli.md)):
+([../../004-user-auth/contracts/account-cli.md](../../004-user-auth/contracts/account-cli.md)).
+That file also documents `deactivate` (before moving a leaving member's items) and `list`
+(to find the sign-in names to pass to `--to` and `--from`):
 
 ```bash
 docker compose exec api python -m febio_platform.app.ownership transfer --to SIGN_IN_NAME SOURCE [--only {materials,setups}]
@@ -42,9 +44,9 @@ sees what was done. It never logs them (REQ-OW-052, SC-006).
   none do (REQ-OW-042).
 - Items that already belong to the target count as transferred and stay unchanged.
 - `--from A --to A` is allowed and reports the counts.
-- In PR 1 the command handles setups only: `--only materials` and material IDs answer
-  "Materials get owners with a later update. Nothing was changed." with exit code 1. PR 2
-  removes this.
+- PR 1 handled setups only (`--only materials` and material IDs answered "Materials get
+  owners with a later update."); PR 2 moves materials too. For `--item` the setups are tried
+  first, then the materials.
 
 ## Log
 

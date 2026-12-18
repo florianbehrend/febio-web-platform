@@ -78,12 +78,16 @@ def clean_db(migrated_database: None) -> Iterator[None]:
     """Empty all tables after each test; predefined materials stay."""
     yield
     existing = set(inspect(get_engine()).get_table_names())
-    tables = [table for table in TABLES if table in existing]
+    # ``material`` refers to ``account`` (spec 006), so a cascading TRUNCATE of ``account``
+    # would empty it, predefined materials included: delete accounts row by row instead.
+    tables = [table for table in TABLES if table in existing and table != "account"]
     with get_engine().begin() as conn:
-        if tables:
-            conn.execute(text(f"TRUNCATE TABLE {', '.join(tables)} CASCADE"))
         if "material" in existing:
             conn.execute(text("DELETE FROM material WHERE predefined = false"))
+        if tables:
+            conn.execute(text(f"TRUNCATE TABLE {', '.join(tables)} CASCADE"))
+        if "account" in existing:
+            conn.execute(text("DELETE FROM account"))
 
 
 @pytest.fixture
@@ -235,3 +239,19 @@ def owned_setup(
         "third_part_id": third,
         "contact_id": contact["contact_id"],
     }
+
+
+@pytest.fixture
+def owned_material(api: TestClient) -> dict[str, str]:
+    """A user material of ``api``'s account (tests/ownership_requests.py, ``material_id``)."""
+    response = api.post(
+        "/api/v1/materials",
+        json={
+            "name": "NBR 70",
+            "model": "neo_hooke",
+            "density_kg_m3": 1250,
+            "parameters": {"c10_mpa": 0.92, "bulk_modulus_mpa": 183.0},
+        },
+    )
+    assert response.status_code == 201, response.text
+    return {"material_id": response.json()["material_id"]}

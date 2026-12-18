@@ -1,4 +1,4 @@
-"""Deterministic readiness check (REQ-SI-080 to REQ-SI-088, research R15).
+"""Deterministic readiness check (REQ-SI-080 to REQ-SI-089, research R15).
 
 One small rule per finding code of data-model.md, "Readiness report". The rules read only
 the setup they are given, so the same setup always gives the same report (REQ-SI-085).
@@ -7,12 +7,14 @@ the setup they are given, so the same setup always gives the same report (REQ-SI
 from collections.abc import Callable, Iterator
 from uuid import UUID
 
+from febio_platform.materials import material_warnings
 from febio_platform.materials.schemas import MaterialModel
 from febio_platform.simulation_setup.internal.loads import friction_is_high
 from febio_platform.simulation_setup.schemas import (
     ContactView,
     Finding,
     FindingCode,
+    ImportStatus,
     PartView,
     ReadinessReport,
     SetupDetail,
@@ -20,7 +22,7 @@ from febio_platform.simulation_setup.schemas import (
     Step,
 )
 
-_RUBBER_MODELS = (MaterialModel.NEO_HOOKE, MaterialModel.MOONEY_RIVLIN)
+_RUBBER_MODELS = (MaterialModel.NEO_HOOKE, MaterialModel.MOONEY_RIVLIN, MaterialModel.YEOH)
 
 
 def _finding(
@@ -39,6 +41,22 @@ def _finding(
         part_id=None if part is None else part.part_id,
         contact_id=None if contact is None else contact.contact_id,
     )
+
+
+def _geometry_processing(setup: SetupDetail) -> Iterator[Finding]:
+    """A replacement upload may change the parts when it is taken over (REQ-SI-081).
+
+    A failed replacement does not block: the geometry in use stays as it is (REQ-SI-029).
+    """
+    pending = setup.geometry_import
+    if pending is not None and pending.status is ImportStatus.PROCESSING:
+        yield _finding(
+            FindingCode.GEOMETRY_PROCESSING,
+            Severity.BLOCKING,
+            f"{pending.original_filename} is still being processed. The parts may change "
+            "when it is finished.",
+            Step.GEOMETRY,
+        )
 
 
 def _material_missing(setup: SetupDetail) -> Iterator[Finding]:
@@ -140,8 +158,24 @@ def _friction_high(setup: SetupDetail) -> Iterator[Finding]:
             )
 
 
+def _material_warning(setup: SetupDetail) -> Iterator[Finding]:
+    """The warnings of the copy a part holds, not of the library material (REQ-SI-089)."""
+    for part in setup.parts:
+        if part.material is None:
+            continue
+        for warning in material_warnings(part.material.parameters):
+            yield _finding(
+                FindingCode.MATERIAL_WARNING,
+                Severity.WARNING,
+                f"{part.name} ({part.material.name}): {warning}",
+                Step.MATERIALS,
+                part,
+            )
+
+
 #: In the order of the report: blocking rules first, then warnings (REQ-SI-080).
 _RULES: tuple[Callable[[SetupDetail], Iterator[Finding]], ...] = (
+    _geometry_processing,
     _material_missing,
     _fixation_missing,
     _drive_missing,
@@ -150,6 +184,7 @@ _RULES: tuple[Callable[[SetupDetail], Iterator[Finding]], ...] = (
     _part_unused,
     _rubber_held_stiff,
     _friction_high,
+    _material_warning,
 )
 
 
@@ -157,7 +192,8 @@ def evaluate_readiness(setup: SetupDetail) -> ReadinessReport:
     """Pure function of the setup: the same setup always gives the same report (REQ-SI-085).
 
     Without a geometry there are no parts, so only the missing geometry is reported: the
-    other conditions cannot be met before a file is uploaded.
+    other conditions cannot be met before a file is uploaded. That also holds while the
+    first upload is processing.
     """
     if setup.geometry is None:
         findings = [

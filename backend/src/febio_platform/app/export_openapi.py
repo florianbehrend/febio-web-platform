@@ -8,6 +8,7 @@ description (REQ-BF-046).
 CI regenerates it and fails if the committed ``backend/openapi.json`` differs.
 """
 
+import io
 import json
 import sys
 
@@ -26,6 +27,8 @@ _EXPORT_SETTINGS = Settings(
 
 def main() -> None:
     schema = create_app(_EXPORT_SETTINGS).openapi()
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(newline="\n")  # LF on Windows too, see .gitattributes
     sys.stdout.write(json.dumps(schema, indent=2, sort_keys=True) + "\n")
 
 

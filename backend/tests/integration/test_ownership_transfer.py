@@ -1,7 +1,5 @@
 """US4 ownership transfer command against the real database (spec 006, REQ-OW-040 to
 REQ-OW-042, REQ-OW-052; contracts/ownership-cli.md).
-
-In this release the command moves setups only; materials follow with the second update.
 """
 
 import json
@@ -17,6 +15,8 @@ from febio_platform import identity, simulation_setup
 from febio_platform.app import ownership
 from febio_platform.core.db import session_scope
 from febio_platform.core.ownership import OwnerSource
+from febio_platform.materials import RUBBER_50_SHORE_A_ID, STEEL_ID
+from febio_platform.materials.internal.models import Material
 from febio_platform.simulation_setup.internal.models import Setup
 from tests.integration.conftest import TEST_SIGN_IN_NAME, ClientAs
 from tests.integration.geometry_helpers import create_setup
@@ -211,3 +211,131 @@ def test_req_ow_040_after_transfer_new_owner_may_change_and_old_may_not(
     detail = bert_client.get(url).json()
     assert (detail["owner_display_name"], detail["may_change"]) == ("Bert", True)
     assert api.get(url).json()["may_change"] is False
+
+
+def _material_owners() -> dict[str, uuid.UUID | None]:
+    """Owners of every material, predefined ones included."""
+    with session_scope() as s:
+        return {str(i): owner for i, owner in s.execute(select(Material.id, Material.owner_id))}
+
+
+def _create_material(client: TestClient, name: str) -> str:
+    response = client.post(
+        "/api/v1/materials",
+        json={
+            "name": name,
+            "model": "linear_elastic",
+            "density_kg_m3": 2700,
+            "parameters": {"youngs_modulus_mpa": 70000, "poissons_ratio": 0.33},
+        },
+    )
+    assert response.status_code == 201, response.text
+    material_id: str = response.json()["material_id"]
+    return material_id
+
+
+def _material_without_owner(material_id: str) -> None:
+    with session_scope() as s:
+        s.execute(
+            update(Material).where(Material.id == uuid.UUID(material_id)).values(owner_id=None)
+        )
+
+
+PREDEFINED = {str(STEEL_ID): None, str(RUBBER_50_SHORE_A_ID): None}
+
+
+def test_req_ow_041_both_kinds_are_moved_and_counted(
+    api: TestClient, client_as: ClientAs, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client_as(BERT, "Bert")
+    setup_id = create_setup(api, "A")
+    first, second = _create_material(api, "Al 1"), _create_material(api, "Al 2")
+    bert = _account_id(BERT)
+    capsys.readouterr()
+
+    assert _transfer("--to", BERT, "--from", TEST_SIGN_IN_NAME) == 0
+
+    assert capsys.readouterr().out == "Transferred 2 materials and 1 setup to Bert.\n"
+    assert _owners() == {setup_id: bert}
+    assert _material_owners() == {**PREDEFINED, first: bert, second: bert}
+
+
+def test_req_ow_040_only_materials_moves_no_setup(
+    api: TestClient, client_as: ClientAs, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client_as(BERT, "Bert")
+    setup_id = create_setup(api, "Stays with Anna")
+    material_id = _create_material(api, "Al")
+    capsys.readouterr()
+
+    assert _transfer("--to", BERT, "--from", TEST_SIGN_IN_NAME, "--only", "materials") == 0
+
+    assert capsys.readouterr().out == "Transferred 1 material and 0 setups to Bert.\n"
+    assert _owners() == {setup_id: _account_id(TEST_SIGN_IN_NAME)}
+    assert _material_owners()[material_id] == _account_id(BERT)
+
+
+def test_req_ow_040_limited_to_setups_moves_no_material(
+    api: TestClient, client_as: ClientAs, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Acceptance scenario 4.4."""
+    client_as(BERT, "Bert")
+    setup_id = create_setup(api, "Moves")
+    material_id = _create_material(api, "Stays with Anna")
+    capsys.readouterr()
+
+    assert _transfer("--to", BERT, "--from", TEST_SIGN_IN_NAME, "--only", "setups") == 0
+
+    assert capsys.readouterr().out == "Transferred 0 materials and 1 setup to Bert.\n"
+    assert _owners() == {setup_id: _account_id(BERT)}
+    assert _material_owners()[material_id] == _account_id(TEST_SIGN_IN_NAME)
+
+
+def test_req_ow_043_unowned_never_includes_predefined(
+    api: TestClient, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = _create_material(api, "From before spec 006")
+    _material_without_owner(old)
+    capsys.readouterr()
+
+    assert _transfer("--to", TEST_SIGN_IN_NAME, "--unowned") == 0
+
+    assert capsys.readouterr().out == "Transferred 1 material and 0 setups to Anna Example.\n"
+    assert _material_owners() == {**PREDEFINED, old: _account_id(TEST_SIGN_IN_NAME)}
+
+
+@pytest.mark.parametrize("material_id", [STEEL_ID, RUBBER_50_SHORE_A_ID])
+def test_req_ow_043_predefined_material_by_id_changes_nothing(
+    api: TestClient, capsys: pytest.CaptureFixture[str], material_id: uuid.UUID
+) -> None:
+    old = _create_material(api, "From before spec 006")
+    _material_without_owner(old)
+    before = _material_owners()
+    predefined_name = api.get(f"/api/v1/materials/{material_id}").json()["name"]
+    capsys.readouterr()
+
+    assert _transfer("--to", TEST_SIGN_IN_NAME, "--item", str(material_id)) == 1
+
+    assert _material_owners() == before
+    err = capsys.readouterr().err
+    assert _messages(err) == (
+        f"{predefined_name} is a predefined material and cannot have an owner. "
+        "Nothing was changed.\n"
+    )
+    (event,) = _events(err)
+    assert (event["outcome"], event["materials"], event["setups"]) == ("item_predefined", 0, 0)
+
+
+def test_req_ow_040_single_material_moves_alone(api: TestClient, client_as: ClientAs) -> None:
+    client_as(BERT, "Bert")
+    moved, kept = _create_material(api, "Moved"), _create_material(api, "Kept")
+    setup_id = create_setup(api, "Kept too")
+
+    assert _transfer("--to", BERT, "--item", moved) == 0
+
+    owners = _material_owners()
+    assert (owners[moved], owners[kept]) == (_account_id(BERT), _account_id(TEST_SIGN_IN_NAME))
+    assert _owners() == {setup_id: _account_id(TEST_SIGN_IN_NAME)}
+    url = f"/api/v1/materials/{moved}"
+    assert api.delete(url).status_code == 403
+    assert api.get(url).json()["owner_display_name"] == "Bert"

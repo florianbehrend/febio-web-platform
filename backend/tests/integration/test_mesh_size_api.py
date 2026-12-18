@@ -53,11 +53,13 @@ def test_req_si_071_a_mesh_size_is_stored_and_returned(api: TestClient, setup_id
     assert whole_number.status_code == 200 and whole_number.json()["max_mesh_size_mm"] == 1.0
 
 
-@pytest.mark.parametrize("literal", ["0", "-1", '"0.5"', '"fine"', "true", "null", "1e400"])
-def test_req_si_072_values_that_are_no_positive_number_are_refused(
+@pytest.mark.parametrize(
+    "literal", ["0", "-1", "1e-9", "0.0099", '"0.5"', '"fine"', "true", "null", "1e400"]
+)
+def test_req_si_072_values_that_are_no_number_from_the_minimum_up_are_refused(
     api: TestClient, setup_id: str, literal: str
 ) -> None:
-    """``literal`` is the JSON text of the value: zero, negative, texts, a boolean, infinity."""
+    """``literal`` is the JSON text of the value: negative, too small, text, a boolean, ..."""
     ring = part_ids(api, setup_id)[2]
     response = api.patch(
         f"/api/v1/setups/{setup_id}/parts/{ring}",
@@ -93,6 +95,13 @@ def test_req_si_072_larger_than_the_largest_dimension_is_refused_with_the_limit(
     assert at_the_limit.json()["max_mesh_size_mm"] == largest
 
 
+def test_req_si_072_the_smallest_size_allowed_is_stored(api: TestClient, setup_id: str) -> None:
+    ring = part_ids(api, setup_id)[2]
+    response = _set(api, setup_id, ring, max_mesh_size_mm=0.01)
+    assert response.status_code == 200, response.text
+    assert part(api, setup_id, ring)["max_mesh_size_mm"] == 0.01
+
+
 def test_req_si_071_name_and_mesh_size_in_one_request(api: TestClient, setup_id: str) -> None:
     ring = part_ids(api, setup_id)[2]
     response = _set(api, setup_id, ring, name="O-Ring", max_mesh_size_mm=0.1)
@@ -126,3 +135,12 @@ def test_req_si_072_the_database_refuses_a_mesh_size_that_is_not_finite(
         s.execute(
             update(SetupPart).where(SetupPart.id == ring).values(max_mesh_size_mm=float(value))
         )
+
+
+@pytest.mark.parametrize("value", [0.0, 1e-9, 0.0099])
+def test_req_si_072_the_database_refuses_a_mesh_size_below_the_minimum(
+    api: TestClient, setup_id: str, value: float
+) -> None:
+    ring = uuid.UUID(part_ids(api, setup_id)[2])
+    with pytest.raises(IntegrityError, match="minimum"), session_scope() as s:
+        s.execute(update(SetupPart).where(SetupPart.id == ring).values(max_mesh_size_mm=value))

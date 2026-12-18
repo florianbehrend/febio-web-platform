@@ -60,7 +60,7 @@ and merged as its own pull request.
 **Purpose**: Approvals, dependencies, verification of the risky assumptions, containers.
 
 - [x] T001 Obtain and record human approval: a team member reviews `specs/003-simulation-input-setup/spec.md` and `plan.md`; then set `**Status**` in both files to `Approved (<date>)` and set `status: accepted` in `docs/adr/ADR-007-cad-kernel.md`, `docs/adr/ADR-008-3d-viewer.md` and `docs/adr/ADR-009-frontend-api-access.md`. Stop here if approval is not given.
-- [ ] T002 (partly done: generated test files are in place; the question itself is still open; **moved to #17 on 2026-12-06**, see research R17) Ask the team (and through them the project partner or the course supervisors) whether the provided model files may be committed to the GitHub repository (research R17). If yes: copy `oring_assembly.step`, `oring_assembly.iges`, `oring_assembly.stp` (the 699-byte file, renamed `not_step_content.stp`), `oring_assembly.x_t` (renamed `parasolid.x_t`), `circular_model.stp` and `circular_model.igs` into `backend/tests/fixtures/geometry/` with a `README.md` stating their origin. If no: record the answer in `specs/003-simulation-input-setup/research.md` R17 and instead add `backend/tests/fixtures/geometry/generate.py`, a pytest session fixture that builds equivalent files with the kernel (three concentric ring solids written as STEP; the same faces written as IGES; one IGES with a face removed), and use those names in all later tasks.
+- [ ] T002 (partly done: generated test files are in place; the question itself is still open; **moved to #75 on 2026-12-06**, see research R17) Ask the team (and through them the project partner or the course supervisors) whether the provided model files may be committed to the GitHub repository (research R17). If yes: copy `oring_assembly.step`, `oring_assembly.iges`, `oring_assembly.stp` (the 699-byte file, renamed `not_step_content.stp`), `oring_assembly.x_t` (renamed `parasolid.x_t`), `circular_model.stp` and `circular_model.igs` into `backend/tests/fixtures/geometry/` with a `README.md` stating their origin. If no: record the answer in `specs/003-simulation-input-setup/research.md` R17 and instead add `backend/tests/fixtures/geometry/generate.py`, a pytest session fixture that builds equivalent files with the kernel (three concentric ring solids written as STEP; the same faces written as IGES; one IGES with a face removed), and use those names in all later tasks.
 - [x] T003 Add backend dependencies in `backend/pyproject.toml`: runtime `cadquery-ocp>=8.0` and `python-multipart>=0.0.18`; add a mypy override `[[tool.mypy.overrides]] module = ["OCP", "OCP.*"] ignore_missing_imports = true`; run `cd backend && uv lock && uv sync` (ADR-007)
 - [x] T004 Verify the kernel in the container (research R1): update `backend/Dockerfile` runtime stage to create `/data` owned by user `app` (`RUN mkdir /data && chown app:app /data`) and to install the system libraries the wheel needs (start with none; if `python -c "import OCP"` fails in the built image, add the missing ones with `apt-get install -y --no-install-recommends`, typically `libgl1`); build with `docker compose build api` and run `docker compose run --rm api python -c "from OCP.STEPControl import STEPControl_Reader; print('ok')"`. Record the result (platforms tested, libraries added, image size before and after) in `specs/003-simulation-input-setup/research.md` under R1. If no wheel exists for a platform the team uses, stop and report: the fallback in plan.md needs an ADR update.
 - [x] T005 [P] Verify the constants of Gent's hardness relation (research R12) against the original paper or a second independent source and record the source and the checked values (E, G, C10, K for 50 Shore A) in `specs/003-simulation-input-setup/research.md` R12. If the constants differ, update R12, the seeded values in `data-model.md` and the examples in `quickstart.md` in the same commit.
@@ -309,6 +309,73 @@ and without the app header (REQ-SI-097 to REQ-SI-103). Frontend only; no API cha
 - [x] T099 [P] Component tests first, in `frontend/src/app/features/setups/setup-workspace/setup-workspace.spec.ts` (REQ-SI-097, REQ-SI-099, REQ-SI-100, REQ-SI-103) and `frontend/src/app/features/setups/steps/readiness-step.spec.ts` (REQ-SI-101, REQ-SI-102).
 - [x] T100 [P] Playwright tests first, in `frontend/e2e/setup-navigation.spec.ts`: forward through all six steps and back to the list, back by keyboard, the footer in view on a long step (REQ-SI-098), no geometry, the first thing to fix. Extend the focus-order test in `frontend/e2e/a11y-contrast.spec.ts` (REQ-SI-095).
 - [x] T101 Implement the breadcrumb, the step footer and the focus move in `frontend/src/app/features/setups/setup-workspace/` and the main action in `frontend/src/app/features/setups/steps/readiness-step.*`.
+
+---
+
+## Phase 12: Readiness while a replacement geometry is processing (issue #55)
+
+**Goal**: A setup is not "ready" while a replacement upload is still being processed
+(REQ-SI-081, REQ-SI-082).
+
+- [x] T107 Tests first, seen failing: in `backend/tests/unit/test_readiness.py` the reference case with a processing replacement is not ready and reports `geometry_processing` (blocking, step `geometry`) first, next to the other findings; a failed replacement changes nothing; a first upload that is processing still reports only `geometry_missing`. Through the API in `backend/tests/integration/test_geometry_import.py`, in the replacement test (REQ-SI-081, REQ-SI-082)
+- [x] T108 Add `FindingCode.GEOMETRY_PROCESSING` in `backend/src/febio_platform/simulation_setup/schemas.py` and the rule in `internal/readiness.py`; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`; mirror the rule in `frontend/e2e/setup-api-stub.ts` (REQ-SI-081)
+
+---
+
+## Phase 13: Yeoh material model (issue #93)
+
+**Goal**: The reference case can be entered with the project partner's material, a Yeoh
+model (REQ-SI-044; REQ-SI-033, REQ-SI-034 and REQ-SI-088 name the new model).
+
+- [x] T110 Tests first, seen failing: in `backend/tests/unit/test_material_schemas.py` the Yeoh parameter set (`c10_mpa` > 0, `c20_mpa` and `c30_mpa` any finite number, `bulk_modulus_mpa` > 0; missing and unknown keys named; no hardness); in `backend/tests/unit/test_readiness.py` `rubber_held_stiff` for a Yeoh material (REQ-SI-088); in `backend/tests/integration/test_materials_api.py` creating and reading a Yeoh material; in `backend/tests/contract/test_openapi_contract.py` `YeohParameters` as the fourth designed set; in `frontend/src/app/features/materials/material-dialog.spec.ts` the Yeoh fields with units, a negative C20 accepted and the D1 hint
+- [x] T111 Add `MaterialModel.YEOH` and `YeohParameters` in `backend/src/febio_platform/materials/schemas.py`, the model in the `CHECK` of `materials/internal/models.py` with migration `backend/migrations/versions/0011_material_model_yeoh.py`, and the model in `_RUBBER_MODELS` of `simulation_setup/internal/readiness.py`; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`
+- [x] T112 Add the model, its fields and the D1 hint in `frontend/src/app/features/materials/material-format.ts` and `material-dialog.ts`
+
+---
+
+## Phase 14: Lower limit of the maximum mesh size (issue #56)
+
+**Goal**: A maximum mesh size below 0.01 mm is refused with the reason (REQ-SI-072).
+
+- [x] T113 Tests first, seen failing: in `backend/tests/unit/test_setup_router.py` and `backend/tests/integration/test_mesh_size_api.py` a size below 0.01 mm is a 422 at its field that states the limit, 0.01 itself is stored, and the database refuses less; in `backend/tests/integration/test_migrations.py` migration `0012` raises smaller stored sizes to 0.01 and leaves the others; in `frontend/src/app/features/setups/steps/mesh-step.spec.ts` and `frontend/e2e/reference-case.spec.ts` the Mesh step shows the range and flags smaller sizes without sending them (REQ-SI-072)
+- [x] T114 Use `MIN_MESH_SIZE_MM` of `backend/src/febio_platform/simulation_setup/internal/mesh_defaults.py` in `PartUpdate` and in the `CHECK` of `internal/models.py`, with migration `backend/migrations/versions/0012_mesh_size_minimum.py`; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts` (REQ-SI-072)
+- [x] T115 Show the range and check the lower limit in `frontend/src/app/features/setups/steps/mesh-step.*`; mirror the rule in `frontend/e2e/setup-api-stub.ts` (REQ-SI-072)
+- [x] T125 Review of pull request 118: a part smaller than 0.01 mm shows that it keeps 0.01 mm instead of an empty range, and its field is read-only; test first in `frontend/src/app/features/setups/steps/mesh-step.spec.ts` (REQ-SI-072). A readiness finding for such a part is a follow-up issue
+
+---
+
+## Phase 15: The upload area stays still while a part is renamed
+
+**Purpose**: Every save replaced the upload area by "Sending the file…" for a moment, so
+the page jumped on each rename (REQ-SI-107). Frontend only; no API change.
+
+- [x] T116 Spec first: REQ-SI-107 in `spec.md` and the Geometry step in `contracts/ui-screens.md`.
+- [x] T117 Component test first, in `frontend/src/app/features/setups/steps/geometry-step.spec.ts`: the upload area is unchanged while a rename is being stored, and shows "Sending the file…" while a file is being sent.
+- [x] T118 Add `uploading` to `setup.store.ts` and use it in `frontend/src/app/features/setups/steps/geometry-step.*`; make T117 pass.
+
+---
+
+## Phase 16: Warnings for Yeoh values (issue #116)
+
+**Goal**: Yeoh values that lose their stiffness at larger strains, or a bulk modulus that is
+far too small, are saved and reported with a warning (REQ-SI-108, REQ-SI-089). Phase 14 and
+T113 to T115 are taken by the lower bound of the mesh size (issue #56, pull request 118).
+
+- [x] T119 Tests first, seen failing: `backend/tests/unit/test_material_warnings.py` (each rule at and around its limit, the reference values without a warning, no rule for the other models); in `backend/tests/unit/test_readiness.py` the finding `material_warning` (one per warning, part and material named, setup stays ready, order); in `backend/tests/integration/test_materials_api.py` that such a material is saved and read with `warnings`; in `backend/tests/integration/test_reference_case.py` that the reference Yeoh rubber has none; in `backend/tests/contract/test_openapi_contract.py` the new field and code; in `frontend/src/app/features/materials/material-format.spec.ts`, `material-dialog.spec.ts` and `material-library.spec.ts` the warnings in the form and in the row
+- [x] T120 Add `material_warnings` in `backend/src/febio_platform/materials/internal/warnings.py` and export it from `materials/__init__.py`; add `warnings` to `MaterialView` in `materials/schemas.py` and fill it in `materials/internal/service.py`; add `FindingCode.MATERIAL_WARNING` in `simulation_setup/schemas.py` and its rule in `simulation_setup/internal/readiness.py`; regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`. No migration: nothing is stored
+- [x] T121 Add `yeohWarnings` in `frontend/src/app/features/materials/material-format.ts`, the live warning in `material-dialog.ts` and the warnings of a row in `material-library.html`
+
+---
+
+## Phase 17: A refused save in the material dialog is in view (issue #120)
+
+**Purpose**: In a form taller than the dialog the message after a refused save was below the
+visible area (REQ-SI-109). Frontend only; no API change. Phase 14 (T113 to T115) is taken by
+pull request 118.
+
+- [x] T122 Spec first: REQ-SI-109 in `spec.md`, the material dialog in `contracts/ui-screens.md` and the row in `plan.md`.
+- [x] T123 Tests first, seen failing: in `frontend/src/app/features/materials/material-dialog.spec.ts` what the dialog scrolls to (the message, its action, the first field with a message, nothing after a save); in `frontend/e2e/materials.spec.ts` and `frontend/e2e/ownership.spec.ts` that it is in view at 1366×768, 1366×650 and 375×667.
+- [x] T124 Scroll to it after the refusal is rendered, in `frontend/src/app/features/materials/material-dialog.ts`; make T123 pass.
 
 ---
 

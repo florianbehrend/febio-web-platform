@@ -17,6 +17,7 @@ from pydantic_core import PydanticCustomError
 
 from febio_platform.geometry import GeometryFormat
 from febio_platform.materials.schemas import MaterialModel, MaterialParameters
+from febio_platform.simulation_setup.internal.mesh_defaults import MIN_MESH_SIZE_MM
 from febio_platform.simulation_setup.internal.naming import normalise_name
 
 
@@ -57,9 +58,9 @@ class PartUpdate(BaseModel):
 
     name: str | None = Field(default=None, examples=["O-Ring"])
     # Strict: a text like "0.5" or a boolean is not a number here.
-    max_mesh_size_mm: Annotated[float, Field(gt=0, allow_inf_nan=False, strict=True)] | None = (
-        Field(default=None, description="Maximum mesh size in mm.", examples=[0.1])
-    )
+    max_mesh_size_mm: (
+        Annotated[float, Field(ge=MIN_MESH_SIZE_MM, allow_inf_nan=False, strict=True)] | None
+    ) = Field(default=None, description="Maximum mesh size in mm.", examples=[0.1])
 
     @field_validator("name")
     @classmethod
@@ -265,6 +266,7 @@ class FindingCode(StrEnum):
     """Stable codes of readiness findings (data-model.md, "Readiness report")."""
 
     GEOMETRY_MISSING = "geometry_missing"
+    GEOMETRY_PROCESSING = "geometry_processing"
     MATERIAL_MISSING = "material_missing"
     FIXATION_MISSING = "fixation_missing"
     DRIVE_MISSING = "drive_missing"
@@ -273,6 +275,7 @@ class FindingCode(StrEnum):
     PART_UNUSED = "part_unused"
     RUBBER_HELD_STIFF = "rubber_held_stiff"
     FRICTION_HIGH = "friction_high"
+    MATERIAL_WARNING = "material_warning"
 
 
 class Severity(StrEnum):

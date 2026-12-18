@@ -241,13 +241,15 @@ order of the readiness findings and the report for a setup without geometry are 
 
 ## R11. Material models and their parameters
 
-- **Decision**: Three models, each with a fixed parameter set and fixed units:
+- **Decision**: Three models at first, each with a fixed parameter set and fixed units; a
+  fourth, `yeoh`, was added on 2026-12-16 (below):
 
   | Model | Parameters |
   |-------|------------|
   | `linear_elastic` | Young's modulus E [MPa] > 0; Poisson's ratio ν, 0 ≤ ν < 0.5 |
   | `neo_hooke` | C10 [MPa] > 0; bulk modulus K [MPa] > 0; optional Shore A hardness it was estimated from |
   | `mooney_rivlin` | C10 [MPa] > 0; C01 [MPa] ≥ 0; bulk modulus K [MPa] > 0 |
+  | `yeoh` | C10 [MPa] > 0; C20 [MPa] and C30 [MPa], any finite number; bulk modulus K [MPa] > 0 |
 
   Every material also has a density [kg/m³] > 0.
 - **Rationale**: These are the models on the project partner's FEM slide. C10/C01/K is the common
@@ -256,8 +258,52 @@ order of the readiness findings and the report for a setup without geometry are 
   `Mooney-Rivlin` takes c1, c2, k: **verify** in the simulation feature), and converts
   density to solver units there.
 - **Alternatives considered**: storing FEBio's native parameters (ties the data model to
-  one solver, against Principle V); Ogden or Yeoh models (not requested; can be added as
-  further model types without schema changes, see data-model.md).
+  one solver, against Principle V); an Ogden model (not requested; can be added as a
+  further model type; it needs only a new parameter set and the `CHECK` on `model`, see
+  data-model.md).
+- **Yeoh added (2026-12-16, #93, REQ-SI-044)**: the project partner's reference case uses a
+  Yeoh material (#75), so the reference setup could only be entered with the provisional
+  Neo-Hooke of R12.
+  - Strain energy: W = C10·(I1−3) + C20·(I1−3)² + C30·(I1−3)³ plus a volumetric term.
+  - C20 and C30 may be zero or negative: the partner's C20 is negative. Whether a set of
+    coefficients is stable over the strains of a run is not checked; two simple rules warn
+    instead (next entry).
+  - The compressibility is entered as the bulk modulus K, like the other rubber models. A
+    data sheet with the Abaqus-style D1 has K = 2 / D1; the form says so.
+  - FEBio 4.13 has a `Yeoh` material with `c1`, `c2`, `c3` and `k`, which take C10, C20, C30
+    and K unchanged (checked in solver spike 1, `spikes/021-oring-febio/NOTES.md`).
+  - The table needed one change after all: the `CHECK` on `material.model` lists the models
+    (migration `0011`).
+  - The predefined rubber (REQ-SI-032) stays the Neo-Hooke estimate. Whether the partner's
+    rubber becomes a predefined material is left open until the partner says whether their
+    values may be shown to every user.
+
+- **Warnings for Yeoh values (2026-12-16, #116, REQ-SI-108, REQ-SI-089)**: the values are
+  saved and the user is warned; nothing is refused, because a material can still be usable
+  at the small strains of one run.
+  - Stiffness: with x = I1 − 3, the slope dW/dI1 = C10 + 2·C20·x + 3·C30·x² should stay
+    above zero for every x ≥ 0. With C10 > 0 this holds exactly when C30 ≥ 0 and (C20 ≥ 0
+    or C20² < 3·C10·C30). Otherwise the slope reaches zero at some strain and the rubber has
+    no stiffness left there. This is a simple check, not a full stability analysis: it does
+    not look at the strains a run reaches, so it can warn about a material that is fine for
+    that run.
+  - Bulk modulus: a warning below 100 · C10. The shear modulus at small strains is 2·C10,
+    so K = 100·C10 is a Poisson's ratio of about 0.49; rubber is closer to 0.5. A D1 typed
+    in as K (0.001 instead of 2000 MPa) is far below the limit. The limit is a judgement,
+    chosen with the user on 2026-12-16.
+  - The bulk modulus rule is for Yeoh only: that is where a data sheet gives D1 and the
+    form asks for K. The other rubber models are not checked. The hardness estimate of R12
+    gives K ≈ 199·C10 (Poisson's ratio 0.495), so it would pass the same limit.
+  - The partner's values pass both rules (C20² = 2.3e-5 against 3·C10·C30 = 1.8e-3;
+    K = 5127·C10).
+  - The rules live in the backend (`materials.material_warnings`); the library and the
+    readiness report show what the API returns. The form repeats the two rules to warn
+    while the values are typed, like its other checks; the API stays the authority.
+  - *Alternatives considered*: an endpoint the form asks on every change (a request per
+    keystroke for two comparisons); warning only after saving (the form closes on save, so
+    the user would have to find the warning in the list); the bulk modulus rule for all
+    rubber models (not asked for in #116; Mooney-Rivlin would need its own limit, because
+    its shear modulus is 2·(C10 + C01)).
 
 ## R12. Estimating Neo-Hooke coefficients from Shore A hardness
 
@@ -292,6 +338,10 @@ order of the readiness findings and the report for a setup without geometry are 
   below 40 Shore A. The allowed input range stays 30 to 90 (REQ-SI-042); values from 30 to
   40 are less reliable. Whether the screen should say so is an open question for the spec.
 - The predefined rubber is replaced when the project partner's material list arrives.
+  **2026-12-16**: the partner's constants for the reference case arrived (R19). They are for
+  a Yeoh model, which the library has since #93 (R11, REQ-SI-044), so a user can enter them
+  as a material of their own. The predefined rubber is unchanged for now: whether the
+  partner's values may be shown to every user is open (R11).
 - **Alternatives considered**: a lookup table (same information, harder to cite); asking an
   LLM (forbidden as a first step by Principle IV, and unnecessary).
 
@@ -325,7 +375,7 @@ order of the readiness findings and the report for a setup without geometry are 
 - **Decision**: A pure function `evaluate_readiness(setup) -> ReadinessReport` in
   `simulation_setup`, with one small rule per finding and stable finding codes. It runs on
   every read of a setup; nothing is stored.
-- **Rationale**: REQ-SI-080 to REQ-SI-088; purely deterministic (REQ-SI-085, Principle IV:
+- **Rationale**: REQ-SI-080 to REQ-SI-089; purely deterministic (REQ-SI-085, Principle IV:
   deterministic checks first); trivially unit-testable; the later "run simulation" feature
   calls the same function before submitting.
 
@@ -343,7 +393,7 @@ order of the readiness findings and the report for a setup without geometry are 
 - **Status (2026-12-04, end of spec 003)**: the provided files are **not in the
   repository**; every automated test uses generated files (below). The question to
   the project partner is still open (T002). Nothing in the code depends on the answer.
-- **2026-12-06**: the question is part of the consolidated message to the project partner (#17).
+- **2026-12-06**: the question is part of the consolidated message to the project partner (#75).
   The quickstart walk-through (T096) used the generated stand-ins, so SC-002 with the
   provided files was not repeated by hand.
 - **First decision, not carried out**: The six provided files used by SC-002 are committed
@@ -359,6 +409,10 @@ order of the readiness findings and the report for a setup without geometry are 
   them into the git-ignored folder `backend/tests/fixtures/geometry/reference/` and are
   skipped otherwise, so they do not run in CI. If the team may commit the files, they move
   into that folder and the ignore rule is removed.
+- **2026-12-16, answer from the project partner (#75)**: the partner sent the model and
+  results of the reference case on 9 Dec (R19) but did not answer whether the provided
+  files may be committed. Nothing changes: the files stay local and git-ignored, and the
+  tests keep using the generated files.
 - **Found while generating**: a part bounded by a single closed surface (torus, sphere)
   is not put into a shell by sewing. The kernel code therefore also accepts a face that is
   closed in itself as a part (`cad_kernel._single_face_shell`); otherwise an IGES file with
@@ -370,3 +424,37 @@ order of the readiness findings and the report for a setup without geometry are 
   and the existing Playwright tests that open `/` for the demo are pointed there.
 - **Rationale**: Spec 002 calls the demo temporary and says it "will be replaced by real
   screens"; no REQ-FE requirement names the path, so spec 002 does not change.
+
+## R19. Reference case: the project partner's model and results
+
+Recorded on 2026-12-16 from the answers to the consolidated questions (#75). The project
+partner sent their solver input and a results table for the O-ring mounting case on
+2026-12-09. Both stay local and are not in the repository (R17); the values below are
+overall values that the tests and specs may use.
+
+| # | Question (#75) | Answer |
+|---|---|---|
+| 1 | Material model and constants | **Yeoh**: C10 = 0.3901 MPa, C20 = −0.0048 MPa, C30 = 0.0015 MPa, D1 = 0.001 (K = 2/D1 = 2000 MPa, nearly incompressible). Density 1.4e-9 t/mm³ (1400 kg/m³). |
+| 2 | Idealisation | Abaqus/Standard, 3D **half-model** (180°) with a symmetry plane, large deformation. The O-ring is meshed with hybrid hexahedra. Two steps: "Fitting" (resolves the interference), then "Mounting" (housing −4.0 mm in y). |
+| 3 | Force normalisation | The quoted 1.9 N and 2.6 N are **half-model** forces. Full-model peaks: **3.89 N at 2.43 mm** travel (friction 0.01) and **5.18 N at 2.62 mm** (friction 0.05). The force is the sum of the reaction forces on the seating's fixed nodes. |
+| 4 | Reference curve as data | Received for both friction values: force over housing travel from 0 to 4 mm. The contact pressure result is **not included**. |
+| 5 | Acceptable tolerance | **Not answered.** |
+| 6 | Rigid housing and seating | **Not answered directly.** The partner models steel as elastic (E = 210000 MPa, ν = 0.3). Team decision: rigid steel parts reproduce their curve (solver spike 1, #21), so rigid is acceptable for this case. |
+| 7 | Interference | Resolved in the "Fitting" step with the solver's interference-fit contact initialisation; the contact uses an exponential pressure-overclosure law. The O-ring's inner radius is 0.12 mm smaller than the groove bottom. |
+| 8 | Licences (GPL tools, redistributing the solver) | **Not answered.** |
+| 9 | May the provided files be committed | **Not answered** (R17). |
+
+- **Decisions that follow**:
+  - The reference values for validation (#76) are the **full-model** peaks and curves, with
+    the partner's Yeoh constants. With them, FEBio 4.13 is within +0.1 % (friction 0.01) and
+    −1.5 % (friction 0.05, friction ramped in after seating; from the start it does not
+    converge) at the peak, and within 0.23 N of the curve from 1.7 to 4.0 mm of travel
+    (`spikes/021-oring-febio/NOTES.md`).
+  - The material library needed the Yeoh model to enter the reference case with the
+    partner's material. It has it since #93 (R11, REQ-SI-044). The predefined rubber is
+    still the provisional Neo-Hooke of R12, which gives peaks 1 to 4 % above the reference.
+  - The defaults of #75 apply to the unanswered questions: the team proposes the tolerance
+    and states it in the validation spec (#76); no GPL tools and FEBio built from source
+    (the mesher decision is #42); the provided files are not committed (R17).
+- **Still open with the project partner**: the contact pressure result (4), the tolerance
+  (5), the licences (8) and committing the files (9).

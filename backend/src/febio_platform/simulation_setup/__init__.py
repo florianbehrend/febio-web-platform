@@ -8,7 +8,8 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
 - :func:`transfer_setups` gives setups another owner inside the caller's transaction; only
   the ownership transfer command calls it (spec 006, REQ-OW-040);
 - :func:`evaluate_readiness` is the deterministic readiness check; a later feature that
-  runs a simulation reads ``get_setup(...).readiness`` before it submits a run;
+  runs a simulation reads ``get_setup(...).readiness`` before it submits a run (a setup is
+  not ready while a replacement geometry is processing, REQ-SI-081);
 - :func:`register_job_types` registers the ``geometry_import`` job; the composition root
   calls it in the API and in the worker;
 - ``router`` serves ``/api/v1/setups…`` (setups, duplicate, readiness, geometry upload,
@@ -16,8 +17,8 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
   :func:`upload_too_large_detail` let the composition root limit the upload's request body.
 
 Parts with a fixation or a movement are "held stiff" (research R13). Material copies are
-stored as E/ν (linear elastic) or C10/C01/K (Neo-Hooke, Mooney-Rivlin) in MPa and density
-in kg/m³, and must be converted for the solver (research R11).
+stored as E/ν (linear elastic), C10/C01/K (Neo-Hooke, Mooney-Rivlin) or C10/C20/C30/K (Yeoh)
+in MPa and density in kg/m³, and must be converted for the solver (research R11).
 
 Uses ``geometry``, ``materials`` and ``jobs`` through their public surface only.
 Everything in ``internal/`` is private (ADR-006).

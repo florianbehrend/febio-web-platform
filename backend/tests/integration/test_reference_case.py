@@ -80,6 +80,51 @@ def test_req_si_081_the_reference_case_is_stored_as_entered_and_ready(
     assert listed["ready"] is True
 
 
+def test_req_si_044_the_reference_case_is_ready_with_the_partners_yeoh_rubber(
+    api: TestClient, fixture_file: Files, run_jobs: RunJobs
+) -> None:
+    """REQ-SI-044 (#93): the O-ring takes a Yeoh material from the library, and the setup
+    with it is ready. The constants are the project partner's (research R19)."""
+    setup_id, ids = enter_reference_case(api, fixture_file, run_jobs)
+    yeoh = {
+        "name": "Rubber, reference case",
+        "model": "yeoh",
+        "density_kg_m3": 1400,
+        "parameters": {
+            "c10_mpa": 0.3901,
+            "c20_mpa": -0.0048,
+            "c30_mpa": 0.0015,
+            "bulk_modulus_mpa": 2000.0,
+        },
+    }
+    created = ok(api.post("/api/v1/materials", json=yeoh), 201)
+    assert created["warnings"] == []  # REQ-SI-108: the reference values pass both rules
+    ok(
+        api.put(
+            f"/api/v1/setups/{setup_id}/parts/{ids['O-Ring']}/material",
+            json={"material_id": created["material_id"]},
+        )
+    )
+
+    setup = get_setup(api, setup_id)
+    [ring] = [part for part in setup["parts"] if part["name"] == "O-Ring"]
+    copy = ring["material"]
+    assert {key: copy[key] for key in yeoh} == yeoh
+    assert copy["source_material_id"] == created["material_id"]
+    assert copy["estimated_from_shore_a"] is None
+    assert ring["held_stiff"] is False
+    assert setup["readiness"] == {"ready": True, "findings": []}
+    [listed] = api.get("/api/v1/setups").json()
+    assert listed["ready"] is True
+
+    # The part keeps its copy when the library material is deleted (REQ-SI-038).
+    assert api.delete(f"/api/v1/materials/{created['material_id']}").status_code == 204
+    kept = get_setup(api, setup_id)
+    [ring] = [part for part in kept["parts"] if part["name"] == "O-Ring"]
+    assert ring["material"]["model"] == "yeoh"
+    assert kept["readiness"]["ready"] is True
+
+
 def test_req_si_082_removing_a_material_names_the_part(
     api: TestClient, fixture_file: Files, run_jobs: RunJobs
 ) -> None:

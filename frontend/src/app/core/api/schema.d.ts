@@ -153,10 +153,16 @@ export interface paths {
     };
     /** One material */
     get: operations['getMaterial'];
-    /** Replace a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038) */
+    /**
+     * Replace a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038)
+     * @description Only the owner may replace a material (REQ-OW-020); predefined materials and materials without an owner answer 403 for everyone (REQ-OW-005, REQ-OW-022).
+     */
     put: operations['updateMaterial'];
     post?: never;
-    /** Delete a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038) */
+    /**
+     * Delete a user material; existing assignments keep their copy (REQ-SI-036, REQ-SI-038)
+     * @description Only the owner may delete a material (REQ-OW-020); predefined materials and materials without an owner answer 403 for everyone (REQ-OW-005, REQ-OW-022).
+     */
     delete: operations['deleteMaterial'];
     options?: never;
     head?: never;
@@ -172,7 +178,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Create an editable copy of any material (REQ-SI-036) */
+    /** Create an editable copy of any material that belongs to the caller (REQ-OW-003) */
     post: operations['copyMaterial'];
     delete?: never;
     options?: never;
@@ -427,7 +433,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Deterministic readiness report (REQ-SI-080 to REQ-SI-088)
+     * Deterministic readiness report (REQ-SI-080 to REQ-SI-089)
      * @description The same report as `readiness` of `getSetup`, for callers that need only it.
      */
     get: operations['getSetupReadiness'];
@@ -606,6 +612,7 @@ export interface components {
      */
     FindingCode:
       | 'geometry_missing'
+      | 'geometry_processing'
       | 'material_missing'
       | 'fixation_missing'
       | 'drive_missing'
@@ -613,7 +620,8 @@ export interface components {
       | 'contacts_missing'
       | 'part_unused'
       | 'rubber_held_stiff'
-      | 'friction_high';
+      | 'friction_high'
+      | 'material_warning';
     /**
      * Fixation
      * @description Directions in which a part cannot move; at least one (REQ-SI-050).
@@ -860,7 +868,8 @@ export interface components {
       parameters:
         | components['schemas']['LinearElasticParameters']
         | components['schemas']['NeoHookeParameters']
-        | components['schemas']['MooneyRivlinParameters'];
+        | components['schemas']['MooneyRivlinParameters']
+        | components['schemas']['YeohParameters'];
       /**
        * Source Material Id
        * @description The library material the values were copied from.
@@ -911,14 +920,15 @@ export interface components {
       parameters:
         | components['schemas']['LinearElasticParameters']
         | components['schemas']['NeoHookeParameters']
-        | components['schemas']['MooneyRivlinParameters'];
+        | components['schemas']['MooneyRivlinParameters']
+        | components['schemas']['YeohParameters'];
     };
     /**
      * MaterialModel
      * @description The material models the platform knows (REQ-SI-033).
      * @enum {string}
      */
-    MaterialModel: 'linear_elastic' | 'neo_hooke' | 'mooney_rivlin';
+    MaterialModel: 'linear_elastic' | 'neo_hooke' | 'mooney_rivlin' | 'yeoh';
     /**
      * MaterialView
      * @description One material of the library (REQ-SI-030).
@@ -938,14 +948,26 @@ export interface components {
        * Format: uuid
        */
       material_id: string;
+      /**
+       * May Change
+       * @description True exactly when the signed-in account owns the material and may change and delete it (REQ-OW-014). Always false for predefined materials and materials without an owner.
+       */
+      may_change: boolean;
       model: components['schemas']['MaterialModel'];
       /** Name */
       name: string;
+      /**
+       * Owner Display Name
+       * @description Display name of the owner; null for predefined materials and for materials from before spec 006 that were not transferred. REQ-OW-013.
+       * @example Anna Schmidt
+       */
+      owner_display_name: string | null;
       /** Parameters */
       parameters:
         | components['schemas']['LinearElasticParameters']
         | components['schemas']['NeoHookeParameters']
-        | components['schemas']['MooneyRivlinParameters'];
+        | components['schemas']['MooneyRivlinParameters']
+        | components['schemas']['YeohParameters'];
       /**
        * Predefined
        * @description Predefined materials cannot be changed or deleted (REQ-SI-037).
@@ -961,6 +983,11 @@ export interface components {
        * @description Starts at 1 and grows by 1 with every change.
        */
       version: number;
+      /**
+       * Warnings
+       * @description Readable warnings about the values, for example Yeoh coefficients that lose their stiffness at larger strains (REQ-SI-108). Empty when there is none.
+       */
+      warnings: string[];
     };
     /** MooneyRivlinParameters */
     MooneyRivlinParameters: {
@@ -1279,6 +1306,33 @@ export interface components {
        * @default about:blank
        */
       type: string;
+    };
+    /**
+     * YeohParameters
+     * @description Yeoh model (REQ-SI-044): W = C10·(I1−3) + C20·(I1−3)² + C30·(I1−3)³ plus a volumetric
+     *     term with bulk modulus K. A data sheet that gives D1 instead has K = 2 / D1.
+     */
+    YeohParameters: {
+      /**
+       * Bulk Modulus Mpa
+       * @description Bulk modulus K in MPa.
+       */
+      bulk_modulus_mpa: number;
+      /**
+       * C10 Mpa
+       * @description Coefficient C10 in MPa.
+       */
+      c10_mpa: number;
+      /**
+       * C20 Mpa
+       * @description Coefficient C20 in MPa; may be zero or negative.
+       */
+      c20_mpa: number;
+      /**
+       * C30 Mpa
+       * @description Coefficient C30 in MPa; may be zero or negative.
+       */
+      c30_mpa: number;
     };
   };
   responses: never;

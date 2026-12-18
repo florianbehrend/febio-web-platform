@@ -5,11 +5,15 @@ from pathlib import Path
 
 import pytest
 from alembic import command
+from alembic.script import ScriptDirectory
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
 
+from febio_platform import identity
 from febio_platform.core.db import get_engine
+from febio_platform.materials import STEEL_ID
 from tests.conftest import BACKEND_DIR
-from tests.integration.conftest import alembic_config
+from tests.integration.conftest import TEST_SIGN_IN_NAME, MakeAccount, alembic_config
 
 pytestmark = pytest.mark.integration
 
@@ -17,7 +21,7 @@ BROKEN_REVISION = '''"""broken on purpose"""
 from alembic import op
 
 revision = "9999"
-down_revision = "0009"
+down_revision = "0012"
 branch_labels = None
 depends_on = None
 
@@ -87,3 +91,161 @@ def test_req_ow_006_setups_from_before_0009_have_no_owner(migrated_database: Non
         get_engine().dispose()
         with get_engine().begin() as conn:
             conn.execute(text("DELETE FROM setup WHERE name = 'old'"))
+
+
+def test_req_ow_006_materials_from_before_0010_have_no_owner(migrated_database: None) -> None:
+    """REQ-OW-006: the migration gives existing materials no owner; it round-trips."""
+    cfg = alembic_config()
+    command.downgrade(cfg, "0009")
+    get_engine().dispose()
+    try:
+        columns = {c["name"] for c in inspect(get_engine()).get_columns("material")}
+        assert "owner_id" not in columns
+        with get_engine().begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO material (id, name, model, density_kg_m3, parameters) VALUES "
+                    "(gen_random_uuid(), 'old material', 'linear_elastic', 1000, "
+                    """'{"youngs_modulus_mpa": 1, "poissons_ratio": 0.3}')"""
+                )
+            )
+        command.upgrade(cfg, "head")
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            owners = conn.execute(
+                text("SELECT owner_id FROM material WHERE name = 'old material'")
+            ).all()
+            predefined = conn.execute(
+                text("SELECT count(*) FROM material WHERE predefined AND owner_id IS NOT NULL")
+            ).scalar_one()
+        assert owners == [(None,)]
+        assert predefined == 0
+        inspector = inspect(get_engine())
+        assert "ix_material_owner_id" in {i["name"] for i in inspector.get_indexes("material")}
+        foreign_keys = {fk["name"]: fk for fk in inspector.get_foreign_keys("material")}
+        assert foreign_keys["fk_material_owner"]["referred_table"] == "account"
+        assert foreign_keys["fk_material_owner"]["options"].get("ondelete") == "RESTRICT"
+    finally:
+        command.upgrade(cfg, "head")
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            conn.execute(text("DELETE FROM material WHERE name = 'old material'"))
+
+
+def test_req_si_072_mesh_sizes_from_before_0012_are_raised_to_the_minimum(
+    migrated_database: None, log_capture: list[dict[str, object]]
+) -> None:
+    """REQ-SI-072: smaller stored sizes become 0.01 mm, the others stay; it round-trips."""
+    cfg = alembic_config()
+    command.downgrade(cfg, "0011")
+    get_engine().dispose()
+    try:
+        with get_engine().begin() as conn:
+            conn.execute(text("INSERT INTO setup (id, name) VALUES (gen_random_uuid(), 'fine')"))
+            for name, size in (("tiny", 1e-9), ("limit", 0.01), ("usual", 0.15)):
+                conn.execute(
+                    text(
+                        "INSERT INTO setup_part (id, setup_id, body_id, name, max_mesh_size_mm) "
+                        "SELECT gen_random_uuid(), id, gen_random_uuid(), :name, :size "
+                        "FROM setup WHERE name = 'fine'"
+                    ),
+                    {"name": name, "size": size},
+                )
+        command.upgrade(cfg, "head")
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            sizes = conn.execute(
+                text(
+                    "SELECT p.name, p.max_mesh_size_mm FROM setup_part p "
+                    "JOIN setup s ON s.id = p.setup_id WHERE s.name = 'fine'"
+                )
+            ).all()
+        assert {name: size for name, size in sizes} == {"tiny": 0.01, "limit": 0.01, "usual": 0.15}
+        raised = [e for e in log_capture if e.get("event") == "mesh_sizes_raised_to_minimum"]
+        assert [e["count"] for e in raised] == [1]
+    finally:
+        command.upgrade(cfg, "head")
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            conn.execute(text("DELETE FROM setup WHERE name = 'fine'"))
+
+
+def test_req_ow_005_check_refuses_owner_on_predefined_material(
+    make_account: MakeAccount,
+) -> None:
+    """REQ-OW-005: the database itself never lets a predefined material have an owner."""
+    make_account()
+    account_id = identity.find_account(TEST_SIGN_IN_NAME).account_id
+    with pytest.raises(IntegrityError, match="ck_material_predefined_has_no_owner"):
+        with get_engine().begin() as conn:
+            conn.execute(
+                text("UPDATE material SET owner_id = :owner WHERE id = :id"),
+                {"owner": account_id, "id": STEEL_ID},
+            )
+
+
+def test_req_si_044_the_yeoh_model_is_allowed_from_0011_on(
+    migrated_database: None, log_capture: list[dict[str, object]]
+) -> None:
+    """REQ-SI-044: before 0011 the check refuses a Yeoh material; going back is refused while
+    one exists, because the old check would not accept it."""
+    cfg = alembic_config()
+    insert = text(
+        "INSERT INTO material (id, name, model, density_kg_m3, parameters) VALUES "
+        "(gen_random_uuid(), 'yeoh rubber', 'yeoh', 1400, "
+        """'{"c10_mpa": 0.39, "c20_mpa": -0.005, "c30_mpa": 0.0015, "bulk_modulus_mpa": 2000}')"""
+    )
+    try:
+        with get_engine().begin() as conn:
+            conn.execute(insert)
+        with pytest.raises(SystemExit):  # migrations/env.py logs the error and exits
+            command.downgrade(cfg, "0010")
+        assert any("Yeoh materials" in str(e.get("error")) for e in log_capture)
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            conn.execute(text("DELETE FROM material WHERE name = 'yeoh rubber'"))
+        command.downgrade(cfg, "0010")
+        get_engine().dispose()
+        with pytest.raises(IntegrityError, match="ck_material_model"), get_engine().begin() as conn:
+            conn.execute(insert)
+    finally:
+        command.upgrade(cfg, "head")
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            conn.execute(text("DELETE FROM material WHERE name = 'yeoh rubber'"))
+
+
+def test_req_si_044_a_yeoh_copy_on_a_part_also_blocks_the_downgrade(
+    migrated_database: None, log_capture: list[dict[str, object]]
+) -> None:
+    """REQ-SI-044, REQ-SI-038: a part keeps its copy of a material after the library material
+    is deleted. The code before 0011 cannot read a Yeoh copy, so the downgrade is refused
+    while one exists, also when no Yeoh material is left in the library."""
+    cfg = alembic_config()
+    try:
+        with get_engine().begin() as conn:
+            conn.execute(text("INSERT INTO setup (id, name) VALUES (gen_random_uuid(), 'yeoh')"))
+            conn.execute(
+                text(
+                    "INSERT INTO setup_part (id, setup_id, body_id, name, max_mesh_size_mm, "
+                    "material_snapshot) SELECT gen_random_uuid(), id, gen_random_uuid(), "
+                    """'O-Ring', 0.1, '{"name": "gone", "model": "yeoh", "density_kg_m3": 1400, """
+                    """"parameters": {"c10_mpa": 0.39, "c20_mpa": -0.005, "c30_mpa": 0.0015, """
+                    """"bulk_modulus_mpa": 2000}, "estimated_from_shore_a": null}' """
+                    "FROM setup WHERE name = 'yeoh'"
+                )
+            )
+        with pytest.raises(SystemExit):
+            command.downgrade(cfg, "0010")
+        assert any("1 part" in str(e.get("error")) for e in log_capture)
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            current = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        # Refused: the database stays at the newest revision.
+        assert current == ScriptDirectory.from_config(cfg).get_current_head()
+    finally:
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            conn.execute(text("DELETE FROM setup WHERE name = 'yeoh'"))
+        command.upgrade(cfg, "head")
+        get_engine().dispose()

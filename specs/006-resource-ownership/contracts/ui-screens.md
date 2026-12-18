@@ -51,6 +51,8 @@ Steps read it; they do not compute ownership themselves.
 | Row actions | `may_change`: edit, copy, delete. Otherwise: copy only | REQ-OW-031 |
 | Empty own list | "You have no materials of your own yet. Create one with "New material", copy one, or turn on "Show everyone's"." The predefined materials stay listed below | REQ-OW-036 |
 | 403 on save or delete | The message in the dialog or page message; the library reloads | REQ-OW-034 |
+| 409 "name already used" on save, the name belongs to a material of another user (`!may_change`, `owner_display_name !== null`; names compared without case) | In the dialog, instead of the Problem `detail`. Switch off: "This name is used by a material of <display name>. Turn on "Show everyone's" to see it, or choose a different name." Switch on: "This name is used by a material of <display name>. Choose a different name." Any other name clash keeps the `detail` | REQ-OW-037 |
+| The same 409, action under the message | Button "Discard and show it". It closes the dialog without saving, turns "Show everyone's" on if it is off, and focuses the row of that material (`aria-current="true"`, marked by its background) until the switch changes or another action of the library starts. No such button for any other name clash | REQ-OW-038 |
 
 ## Material choice for a part (materials step) — PR 2
 

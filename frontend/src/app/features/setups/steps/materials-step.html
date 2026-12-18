@@ -4,6 +4,21 @@
     Choose a material for each part. The part keeps its own copy of the values.
     <a routerLink="/materials">Open the material library</a>
   </p>
+  @if (!store.readOnly()) {
+    <!--
+      Only to filter the choice, which a read-only setup does not offer.
+      aria-label repeats the visible label so Material drops aria-labelledby: axe's
+      button-name check of a checked switch named through aria-labelledby crashes
+      Firefox's content process (see #70).
+    -->
+    <mat-slide-toggle
+      class="show-everyone"
+      aria-label="Show everyone's"
+      [checked]="showEveryone()"
+      (change)="showEveryone.set($event.checked)"
+      >Show everyone's</mat-slide-toggle
+    >
+  }
 
   @if (libraryFailed()) {
     <p class="load-error" role="alert">
@@ -60,7 +75,7 @@
             (focus)="store.select(part.part_id)"
             (selectionChange)="choose(part, select)"
           >
-            @for (material of library(); track material.material_id) {
+            @for (material of choices(); track material.material_id) {
               <mat-option [value]="material.material_id">{{ material.name }}</mat-option>
             }
           </mat-select>

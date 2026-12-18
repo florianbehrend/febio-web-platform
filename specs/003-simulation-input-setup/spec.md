@@ -63,6 +63,49 @@ models (`Models v1`: `circular_model`; `Models v2`: `oring_assembly`).
   otherwise it is a neutral note. Either way the designer can dismiss it, and it stays
   dismissed (REQ-SI-104 to REQ-SI-106).
 
+### Session 2026-12-14 (issue 55, review of pull request #37)
+
+- Q: A setup is ready and the designer uploads a replacement geometry. While that file is
+  processed the parts may be about to change. Is the setup still "ready"? → A: No. While a
+  replacement is being processed the report has a blocking finding for it, next to the
+  findings of the geometry still in use, so a run cannot start on parts that are about to
+  be replaced (REQ-SI-081, REQ-SI-082). This matches duplicating, which is refused in the
+  same state (REQ-SI-008). A replacement that failed does not block: the geometry in use
+  stays as it is (REQ-SI-029).
+
+### Session 2026-12-16 (issue 56)
+
+- Q: A maximum mesh size of 0.000000001 mm is accepted today, and a later meshing job would
+  try to create an enormous number of elements. What is the smallest size allowed? → A:
+  0.01 mm for every part, the value below which the default never goes either (research
+  R14). It refuses sizes that can only be a mistake; it does not promise that a run at
+  0.01 mm finishes in a useful time, which is for the mesh generation feature to judge
+  (REQ-SI-072).
+
+### Session 2026-12-16 (issue 116)
+
+- Q: A Yeoh material accepts any finite C20 and C30, because good materials can have a
+  negative C20. Some sets of values make the rubber lose its stiffness at larger strains,
+  and a D1 value typed in as the bulk modulus is far too small. Should such values be
+  refused? → A: No. They are saved, and the system warns: a material can still be usable at
+  the small strains of one run (REQ-SI-108).
+- Q: Where is the warning shown? → A: In the material form while the values are entered,
+  with the material in the library, and in the readiness report of every setup in which a
+  part holds such a material (REQ-SI-108, REQ-SI-089).
+- Q: From which value on is the bulk modulus reported as too small? → A: Below 100 times
+  C10, which is a Poisson's ratio of about 0.49 at small strains. The reference values
+  (K = 2000 MPa, C10 = 0.3901 MPa) are far above it. The rule is for Yeoh materials only,
+  where the form asks for K and data sheets give D1.
+
+### Session 2026-12-17 (issue 120)
+
+- Q: When the form of the material dialog is taller than the dialog, the message after a
+  refused save is below the visible area, so "Save" seems to do nothing. What should the
+  dialog do? → A: It scrolls to what explains the refusal: the message for the form
+  together with its action, or else the first field that has a message. Nothing else
+  changes: the message is announced once as before, and the focus stays where it is
+  (REQ-SI-109).
+
 ## User Scenarios & Testing *(mandatory)*
 
 The user of this feature is a product designer at the project partner who knows the component and its
@@ -275,9 +318,9 @@ reload.
    every part shows a default maximum mesh size in mm.
 2. **Given** the mesh settings, **When** the designer sets the O-Ring's maximum mesh size to
    0.5 mm, **Then** that value is shown and kept.
-3. **Given** the mesh settings, **When** the designer enters zero, a negative value or a
-   value larger than the part itself, **Then** the value is not saved and the reason is
-   shown.
+3. **Given** the mesh settings, **When** the designer enters zero, a negative value, a
+   value below 0.01 mm or a value larger than the part itself, **Then** the value is not
+   saved and the reason is shown.
 
 ---
 
@@ -408,6 +451,9 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-106**: If the user dismisses an upload of a setup while that upload is still
   being processed, then the system shall refuse with a message to wait until processing
   has finished, and shall leave the upload and the setup unchanged.
+- **REQ-SI-107**: While an input other than the geometry file is being stored, the upload
+  area shall stay as it is: the system shall show that a file is being sent only while a
+  file is being sent.
 - **REQ-SI-017**: The system shall treat uploaded files as untrusted data: it shall store
   them under a name it generates itself, shall use the original file name only as display
   text, and shall never execute content of an uploaded file.
@@ -448,11 +494,12 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-032**: The material library shall contain a predefined rubber of hardness
   50 Shore A with a hyperelastic model and density 1400 kg/m³.
 - **REQ-SI-033**: The system shall let the user create a material by entering a name,
-  choosing one of the material models linear elastic, Neo-Hooke or Mooney-Rivlin, and
+  choosing one of the material models linear elastic, Neo-Hooke, Mooney-Rivlin or Yeoh, and
   entering the density and every parameter that model requires.
 - **REQ-SI-034**: If a user saves a material with a missing required parameter, a
   non-numeric value, a density or stiffness parameter that is not greater than zero (the
-  second Mooney-Rivlin coefficient may be zero but not negative), or a Poisson's ratio
+  second Mooney-Rivlin coefficient may be zero but not negative; the second and third Yeoh
+  coefficients may be zero or negative), or a Poisson's ratio
   outside the range from 0 to below 0.5, then the system shall not save it
   and shall state the reason for each invalid field.
 - **REQ-SI-035**: If a user saves a material with an empty name, a name longer than 100
@@ -480,6 +527,15 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   values come from.
 - **REQ-SI-040**: The system shall show the unit next to every material parameter it
   displays or asks for.
+- **REQ-SI-044**: Where the user chooses the material model Yeoh, the system shall ask for
+  the coefficients C10, C20 and C30 in MPa and the bulk modulus K in MPa, and shall state
+  next to the bulk modulus that a data sheet giving D1 instead has K = 2 / D1.
+- **REQ-SI-108**: If the values of a Yeoh material meet one of the conditions below, then the
+  system shall still save the material and shall show a warning that names the condition:
+  in the material form while the values are entered, and with the material in the library.
+  - The material loses its stiffness at larger strains: C30 is negative, or C20 is negative
+    and C20² is not smaller than 3 · C10 · C30.
+  - The bulk modulus is smaller than 100 times C10.
 
 **Material assignment**
 
@@ -542,9 +598,9 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   size derived from the part's dimensions.
 - **REQ-SI-071**: The system shall let the user set the maximum mesh size of each part in
   mm.
-- **REQ-SI-072**: If a user enters a maximum mesh size that is not a number, not greater
-  than zero or larger than the largest dimension of the part, then the system shall not
-  save it and shall state the reason.
+- **REQ-SI-072**: If a user enters a maximum mesh size that is not a number, smaller than
+  0.01 mm or larger than the largest dimension of the part, then the system shall not save
+  it and shall state the reason, including the limit that was not met.
 
 **Readiness check**
 
@@ -553,9 +609,10 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   findings, each with a severity (blocking or warning), a readable message and the part or
   input it concerns.
 - **REQ-SI-081**: The system shall report a setup as "ready" only if its geometry is
-  "ready", every part has a material (including parts that are "held stiff"), at least one
-  part is fixed in at least one direction, at least one prescribed movement or force
-  exists, and at least one part is not "held stiff".
+  "ready", no replacement geometry is still being processed, every part has a material
+  (including parts that are "held stiff"), at least one part is fixed in at least one
+  direction, at least one prescribed movement or force exists, and at least one part is not
+  "held stiff".
 - **REQ-SI-082**: If a setup fails a condition of REQ-SI-081, then the readiness report
   shall contain one blocking finding for each failed condition and, for missing materials,
   one for each part without a material. While a setup has no geometry that is "ready", the
@@ -571,9 +628,12 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   shall update it after every saved change.
 - **REQ-SI-087**: When a user selects a finding in the readiness report, the input screens
   shall take them to the place where that finding can be fixed.
-- **REQ-SI-088**: If a part with a Neo-Hooke or Mooney-Rivlin material is "held stiff", then
+- **REQ-SI-088**: If a part with a Neo-Hooke, Mooney-Rivlin or Yeoh material is "held stiff", then
   the readiness report shall contain a warning naming that part and saying that it will not
   deform.
+- **REQ-SI-089**: If the material a part holds has a warning of REQ-SI-108, then the
+  readiness report shall contain a warning that names the part and the material and states
+  that warning; the warning shall not stop the setup from being "ready".
 
 **Access and interface**
 
@@ -585,6 +645,10 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-092**: If any input fails validation, then the system shall answer in the
   platform's standard error structure, listing each invalid field and the reason, and the
   input screens shall show each reason next to the field it concerns.
+- **REQ-SI-109**: If saving in the material dialog is refused, then the dialog shall bring
+  into view what explains the refusal: the message for the form and, where one is offered,
+  its action (REQ-OW-038); without a message for the form, the first field that has a
+  message.
 - **REQ-SI-093**: The input screens shall guide the user through the inputs in the order
   geometry, materials, boundary conditions and loads, interactions, mesh size, readiness,
   and shall let the user move freely between these steps once the geometry is "ready".
@@ -633,7 +697,7 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   not entered).
 - **Material**: An entry in the material library, shared by all setups and readable by every
   user; only its owner may change it (spec 006). Has a name, a
-  material model (linear elastic, Neo-Hooke, Mooney-Rivlin), a density, the parameters of
+  material model (linear elastic, Neo-Hooke, Mooney-Rivlin, Yeoh), a density, the parameters of
   its model with units, a flag saying whether it is predefined or user-created, and, when
   estimated from hardness, the Shore A hardness it was estimated from.
 - **Material assignment**: Links one part to one material. Holds its own copy of the

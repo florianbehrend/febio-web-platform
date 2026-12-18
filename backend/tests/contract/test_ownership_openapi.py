@@ -10,8 +10,8 @@ from febio_platform.app.main import create_app
 from tests.conftest import REPO_ROOT, make_settings
 
 DESIGN_PATH = REPO_ROOT / "specs/006-resource-ownership/contracts/openapi.yaml"
-#: Schemas that carry the ownership fields; ``MaterialView`` joins with PR 2 of spec 006.
-OWNED_SCHEMAS = ("SetupSummary", "SetupDetail")
+#: Schemas that carry the ownership fields (REQ-OW-013, REQ-OW-014).
+OWNED_SCHEMAS = ("SetupSummary", "SetupDetail", "MaterialView")
 
 
 @pytest.fixture(scope="module")

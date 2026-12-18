@@ -300,6 +300,7 @@
         "description": "Stable codes of readiness findings (data-model.md, \"Readiness report\").",
         "enum": [
           "geometry_missing",
+          "geometry_processing",
           "material_missing",
           "fixation_missing",
           "drive_missing",
@@ -307,7 +308,8 @@
           "contacts_missing",
           "part_unused",
           "rubber_held_stiff",
-          "friction_high"
+          "friction_high",
+          "material_warning"
         ],
         "title": "FindingCode",
         "type": "string"
@@ -798,6 +800,9 @@
               },
               {
                 "$ref": "#/components/schemas/MooneyRivlinParameters"
+              },
+              {
+                "$ref": "#/components/schemas/YeohParameters"
               }
             ],
             "title": "Parameters"
@@ -889,6 +894,9 @@
               },
               {
                 "$ref": "#/components/schemas/MooneyRivlinParameters"
+              },
+              {
+                "$ref": "#/components/schemas/YeohParameters"
               }
             ],
             "description": "The parameter set of `model`; unknown keys are rejected.",
@@ -915,7 +923,8 @@
         "enum": [
           "linear_elastic",
           "neo_hooke",
-          "mooney_rivlin"
+          "mooney_rivlin",
+          "yeoh"
         ],
         "title": "MaterialModel",
         "type": "string"
@@ -948,12 +957,32 @@
             "title": "Material Id",
             "type": "string"
           },
+          "may_change": {
+            "description": "True exactly when the signed-in account owns the material and may change and delete it (REQ-OW-014). Always false for predefined materials and materials without an owner.",
+            "title": "May Change",
+            "type": "boolean"
+          },
           "model": {
             "$ref": "#/components/schemas/MaterialModel"
           },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "owner_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Display name of the owner; null for predefined materials and for materials from before spec 006 that were not transferred. REQ-OW-013.",
+            "examples": [
+              "Anna Schmidt"
+            ],
+            "title": "Owner Display Name"
           },
           "parameters": {
             "anyOf": [
@@ -965,6 +994,9 @@
               },
               {
                 "$ref": "#/components/schemas/MooneyRivlinParameters"
+              },
+              {
+                "$ref": "#/components/schemas/YeohParameters"
               }
             ],
             "title": "Parameters"
@@ -983,6 +1015,14 @@
             "description": "Starts at 1 and grows by 1 with every change.",
             "title": "Version",
             "type": "integer"
+          },
+          "warnings": {
+            "description": "Readable warnings about the values, for example Yeoh coefficients that lose their stiffness at larger strains (REQ-SI-108). Empty when there is none.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -994,7 +1034,10 @@
           "predefined",
           "version",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "owner_display_name",
+          "may_change",
+          "warnings"
         ],
         "title": "MaterialView",
         "type": "object"
@@ -1084,7 +1127,7 @@
           "max_mesh_size_mm": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
+                "minimum": 0.01,
                 "type": "number"
               },
               {
@@ -1687,6 +1730,42 @@
           "errors"
         ],
         "title": "ValidationProblem",
+        "type": "object"
+      },
+      "YeohParameters": {
+        "additionalProperties": false,
+        "description": "Yeoh model (REQ-SI-044): W = C10\u00b7(I1\u22123) + C20\u00b7(I1\u22123)\u00b2 + C30\u00b7(I1\u22123)\u00b3 plus a volumetric\nterm with bulk modulus K. A data sheet that gives D1 instead has K = 2 / D1.",
+        "properties": {
+          "bulk_modulus_mpa": {
+            "description": "Bulk modulus K in MPa.",
+            "exclusiveMinimum": 0.0,
+            "title": "Bulk Modulus Mpa",
+            "type": "number"
+          },
+          "c10_mpa": {
+            "description": "Coefficient C10 in MPa.",
+            "exclusiveMinimum": 0.0,
+            "title": "C10 Mpa",
+            "type": "number"
+          },
+          "c20_mpa": {
+            "description": "Coefficient C20 in MPa; may be zero or negative.",
+            "title": "C20 Mpa",
+            "type": "number"
+          },
+          "c30_mpa": {
+            "description": "Coefficient C30 in MPa; may be zero or negative.",
+            "title": "C30 Mpa",
+            "type": "number"
+          }
+        },
+        "required": [
+          "c10_mpa",
+          "c20_mpa",
+          "c30_mpa",
+          "bulk_modulus_mpa"
+        ],
+        "title": "YeohParameters",
         "type": "object"
       }
     },
@@ -2405,6 +2484,7 @@
     },
     "/api/v1/materials/{material_id}": {
       "delete": {
+        "description": "Only the owner may delete a material (REQ-OW-020); predefined materials and materials without an owner answer 403 for everyone (REQ-OW-005, REQ-OW-022).",
         "operationId": "deleteMaterial",
         "parameters": [
           {
@@ -2575,6 +2655,7 @@
         ]
       },
       "put": {
+        "description": "Only the owner may replace a material (REQ-OW-020); predefined materials and materials without an owner answer 403 for everyone (REQ-OW-005, REQ-OW-022).",
         "operationId": "updateMaterial",
         "parameters": [
           {
@@ -2788,7 +2869,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Create an editable copy of any material (REQ-SI-036)",
+        "summary": "Create an editable copy of any material that belongs to the caller (REQ-OW-003)",
         "tags": [
           "materials"
         ]
@@ -5058,7 +5139,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Deterministic readiness report (REQ-SI-080 to REQ-SI-088)",
+        "summary": "Deterministic readiness report (REQ-SI-080 to REQ-SI-089)",
         "tags": [
           "setups"
         ]

@@ -146,4 +146,4 @@ def test_req_si_036_every_change_of_a_material_is_logged(api: TestClient, log_ca
     ]
     for entry in entries:
         assert entry["log_level"] == "info"
-        assert set(entry) == {"event", "log_level", "material_id", "change"}
+        assert set(entry) == {"event", "log_level", "material_id", "change", "account_id"}

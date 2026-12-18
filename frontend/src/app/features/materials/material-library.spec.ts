@@ -6,7 +6,15 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { ApiSchemas } from '../../core/api/api-client';
 import { MaterialLibrary } from './material-library';
-import { EPDM, NBR, RUBBER, STEEL } from './testing/material-fixtures';
+import {
+  ANNAS,
+  EPDM,
+  NBR,
+  NOT_OWNER_PROBLEM,
+  OLD,
+  RUBBER,
+  STEEL,
+} from './testing/material-fixtures';
 
 const URL = '/api/v1/materials';
 
@@ -107,7 +115,20 @@ describe('MaterialLibrary page', () => {
       'predefined',
       'estimated from hardness (50 Shore A)',
     ]);
-    expect(row('NBR 70').querySelectorAll('.label').length).toBe(0);
+    expect([...row('NBR 70').querySelectorAll('.label')].map(text)).toEqual(['Bert Example']);
+  });
+
+  it('REQ-SI-108: a row shows the warnings of its material', async () => {
+    const warned = {
+      ...NBR,
+      model: 'yeoh' as const,
+      name: 'Rubber, fitted',
+      warnings: ['Check the coefficients.', 'The bulk modulus is low.'],
+    };
+    await open([RUBBER, STEEL, NBR, warned]);
+    const shown = [...row(warned.name).querySelectorAll('.warning span')].map(text);
+    expect(shown).toEqual(warned.warnings);
+    expect(row(NBR.name).querySelector('.warning')).toBeNull();
   });
 
   it('REQ-SI-037: predefined rows offer only "copy"', async () => {
@@ -118,15 +139,261 @@ describe('MaterialLibrary page', () => {
     expect(labels('NBR 70')).toEqual(['Edit NBR 70', 'Copy NBR 70', 'Delete NBR 70']);
   });
 
-  it('shows an empty-state text with the primary action while there are no user materials', async () => {
-    await open([RUBBER, STEEL]);
-    expect(text(el)).toContain('No materials of your own yet');
-    expect(button(el, 'New material')).toBeTruthy();
-  });
-
   it('has no empty-state text once the user has a material', async () => {
     await open([RUBBER, STEEL, NBR]);
-    expect(text(el)).not.toContain('No materials of your own yet');
+    expect(text(el)).not.toContain('no materials of your own yet');
+  });
+
+  describe('ownership (spec 006)', () => {
+    /** NBR 70 after the administrator gave it to Anna. */
+    const TAKEN_OVER = { ...NBR, owner_display_name: 'Anna Example', may_change: false };
+
+    function names(): string[] {
+      return [...el.querySelectorAll('tbody tr th .name')].map(text);
+    }
+
+    function toggle(): HTMLButtonElement {
+      return el.querySelector('mat-slide-toggle button') as HTMLButtonElement;
+    }
+
+    async function showEveryone() {
+      toggle().click();
+      await settle();
+    }
+
+    function labels(name: string) {
+      return [...row(name).querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+    }
+
+    it('REQ-OW-030: owner label beside predefined and hardness labels', async () => {
+      await open([RUBBER, STEEL, NBR, ANNAS, OLD]);
+      await showEveryone();
+      expect([...row('FKM 80').querySelectorAll('.label')].map(text)).toEqual(['Anna Example']);
+      expect([...row('Old silicone').querySelectorAll('.label')].map(text)).toEqual(['no owner']);
+      // A predefined material keeps its own label and shows no owner (REQ-OW-005).
+      expect([...row('Steel').querySelectorAll('.label')].map(text)).toEqual(['predefined']);
+      expect(row('Rubber 50 Shore A').querySelector('app-owner-label')?.textContent?.trim()).toBe(
+        '',
+      );
+    });
+
+    it('REQ-OW-031: edit and delete only when may_change; copy always', async () => {
+      await open([RUBBER, STEEL, NBR, ANNAS, OLD]);
+      await showEveryone();
+      expect(labels('NBR 70')).toEqual(['Edit NBR 70', 'Copy NBR 70', 'Delete NBR 70']);
+      expect(labels('FKM 80')).toEqual(['Copy FKM 80']);
+      expect(labels('Old silicone')).toEqual(['Copy Old silicone']);
+      expect(labels('Steel')).toEqual(['Copy Steel']);
+    });
+
+    it('REQ-OW-035: by default shows own, unowned and predefined materials; the switch shows all', async () => {
+      await open([RUBBER, STEEL, NBR, ANNAS, OLD]);
+      expect(names()).toEqual(['Rubber 50 Shore A', 'Steel', 'NBR 70', 'Old silicone']);
+      expect(el.querySelector('mat-slide-toggle')?.textContent).toContain("Show everyone's");
+      expect(toggle().getAttribute('aria-checked')).toBe('false');
+      // Named by aria-label, not aria-labelledby: the latter crashes axe in Firefox (#70).
+      expect(toggle().getAttribute('aria-label')).toBe("Show everyone's");
+      expect(toggle().getAttribute('aria-labelledby')).toBeNull();
+
+      await showEveryone();
+      expect(names()).toEqual(['Rubber 50 Shore A', 'Steel', 'NBR 70', 'FKM 80', 'Old silicone']);
+    });
+
+    it('REQ-OW-036: empty-own text with predefined materials still listed', async () => {
+      await open([RUBBER, STEEL, ANNAS]);
+      const note = el.querySelector('[data-no-own-items]');
+      expect(note?.textContent).toContain('You have no materials of your own yet.');
+      expect(note?.textContent).toContain('New material');
+      expect(note?.textContent).toContain('copy one');
+      expect(note?.textContent).toContain("Show everyone's");
+      expect(names()).toEqual(['Rubber 50 Shore A', 'Steel']);
+      expect(button(el, 'New material')).toBeTruthy();
+
+      await showEveryone();
+      expect(el.querySelector('[data-no-own-items]')).toBeNull();
+    });
+
+    it('REQ-OW-034: 403 on delete shows the message and reloads', async () => {
+      await open([RUBBER, STEEL, NBR]);
+      button(el, 'Delete NBR 70').click();
+      await settle();
+      button(overlay(), 'Delete').click();
+      (await sent(`${URL}/${NBR.material_id}`)).flush(NOT_OWNER_PROBLEM, {
+        status: 403,
+        statusText: 'Forbidden',
+      });
+      (await sent(URL)).flush([RUBBER, STEEL, TAKEN_OVER]);
+      await settle();
+      expect(el.querySelector('[role="alert"]')?.textContent).toContain(
+        'Only the owner of this material can change it.',
+      );
+      // It is Anna's now: listed with the switch, and only to copy.
+      expect(names()).not.toContain('NBR 70');
+      await showEveryone();
+      expect(labels('NBR 70')).toEqual(['Copy NBR 70']);
+    });
+
+    it('REQ-OW-034: 403 on save shows the message in the dialog and reloads the library', async () => {
+      await open([RUBBER, STEEL, NBR]);
+      button(el, 'Edit NBR 70').click();
+      await settle();
+      button(overlay(), 'Save').click();
+      (await sent(`${URL}/${NBR.material_id}`)).flush(NOT_OWNER_PROBLEM, {
+        status: 403,
+        statusText: 'Forbidden',
+      });
+      (await sent(URL)).flush([RUBBER, STEEL, TAKEN_OVER]);
+      await settle();
+      expect(overlay().textContent).toContain('Only the owner of this material can change it.');
+      button(overlay(), 'Cancel').click();
+      await settle();
+      await showEveryone();
+      expect(labels('NBR 70')).toEqual(['Copy NBR 70']);
+    });
+  });
+
+  describe('a name taken by a material of a colleague (REQ-OW-037)', () => {
+    const NAME_TAKEN = {
+      status: 409,
+      title: 'Conflict',
+      detail: 'Another material already has this name. Choose a different name.',
+    };
+
+    async function create(name: string, everyone: boolean): Promise<string> {
+      const dialog = await refuse(name, everyone);
+      const message = text(dialog.querySelector('.message') as Element);
+      button(dialog, 'Cancel').click();
+      await settle();
+      return message;
+    }
+
+    function toggle(): HTMLButtonElement {
+      return el.querySelector('mat-slide-toggle button') as HTMLButtonElement;
+    }
+
+    /** Try to create a material under a name; the API refuses it. The dialog stays open. */
+    async function refuse(name: string, everyone: boolean): Promise<HTMLElement> {
+      await open([RUBBER, STEEL, NBR, ANNAS, OLD]);
+      if (everyone) {
+        (el.querySelector('mat-slide-toggle button') as HTMLButtonElement).click();
+        await settle();
+      }
+      button(el, 'New material').click();
+      await settle();
+      const dialog = overlay();
+      const fill = (name: string, value: string) => {
+        const input = dialog.querySelector<HTMLInputElement>(`[name="${name}"]`);
+        if (!input) {
+          throw new Error(`no field "${name}"`);
+        }
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+      };
+      fill('name', name);
+      fill('density_kg_m3', '1800');
+      fill('youngs_modulus_mpa', '10');
+      fill('poissons_ratio', '0.49');
+      await settle();
+      button(dialog, 'Save').click();
+      (await sent(URL)).flush(NAME_TAKEN, { status: 409, statusText: 'Conflict' });
+      await settle();
+      return dialog;
+    }
+
+    for (const everyone of [false, true]) {
+      it(`REQ-OW-038: "Discard and show it" with the switch ${everyone ? 'on' : 'off'} leaves it on and the row focused and marked`, async () => {
+        const dialog = await refuse('fkm 80', everyone);
+        button(dialog, 'Discard and show it').click();
+        await settle();
+        expect(overlay().querySelector('mat-dialog-container')).toBeNull();
+        expect(toggle().getAttribute('aria-checked')).toBe('true');
+        const shown = row(ANNAS.name);
+        expect(shown.getAttribute('aria-current')).toBe('true');
+        expect(document.activeElement).toBe(shown);
+        expect(el.querySelectorAll('tbody tr[aria-current]').length).toBe(1);
+        // Nothing was saved and nothing is read again: http.verify() finds no request.
+      });
+    }
+
+    it('REQ-OW-038: the mark goes when the switch changes', async () => {
+      button(await refuse('FKM 80', true), 'Discard and show it').click();
+      await settle();
+      toggle().click();
+      await settle();
+      toggle().click();
+      await settle();
+      expect(row(ANNAS.name).hasAttribute('aria-current')).toBe(false);
+    });
+
+    it('REQ-OW-038: the mark goes when another action of the library starts', async () => {
+      button(await refuse('FKM 80', true), 'Discard and show it').click();
+      await settle();
+      expect(row(ANNAS.name).getAttribute('aria-current')).toBe('true');
+      button(el, 'New material').click();
+      await settle();
+      expect(row(ANNAS.name).hasAttribute('aria-current')).toBe(false);
+      button(overlay(), 'Cancel').click();
+      await settle();
+    });
+
+    it('REQ-OW-038: the mark goes when "Edit" starts', async () => {
+      button(await refuse('FKM 80', true), 'Discard and show it').click();
+      await settle();
+      expect(row(ANNAS.name).getAttribute('aria-current')).toBe('true');
+      button(row(NBR.name), `Edit ${NBR.name}`).click();
+      await settle();
+      expect(row(ANNAS.name).hasAttribute('aria-current')).toBe(false);
+      button(overlay(), 'Cancel').click();
+      await settle();
+    });
+
+    it('REQ-OW-038: the mark goes when "Copy" starts', async () => {
+      button(await refuse('FKM 80', true), 'Discard and show it').click();
+      await settle();
+      expect(row(ANNAS.name).getAttribute('aria-current')).toBe('true');
+      button(row(ANNAS.name), `Copy ${ANNAS.name}`).click();
+      const request = await sent(`${URL}/${ANNAS.material_id}/copy`);
+      request.flush({ ...NBR, material_id: 'x', name: 'FKM 80 copy' });
+      (await sent(URL)).flush([RUBBER, STEEL, NBR, ANNAS, OLD]);
+      await settle();
+      expect(row(ANNAS.name).hasAttribute('aria-current')).toBe(false);
+    });
+
+    it('REQ-OW-038: the mark goes when "Delete" starts, also when it is not confirmed', async () => {
+      button(await refuse('FKM 80', true), 'Discard and show it').click();
+      await settle();
+      expect(row(ANNAS.name).getAttribute('aria-current')).toBe('true');
+      button(row(NBR.name), `Delete ${NBR.name}`).click();
+      await settle();
+      button(overlay(), 'Cancel').click();
+      await settle();
+      expect(row(ANNAS.name).hasAttribute('aria-current')).toBe(false);
+    });
+
+    it('REQ-OW-038: no such action for a name that is not of a colleague', async () => {
+      const dialog = await refuse(NBR.name, false);
+      expect(() => button(dialog, 'Discard and show it')).toThrow();
+      button(dialog, 'Cancel').click();
+      await settle();
+    });
+
+    it('REQ-OW-037: with the switch off, the dialog names the owner of the hidden material', async () => {
+      const message = await create('FKM 80', false);
+      expect(message).toContain('used by a material of Anna Example');
+      expect(message).toContain("Show everyone's");
+    });
+
+    it('REQ-OW-037: with the switch on, the dialog names the owner without the switch', async () => {
+      expect(await create('FKM 80', true)).toBe(
+        'This name is used by a material of Anna Example. Choose a different name.',
+      );
+    });
+
+    for (const taken of [NBR, STEEL, OLD]) {
+      it(`REQ-OW-037: "${taken.name}" is not of a colleague, so the API message stays`, async () => {
+        expect(await create(taken.name, false)).toBe(NAME_TAKEN.detail);
+      });
+    }
   });
 
   it('REQ-SI-036: "copy" creates a copy and reads the list again', async () => {

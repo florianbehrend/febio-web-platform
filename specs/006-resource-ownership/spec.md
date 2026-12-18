@@ -24,6 +24,19 @@
 - Q: Right after the migration nothing has an owner, so the "own items" default would show every user an empty setup list until the administrator runs the transfer. How is that avoided? → A: The default view also shows items without an owner. Like predefined materials, they are shared and read-only, so nothing disappears after the deploy and no deploy step can be forgotten. This refines the previous session's answer on the list default.
 - Q: The screens never see account IDs (REQ-OW-050). How do they tell which items are the user's own? → A: From the flag of REQ-OW-014 ("may change"): an item the user may change is their own. The screens filter the full list themselves; the API gets no new filter parameter.
 
+### Session 2026-12-13 (issue 79, walk-through T065)
+
+- Q: A user saves a material under a name that a colleague's material already uses. With "Show everyone's" off they cannot see that material, so the refusal looks wrong. What does the screen say? → A: It says that the name is used by a material of that colleague (display name) and points to "Show everyone's" (REQ-OW-037). The API's message is unchanged: the switch is a term of the screens, and the API also serves other clients.
+
+### Session 2026-12-14 (issue 82, review of pull request 81)
+
+- Q: With "Show everyone's" on, a name taken by a colleague's material got the usual message, so the user did not know which of the listed materials it is or whose. What does the screen say? → A: It names the owner in both cases. The hint about the switch appears only while the material is not shown (REQ-OW-037).
+
+### Session 2026-12-16 (issue 83, idea from the review of pull request 81)
+
+- Q: After the message of REQ-OW-037 the user has to close the dialog, turn on "Show everyone's" and look for the material. Can the screen take them there, and what does "open" mean when there is no material detail page? → A: The message comes with an action that closes the dialog, turns the switch on if it is off, and moves to the row of that material in the list, which is marked (REQ-OW-038). The address of the page does not change.
+- Q: What happens to the values typed into the dialog? → A: They are discarded, as with "Cancel", and the action says so in its label ("Discard and show it"). Keeping a draft is not part of this.
+
 ## User Scenarios & Testing *(mandatory)*
 
 The users of this feature are the product designers at the project partner ("user" below). They work
@@ -194,6 +207,14 @@ Bert's setups to Anna and check that only that setup changed owner.
   default view still shows every existing setup and material, read-only, so nobody sees an
   empty list before the administrator runs the transfer. Once an item is transferred, it
   appears in the default view of its new owner only.
+- **Bert creates "NBR 70" while Anna's "NBR 70" is hidden**: names stay unique across the
+  library (REQ-SI-035), so the name is refused. With "Show everyone's" off Bert cannot see
+  Anna's material, so the screen says that the name is used by a material of Anna and points to
+  the switch (REQ-OW-037). With the switch on the screen still names Anna, without the hint
+  about the switch. In both cases Bert can choose "Discard and show it": the dialog closes
+  without saving, the switch is on, and Anna's "NBR 70" is the marked row of the list
+  (REQ-OW-038). A name used by one of his own materials, by a predefined material or by a
+  material without an owner gets the usual message and no such action.
 - **Bert duplicates Anna's setup while "Show everyone's" is on**: the duplicate belongs to
   Bert, so it also appears when he turns the switch off.
 - **An item without an owner is shown**: it says "no owner" instead of a name. It offers only
@@ -286,6 +307,16 @@ contacts, and any input added to setups by later features.
   (REQ-OW-050); the list operations of the API keep returning every item.
 - **REQ-OW-036**: While the list shown under REQ-OW-035 contains no items the user owns, the
   screen shall say so and point to creating an item and to the "Show everyone's" switch.
+- **REQ-OW-037**: If the system refuses to save a material because its name is already used,
+  and that name belongs to a material of another user, then the screen shall say that the
+  name is used by a material of that owner, named by display name. While the screen does not
+  show that material (REQ-OW-035), the message shall also point to the "Show everyone's"
+  switch.
+- **REQ-OW-038**: While the screen shows the message of REQ-OW-037, the screen shall offer an
+  action whose label says that the entered values are discarded. When the user chooses it,
+  the screen shall close the dialog without saving, turn on the "Show everyone's" switch if it
+  is off, move the keyboard focus to the row of the material that has the name, and mark that
+  row until the user changes the switch or starts another action in the library.
 
 **Administration**
 
@@ -400,10 +431,10 @@ contacts, and any input added to setups by later features.
   and every signed-in user may duplicate any setup.
 - **Projects** (grouping setups) remain a later feature (spec 003).
 - **Delivered in two pull requests** (plan.md): PR 1 covers setups and the shared pieces; PR 2
-  (#27) covers materials. Until PR 2 is merged, `updateMaterial` and `deleteMaterial` are listed
-  as pending in the check of REQ-OW-060 (`backend/tests/ownership_requests.py`,
+  (#27) covers materials. Until PR 2 was merged, `updateMaterial` and `deleteMaterial` were
+  listed as pending in the check of REQ-OW-060 (`backend/tests/ownership_requests.py`,
   `PENDING_PR_2`), and REQ-OW-001, REQ-OW-005, REQ-OW-020, REQ-OW-030, REQ-OW-031 and REQ-OW-043
-  are not yet in effect. PR 2 removes the pending list.
+  were not yet in effect. PR 2 removed the pending list; both PRs are now in effect.
 - **Specs 003 and 004 are updated in the same pull request**:
   - spec 003: the assumption "No authentication yet", REQ-SI-002, REQ-SI-036 and the key
     entities Setup and Material;

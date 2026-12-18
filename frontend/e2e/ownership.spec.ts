@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { StubAccount, presetPreference, shownTheme, stubSignedIn, wcagViolations } from './helpers';
-import { SETUP_ID, referenceCase, stubSetupApi } from './setup-api-stub';
+import { SETUP_ID, STEEL_ID, referenceCase, stubSetupApi } from './setup-api-stub';
+
+/** All of it, but for the half pixel a scroll position cannot reach (see materials.spec.ts). */
+const IN_VIEW = 0.95;
 
 /** Bert looks at Anna's setup (spec 006, User Story 2). */
 const BERT: StubAccount = { sign_in_name: 'bert@example.com', display_name: 'Bert Example' };
@@ -99,4 +102,118 @@ test.describe("US2: another user's setup is read-only", () => {
     await expect(copy).toContainText('Bert Example');
     await expect(copy.getByRole('button', { name: 'Delete O-ring reference copy' })).toBeVisible();
   });
+});
+
+test.describe("US1: another user's material can be copied, not changed", () => {
+  test.beforeEach(async ({ page }) => {
+    await stubSignedIn(page, BERT);
+    const stub = await stubSetupApi(page, {}, BERT.display_name);
+    const steel = stub.state.materials.find((m) => m.material_id === STEEL_ID);
+    if (!steel) {
+      throw new Error('no predefined steel in the stub');
+    }
+    stub.state.materials.push({
+      ...steel,
+      material_id: 'cccccccc-0000-4000-8000-0000000000aa',
+      name: 'NBR 70',
+      model: 'neo_hooke',
+      density_kg_m3: 1250,
+      parameters: { c10_mpa: 0.92, bulk_modulus_mpa: 183 },
+      predefined: false,
+      owner_display_name: 'Anna Example',
+      may_change: false,
+    });
+  });
+
+  test(
+    "REQ-OW-030, REQ-OW-031, REQ-OW-035, REQ-OW-036: Bert sees Anna's NBR 70 only with the switch and can only copy it",
+    { tag: '@cross-browser' },
+    async ({ page }) => {
+      const row = (name: string) =>
+        page.getByRole('row').filter({ has: page.getByRole('rowheader', { name }) });
+      await page.goto('/materials');
+      await expect(page.locator('[data-no-own-items]')).toContainText(
+        'You have no materials of your own yet',
+      );
+      await expect(page.getByRole('rowheader')).toHaveText([/Rubber 50 Shore A/, /Steel/]);
+
+      await page.getByRole('switch', { name: "Show everyone's" }).click();
+      const annas = row('NBR 70');
+      await expect(annas).toContainText('Anna Example');
+      await expect(annas.getByRole('button')).toHaveCount(1);
+      await expect(annas.getByRole('button', { name: 'Copy NBR 70' })).toBeVisible();
+      expect(await wcagViolations(page)).toEqual([]);
+
+      // REQ-OW-003: the copy is Bert's own, to change and delete.
+      await annas.getByRole('button', { name: 'Copy NBR 70' }).click();
+      const copy = row('NBR 70 copy');
+      await expect(copy).toContainText('Bert Example');
+      await expect(copy.getByRole('button')).toHaveCount(3);
+      await expect(page.locator('[data-no-own-items]')).toHaveCount(0);
+      expect(await wcagViolations(page)).toEqual([]);
+    },
+  );
+
+  test(
+    "REQ-OW-037: a name taken by Anna's material names her, and the switch while it is hidden",
+    { tag: '@cross-browser' },
+    async ({ page }) => {
+      await page.goto('/materials');
+      await expect(page.getByRole('rowheader', { name: 'NBR 70' })).toHaveCount(0);
+      await page.getByRole('button', { name: 'New material' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('Name').fill('nbr 70');
+      await dialog.getByLabel('Density').fill('1250');
+      await dialog.getByLabel(/^Young/).fill('10');
+      await dialog.getByLabel(/^Poisson/).fill('0.49');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await expect(dialog.getByRole('alert')).toHaveText(
+        'This name is used by a material of Anna Example. Turn on "Show everyone\'s" to see it, or choose a different name.',
+      );
+      expect(await wcagViolations(page)).toEqual([]);
+
+      // With the switch on the material is listed: the owner is still named, the switch is not.
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await page.getByRole('switch', { name: "Show everyone's" }).click();
+      await page.getByRole('button', { name: 'New material' }).click();
+      await dialog.getByLabel('Name').fill('NBR 70');
+      await dialog.getByLabel('Density').fill('1250');
+      await dialog.getByLabel(/^Young/).fill('10');
+      await dialog.getByLabel(/^Poisson/).fill('0.49');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await expect(dialog.getByRole('alert')).toHaveText(
+        'This name is used by a material of Anna Example. Choose a different name.',
+      );
+
+      // REQ-OW-038: from the message straight to Anna's material; nothing is saved.
+      await dialog.getByRole('button', { name: 'Discard and show it' }).click();
+      await expect(dialog).toHaveCount(0);
+      const shown = page.locator('tbody tr[aria-current="true"]');
+      await expect(shown).toHaveCount(1);
+      await expect(shown.getByRole('rowheader')).toContainText('NBR 70');
+      await expect(shown).toBeFocused();
+      await expect(page.getByRole('switch', { name: "Show everyone's" })).toBeChecked();
+      expect(await wcagViolations(page)).toEqual([]);
+    },
+  );
+
+  test(
+    'REQ-SI-109, REQ-OW-038: on a phone the message and "Discard and show it" are in view',
+    { tag: '@cross-browser' },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 667 });
+      await page.goto('/materials');
+      await page.getByRole('button', { name: 'New material' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('Name').fill('nbr 70');
+      await dialog.getByLabel('Density').fill('1250');
+      await dialog.getByLabel(/^Young/).fill('10');
+      await dialog.getByLabel(/^Poisson/).fill('0.49');
+      await dialog.getByLabel('Name').scrollIntoViewIfNeeded();
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      const action = dialog.getByRole('button', { name: 'Discard and show it' });
+      await expect(action).toBeInViewport({ ratio: IN_VIEW });
+      await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: IN_VIEW });
+    },
+  );
 });

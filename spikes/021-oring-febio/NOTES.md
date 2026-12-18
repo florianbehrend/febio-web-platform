@@ -4,24 +4,26 @@ Time-boxed spike, outside the product code. Goal: show that the project partner'
 case (Example Model v2) can be simulated with FEBio, and get a first force-displacement curve.
 
 **Result:** both friction cases run to the full 4.0 mm housing travel with normal
-termination. The peaks are at the reference travel (2.5 to 2.6 mm), but the forces are about
-**2.0 to 2.1 times** the project partner's values. The likely causes are the provisional material
-constants or how the reference force is normalised. Both are open questions in #17.
+termination, and **the curves match the project partner's reference**. The peaks are within
++3.5 % (μ 0.01) and +1.1 % (μ 0.05), and the whole curve is within 0.2 N.
+
+When this spike was merged, the forces looked about 2× too high. That was a normalisation
+mismatch: the quoted 1.9 N / 2.6 N are the partner's **half-model** forces, while this model
+gives the full ring. See "The ×2 (resolved)" below.
 
 ![Mounting force over housing travel](force_displacement.svg)
 
-| Friction μ | FEBio peak | at travel | Reference (partner) | Deviation | FEBio at 4.0 mm |
-|-----------:|-----------:|----------:|------------------------:|----------:|----------------:|
-| 0.01 | 4.03 N | 2.52 mm | ~1.9 N near 2.5 mm | +112 % (×2.12) | 0.67 N |
-| 0.05 | 5.23 N | 2.61 mm | ~2.6 N near 2.5 mm | +101 % (×2.01) | 2.19 N |
+| Friction μ | FEBio peak | at travel | Reference (partner, full model) | Deviation | FEBio at 4.0 mm | Reference at 4.0 mm |
+|-----------:|-----------:|----------:|--------------------------------:|----------:|----------------:|--------------------:|
+| 0.01 | 4.030 N | 2.52 mm | 3.893 N at 2.43 mm | +3.5 % | 0.67 N | 0.61 N |
+| 0.05 | 5.234 N | 2.61 mm | 5.177 N at 2.62 mm | +1.1 % | 2.19 N | 2.23 N |
 
-The step from μ 0.01 to 0.05 raises the peak by a factor of 1.30 in FEBio and 1.37 in the
-reference. The full reference curves are not available as data yet (#17, question 4), so only
-the peaks are compared.
+The step from μ 0.01 to 0.05 raises the peak by a factor of 1.30 in FEBio and 1.33 in the
+reference.
 
-**Where the reference values come from:** they are the numbers quoted in #21 ("peak ~1.9 N /
-~2.6 N near 2.5 mm") and #17 (question 3). They have **not been checked against the project partner's
-own document** in this spike.
+**Where the reference values come from:** the project partner's results table for this case
+(#75, received 9 Dec). It lists the reaction force summed over the seating's fixed nodes for
+their half-model, and the full-model force (×2). The table is not committed (#75, question 9).
 
 ## FEBio build
 
@@ -154,29 +156,68 @@ picture is not committed because it shows the partner's geometry).
 | Parts and motion | The part with the groove is the fixed seating. The part with the bore is the housing; it gets the −4.0 mm travel and slides down over the O-ring. After 4 mm its top is flush with the seating top. The section pictures (`plot_section.py`) show the sequence. |
 | Inputs in the `.feb` | μ in both contact pairs, rubber C10 0.409 / K 81.6 MPa, travel −4.0 mm on the housing body. |
 | Force scaling (wedge ×120) and material | After step 1 the ring is stretched by 1.32 % in hoop. Thin-ring theory (T = E·A·ε, radial resultant T·α on the wedge) gives 0.00299 N; FEBio's seating reaction is 0.00310 N (**+3.5 %**). |
-| Equilibrium | The housing and seating axial reactions on the O-ring balance to within 2.5 % at the peak and 1 to 8 % between 2 and 3.5 mm. At 4.0 mm they are 0.67 N against 1.08 N. The springs explain only 0.05 N of that. The remaining 0.4 N is about 1 % of the 36 N radial force, which fits the solver's convergence tolerance: energy and displacement norms, with the residual check off (`rtol` 0). So the small axial forces at the end of travel carry about ±0.4 N of uncertainty; a tighter `rtol` would reduce it. This does not affect the peak or the ×2. |
+| Equilibrium | The housing and seating axial reactions on the O-ring balance to within 2.5 % at the peak and 1 to 8 % between 2 and 3.5 mm. At 4.0 mm they are 0.67 N against 1.08 N. The springs explain only 0.05 N of that. The remaining 0.4 N is about 1 % of the 36 N radial force, which fits the solver's convergence tolerance: energy and displacement norms, with the residual check off (`rtol` 0). So the small axial forces at the end of travel carry about ±0.4 N of uncertainty; a tighter `rtol` would reduce it. This does not affect the peak. |
 | Mechanics | The ratio of axial to radial housing force is 0.27 while the 15° chamfer acts (tan 15° = 0.27, plus μ) and 0.18 on the blend into the bore. The radial force at full mounting is 35.8 N over the circumference. |
 | Squeeze vs empirical | At full mounting the squeeze is 21 % (gland depth against the stretched section). Lindley's O-ring formula with the same E gives 0.46 N/mm, about 25 N. FEBio's 35.8 N is 1.4× that. Lindley assumes free bulging between flat plates, while here the ring is confined by the groove, so the two are the same order of magnitude but not an exact match. |
 | Mesh | 1,200 instead of 432 hex8: the peak changes by less than 0.3 % (4.03 N) and the radial force by +1.6 %. |
 | Penetration | Maximum 2 µm (0.13 % of the section). |
-| Other housing | The partner's second example model (`circular_model.igs`) has a different housing (a single chamfer, no long blend). With that housing the run stopped at 2.1 mm, but the force was already 3.9 N, so it does not explain the gap either. |
+| Other housing | The partner's second example model (`circular_model.igs`) has a different housing (a single chamfer, no long blend). With that housing the run stopped at 2.1 mm, but the force was already 3.9 N. |
 
-## Why the force is about 2× the reference (to be resolved)
+## The ×2 (resolved)
 
-Geometry, kinematics, scaling and mesh have been checked (above). The factor is nearly the
-same for both friction values and the peak position matches, so what's left is a scale on the
-force:
+At merge time the forces were about 2.0 to 2.1 times the quoted 1.9 N / 2.6 N. The suspects
+were the material (only "50 Shore A" was given) and the normalisation of the reference force.
 
-- **Material: the one input that was not given.** The setup only says "50 Shore A,
-  hyperelastic". The constants here come from Gent's rule of thumb (E ≈ 2.46 MPa). The force
-  scales about linearly with the modulus, so matching 1.9 N would need E ≈ 1.2 MPa. By Gent's
-  rule that is roughly 30 Shore A, a large gap for a hardness estimate. The project partner's material
-  constants (#17, question 1) are needed. Do not tune the constants to fit this one case.
-- **The reference values.** They are quoted in #21/#17 and not checked against the source. A
-  factor of 2 is what a half-model force or a per-segment value would give (#17, question 3).
-- **Idealisation.** One element through the wedge, rigid steel, and a ring pre-seated on the
-  flank. The pre-seating made no difference to the peak at μ 0.01, and the mesh is converged
-  in-plane (above).
+The project partner's results table (#75) settled it: **1.9 N / 2.6 N are half-model forces.**
+The partner's model is an Abaqus/Standard 3D half-model (180°) with a symmetry plane. Its
+full-model column is 3.89 N / 5.18 N, and this model is within a few percent of that. The
+Gent estimate for the material was close (see the rerun below), and the constants were never
+tuned.
+
+## Rerun with the project partner's material (15 Dec)
+
+The spike was rerun on a second machine with this generator to check that it reproduces.
+The generator itself is unchanged; the material and, for the last row, the friction load
+curve were swapped in the generated `.feb` by a scratch wrapper (not committed).
+
+- **Geometry:** `model/geometry.json` was rebuilt from the section of the partner's own mesh
+  (local, not committed). It has the same O-ring position and the same 0.12 mm interference.
+  The interference ramp and the move onto the flank were re-derived, so they may differ
+  slightly from the original.
+- **Material:** besides the Neo-Hooke above, the runs used the partner's material, Yeoh with
+  C10 0.3901, C20 −0.0048, C30 0.0015 MPa and D1 0.001 (K = 2000 MPa). FEBio 4.13 has it as
+  `Yeoh` (`c1`, `c2`, `c3`, `k`). On the smoke cube it gives the stiffness expected from
+  G = 2·C10.
+
+| Run | μ 0.01 peak | vs reference | μ 0.05 peak | vs reference |
+|---|---:|---:|---:|---:|
+| Committed curves (Neo-Hooke) | 4.030 N | +3.5 % | 5.234 N | +1.1 % |
+| Rerun, Neo-Hooke | 3.988 N | +2.4 % | 5.250 N | +1.4 % |
+| Rerun, Yeoh, K 2000 | 3.896 N | +0.1 % | did not converge | |
+| Rerun, Yeoh, K 2000, friction ramped in after seating | 3.897 N | +0.1 % | 5.100 N | −1.5 % |
+| Rerun, Yeoh, K 500 | 3.855 N | −1.0 % | 5.034 N | −2.8 % |
+| Rerun, Yeoh, K 81.6 | 3.799 N | −2.4 % | 5.031 N | −2.8 % |
+
+The reference peaks are 3.893 N (μ 0.01) and 5.177 N (μ 0.05). Forces are given to three
+decimals so that each deviation can be recomputed from the table.
+
+- **Whole curve:** from 1.7 to 4.0 mm every completed run stays within 0.30 N of the
+  reference curve (RMS 0.06 to 0.17 N). With the partner's material at K 2000 (last row) the
+  largest gap is 0.15 N at μ 0.01 and 0.23 N at μ 0.05 (RMS 0.08 and 0.14 N), and the step
+  from μ 0.01 to 0.05 raises the peak by 1.31, against 1.33 in the reference.
+- **K 2000 at μ 0.05:** with friction 0.05 from the start it fails with negative Jacobians on
+  the first increment of step 2 (t = 1.0), when the O-ring core constraint is released. A
+  smaller first time step in step 2 does not help. During step 1 the core is pushed onto the
+  flank while friction holds the ring, and the nearly incompressible ring cannot release the
+  stored shear in one increment.
+- **Fix: friction ramped in after seating.** `fric_coeff` in both contacts gets a load curve:
+  μ 0.01 up to t = 1.0, rising linearly to 0.05 at t = 1.3. The housing first loads the ring
+  at t = 1.40 (1.59 mm travel), so the whole mounting runs at μ 0.05. Seating at μ 0 instead
+  of 0.01 gives 5.111 N (−1.3 %), so the seating friction barely affects the result. The
+  μ 0.01 case needs no ramp.
+- **Run times:** 25 s to 4 min per run (10-core Mac, two OpenMP threads per run, four runs
+  at once). With the partner's material at K 2000: 31 s at μ 0.01 and 2.5 to 3 min at μ 0.05
+  with the friction ramp.
 
 ## Files
 
@@ -194,7 +235,7 @@ force:
 | `runs/mu0.01/`, `runs/mu0.05/` | curves (`curve_*.csv`); generated inputs (`.feb`), raw logs and `.xplt` are git-ignored |
 | `force_displacement.svg` | the chart above |
 
-The IGES file and the profiles read from it are not committed (#17, question 9). Put the
+The IGES file and the profiles read from it are not committed (#75, question 9). Put the
 profiles into `model/geometry.json` before running the steps below.
 
 ### Reproduce
@@ -231,18 +272,26 @@ On Git Bash for Windows, prefix `docker run` with `MSYS_NO_PATHCONV=1` and mount
 - The project partner's O-ring mounting case runs in FEBio 4.13 (MIT, built from source in Docker):
   a 3° wedge with symmetry, rigid steel parts, 432 hex8, two steps (interference, then
   4 mm of mounting).
-- The force-displacement curves for μ 0.01 and 0.05 have their peaks at 2.5 to 2.6 mm, like
-  the reference. The magnitude is about 2× the reference, pending material data and force
-  normalisation from the project partner.
+- The force-displacement curves for μ 0.01 and 0.05 match the project partner's full-model
+  reference: peaks within +3.5 % / +1.1 %. With the partner's own material (Yeoh, K 2000) the
+  peaks are within +0.1 % / −1.5 % and the whole curve within 0.23 N. The earlier "×2" was
+  the reference given as a half-model force.
 - The hard parts were contact robustness (interference, the O-ring sliding in its groove,
   friction) rather than FEBio itself. Those settings are now known and can be generated
   automatically.
 
 ## Inputs for follow-up work
 
-- **#17 (questions to the project partner):** add the measured 2× factor to the material and force
-  normalisation questions. It makes the answers more urgent.
+- **#75 (questions to the project partner):** questions 1 to 3 are answered (Yeoh constants,
+  Abaqus half-model, half-model force). The tolerance (question 5), the licences and
+  committing the files are still open.
+- **#76 (validation test):** use the full-model reference curves and the partner's Yeoh
+  constants, with the friction ramp for μ 0.05. With that setup both cases are within
+  +0.1 % / −1.5 % at the peak and 0.23 N along the curve.
 - **#42 (spike 2):**
+  - With the partner's K = 2000 MPa, the μ 0.05 case fails when the O-ring core is released,
+    unless friction is ramped in after seating (μ 0.01 during seating, full μ before the
+    housing reaches the ring). Generated models should seat the ring at low friction.
   - The interference ramp (seating translated along the bisector) and the pre-seating on the
     flank both work and can be generated for other designs.
   - The mesher choice is still open. In-plane refinement is checked (above). There is no

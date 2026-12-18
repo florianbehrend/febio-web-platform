@@ -67,10 +67,13 @@ describe('MeshStep', () => {
   });
 
   afterEach(() => {
-    fixture?.destroy();
-    TestBed.resetTestingModule();
-    http.verify();
-    vi.useRealTimers();
+    try {
+      fixture?.destroy();
+      TestBed.resetTestingModule();
+      http.verify();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   async function open(parts: Part[] = ALL) {
@@ -341,12 +344,8 @@ describe('MeshStep', () => {
   });
 
   it('REQ-ME-064: polls while generating', async () => {
+    await open();
     vi.useFakeTimers();
-    store.load(SETUP_ID);
-    http.expectOne(URL).flush(readySetup({ parts: ALL }));
-    fixture = TestBed.createComponent(MeshStep);
-    el = fixture.nativeElement as HTMLElement;
-    fixture.detectChanges();
 
     (el.querySelector('.generation .actions button') as HTMLButtonElement).click();
     await Promise.resolve();
@@ -386,7 +385,7 @@ describe('MeshStep', () => {
         } as never,
       }),
     );
-    fixture.detectChanges();
+    fixture!.detectChanges();
   });
 
   it('REQ-ME-030: shows totals and per-part stats when ready', async () => {

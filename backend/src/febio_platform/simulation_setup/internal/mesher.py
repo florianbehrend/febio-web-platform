@@ -171,7 +171,7 @@ def _rotate(
     ux, uy, uz = axis
     cos_a, sin_a = math.cos(angle), math.sin(angle)
     dot = ux * px + uy * py + uz * pz
-    cx, cy, cz = uy * pz - uz * py, uz * px - ux * pz, ux * py - uy * px
+    cx, cy, cz = uy * pz - uz * py, uz * px - ux * pz, ux * py - uy * pz
     rx = px * cos_a + cx * sin_a + ux * dot * (1 - cos_a)
     ry = py * cos_a + cy * sin_a + uy * dot * (1 - cos_a)
     rz = pz * cos_a + cz * sin_a + uz * dot * (1 - cos_a)

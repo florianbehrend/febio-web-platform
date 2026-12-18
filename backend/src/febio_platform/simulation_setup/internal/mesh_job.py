@@ -134,9 +134,7 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
                 continue
             try:
                 if choice.kind == "sector":
-                    if not (
-                        choice.axis_name and choice.origin and choice.axis_vector
-                    ):
+                    if not (choice.axis_name and choice.origin and choice.axis_vector):
                         _fail(
                             params.setup_id,
                             f"Could not determine a revolution axis for part {part.name}.",

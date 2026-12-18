@@ -345,9 +345,7 @@ def write_section_brep(
     a = axes[axis_name]
     pts = []
     for r, y in ((0.0, -size), (size, -size), (size, size), (0.0, size)):
-        pts.append(
-            gp_Pnt(*(origin[k] + r * u0[k] + y * a[k] for k in range(3)))
-        )
+        pts.append(gp_Pnt(*(origin[k] + r * u0[k] + y * a[k] for k in range(3))))
     plane = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakePolygon(*pts, True).Wire()).Face()
     section = BRepAlgoAPI_Common(plane, solid).Shape()
     faces = _sub_shapes(section, TopAbs_FACE)

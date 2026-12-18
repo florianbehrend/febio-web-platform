@@ -48,7 +48,7 @@
     @if (mesh(); as m) {
       <p class="status" role="status">State: {{ m.state }}
         @if (m.kind) { ({{ m.kind }}@if (m.sector_angle_deg) {, {{ m.sector_angle_deg }}°}) }
-        @if (m.total_elements != null) { — {{ m.total_elements }} elements, {{ m.total_nodes }} nodes }
+        @if (m.total_elements !== null) { — {{ m.total_elements }} elements, {{ m.total_nodes }} nodes }
       </p>
       @if (m.out_of_date_reason) {
         <p class="note" role="status">{{ m.out_of_date_reason }}</p>

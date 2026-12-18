@@ -285,7 +285,7 @@ describe('MeshStep', () => {
     await type(0, '0.7');
     const first = await sent(partUrl(HOUSING));
     await type(2, '0.1'); // waits for the first save
-    fixture.destroy(); // the user goes on to another step
+    fixture!.destroy(); // the user goes on to another step
 
     first.flush({ ...HOUSING, max_mesh_size_mm: 0.7 });
     const second = await sent(partUrl(RING));

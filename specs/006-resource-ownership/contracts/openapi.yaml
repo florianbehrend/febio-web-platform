@@ -28,29 +28,26 @@ x-open-to-every-user:
   - duplicateSetup
 
 x-owner-only-operations:
-  setups: # PR 1; mesh writes from spec 009 (REQ-ME-060)
-    - assignPartMaterial
-    - createContact
-    - deleteContact
-    - deleteSetup
-    - deleteSetupMesh
-    - dismissGeometryImport
-    - dismissSetupMeshFailure
-    - removePartFixation
-    - removePartForce
-    - removePartMaterial
-    - removePartMovement
+  setups: # PR 1
     - renameSetup
-    - setPartFixation
-    - setPartForce
-    - setPartMovement
-    - startSetupMesh
-    - updateContact
-    - updatePart
+    - deleteSetup
     - uploadSetupGeometry
+    - dismissGeometryImport
+    - updatePart
+    - assignPartMaterial
+    - removePartMaterial
+    - setPartFixation
+    - removePartFixation
+    - setPartMovement
+    - removePartMovement
+    - setPartForce
+    - removePartForce
+    - createContact
+    - updateContact
+    - deleteContact
   materials: # PR 2
-    - deleteMaterial
     - updateMaterial
+    - deleteMaterial
 
 paths: {}
 

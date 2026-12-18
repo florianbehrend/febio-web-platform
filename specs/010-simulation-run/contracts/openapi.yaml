@@ -1,0 +1,139 @@
+# Sketch of the API additions of spec 010. The committed backend/openapi.json is generated
+# from the code (AGENTS.md); this file is the design contract the code must match.
+openapi: 3.1.0
+info:
+  title: FEBio Web Platform – running a simulation (spec 010)
+  version: 0.10.0-draft
+paths:
+  /api/v1/setups/{setupId}/run-check:
+    post:
+      operationId: startRunCheck
+      summary: Check a setup before a run (REQ-RN-013, REQ-RN-015, REQ-RN-021 to REQ-RN-023)
+      description: Starts a `simulation_check` job for the setup's current inputs. Owner only.
+      responses:
+        "202": { description: Check queued, content: { application/json: { schema: { $ref: "#/components/schemas/RunCheck" } } } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+    get:
+      operationId: getRunCheck
+      summary: Latest check of a setup and whether it is current
+      responses:
+        "200": { description: Check, content: { application/json: { schema: { $ref: "#/components/schemas/RunCheck" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/setups/{setupId}/runs:
+    get:
+      operationId: listRuns
+      summary: Runs of a setup, newest first (REQ-RN-055)
+      responses:
+        "200": { description: Runs, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/RunView" } } } } }
+    post:
+      operationId: startRun
+      summary: Start a run (REQ-RN-020 to REQ-RN-026)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmed]
+              properties:
+                confirmed: { type: boolean, description: "Must be true; confirms the warnings of the current check (REQ-RN-022)" }
+      responses:
+        "202": { description: Run started, content: { application/json: { schema: { $ref: "#/components/schemas/RunView" } } } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { description: "Not ready, mesh not ready, no current check, not confirmed, refused by the check, or duplicate of a finished run (Problem Details with `run_id`)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /api/v1/runs/{runId}:
+    get:
+      operationId: getRun
+      responses:
+        "200": { description: Run, content: { application/json: { schema: { $ref: "#/components/schemas/RunView" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteRun
+      summary: Delete a run that is not active (REQ-RN-036)
+      responses:
+        "204": { description: Deleted }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/runs/{runId}/cancel:
+    post:
+      operationId: cancelRun
+      summary: Cancel a waiting, running or retrying run (REQ-RN-034)
+      responses:
+        "200": { description: Cancelled, content: { application/json: { schema: { $ref: "#/components/schemas/RunView" } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/runs/{runId}/rerun:
+    post:
+      operationId: rerunWithSettings
+      summary: Start a new run with changed settings (REQ-RN-044, REQ-RN-045)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UserSettings" } } }
+      responses:
+        "202": { description: New run, content: { application/json: { schema: { $ref: "#/components/schemas/RunView" } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/runs/{runId}/files:
+    get:
+      operationId: listRunFiles
+      summary: Output files of a run's attempts (REQ-RN-056, REQ-RN-060)
+      responses:
+        "200": { description: Files, content: { application/json: { schema: { type: array, items: { type: object, properties: { attempt: { type: integer }, name: { type: string }, size: { type: integer } } } } } } }
+  /api/v1/runs/{runId}/files/{attempt}/{name}:
+    get:
+      operationId: downloadRunFile
+      summary: One output file; `name` must be one listed, never a path
+      responses:
+        "200": { description: File, content: { application/octet-stream: {} } }
+        "404": { $ref: "#/components/responses/Problem" }
+components:
+  responses:
+    Problem:
+      description: RFC 9457 Problem Details
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  schemas:
+    Problem:
+      type: object
+      properties: { type: { type: string }, title: { type: string }, status: { type: integer }, detail: { type: string } }
+    RunCheck:
+      type: object
+      properties:
+        state: { enum: [checking, ready, failed] }
+        current: { type: boolean, description: "False when the setup changed since the check" }
+        model_kind: { enum: [sector, full3d] }
+        readiness_warnings: { type: array, items: { type: string } }
+        sharp_corners: { type: array, items: { type: object, properties: { part_id: { type: string }, part_name: { type: string } } } }
+        full3d_warning: { type: [string, "null"] }
+        refusal: { type: [string, "null"], description: "Set when no run can start (no deformable part, overlap in full 3D)" }
+    UserSettings:
+      type: object
+      required: [corner_radius_mm, contact_penalty, max_step_mm]
+      properties:
+        corner_radius_mm: { type: number, minimum: 0, maximum: 0.5 }
+        contact_penalty: { type: number, minimum: 10, maximum: 1000 }
+        max_step_mm: { type: number, minimum: 0.005, maximum: 0.1 }
+    RunView:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        setup_id: { type: string, format: uuid }
+        state: { enum: [waiting, running, retrying, finished, incomplete, failed, cancelled] }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: [string, "null"], format: date-time }
+        started_by: { type: string }
+        model_kind: { enum: [sector, full3d] }
+        sector_angle_deg: { type: [number, "null"] }
+        settings_origin: { enum: [default, sharp_corner, user] }
+        settings: { type: object }
+        validated: { type: boolean }
+        marks: { type: array, items: { type: object, properties: { code: { type: string }, text: { type: string } } } }
+        travel_reached_mm: { type: [number, "null"] }
+        total_travel_mm: { type: [number, "null"] }
+        progress_fraction: { type: [number, "null"] }
+        reason: { type: [string, "null"] }
+        log_excerpt: { type: [string, "null"] }
+        max_penetration_mm: { type: [number, "null"] }
+        setup_changed_since: { type: boolean }
+        rerun_of: { type: [string, "null"], format: uuid }
+        reruns: { type: array, items: { type: string, format: uuid } }
+        can_change_settings: { type: boolean }
+        user_settings_defaults: { $ref: "#/components/schemas/UserSettings" }

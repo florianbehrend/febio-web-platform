@@ -46,6 +46,14 @@ export class MeshStep {
 
   protected readonly minimum = MIN_MESH_SIZE_MM;
 
+  /**
+   * Whether the part is smaller than the smallest size allowed: then no size can be given, and
+   * it keeps its default of 0.01 mm (data-model.md, REQ-SI-072).
+   */
+  protected tooSmall(part: Part): boolean {
+    return largestDimension(part) < MIN_MESH_SIZE_MM;
+  }
+
   protected limit(part: Part): string {
     return formatLimit(largestDimension(part));
   }
@@ -56,6 +64,9 @@ export class MeshStep {
    * (REQ-SI-094).
    */
   protected async save(part: Part, input: HTMLInputElement): Promise<void> {
+    if (this.tooSmall(part)) {
+      return;
+    }
     const value = parseNumber(input.value);
     if (Number.isNaN(value) || value < MIN_MESH_SIZE_MM) {
       this.setError(part.part_id, NUMBER_MESSAGE);

@@ -192,6 +192,25 @@ describe('MeshStep', () => {
     expect(field(2).getAttribute('aria-invalid')).toBeNull();
   });
 
+  it('REQ-SI-072: a part smaller than the minimum keeps 0.01 mm and cannot be changed', async () => {
+    const speck = {
+      ...RING,
+      dimensions_mm: { x: 0.005, y: 0.004, z: 0.003 },
+      max_mesh_size_mm: 0.01,
+    };
+    await open([HOUSING, SEATING, speck]);
+    expect(text(rows()[2])).not.toContain('0.01 to');
+    expect(text(rows()[2])).toContain('Smaller than 0.01 mm, so it keeps 0.01 mm');
+    expect(described(field(2))).toContain('Smaller than 0.01 mm, so it keeps 0.01 mm');
+    expect(field(2).readOnly).toBe(true);
+    await type(2, '0.005');
+    http.expectNone(partUrl(speck));
+    expect(text(rows()[2].querySelector('[role="alert"]'))).toBe('');
+    // The other parts are unchanged.
+    expect(field(0).readOnly).toBe(false);
+    expect(text(rows()[0])).toContain('0.01 to 21.84 mm');
+  });
+
   it('REQ-SI-072: the smallest size allowed can be entered', async () => {
     await open();
     await type(2, '0.01');

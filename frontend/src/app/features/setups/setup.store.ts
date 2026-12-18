@@ -339,9 +339,40 @@ export class SetupStore {
       this.selectedContact.set(null);
     }
     this.stopPolling();
-    if (setup.geometry_import?.status === 'processing') {
+    const meshState = (setup as SetupDetail & { mesh?: { state?: string } | null }).mesh?.state;
+    if (setup.geometry_import?.status === 'processing' || meshState === 'generating') {
       this.schedulePoll();
     }
+  }
+
+  /** Start mesh generation (REQ-ME-001); polls while generating (REQ-ME-064). */
+  startMesh(): Promise<FormErrors | null> {
+    return this.change(this.api.startSetupMesh(this.id()), () => this.refresh());
+  }
+
+  deleteMesh(): Promise<FormErrors | null> {
+    return this.change(this.api.deleteSetupMesh(this.id()), () => this.refresh());
+  }
+
+  dismissMeshFailure(): Promise<FormErrors | null> {
+    return this.change(this.api.dismissSetupMeshFailure(this.id()), () => this.refresh());
+  }
+
+  /** Body IDs hidden in the 3D mesh view (REQ-ME-042). */
+  readonly hiddenBodyIds = signal<readonly string[]>([]);
+
+  togglePartVisibility(bodyId: string): void {
+    const current = this.hiddenBodyIds();
+    this.hiddenBodyIds.set(
+      current.includes(bodyId) ? current.filter((id) => id !== bodyId) : [...current, bodyId],
+    );
+  }
+
+  /** Geometry solids vs mesh edges in the shared viewer (REQ-ME-040). */
+  readonly previewMode = signal<'geometry' | 'mesh'>('geometry');
+
+  setPreviewMode(mode: 'geometry' | 'mesh'): void {
+    this.previewMode.set(mode);
   }
 
   private schedulePoll(): void {

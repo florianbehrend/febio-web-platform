@@ -6,6 +6,9 @@ import type { components } from './schema';
 /** Schemas of the backend API, generated from backend/openapi.json (`npm run api:generate`). */
 export type ApiSchemas = components['schemas'];
 
+/** Mesh view (spec 009). */
+export type MeshViewDto = ApiSchemas['MeshView'];
+
 /**
  * The only place that knows API paths (ADR-009). Requests go to `/api/…` on the app's own
  * origin; nginx (production) or proxy.conf.json (`ng serve`) forwards them to the backend.
@@ -78,6 +81,31 @@ export class ApiClient {
    */
   dismissGeometryImport(setupId: string): Observable<ApiSchemas['SetupDetail']> {
     return this.http.delete<ApiSchemas['SetupDetail']>(`${setupPath(setupId)}/geometry-import`);
+  }
+
+  /** `startSetupMesh`: 202 with mesh state generating (REQ-ME-001, REQ-ME-003). */
+  startSetupMesh(setupId: string): Observable<MeshViewDto> {
+    return this.http.post<MeshViewDto>(`${setupPath(setupId)}/mesh`, {});
+  }
+
+  /** `getSetupMesh`: current mesh view or null. */
+  getSetupMesh(setupId: string): Observable<MeshViewDto | null> {
+    return this.http.get<MeshViewDto | null>(`${setupPath(setupId)}/mesh`);
+  }
+
+  /** `deleteSetupMesh` (REQ-ME-055). */
+  deleteSetupMesh(setupId: string): Observable<void> {
+    return this.http.delete<void>(`${setupPath(setupId)}/mesh`);
+  }
+
+  /** `dismissSetupMeshFailure` (REQ-ME-024). */
+  dismissSetupMeshFailure(setupId: string): Observable<void> {
+    return this.http.delete<void>(`${setupPath(setupId)}/mesh/failure`);
+  }
+
+  /** `getSetupMeshPreview`: surface-edge glTF (REQ-ME-040). */
+  getSetupMeshPreview(setupId: string): Observable<ArrayBuffer> {
+    return this.http.get(`${setupPath(setupId)}/mesh/preview`, { responseType: 'arraybuffer' });
   }
 
   /**

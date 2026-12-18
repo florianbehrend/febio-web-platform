@@ -32,9 +32,11 @@ setup 1──0..1 simulation_check ──1 jobs.job (simulation_check)
 | `ended_at` | timestamptz | yes | Set when the last attempt ends or the run is cancelled |
 | `storage_key` | text | no | `runs/{id}` under `STORAGE_DIR` |
 
-Partial unique index: (`setup_id`, `fingerprint`) where `finished` is true; `finished` is a
-stored boolean set by the attempt that reaches normal termination over the full travel
-(REQ-RN-024). Index on (`setup_id`, `started_at desc`) for the run list.
+Index on (`setup_id`, `fingerprint`) and on (`setup_id`, `started_at desc`). No unique index:
+duplicates are refused in the start service, under the setup row lock (REQ-RN-037), by
+looking for a run with the same fingerprint whose derived state is waiting, running,
+retrying or finished (REQ-RN-024). Two runs that were both started before the rule applied
+can therefore both finish without a database error.
 
 ## simulation_attempt
 
@@ -104,6 +106,8 @@ database rows are gone (same pattern as `geometry.remove_orphan_files`).
 
 - Settings fields (REQ-RN-044): `corner_radius_mm` 0 to 0.5, `contact_penalty` 10 to 1000,
   `max_step_mm` 0.005 to 0.1; refused with Problem Details naming the limit.
-- A start without `confirmed: true`, or without a current check, is refused (409).
-- A rerun is allowed only from a run in state `incomplete` or `failed` whose last attempt
-  used sharp-corner or user settings (REQ-RN-043).
+- A start without `confirmed: true`, or without a current check, is refused (409,
+  REQ-RN-027).
+- A rerun is allowed from a run in state `incomplete` or `failed`, whatever settings its last
+  attempt used, except when the last attempt's outcome is `prepare_failed` (REQ-RN-043,
+  REQ-RN-046). `can_change_settings` in the API is derived from this one rule.

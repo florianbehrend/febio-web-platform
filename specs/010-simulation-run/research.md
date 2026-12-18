@@ -63,7 +63,7 @@ sharp-corner study (#117).
   deformable part during the movement), and for full 3D whether contact partners overlap.
   The result is stored per setup together with the fingerprint of the inputs it was computed
   from (R6). Starting a run requires a check for the current fingerprint and an explicit
-  `confirmed: true`.
+  `confirmed: true` (REQ-RN-013, REQ-RN-027).
 - **Rationale**: The check reads CAD geometry, which must never happen in a request (AGENTS:
   uploaded files are parsed only in jobs), but the user must see its warnings before the run
   starts (REQ-RN-021 to REQ-RN-023). Keeping it separate from the run keeps the run states of
@@ -93,9 +93,10 @@ sharp-corner study (#117).
   (all inputs of REQ-RN-030, with material values resolved, not ids) and
   `copy_mesh(setup_id, dest) -> MeshInfo` (kind, sector angle, axis, part files, mesh
   fingerprint). The run stores the snapshot as `snapshot.json` and a SHA-256
-  **run fingerprint** over the canonical JSON of snapshot, mesh fingerprint and settings. A
-  partial unique index on (setup_id, fingerprint) where the run is finished enforces
-  REQ-RN-024.
+  **run fingerprint** over the canonical JSON of snapshot, mesh fingerprint and settings. The
+  start service refuses a duplicate of a waiting, running, retrying or finished run under the
+  setup row lock (REQ-RN-024, REQ-RN-037); there is no unique index, because run states are
+  derived and two earlier runs with the same fingerprint may both finish.
 - **Rationale**: Material values, not ids, because a material can be edited after the run
   (spec 006). Comparing the current snapshot's fingerprint with the run's answers "changed
   since" (REQ-RN-033) without storing diffs.

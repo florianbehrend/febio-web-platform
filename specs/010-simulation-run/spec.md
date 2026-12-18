@@ -53,9 +53,10 @@ issue #97 (scope of the wedge model).
 - Q: Is the time limit derived from an estimated run time? → A: Not in this feature. Each run
   gets a configured maximum, one for sector runs and a larger one for full 3D runs. Estimating
   the run time is a separate issue, because the estimates must first be shown to be reliable.
-- Q: May one setup have several runs? → A: Yes, but only one finished run per snapshot and
-  settings. A failed, incomplete or cancelled run does not block starting the same inputs
-  again (REQ-RN-024).
+- Q: May one setup have several runs? → A: Yes, but only one run per snapshot and settings
+  that is waiting, running, retrying or finished. A failed, incomplete or cancelled run does
+  not block starting the same inputs again (REQ-RN-024; active runs added after the review of
+  pull request 135, so that "one run per snapshot" also holds while runs are active).
 - Q: What happens when a run fails? → A: The system retries once, automatically, with the
   sharp-corner settings of #117, and names the change in the result. If the retry fails too,
   the user may change three settings and start a new run, or leave the run as incomplete with
@@ -77,7 +78,7 @@ The user is the product designer of spec 003: they know the component but are no
 simulation expert. "Run" below means one simulation of one setup: the solver input generated
 from a snapshot of the setup and its mesh, solved by FEBio in a solver worker (spec 008).
 "Deformable part" means a part that is not "held stiff" (REQ-SI-057). "Validated" means that
-the model and settings used are those checked against the reference case (REQ-RN-070).
+the model and settings used are those checked against the reference case (REQ-RN-065).
 
 ### User Story 1 - Generate the solver input from a setup and its mesh (Priority: P1)
 
@@ -285,7 +286,7 @@ refusal.
 - An attempt ends with normal termination but before the full travel: it counts as a failure.
 - No solver worker is running: the run stays "waiting" and the page stays usable.
 - Two users try to start the same snapshot at the same moment: one run starts, the other start
-  is refused as a duplicate (REQ-RN-024, REQ-RN-036).
+  is refused as a duplicate (REQ-RN-024, REQ-RN-037).
 - The setup has a force on a part instead of a prescribed movement: the travel is then not
   known in advance, and progress is shown as the share of the simulation time.
 
@@ -338,9 +339,11 @@ referenced by the tests, commits and pull requests that implement them.
   identical each time it is generated.
 - **REQ-RN-012**: Where a contact joins two deformable parts, the system shall include it and
   mark the run's result "not validated: contact between two deformable parts".
-- **REQ-RN-013**: When a run is started, the system shall look for sharp corners of rigid parts
-  that a deformable part can reach during the movement, using a fixed, repeatable rule stated
-  in the plan.
+- **REQ-RN-013**: When the user asks to start a run, the system shall check the setup's current
+  inputs in the background, before showing the start confirmation: for sharp corners of rigid
+  parts that a deformable part can reach during the movement, using a fixed, repeatable rule
+  stated in the plan; where the mesh is full 3D, for contact partners that overlap at the
+  start (REQ-RN-015); and for a setup without a deformable part (REQ-RN-004).
 - **REQ-RN-014**: Where the mesh is full 3D, the system shall generate the input without
   symmetry and without an interference step, and mark the result "full 3D, not validated";
   where the mesh contains tetrahedral elements, the mark shall add that they can overestimate
@@ -365,14 +368,16 @@ referenced by the tests, commits and pull requests that implement them.
 - **REQ-RN-023**: Where the mesh is full 3D, the start confirmation shall say that the run can
   take up to the configured full 3D maximum run time, that the model cannot be made simpler,
   and that its result is not validated.
-- **REQ-RN-024**: If a finished run of the setup has the same snapshot, mesh and settings as a
-  new start, then the system shall refuse the start and name that run. Runs that are failed,
-  incomplete or cancelled shall not block a new start.
+- **REQ-RN-024**: If a run of the setup that is waiting, running, retrying or finished has the
+  same snapshot, mesh and settings as a new start, then the system shall refuse the start and
+  name that run. Runs that are failed, incomplete or cancelled shall not block a new start.
 - **REQ-RN-025**: When the user starts a run, the system shall confirm the start within
   2 seconds, show the run as "waiting", and solve it in a solver worker (spec 008), never
   within the request.
 - **REQ-RN-026**: The system shall let several runs exist for one setup at the same time; runs
   wait in the job queue in the order they were started.
+- **REQ-RN-027**: If no check of REQ-RN-013 exists for the setup's current inputs, or the user
+  has not confirmed it, then the system shall refuse the start with the reason.
 
 **Run data and lifecycle**
 
@@ -416,20 +421,21 @@ referenced by the tests, commits and pull requests that implement them.
   change ("corners rounded by 0.1 mm, softer contact") and be marked "settings changed, not
   validated"; the system shall record the largest penetration of a deformable part into a
   rigid part for it.
-- **REQ-RN-043**: If the attempt with the sharp-corner settings ends early, then the system shall
-  show the run as "incomplete" (or "failed" per REQ-RN-031) with the travel reached, the
+- **REQ-RN-043**: When the last attempt of a run ends early and no retry follows, the system
+  shall show the run as "incomplete" or "failed" (REQ-RN-031) with the travel reached, the
   reason and the log excerpt, and shall offer the owner two choices: change settings and run
-  again, or leave the run as it is.
+  again, or leave the run as it is. This applies whatever settings the last attempt used,
+  except to a run that failed because its input could not be prepared.
 - **REQ-RN-044**: When the owner chooses to change settings, the system shall offer exactly three
   fields, filled in with the values of the last attempt: corner rounding radius (0 to 0.5 mm),
   contact penalty (10 to 1000), and largest step as travel (0.005 to 0.1 mm), each explained
   in one plain sentence; it shall refuse values outside these limits with the limit.
 - **REQ-RN-045**: When the owner starts with changed settings, the system shall start a new run
-  with the incomplete run's snapshot and the new settings, link it to the incomplete run, run it
+  with the snapshot of the run it comes from and the new settings, link it to that run, run it
   without an automatic retry, and mark its result "settings changed by the user, not
   validated" with the values used.
-- **REQ-RN-046**: An incomplete run shall keep offering to change settings for as long as it
-  exists.
+- **REQ-RN-046**: A run to which REQ-RN-043 applies shall keep offering to change settings for as
+  long as it exists.
 - **REQ-RN-047**: The result of an incomplete run shall say that it is incomplete, up to which
   travel, and why; the metadata shall not call the highest force of an incomplete run the peak
   mounting force.
@@ -478,8 +484,13 @@ referenced by the tests, commits and pull requests that implement them.
   run-time estimate can be fitted from real runs.
 - **REQ-RN-063**: The metadata of every run shall name the model (sector with its angle, or full
   3D), every automatic change to the geometry or settings, the settings used, whether the run
-  is validated (REQ-RN-070), and the largest penetration of a deformable part into a rigid
+  is validated (REQ-RN-065), and the largest penetration of a deformable part into a rigid
   part where it was recorded.
+
+- **REQ-RN-065**: The system shall mark a run as validated only where it is a sector run that
+  finished with default settings (REQ-RN-010), with no automatic or user change to the
+  geometry or settings and no contact between two deformable parts; otherwise its result
+  shall carry at least one mark that says why it is not validated.
 
 **Specification changes in this feature**
 

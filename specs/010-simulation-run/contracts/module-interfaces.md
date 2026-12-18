@@ -14,8 +14,10 @@ app → simulation → simulation_setup → geometry, materials, jobs
 `simulation` is a new feature module (research R1). Import-linter changes in
 `backend/pyproject.toml`:
 
-- Layers contract: new layer `febio_platform.simulation` between `febio_platform.app` and the
-  layer of `febio_platform.simulation_setup`.
+- Layers contract: `app` → `results` → `simulation` → `simulation_setup : projects` →
+  `jobs : solver_adapter : geometry : materials` → `identity` → `core`. `results` moves out
+  of the layer of `simulation_setup` and above `simulation`, so the results feature (#46) can
+  read runs (research R1, REQ-RN-060).
 - New forbidden contract: `febio_platform.simulation.internal is private to simulation`.
 - `tests/architecture/test_module_layout.py`: add `simulation` to `MODULES`.
 - AGENTS.md "Module rules": `simulation` may use `simulation_setup`, `geometry`, `jobs` and

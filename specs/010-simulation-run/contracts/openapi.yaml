@@ -1,5 +1,7 @@
 # Sketch of the API additions of spec 010. The committed backend/openapi.json is generated
 # from the code (AGENTS.md); this file is the design contract the code must match.
+# Every route is under /api/v1/setups so the ownership coverage test of REQ-OW-061 finds the
+# write routes (REQ-RN-051).
 openapi: 3.1.0
 info:
   title: FEBio Web Platform – running a simulation (spec 010)
@@ -37,12 +39,12 @@ paths:
               type: object
               required: [confirmed]
               properties:
-                confirmed: { type: boolean, description: "Must be true; confirms the warnings of the current check (REQ-RN-022)" }
+                confirmed: { type: boolean, description: "Must be true; confirms the warnings of the current check (REQ-RN-022, REQ-RN-027)" }
       responses:
         "202": { description: Run started, content: { application/json: { schema: { $ref: "#/components/schemas/RunView" } } } }
         "403": { $ref: "#/components/responses/Problem" }
         "409": { description: "Not ready, mesh not ready, no current check, not confirmed, refused by the check, or duplicate of a finished run (Problem Details with `run_id`)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
-  /api/v1/runs/{runId}:
+  /api/v1/setups/{setupId}/runs/{runId}:
     get:
       operationId: getRun
       responses:
@@ -54,14 +56,14 @@ paths:
       responses:
         "204": { description: Deleted }
         "409": { $ref: "#/components/responses/Problem" }
-  /api/v1/runs/{runId}/cancel:
+  /api/v1/setups/{setupId}/runs/{runId}/cancel:
     post:
       operationId: cancelRun
       summary: Cancel a waiting, running or retrying run (REQ-RN-034)
       responses:
         "200": { description: Cancelled, content: { application/json: { schema: { $ref: "#/components/schemas/RunView" } } } }
         "409": { $ref: "#/components/responses/Problem" }
-  /api/v1/runs/{runId}/rerun:
+  /api/v1/setups/{setupId}/runs/{runId}/rerun:
     post:
       operationId: rerunWithSettings
       summary: Start a new run with changed settings (REQ-RN-044, REQ-RN-045)
@@ -72,13 +74,13 @@ paths:
         "202": { description: New run, content: { application/json: { schema: { $ref: "#/components/schemas/RunView" } } } }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
-  /api/v1/runs/{runId}/files:
+  /api/v1/setups/{setupId}/runs/{runId}/files:
     get:
       operationId: listRunFiles
       summary: Output files of a run's attempts (REQ-RN-056, REQ-RN-060)
       responses:
         "200": { description: Files, content: { application/json: { schema: { type: array, items: { type: object, properties: { attempt: { type: integer }, name: { type: string }, size: { type: integer } } } } } } }
-  /api/v1/runs/{runId}/files/{attempt}/{name}:
+  /api/v1/setups/{setupId}/runs/{runId}/files/{attempt}/{name}:
     get:
       operationId: downloadRunFile
       summary: One output file; `name` must be one listed, never a path

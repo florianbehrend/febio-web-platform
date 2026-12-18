@@ -53,7 +53,7 @@ elements for sectors, up to the spec 009 element limit for full 3D.
 
 | Principle | Check | Result |
 |-----------|-------|--------|
-| I. Spec-anchored | Spec 010 with EARS requirements REQ-RN-001 to REQ-RN-064; spec 003's symmetry exclusion amended in the same PR (REQ-RN-064); spec 001's adapter contract amended with the first implementation PR (research R2) | Pass |
+| I. Spec-anchored | Spec 010 with EARS requirements REQ-RN-001 to REQ-RN-065; spec 003's symmetry exclusion amended in this PR (`specs/003-simulation-input-setup/spec.md`, REQ-RN-064); spec 001's adapter contract amended with the first implementation PR (research R2) | Pass |
 | II. Test-first | Acceptance tests from the EARS criteria named `test_req_rn_…`; reference case within 5 % (spec Reference Case); material checks against analytical responses (research R11) | Pass |
 | III. Human-governed | Spec and plan wait for human approval before `/speckit-tasks` and implementation | Pending approval |
 | IV. Controlled AI | No AI feature | N/A |
@@ -150,7 +150,8 @@ Matches the issues of #45, each with its own acceptance tests:
 2. **#104** Attempt handler with progress, outputs, largest penetration, retry; reference
    case through the solver in e2e.
 3. **#105** Tables, migration, check job, start, cancel, delete, rerun, duplicates, ownership
-   guard, `openapi.json`.
+   guard entries (all run routes are under `/api/v1/setups/{setupId}/runs`, so the existing
+   coverage test finds them), `openapi.json`.
 4. **#106** Run step in the workspace, Playwright and axe.
 
 ## Complexity Tracking
@@ -160,7 +161,7 @@ No constitution deviation. Two contract amendments are tracked instead:
 | Amendment | Why | Where |
 |-----------|-----|-------|
 | `SolverAdapter.write_model` and `SolverResult.max_penetration_mm` | Keep FEBio's format inside the adapter (Principle V) | Spec 001 contract, PR 1 |
-| New layer `simulation` in the import-linter contract | A module that reads setups without `simulation_setup` knowing about runs | `backend/pyproject.toml`, AGENTS.md module rules, PR 1 |
+| New layer `simulation` in the import-linter contract, `results` moved above it | A module that reads setups without `simulation_setup` knowing about runs; results read runs | `backend/pyproject.toml`, AGENTS.md module rules, PR 1 |
 
 ## Open points for the reviewers
 

@@ -30,7 +30,7 @@ cd ../frontend && npx playwright test run-step   # screens and axe
 |---|----|--------|--------------|
 | 1 | Open the reference setup, go to **Run**, press "Check and start" | Dialog without warnings for the reference case, model "3° sector" | REQ-RN-020, REQ-RN-022 |
 | 2 | Start the run, leave the page, come back | Run shows waiting → running with travel in mm → finished, within 15 min on staging | REQ-RN-025, REQ-RN-053, SC-002 |
-| 3 | Read the run's metadata through `GET /api/v1/runs/{id}` | `validated: true`, `max_penetration_mm` set, output files listed | REQ-RN-063 |
+| 3 | Read the run's metadata through `GET /api/v1/setups/{setupId}/runs/{runId}` | `validated: true`, `max_penetration_mm` set, output files listed | REQ-RN-063 |
 | 4 | Start the same setup again without changes | Refused, message links to run 1 | REQ-RN-024 |
 | 5 | Change the friction to 0.05, start again | New run; run 1 shows "setup changed since" | REQ-RN-033 |
 | 6 | Cancel a running run | "cancelled"; `docker compose exec solver-worker ps` shows no FEBio process | REQ-RN-034, REQ-SR-033 |

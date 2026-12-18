@@ -7,4 +7,5 @@
 <input matInput type="text" aria-label="Title" />
 <input matInput type="number" aria-label="Size" />
 <input matInput type="password" aria-label="Password" />
-<input type="file" aria-label="CAD file" />
+<!-- Assumes the file input is visually hidden behind our own drop zone; lint cannot check that. -->
+<input type="file" class="cdk-visually-hidden" aria-label="CAD file" />

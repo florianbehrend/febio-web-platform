@@ -29,8 +29,8 @@ No other module imports `netgen` or `simulation_setup.internal`.
 
 | | |
 |--|--|
-| Params | `setup_id`, `mesh_id` (row created at start), fingerprint |
-| Handler | Load geometry BREPs → choose sector/full3d → mesh each part → validate → write files → commit stats; on failure set `failure_detail` without removing prior files unless first mesh |
+| Params | `setup_id`, `pending_generation_id`, `account_id` (starting owner, REQ-ME-066), pending fingerprint |
+| Handler | Load geometry BREPs → choose sector/full3d → mesh each part into `mesh/{pending_generation_id}/` → validate → on success swap that folder and fingerprint to the stored mesh; on failure set `failure_detail` and leave the stored mesh and its folder unchanged |
 | Max runtime | `settings.mesh_generation_max_runtime_seconds` |
 | Failures | Raise after recording readable reason; jobs module marks job failed |
 

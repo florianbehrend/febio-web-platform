@@ -54,12 +54,17 @@ REQ-ME-006 and leave empty stats for Housing/Seating.
 ## R4. Sector choice and angle (ADR-014 / REQ-ME-013)
 
 **Decision**: Default sector angle **3°** (`MESH_SECTOR_ANGLE_DEG`, REQ-ME-067). Detect
-solids of revolution with the spike approach: sample surface points, test global axes through
-the bbox centre, tolerance **0.01 mm** (sewing tolerance of spec 003 R2), plus a volume vs
-revolved-section check when productised (#100 can tighten later). Sector only if **all**
-parts pass and **every** prescribed movement and force is parallel to that axis; fixations
-do not affect the choice. Record axis, angle, and cut-plane node sets with the mesh
-(REQ-ME-013, REQ-ME-014).
+solids of revolution with the spike approach: sample surface points, test the three **global**
+axes through the bounding-box **centre**, tolerance **0.01 mm** (sewing tolerance of spec
+003 R2), plus a volume vs revolved-section check when productised (#100 can tighten later).
+Sector only if **all** parts pass and **every** prescribed movement and force is parallel to
+that axis; fixations do not affect the choice. Record axis, angle, and cut-plane node sets
+with the mesh (REQ-ME-013, REQ-ME-014).
+
+**v1 limitation**: an assembly whose revolution axis is not a global x/y/z axis, or whose
+solids sit off the bounding-box centre, is **not** recognised as a sector and is meshed in
+full 3D. That is in the spec's out-of-scope list. The element limit (REQ-ME-012) still
+refuses a job whose estimate exceeds `MESH_ELEMENT_LIMIT`.
 
 **Rationale**: Spike and ADR-014; matches the spec clarification of 2026-12-09.
 
@@ -78,11 +83,14 @@ requested size after split.
 **Decision**: When REQ-ME-013 does not apply, mesh each solid with Netgen as a **volume**
 mesh at `max_mesh_size_mm`. Prefer hex/prism output when Netgen can produce it for the
 shape; otherwise tetrahedra. Always validate no zero/negative volume elements
-(REQ-ME-021). Element estimate (REQ-ME-012) must refuse huge full-3D jobs before start —
-full O-ring at 0.1 mm was ~0.4 M tets in the spike.
+(REQ-ME-021). Element estimate (REQ-ME-012) must refuse huge full-3D jobs before start.
+ADR-013: the whole O-ring at 0.1 mm has **362,000 (Netgen) to 421,000 (Gmsh)** tetrahedra
+and takes **16 to 28 s** to mesh.
 
-**Rationale**: Spec requires full 3D for non-axisymmetric or off-axis loads. Spike shows
-full-ring cost; the element limit protects staging.
+**Rationale**: Spec requires full 3D for non-axisymmetric or off-axis loads. The element
+limit of 500,000 is **above** that full-ring count, so a reference-case fallback that meshes
+only the O-ring in full 3D is allowed; housing and seating at the reference sizes add more
+elements and may push the estimate over the limit. See R10 for the intended behaviour.
 
 ## R7. Quality measure (REQ-ME-031)
 
@@ -128,7 +136,7 @@ job type ≤ that. Late results after delete/geometry replace are discarded like
 | `MESH_SECTOR_ANGLE_DEG` | `3` | ADR-014 / spike |
 | `MESH_GENERATION_MAX_WAIT_SECONDS` | `1800` | Spec default 30 min |
 | `MESH_GENERATION_MAX_RUNTIME_SECONDS` | `1200` | < wait; SC-001 target ≪ this |
-| `MESH_ELEMENT_LIMIT` | `500000` | Above reference sector (~10³), below full-ring 0.1 mm tet count |
+| `MESH_ELEMENT_LIMIT` | `500000` | Above the reference **sector** (~10³) and above the full O-ring at 0.1 mm (362k–421k tets, ADR-013). Intended: that full-ring fallback is **allowed** and is expected to mesh in well under a minute on the spike machine (16–28 s). The three-part reference assembly in full 3D may exceed 500k and is then **refused** up front with REQ-ME-012. Operator can lower the limit on staging. |
 | `MESH_QUALITY_THRESHOLD` | `0.3` | R7 |
 | `MESH_VIEW_SURFACE_ELEMENT_LIMIT` | `250000` | Reference sector well below; protects browser (REQ-ME-044) |
 

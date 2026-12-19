@@ -26,8 +26,11 @@ Never log mesh coordinates, full BREP, or secrets.
 | Event | Where | Level | Fields | REQ |
 |-------|-------|-------|--------|-----|
 | `mesh_generation_started` | api | info | `setup_id`, `account_id`, `job_id`, `kind` | REQ-ME-066 |
-| `mesh_generation_succeeded` | worker | info | `setup_id`, `job_id`, `duration_ms`, `total_elements`, `total_nodes`, `kind` | REQ-ME-066 |
-| `mesh_generation_failed` | worker | warning | `setup_id`, `job_id`, `reason` (short code), `part_id?` | REQ-ME-066, REQ-ME-023 |
+| `mesh_generation_succeeded` | worker | info | `setup_id`, `account_id`, `job_id`, `duration_ms`, `total_elements`, `total_nodes`, `kind` | REQ-ME-066 |
+| `mesh_generation_failed` | worker | warning | `setup_id`, `account_id`, `job_id`, `reason` (short code), `part_id?` | REQ-ME-066, REQ-ME-023 |
 | `mesh_generation_refused` | api | info | `setup_id`, `account_id`, `reason` (`not_ready`, `already_generating`, `element_limit`, …) | REQ-ME-066 |
 | `mesh_deleted` | api | info | `setup_id`, `account_id` | REQ-ME-066 |
-| `mesh_generation_discarded` | worker | info | `setup_id`, `job_id`, `reason` (`setup_deleted`, `geometry_replaced`, …) | REQ-ME-053, REQ-ME-054 |
+| `mesh_generation_discarded` | worker | info | `setup_id`, `account_id`, `job_id`, `reason` (`setup_deleted`, `geometry_replaced`, …) | REQ-ME-053, REQ-ME-054 |
+
+The starting account is passed in the job params so the worker can name it on success,
+failure and discard (REQ-ME-066, REQ-OW-053).

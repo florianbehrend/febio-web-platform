@@ -458,18 +458,24 @@ mounting force) belongs to the simulation feature.
   REQ-SI-093 and the readiness actions of REQ-SI-101 and REQ-SI-102 stay unchanged. The 3D
   preview of spec 003 for identifying parts is unchanged; the mesh view is a separate view.
 - **No mesh history.** Only the current mesh is kept; earlier meshes are not listed.
-- **Sector meshes for axisymmetric setups** (clarified 2026-12-09). A full 3D mesh of the
-  reference O-ring at 0.1 mm alone would need roughly 0.8 million elements, too many for the
-  staging VM and the browser; spike 1 showed that a 3° sector one element thick gives a
-  converged result. The sector angle and how to detect a solid of revolution are confirmed in
-  #42 and the plan. Applying symmetry conditions on the cut planes and scaling forces belong
-  to the simulation feature; this feature only records what it needs (REQ-ME-013).
+- **Sector meshes for axisymmetric setups** (clarified 2026-12-09). ADR-013 measured the
+  whole O-ring at 0.1 mm at 362,000–421,000 tetrahedra (16–28 s to mesh). A 3° sector one
+  element thick is the path for the reference case. The default element limit of 500,000 is
+  above that full-ring count, so a setup that falls back to full 3D for that O-ring is
+  allowed; the three-part assembly in full 3D may be refused by REQ-ME-012. Applying
+  symmetry conditions on the cut planes and scaling forces belong to the simulation feature;
+  this feature only records what it needs (REQ-ME-013).
+- **Axis detection in v1** uses the three global axes through the bounding-box centre
+  (plan / research R4). An assembly whose axis is not global, or whose parts sit off that
+  centre, is not treated as a sector.
 - **Spec 006 is not changed by this spec. Spec 003 is changed in one place only**: its
   out-of-scope note on symmetries now says that spec 009 meshes axisymmetric setups as a
   sector. No requirement of spec 003 changes.
 - **Out of scope**: running FEBio, writing solver input files, results, contact definition,
   symmetry conditions on the cut planes, sectors of non-axisymmetric setups (for example
-  periodic features), direction-dependent mesh sizes, local refinement on faces or edges, editing a mesh by hand,
+  periodic features), detecting a revolution axis that is not a global x, y or z axis or
+  that does not pass through the bounding-box centre (those setups are meshed in full 3D),
+  direction-dependent mesh sizes, local refinement on faces or edges, editing a mesh by hand,
   importing or exporting meshes, cancelling a running generation, and AI assistance.
 - **Dependencies**: spec 003 (setups, parts, mesh sizes, readiness, the processing pattern of
   the geometry import), spec 006 (ownership), spec 001 (job queue, error structure, API

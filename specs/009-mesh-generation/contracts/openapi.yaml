@@ -1,6 +1,9 @@
 # Design contract: Mesh Generation HTTP API (spec 009).
 # Source of truth at runtime remains backend/openapi.json; contract tests assert these
 # operations and fields exist (REQ-ME-062).
+#
+# Conventions inherited from spec 001: paths under /api/v1; errors are RFC 9457 Problem
+# Details (application/problem+json); every response carries X-Request-ID (REQ-ME-026).
 openapi: 3.1.0
 info:
   title: FEBio Web Platform API - mesh generation
@@ -23,16 +26,19 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/MeshView" }
-        "403":
-          description: Not the owner (REQ-ME-060).
-        "404":
-          description: Unknown setup.
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
         "409":
           description: Already generating, or not ready (REQ-ME-002, REQ-ME-004).
-        "422":
-          description: Estimated elements exceed MESH_ELEMENT_LIMIT (REQ-ME-012).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422": { $ref: "#/components/responses/ValidationProblem" }
         "503":
           description: Job queue unavailable.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
     get:
       tags: [mesh]
       operationId: getSetupMesh
@@ -48,8 +54,7 @@ paths:
                 oneOf:
                   - { $ref: "#/components/schemas/MeshView" }
                   - { type: "null" }
-        "404":
-          description: Unknown setup.
+        "404": { $ref: "#/components/responses/Problem" }
     delete:
       tags: [mesh]
       operationId: deleteSetupMesh
@@ -59,12 +64,13 @@ paths:
       responses:
         "204":
           description: Deleted.
-        "403":
-          description: Not the owner.
-        "404":
-          description: Unknown setup.
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
         "409":
           description: Generating (REQ-ME-025).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
 
   /api/v1/setups/{setup_id}/mesh/failure:
     delete:
@@ -76,12 +82,13 @@ paths:
       responses:
         "204":
           description: Dismissed.
-        "403":
-          description: Not the owner.
-        "404":
-          description: Unknown setup.
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
         "409":
           description: Generating (REQ-ME-025).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
 
   /api/v1/setups/{setup_id}/mesh/preview:
     get:
@@ -92,14 +99,17 @@ paths:
         - $ref: "#/components/parameters/SetupId"
       responses:
         "200":
-          description: model/gltf-binary
+          description: >
+            model/gltf-binary of the stored mesh. An out-of-date mesh still returns 200
+            when the preview file exists (REQ-ME-043 is a UI banner, not a refusal).
           content:
             model/gltf-binary:
               schema: { type: string, format: binary }
         "404":
           description: No mesh, or preview unavailable for this size.
-        "409":
-          description: Mesh out of date still serves preview if file exists (REQ-ME-043 banner is UI).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
 
 components:
   parameters:
@@ -109,7 +119,45 @@ components:
       required: true
       schema: { type: string, format: uuid }
 
+  responses:
+    Problem:
+      description: Error (for example not found or not the owner).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    ValidationProblem:
+      description: Invalid input, including an element estimate over MESH_ELEMENT_LIMIT (REQ-ME-012).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
+
   schemas:
+    Problem:
+      description: RFC 9457 Problem Details, as defined in spec 001.
+      type: object
+      required: [title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        request_id: { type: string }
+    ValidationProblem:
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+
     MeshView:
       type: object
       required: [state, may_change]
@@ -118,37 +166,28 @@ components:
           type: string
           enum: [generating, ready, out_of_date, failed]
         kind:
-          type: string
-          enum: [sector, full3d]
-          nullable: true
+          type: [string, "null"]
+          enum: [sector, full3d, null]
         sector_angle_deg:
-          type: number
-          nullable: true
+          type: [number, "null"]
         generated_at:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
         duration_ms:
-          type: integer
-          nullable: true
+          type: [integer, "null"]
         total_elements:
-          type: integer
-          nullable: true
+          type: [integer, "null"]
         total_nodes:
-          type: integer
-          nullable: true
+          type: [integer, "null"]
         preview_available:
           type: boolean
         out_of_date_reason:
-          type: string
-          nullable: true
+          type: [string, "null"]
         failure_detail:
-          type: string
-          nullable: true
+          type: [string, "null"]
         started_at:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
         may_change:
           type: boolean
           description: Owner may start/delete/dismiss (REQ-ME-060).

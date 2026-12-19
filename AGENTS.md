@@ -62,6 +62,7 @@ specs/                       Specs, plans, tasks
   `getHealth` and `signIn` are public; `create_app` fails otherwise.
 - Only `febio_platform/geometry/internal/cad_kernel.py` may import `OCP` (the CAD kernel,
   ADR-007).
+- Only `febio_platform/simulation_setup/internal/mesher.py` may import `netgen` (ADR-013).
 - **Adding a module**: create `febio_platform/<name>/__init__.py` with a docstring (purpose and
   public API), an empty `internal/__init__.py`, and a new `forbidden` contract in
   `backend/pyproject.toml` protecting `febio_platform.<name>.internal`. Add the module to the

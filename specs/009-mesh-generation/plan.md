@@ -31,8 +31,8 @@ surface / BREP already produced by the import path (ADR-007); Netgen is imported
 one internal file (same pattern as `OCP` in `cad_kernel.py`).
 
 **Storage**: PostgreSQL 17 (new `setup_mesh` / `setup_mesh_part` tables — see
-[data-model.md](data-model.md)); mesh binaries and a mesh-preview glTF under `STORAGE_DIR`
-beside the setup's geometry files.
+[data-model.md](data-model.md); stored mesh and pending generation kept apart); mesh
+binaries and a mesh-preview glTF under `STORAGE_DIR` in `mesh/{generation_id}/`.
 
 **Testing**: pytest (unit, contract, architecture, integration; e2e with compose);
 coverage ≥ 70 %. Vitest ≥ 70 %. Playwright + axe. Reference case (Seating 1.0 / Housing 0.4 /

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-16
 decision-makers: FEBio Web Platform team (5 members)
 consulted: Claude Code (drafting agent, issue #43)
@@ -146,8 +146,18 @@ argument below would route a mesh job to such a worker in the same way.
   ping with `limit=2` (one per worker service; it stops early when both answer and waits the
   whole timeout only when one is missing) and reports the solver worker as its own
   informational component, `solver_worker`, recognised by the `solver@` name. Like `workers`
-  (REQ-BF-014), it does not make `/health` fail. `solver-worker` also gets a Compose
-  healthcheck: `celery -A febio_platform.app.worker inspect ping -d solver@$$HOSTNAME`.
+  (REQ-BF-014), it does not make `/health` fail.
+- **The solver must start, not only the worker** (spec 008, REQ-SR-054). When `solver-worker`
+  starts, the adapter runs FEBio once on the smoke model, which is shipped in the image and
+  takes about a second. If that fails, the worker exits, so it never answers and Compose
+  restarts it. The FEBio version from that run is kept in the worker. `check_workers` asks
+  the workers with a small inspect command of the jobs module instead of `ping`. The command
+  returns each worker's name and the facts the worker registered: here the solver adapter
+  registers the FEBio version, which `/health` shows. The jobs module only passes these
+  facts on and does not import the solver adapter. The Compose healthcheck of `solver-worker`
+  uses the same command (`-d solver@$$HOSTNAME`). `deploy.sh` already runs
+  `docker compose up --wait`, so a staging deployment whose solver does not start fails
+  (REQ-SR-064).
 - `register_job_type` gets an optional `queue` argument (default: the default queue). The
   simulation job type of #45 registers with `queue="solver"`. This is a change to the job
   module's Celery routing, and this ADR is the ADR that `jobs/internal/celery_app.py`
@@ -192,9 +202,15 @@ argument below would route a mesh job to such a worker in the same way.
     to FEBio and sends `SIGKILL` after 30 s;
   - before it starts a run, the adapter ends any `febio4` process group still left in the
     container. With concurrency 1 there is never a run that should still be going.
-- If FEBio ends by `SIGKILL` that the adapter did not send, the job fails with a message that
-  says the solver was killed from outside, most likely because the run needed more memory
-  than `SOLVER_MEMORY_LIMIT`, not a general failure.
+- If FEBio ends by `SIGKILL` that the adapter did not send, the job fails with the code
+  `solver_killed` and a message that says the solver was killed from outside, most likely
+  because the run needed more memory than `SOLVER_MEMORY_LIMIT`. The adapter raises FEBio's
+  `oom_score_adj` so that, at the memory limit, the kernel ends FEBio before the Python
+  process (REQ-SR-026).
+- **Error codes** (spec 008, REQ-SR-037): `JobErrorCode` gains `solver_stalled` and
+  `solver_killed`. The jobs module offers handlers a general exception that carries one of
+  its documented codes and a detail. A handler that raises anything else still fails with
+  `job_error`. This changes the API, so `openapi.json` is regenerated.
 - The worker's `stop_grace_period` stays at 30 s. A deployment that restarts
   `solver-worker` therefore ends the running simulation. The reconciler (research R7) marks
   the job as failed. Resuming runs is out of scope.
@@ -218,8 +234,8 @@ it. Three layers:
    decision.
 3. **Stall timeout in the adapter**: while FEBio runs, the adapter reads the simulation time
    from its log (`SolverAdapter.progress`). If no time step converges for
-   `SOLVER_STALL_TIMEOUT_SECONDS` (default 600), it stops the run as above and the job fails
-   with a message that says so. This catches a cutback spiral long before any overall limit.
+   `SOLVER_STALL_TIMEOUT_SECONDS` (default 600, or the run's own value from the calling
+   feature), it stops the run as above and the job fails with the code `solver_stalled`. This catches a cutback spiral long before any overall limit.
    The adapter does not stop a run because its progress projects past the limit: progress is
    not linear in time (the contact phase around the peak force is the slow part). The
    projection is only an estimate of the time left, for display.
@@ -235,7 +251,8 @@ it. Three layers:
   reaction force. Going through the job system rather than `docker compose exec` also tests
   the queue routing, the limits and the stopping code that a real simulation uses.
 - It checks that FEBio reports `N O R M A L   T E R M I N A T I O N`, and that the reaction
-  force is within 2 % of E·A·ε. The spike got +1 %.
+  force is within 0.5 % of the exact finite-strain value, 0.02481 N (+1.0 % over E·A·ε;
+  spec 008, REQ-SR-062). The spike got +1 % over E·A·ε.
 - The test fails if FEBio is missing, fails to start, or fails. The partner's reference case
   is a separate, slower test (#76).
 
@@ -282,16 +299,17 @@ This decision is followed when:
 - a test shows that a run past its time limit leaves no `febio4` process in the container,
   and another that killing the pool process during a run ends FEBio before the next job
   starts;
-- a test shows that a FEBio process killed from outside fails the job with the
-  memory-limit message;
+- a test shows that a FEBio process killed from outside fails the job with `solver_killed`
+  and the memory-limit message;
 - `submit_job` accepts a per-run `max_runtime_seconds` and rejects one above the job type's
   ceiling, and a test shows the stall timeout stops a run whose time steps stop converging;
 - `specs/001-backend-foundation/contracts/jobs-module.md` documents the `queue` argument of
   `register_job_type` and the per-run `max_runtime_seconds` of `submit_job`, each with a
   REQ-ID, and spec 001 notes that a job type on a queue other than the default needs a worker
   that consumes it (an exception to REQ-BF-043);
-- `/health` reports `solver_worker` separately, and a test shows it is `unavailable` while
-  `worker` answers and `solver-worker` does not;
+- `/health` reports `solver_worker` separately with the FEBio version, and tests show it is
+  `unavailable` while `worker` answers and `solver-worker` does not, and while FEBio cannot
+  start in `solver-worker`;
 - `compose.yaml`, `deploy/compose.prod.yaml`, `.env.example`,
   `contracts/configuration-and-logs.md` (new `SOLVER_THREADS`, `SOLVER_MEMORY_LIMIT`,
   `SOLVER_CPUS`, `SOLVER_STALL_TIMEOUT_SECONDS`) and the README describe it.

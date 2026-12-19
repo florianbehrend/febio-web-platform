@@ -43,3 +43,7 @@
   implementation choice.
 - REQ-SR-074 and REQ-SR-075 amend spec 001 (jobs-module contract, REQ-BF-043, health); those
   amendments land in this feature's pull request.
+- Revised on 2026-12-19 after the reviews of pull request 127: new REQ-SR-026, 027, 037, 043,
+  054, 064 and 076. The smoke check compares with the exact value within 0.5 %. Two decisions
+  are recorded: every staging deployment ends a running simulation (an accepted limit, in
+  Assumptions), and a stalled or killed run gets its own error code (an API change).

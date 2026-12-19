@@ -54,16 +54,16 @@ one output file and a log excerpt that contains the solver's normal-termination 
    **Then** the adapter raises a solver error naming the problem, and no solver process
    starts.
 5. **Given** any environment of the stack (local, CI, staging), **When** an operator asks
-   which solver version runs, **Then** it is the same pinned version, and its licence text is
-   shipped next to it.
+   which solver version runs, **Then** the health endpoint shows the same pinned version
+   (REQ-SR-054), and its licence text is shipped next to it.
 
 ---
 
 ### User Story 2 - CI catches a missing or broken solver (Priority: P1)
 
 A team member changes the backend, the container build, or the solver version. CI runs a tiny
-model whose answer is known from theory through the adapter, in the same container image that
-is deployed. If the solver is missing, does not start, does not end normally, or gives a wrong
+model whose answer is known from theory through the adapter, in an image built from the same
+container build and commit as the one that is deployed. If the solver is missing, does not start, does not end normally, or gives a wrong
 answer, CI fails before the change can be merged and deployed.
 
 **Why this priority**: Without this check, a broken solver is found only when a user's
@@ -76,12 +76,14 @@ smoke test job fails and names the reason. Restore it; the job passes.
 **Acceptance Scenarios**:
 
 1. **Given** a pull request that changes backend code, **When** CI runs, **Then** it runs the
-   smoke model through the adapter in the image built for deployment.
+   smoke model through the adapter in an image built the way the deployed one is.
 2. **Given** a working solver, **When** the smoke model runs, **Then** it ends normally and
-   the reaction force on the compressed face is within 2 % of the small-strain value
-   E·A·ε (REQ-SR-062).
+   the reaction force on the compressed face is within 0.5 % of the exact value for the smoke
+   model (REQ-SR-062).
 3. **Given** an image without the solver, or with a solver that does not end normally, **When**
    CI runs, **Then** the job fails and its log names which of the two happened.
+4. **Given** a staging deployment whose solver does not start, **When** the deployment
+   finishes, **Then** it fails (REQ-SR-064).
 
 ---
 
@@ -109,10 +111,12 @@ during a run.
    with a timeout reason, and no solver process remains.
 2. **Given** a running model whose time steps stop converging, **When** no time step has
    converged for the configured stall timeout, **Then** the run is stopped and the job is
-   `failed` with a message that says the solver stalled and the simulation time it reached.
+   `failed` with the error code for a stalled solver and a message that says the simulation
+   time it reached (REQ-SR-034, REQ-SR-037).
 3. **Given** a running model, **When** the solver worker is stopped (for example by a
    deployment), **Then** the solver process ends with it, and the job is `failed` as "worker
-   lost" (REQ-BF-044).
+   lost" (REQ-BF-044). Every deployment to staging does this to a running simulation; see
+   Assumptions.
 4. **Given** a job type with a ceiling of one hour, **When** a feature developer submits a
    job of that type with a per-run limit of two hours, or of zero, **Then** the submission is
    rejected with an error, and no job record is left behind.
@@ -146,8 +150,8 @@ second simulation and check that it stays `queued` until the first ends.
 3. **Given** the configured CPU and memory limits for the solver worker, **When** a
    simulation runs, **Then** the solver worker uses no more than those limits.
 4. **Given** a simulation that needs more memory than the solver worker's limit, **When** it
-   runs, **Then** it ends, its job is `failed` with a reason that names the memory limit
-   (REQ-SR-024, REQ-SR-026), or as `worker lost` if the system ended the worker process
+   runs, **Then** it ends, its job is `failed` with the error code for a killed solver and a
+   reason that names the memory limit (REQ-SR-024, REQ-SR-026, REQ-SR-037), or as `worker lost` if the system ended the worker process
    itself (REQ-SR-036, REQ-BF-044), and the rest of the platform keeps working.
 
 ---
@@ -155,9 +159,10 @@ second simulation and check that it stays `queued` until the first ends.
 ### User Story 5 - Operators see whether simulations can run (Priority: P2)
 
 An operator opens the health endpoint, or looks at the container status on the server, and
-sees separately whether the general worker and the solver worker are available. When the
-solver worker is down, the platform is still reported as up, but the solver worker is marked
-unavailable.
+sees separately whether the general worker and the solver worker are available, and which
+solver version runs. The solver worker counts as available only if the solver itself starts.
+When the solver worker is down or its solver is broken, the platform is still reported as up,
+but the solver worker is marked unavailable.
 
 **Why this priority**: With a separate solver worker, the existing worker check (REQ-BF-014)
 would report "ok" while simulations cannot run. Operators need to see the difference, but a
@@ -176,6 +181,9 @@ container status shows the solver worker as not running or unhealthy.
    marks the solver worker unavailable.
 3. **Given** the solver worker process hangs or stops answering, **When** the container
    runtime checks it, **Then** the solver worker is reported unhealthy.
+4. **Given** a solver worker that answers but whose solver is missing or does not start,
+   **When** a client requests the health endpoint, **Then** the solver worker is marked
+   unavailable (REQ-SR-054).
 
 ---
 
@@ -205,6 +213,14 @@ container status shows the solver worker as not running or unhealthy.
   more threads than configured.
 - **Clock change or suspend on a laptop** during a run: limits are measured in elapsed
   run time on the worker, not wall-clock dates.
+- **One honest time step takes longer than the stall timeout** (a large model, for example
+  ADR-014's revolved model with a slow linear solver): the default stall timeout would stop a
+  run that is still working. The calling feature can set a longer stall timeout for such a
+  run (REQ-SR-043).
+- **Solver worker down when a simulation is submitted**: the job stays `queued` until the
+  solver worker is back, then starts; it does not fail, because only running jobs are
+  checked for overrun (REQ-BF-044). The health endpoint shows why it waits (REQ-SR-050), and
+  #45 decides what the designer sees.
 
 ## Requirements *(mandatory)*
 
@@ -254,8 +270,9 @@ container status shows the solver worker as not running or unhealthy.
 
 **Separate solver worker**
 
-- **REQ-SR-020**: The system shall run jobs of solver job types only in a dedicated solver
-  worker, and all other jobs only in the general worker.
+- **REQ-SR-020**: The solver worker shall run only jobs of solver job types, and no other
+  worker shall run them. A job type registered without a queue shall run on the general worker
+  (REQ-SR-025).
 - **REQ-SR-021**: The solver worker shall run at most one job at a time; further solver jobs
   shall stay `queued` until it is free.
 - **REQ-SR-022**: While a simulation runs, the general worker shall start other submitted jobs
@@ -263,13 +280,14 @@ container status shows the solver worker as not running or unhealthy.
 - **REQ-SR-023**: The solver worker shall be limited to a configured amount of CPU and memory.
 - **REQ-SR-024**: If the solver process is killed from outside the adapter (as when the
   solver worker reaches its memory limit), then the system shall set the job's status to
-  `failed` with a reason that says the solver was killed and names the memory limit as the
-  likely cause.
+  `failed` with the error code for a killed solver (REQ-SR-037) and a reason that says the
+  solver was killed and names the memory limit as the likely cause.
 - **REQ-SR-025**: When a feature registers a job type, it shall be able to name the worker
   queue its jobs run on; a job type registered without one shall run on the general worker,
   as today.
 - **REQ-SR-026**: When the solver worker reaches its memory limit while a run is active, the
   solver process shall be the first process ended, before the worker process that started it.
+- **REQ-SR-027**: The solver process shall run without root rights.
 
 **Stopping runs**
 
@@ -277,23 +295,28 @@ container status shows the solver worker as not running or unhealthy.
   the system shall end the solver process and every process it started within 60 seconds,
   and set the job's status to `failed` with a timeout reason (REQ-BF-040).
 - **REQ-SR-031**: If the job handler ends for any reason while a run is active (an error, a
-  stall, a cancellation), then the solver adapter shall end the solver process and every
+  stall), then the solver adapter shall end the solver process and every
   process it started before the handler returns.
 - **REQ-SR-032**: When the solver worker is stopped while a run is active, the solver process
   shall end no later than the worker itself, and the job shall be `failed` as "worker lost"
   (REQ-BF-044).
 - **REQ-SR-033**: After any of the cases in REQ-SR-030 to REQ-SR-032 and REQ-SR-036, no
   process started for that run shall remain in the solver worker.
-- **REQ-SR-036**: If the worker process that started a run ends unexpectedly while the solver
-  worker keeps running (for example, killed by the memory limit), then the solver process
-  shall end within 60 seconds, and in any case before the solver worker starts another run.
 - **REQ-SR-034**: If no time step of a run has converged for the configured stall timeout,
   then the solver adapter shall stop the run, and the system shall set the job's status to
-  `failed` with a message that says the solver stalled, for how long, and the simulation time
-  it reached.
+  `failed` with the error code for a stalled solver (REQ-SR-037) and a message that says for
+  how long it stalled and the simulation time it reached.
 - **REQ-SR-035**: The solver adapter shall not stop a run because its progress suggests it
   will exceed its time limit; only the limit itself (REQ-SR-030) and the stall timeout
   (REQ-SR-034) stop a run.
+- **REQ-SR-036**: If the worker process that started a run ends unexpectedly while the solver
+  worker keeps running (for example, killed by the memory limit), then the solver process
+  shall end within 60 seconds, and in any case before the solver worker starts another run.
+- **REQ-SR-037**: A job whose solver stalled (REQ-SR-034) or was killed from outside
+  (REQ-SR-024) shall fail with its own machine-readable error code, `solver_stalled` or
+  `solver_killed`, next to the existing `job_error`, `timeout` and `worker_lost`
+  (REQ-BF-040, REQ-BF-044). The jobs module shall offer job handlers a general way to fail
+  with one of its documented error codes; it shall not know about the solver.
 
 **Per-run time limit**
 
@@ -305,41 +328,49 @@ container status shows the solver worker as not running or unhealthy.
   error that names the allowed range, and shall not leave a job record behind.
 - **REQ-SR-042**: When a job is submitted without a maximum run time, the system shall use the
   job type's maximum run time, as today.
+- **REQ-SR-043**: When a run is started with its own stall timeout, the solver adapter shall
+  use it instead of the configured default; if it is not positive, the adapter shall raise a
+  solver error without starting the solver.
 
 **Health**
 
 - **REQ-SR-050**: When a client requests the health endpoint, the backend shall report the
-  availability of the general worker and of the solver worker separately, both as information
-  only (as REQ-BF-014).
+  availability of the general worker and of each worker that has its own queue (today the
+  solver worker) separately, all as information only (as REQ-BF-014).
 - **REQ-SR-051**: If the solver worker is unavailable but the backend, database and job queue
   are reachable, then the health endpoint shall still respond with a success status and mark
   the solver worker as unavailable (as REQ-BF-015).
 - **REQ-SR-052**: The health endpoint shall keep responding within 2 seconds (REQ-BF-013)
   when one or both workers do not answer.
 - **REQ-SR-053**: The container stack shall check the solver worker's health and report it
-  as unhealthy when it does not answer.
+  as unhealthy when it does not answer or its solver does not start.
+- **REQ-SR-054**: The solver worker shall be reported as available only if the pinned solver
+  starts in it and reports its version; the health endpoint shall report that version.
 
 **CI smoke test**
 
 - **REQ-SR-060**: When CI runs for a change to the backend or its container build, CI shall
-  run the smoke model through the solver adapter in the solver worker of the image that is
-  deployed.
+  run the smoke model through the solver adapter in the solver worker, in an image built from
+  the same container build and commit as the image that is deployed.
 - **REQ-SR-061**: If the solver is missing, does not start, or does not report normal
   termination for the smoke model, then CI shall fail and name which of these happened.
 - **REQ-SR-062**: If the smoke model's reaction force on its compressed face deviates by more
-  than 2 % from the small-strain value E·A·ε, then CI shall fail and report both values.
+  than 0.5 % from the exact value 0.02481 N, then CI shall fail and report both values.
   The smoke model is one 1 mm × 1 mm × 1 mm hex8 element of neo-Hookean rubber
   (E = 2.456 MPa, ν = 0.495; spec 003 research R12), compressed by 1 % (0.01 mm) on its top
   face. The bottom face and two adjacent side faces are on rollers (symmetry planes); the
   other two side faces are free. This is uniaxial stress, so E·A·ε = 2.456 MPa × 1 mm² ×
   0.01 = 0.0246 N. The compared value is the total reaction force normal to the top face.
   For a nearly incompressible neo-Hookean solid at 1 % compression, the nominal stress is
-  (E/3)(λ⁻² − λ) ≈ 1.010·E·ε, so the exact solution is about 0.0248 N, +1.0 % from E·A·ε.
-  One linear hex8 element represents this homogeneous deformation exactly, so the remaining
-  1 % covers only the solver's convergence tolerance.
+  (E/3)(λ⁻² − λ) ≈ 1.010·E·ε, so the exact solution is 0.02481 N, +1.0 % from E·A·ε.
+  One linear hex8 element represents this homogeneous deformation exactly, so the 0.5 %
+  covers only the solver's convergence tolerance. (A check of ±2 % around E·A·ε would be
+  −3 % to +1 % around the exact value, so it would let larger errors pass.)
 - **REQ-SR-063**: The smoke model shall be made by the team, committed in the repository, and
   documented with its material, size, load and expected result; it shall contain nothing
   provided by the project partner.
+- **REQ-SR-064**: When a staging deployment finishes, it shall fail if the solver worker is
+  not available (REQ-SR-054).
 
 **Configuration, logging and documentation**
 
@@ -359,13 +390,16 @@ container status shows the solver worker as not running or unhealthy.
 - **REQ-SR-074**: The jobs module's public contract in spec 001 shall document the queue of a
   job type (REQ-SR-025) and the per-run maximum run time (REQ-SR-040 to REQ-SR-042), and
   spec 001 shall note that a job type on another queue needs a worker that consumes it, as an
-  amendment to REQ-BF-043.
-- **REQ-SR-075**: After the health response changes (REQ-SR-050), the committed API
-  description shall be regenerated (AGENTS.md).
+  amendment to REQ-BF-043. It shall also document the new error codes and how a handler fails
+  with one (REQ-SR-037).
+- **REQ-SR-075**: After the health response (REQ-SR-050, REQ-SR-054) and the job error codes
+  (REQ-SR-037) change, the committed API description shall be regenerated (AGENTS.md).
 - **REQ-SR-076**: The solver adapter interface in spec 001 (REQ-BF-054,
   `contracts/solver-adapter.md`) shall gain an operation that stops an active run, and the
   outcome of a run shall state why it was stopped (time limit, stall, killed from outside,
-  worker shutdown); these amendments land in this feature's pull request.
+  worker shutdown). `run` shall return once the solver has started, instead of possibly
+  blocking until it ends, so that progress and the stall timeout work. These amendments land
+  in this feature's pull request.
 
 ### Key Entities
 
@@ -384,15 +418,15 @@ container status shows the solver worker as not running or unhealthy.
 
 ### Measurable Outcomes
 
-- **SC-001**: Every merged backend change has passed the smoke model check in the image that
-  is deployed; the check takes under 2 minutes of CI time once the image is built.
+- **SC-001**: Every merged backend change has passed the smoke model check in an image built
+  from the same container build and commit as the deployed one; the check takes under 2 minutes of CI time once the image is built.
 - **SC-002**: In repeated tests of each stopping case (time limit, stall, job error, worker
-  stop; at least 5 runs each), no solver process is left behind in any run, and every job
+  stop, worker process killed; at least 5 runs each), no solver process is left behind in any run, and every job
   ends `failed` with the matching reason.
 - **SC-003**: A geometry import submitted while a simulation runs starts within 10 seconds
   and finishes within 20 % of its time without a simulation running.
 - **SC-004**: While a simulation runs on the staging instance, the platform's health endpoint
-  responds as fast as without it (within 20 %), and sign-in completes within 1 second. Sign-in
+  responds within 0.5 seconds, and sign-in completes within 1 second. Sign-in
   gets an absolute bound because its password check is CPU-bound (about 50 ms with both
   vCPUs, ADR-010) and shares the CPU left beside the solver worker.
 - **SC-005**: An operator can tell from the health endpoint, in one request taking under 2
@@ -409,11 +443,22 @@ container status shows the solver worker as not running or unhealthy.
 - FEBio 4.13 is the solver version found to work in solver spike 1 (#21), where it matched the
   project partner's reference within a few percent. The pinned version is the plan's
   decision.
-- No user-facing screen or new API operation is part of this feature; the only API change is
-  the health response (REQ-SR-050). Running a simulation from a setup, generating the solver
+- No user-facing screen or new API operation is part of this feature; the API changes are the
+  health response (REQ-SR-050, REQ-SR-054) and two new job error codes (REQ-SR-037). Running a simulation from a setup, generating the solver
   input, estimating run times and storing or showing results are #45.
 - The reference case against the project partner's values (#76), other linear solvers (#122)
   and running each simulation in its own throwaway container are out of scope.
+- Cancelling a job is out of scope, as in spec 001. A later feature that cancels a simulation
+  would use the adapter's stop operation (REQ-SR-076). Until then, a run started by mistake
+  holds the solver worker until its time limit.
+- **Accepted limit: every deployment to staging ends a running simulation.** Each merge to
+  `main` deploys a new image, which recreates every backend container, also for changes to
+  documents only. A running simulation then fails as "worker lost" (REQ-SR-032) and has to be
+  started again; #45 tells the designer so. Waiting for running simulations during a
+  deployment is left out until users run simulations often enough for this to matter.
+- Removing the run directories of finished, failed and stopped runs belongs to #45 or the
+  results feature, which decide what is kept; this feature only keeps each run inside its own
+  directory.
 - The staging server is the 2-vCPU, 8 GB x86_64 VM of ADR-012; developers may also run the
   stack on arm64 laptops. Default limits are first estimates and are measured on staging
   during implementation.
@@ -421,5 +466,5 @@ container status shows the solver worker as not running or unhealthy.
   outside the stack are not the platform's concern.
 - The stall timeout has a default of 10 minutes; the per-run time limit is chosen by the
   calling feature (#45), within the job type's maximum.
-- This feature amends spec 001 (jobs-module contract, REQ-BF-043, health) in the same pull
-  request (AGENTS.md, workflow step 5).
+- This feature amends spec 001 (jobs-module contract, solver-adapter contract, REQ-BF-043,
+  health, job error codes) in the same pull request (AGENTS.md, workflow step 5).

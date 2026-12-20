@@ -42,7 +42,8 @@ reviewer may change any of them before approval.
   solver's converged steps. Nothing is smoothed or fitted. The peak is the largest of these
   values.
 - Q: When are results read? → A: Once, after the last attempt of a run has ended, outside a
-  web request. The result is stored with the run.
+  web request. The result is stored with the run. A cancelled run has no result, even where
+  it kept output for part of the travel: the user stopped it, so nothing is read.
 - Q: Who may see results and exports? → A: Every signed-in user who may see the run (spec 010,
   spec 006). Only users who may change the setup may ask to read a result again.
 - Q: Which format has the report? → A: One self-contained page that opens in a browser without
@@ -140,14 +141,15 @@ both exports and the comparison all carry the mark "incomplete".
 2. **Given** the same run, **When** its key values are shown or exported, **Then** they are
    "highest force reached", the travel at that force and "travel reached: 2.9 of 4.0 mm", and
    no value is called "peak force" or "force at the end".
-3. **Given** a failed run in which no step converged, **When** the user opens its result,
+3. **Given** a run in which no step of the prescribed movement converged (also one that
+   converged only while fitting and seating the seal), **When** the user opens its result,
    **Then** the screen says that there is no result and shows the run's reason, and no chart.
 4. **Given** a run whose output cannot be read (a file is missing, cut off or not what the
    solver writes), **When** the result is read, **Then** the result is "not available" with a
    plain reason, the run itself is unchanged, and a user who may change the setup can ask to
    read it again.
-5. **Given** a cancelled run, **When** the user opens it, **Then** the screen says that a
-   cancelled run has no result.
+5. **Given** a cancelled run, also one that was cancelled after part of the travel, **When**
+   the user opens it, **Then** the screen says that a cancelled run has no result.
 
 ---
 
@@ -305,7 +307,7 @@ platform, and check its contents against the run's snapshot and its result.
 - **The peak is at the last point** of a finished run: it is reported as the peak, with a note
   that the force was still rising at the end of the travel.
 - **Two points have the same largest force**: the peak is the one at the smaller travel.
-- **A run has only one converged step**: the curve has two points (start and that step); the
+- **A run has only one converged step of the prescribed movement**: the curve has two points (start and that step); the
   chart shows them, and the result is marked incomplete if the run is.
 - **The run was retried** (REQ-RN-040): the result is that of the run's last attempt, and the
   marks say which settings it used.
@@ -337,9 +339,11 @@ for the full circumference. A **result** is what this feature reads from a run's
 
 **Reading the output of a run**
 
-- **REQ-RS-001**: When the last attempt of a run has ended with at least one converged step,
-  the system shall read the result of that attempt from the output files the run kept
-  (REQ-RN-032, REQ-RN-060) and store it with the run.
+- **REQ-RS-001**: When the last attempt of a run that was not cancelled has ended with at
+  least one converged step of the prescribed movement (the second step of REQ-RN-009), the
+  system shall read the result of that attempt from the output files the run kept
+  (REQ-RN-032, REQ-RN-060) and store it with the run. A cancelled run, and a run that
+  converged in the fitting and seating step only, have no result (REQ-RS-055).
 - **REQ-RS-002**: The system shall read results outside web requests, and a result shall have
   one of the states "being read", "available" and "not available".
 - **REQ-RS-003**: The system shall read, for every driven part, its position and the force on
@@ -425,8 +429,10 @@ for the full circumference. A **result** is what this feature reads from a run's
   the result without a reload once it is available.
 - **REQ-RS-054**: If a result is "not available", then the result screen shall show the reason
   and no chart, and shall offer "Read again" to users who may change the setup.
-- **REQ-RS-055**: If a run failed without a converged step or was cancelled, then the result
-  screen shall say that the run has no result and show the run's reason (REQ-RN-043).
+- **REQ-RS-055**: If a run ended without a converged step of the prescribed movement or was
+  cancelled, then the result screen shall say that the run has no result and show the run's
+  reason (REQ-RN-043); the system shall not read or store a result for it, whatever output
+  the run kept.
 - **REQ-RS-056**: When the user points at or moves the keyboard focus to a point of the curve,
   the chart shall show the travel and the force of that point.
 - **REQ-RS-057**: Where a run has several driven parts, the result screen shall let the user
@@ -520,8 +526,10 @@ for the full circumference. A **result** is what this feature reads from a run's
 - **REQ-RS-101**: The system shall let every signed-in user who may see a run (REQ-RN-050) see
   its result, its comparison with other runs and its exports, and shall refuse a client that
   is not signed in as in spec 004.
-- **REQ-RS-102**: The operation "read again" changes a setup's run and shall be covered by the
-  ownership check of REQ-OW-060 and REQ-OW-061.
+- **REQ-RS-102**: The operation "read again" changes a setup's run. It shall be offered under
+  the run's address below its setup (`/api/v1/setups/{setupId}/runs/{runId}`, as the run
+  operations of spec 010), so that the ownership check of REQ-OW-060 and REQ-OW-061 covers
+  it. The operations that only read (result, comparison, exports) need not be there.
 - **REQ-RS-103**: When a result has been read, could not be read, or is read again, the system
   shall write one structured log event that names the run, the outcome, the reason if there
   is one, and the time it took, and no content of the output files.
@@ -543,8 +551,12 @@ for the full circumference. A **result** is what this feature reads from a run's
   | 0.01 | 3.89 N | 2.43 mm | 0.61 N |
   | 0.05 | 5.18 N | 2.62 mm | 2.23 N |
 
-  Tolerance: peak force within ±5 %, travel at the peak within ±0.15 mm, and the force at
-  every travel from 1.7 to 4.0 mm within 0.4 N of the project partner's curve. The reasons
+  Tolerance: peak force within ±5 %, travel at the peak within ±0.15 mm, and the force
+  within 0.4 N of the project partner's curve at every point of the platform's curve with a
+  travel from 1.7 to 4.0 mm. For that, the test interpolates the project partner's curve
+  linearly at the travel of each such point; this interpolation exists only in the test and
+  never in a result (REQ-RS-022). The project partner's reference curve is kept as numbers
+  in the test data (reference results may appear in tests; AGENTS.md, rule 8). The reasons
   are the different solver, mesh and incompressibility treatment; reruns in spike #21 were
   within −2.8 % to +3.5 % of the peak and within 0.1 mm of its position.
 - **REQ-RS-112**: When CI runs, the tests of this feature shall run with the existing gates:

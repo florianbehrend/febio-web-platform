@@ -1,0 +1,38 @@
+# Temporary, for the review of pull request 128 (#99): runs the mesher spike on a native
+# x86-64 runner. Removed again before the pull request is merged.
+name: Spike 099 on x86-64
+on:
+  push:
+    branches: [spike/099-mesher-arm64]
+permissions:
+  contents: read
+jobs:
+  check:
+    name: ${{ matrix.variant }} on x86-64
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [pypi, source]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        working-directory: spikes/099-mesher-arm64
+        run: |
+          uname -m
+          start=$(date +%s)
+          docker build -f Dockerfile.${{ matrix.variant }} -t spike099:${{ matrix.variant }} .
+          echo "build_s=$(( $(date +%s) - start ))"
+          docker image ls spike099
+      - name: Mesher and CAD kernel in one process
+        run: timeout 300 docker run --rm spike099:${{ matrix.variant }}
+      - name: Mesher alone
+        run: timeout 300 docker run --rm spike099:${{ matrix.variant }} python -I /check_mesher.py --no-ocp
+      - name: Versions and pybind11 registries
+        run: |
+          docker run --rm spike099:${{ matrix.variant }} sh -c '
+            pip list 2>/dev/null | grep -i -E "netgen|ocp|occt" || true
+            for f in $(find / -xdev \( -name "OCP*.so" -o -name "libngpy*.so" -o -name "pyngcore*.so" \) 2>/dev/null); do
+              echo "$f: $(grep -a -o "__pybind11_internals_v[0-9a-z_]*__" "$f" | sort -u | tr "\n" " ")"
+            done'

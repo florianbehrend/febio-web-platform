@@ -28,8 +28,10 @@ jobs:
       - name: Mesher and CAD kernel in one process
         run: timeout 300 docker run --rm spike099:${{ matrix.variant }}
       - name: Mesher alone
-        run: timeout 300 docker run --rm spike099:${{ matrix.variant }} python -I /check_mesher.py --no-ocp
+        if: always()
+        run: timeout 300 docker run --rm spike099:${{ matrix.variant }} python /check_mesher.py --no-ocp
       - name: Versions and pybind11 registries
+        if: always()
         run: |
           docker run --rm spike099:${{ matrix.variant }} sh -c '
             pip list 2>/dev/null | grep -i -E "netgen|ocp|occt" || true

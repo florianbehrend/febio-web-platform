@@ -27,6 +27,11 @@ With `--no-ocp` the section is made by Netgen itself, so the CAD kernel is not l
 | B. PyPI wheel, amd64 emulated (`Dockerfile.pypi`) | yes, 137 s | **hangs** at `import netgen` | hangs | – |
 | C. Debian's `python3-netgen` 6.2.2501, arm64 (`Dockerfile.debian`) | yes, 103 s | works | **fails**: `generic_type: type "gp_Pnt" is already registered!` | 90 triangles, 9 ms |
 | D. Netgen 6.2.2608 from source, arm64 (`Dockerfile.source`) | yes, 321 s (compile 195 s) | works | **works** | 90 triangles, 8 ms |
+| E. PyPI wheel, native x86-64 (`Dockerfile.pypi`, GitHub-hosted runner) | yes, 49 s | works | **works** | 90 triangles, 6 ms |
+| F. Netgen 6.2.2608 from source, native x86-64 (`Dockerfile.source`, GitHub-hosted runner) | yes, 396 s | works | **works** | 90 triangles, 10 ms |
+
+E and F were added after the review of pull request 128: a temporary workflow ran both
+Dockerfiles on `ubuntu-latest` (run 50616661824, 2026-12-20) and was removed again.
 
 Details:
 
@@ -46,13 +51,15 @@ Details:
   | `netgen-mesher` 6.2.2608 wheel (x86-64) | `__pybind11_internals_v12_system_libstdcpp_gxx_abi_1xxx_use_cxx11_abi_1__` |
   | Netgen 6.2.2608 from source (D) | the same as the wheel → no clash |
 
-  Netgen 6.2.2608 brings its own, newer pybind11. This is read from the files; on x86-64 the
-  wheel was **not run** with the CAD kernel, because of the hang in B.
+  Netgen 6.2.2608 brings its own, newer pybind11. On native x86-64 the wheel and the source
+  build were both run with the CAD kernel in one process (E, F), and the registry names read
+  from the binaries there are the ones in this table.
 - **D needed two fixes** to build with GCC on arm64: the flag `-flax-vector-conversions`
   (GCC refuses implicit conversions between NEON types in Netgen's `simd_arm64.hpp`; clang on
   macOS accepts them), and the packages `libfontconfig-dev` and `libtbb-dev` for linking
   against Debian's OCCT. The build has no GUI, no MPI and no video libraries.
-- **Same mesh.** C and D give the same 90 triangles and 58 nodes for the disc, in 8 to 9 ms.
+- **Same mesh.** C, D, E and F give the same 90 triangles and 58 nodes for the disc, in 6 to
+  10 ms: the wheel and the source build agree, on both architectures, for this section.
   (Spike 2 reports 84 triangles, 252 hex8, for the partner's section, which is not an exact
   circle; the two numbers are not comparable.)
 - **Size.** D adds about 18 MB for Netgen and about 170 MB for Debian's OCCT 7.8.1 runtime
@@ -75,17 +82,28 @@ Details:
    kernel, older version, larger), and not option 2 (a mesher worker for x86-64 only would
    leave arm64 laptops without meshing).
 
-The alternative is the source build on both architectures: one way to install, at the price
-of about 3 minutes of compiling on a cold cache in CI. It was not built on x86-64 in this
-spike.
+### Open decision for the team: two ways to install, or one
+
+To be chosen when ADR-013 moves from *proposed* to *accepted* (raised in the review of pull
+request 128). Both ways were run on both architectures where they exist (A to F).
+
+| | Wheel on x86-64, source build on arm64 (proposal above) | Source build on both |
+|---|---|---|
+| Where the version is pinned | two places: `pyproject.toml` with `uv.lock`, and tag and commit in the Dockerfile; they can drift apart | one place: tag and commit in the Dockerfile |
+| What `uv sync --locked` says about Netgen | nothing on Linux arm64 | nothing anywhere: Netgen is outside `uv` on every platform |
+| Driver 5 of ADR-013 ("installs with `uv`") | holds except on Linux arm64 | does not hold; ADR-013 has to change it |
+| Cold build in CI | 49 s for the image of this spike | 396 s (measured on a GitHub-hosted runner; 321 s on the laptop) |
+| Same binary in CI, staging and on laptops | no: wheel against source build | same source and flags, compiled per architecture |
+| Running outside Docker (`uv run pytest` on a laptop) | macOS and Windows get the wheel | needs Docker, or a local build |
+
+A third way keeps the wheel in `uv` as the only pin and makes CI fail when the tag in the
+Dockerfile differs from the locked version; that removes the drift, not the two ways.
 
 ## Not done
 
-- The wheel was not run on real x86-64 Linux with the CAD kernel in one process. The first CI
-  run of the mesh job (#101) answers it; the registry names above say it should work.
-- `Dockerfile.source` was not built for x86-64.
-- No model was solved: the check stops at the mesh. Whether the arm64 build gives the same
-  mesh as the x86-64 wheel for the reference section is for the reference test (#76).
+- No model was solved: the check stops at the mesh of one disc. Whether the arm64 build gives
+  the same mesh as the x86-64 wheel for the reference section is for the reference test (#76).
+- The x86-64 runs used a GitHub-hosted runner, not the staging VM.
 - The LGPL obligations of ADR-013 are unchanged; a source build makes "naming the exact
   upstream version" simple (tag and commit are in the Dockerfile).
 

@@ -1,12 +1,12 @@
 # Variant D of the spike for #99: Netgen 6.2.2608, the version of the PyPI wheel, built from
 # source against Debian's OCCT 7.8.1 (the OCCT version the wheel brings as netgen-occt).
-# No GUI, no MPI, no video libraries. Built on arm64; not yet built on x86-64.
+# No GUI, no MPI, no video libraries. Built on arm64 and on x86-64 (NOTES.md, D and F).
 #   docker build --platform linux/arm64 -f Dockerfile.source ...
 FROM python:3.13-slim AS netgen-build
 ARG NETGEN_TAG=v6.2.2608
 ARG NETGEN_COMMIT=96e5682f6ea43ba77ba3bb2ae4bb4bd1791f506e
 # GCC on arm64 refuses the implicit conversions between NEON vector types in Netgen's
-# simd_arm64.hpp (clang on macOS accepts them). Leave empty on x86-64.
+# simd_arm64.hpp (clang on macOS accepts them). The x86-64 build was run with the flag too.
 ARG NETGEN_CXX_FLAGS=-flax-vector-conversions
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential cmake git ca-certificates zlib1g-dev \

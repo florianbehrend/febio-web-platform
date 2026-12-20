@@ -309,6 +309,17 @@ function readiness(state: State): { ready: boolean; findings: Finding[] } {
       `The contact between ${name(contact.part_a_id)} and ${name(contact.part_b_id)} has a coefficient of friction of ${contact.friction_coefficient}, which is unusually high.`,
     );
   }
+  for (const part of parts) {
+    if (Math.max(...Object.values(part.dimensions_mm)) < 0.01) {
+      add(
+        'warning',
+        'part_below_min_mesh_size',
+        'mesh',
+        `${part.name} is smaller than 0.01 mm, the smallest mesh size, so it cannot be meshed sensibly. Check that it belongs to the model.`,
+        part,
+      );
+    }
+  }
   return { ready: findings.every((f) => f.severity !== 'blocking'), findings };
 }
 

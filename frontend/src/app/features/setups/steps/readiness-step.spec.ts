@@ -43,6 +43,15 @@ const UNUSED: Finding = {
   part_id: PARTS[0].part_id,
 };
 
+const TOO_SMALL: Finding = {
+  code: 'part_below_min_mesh_size',
+  severity: 'warning',
+  message:
+    'Assembly.3 is smaller than 0.01 mm, the smallest mesh size, so it cannot be meshed sensibly. Check that it belongs to the model.',
+  step: 'mesh',
+  part_id: PARTS[2].part_id,
+};
+
 @Component({ template: '' })
 class Blank {}
 
@@ -165,6 +174,18 @@ describe('ReadinessStep', () => {
     material.click();
     await settle();
     expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/materials`);
+    expect(store.selectedPartId()).toBe(PARTS[2].part_id);
+  });
+
+  it('REQ-SI-073, REQ-SI-087: a part smaller than the smallest mesh size is a warning that opens Mesh', async () => {
+    await open({ ready: true, findings: [TOO_SMALL] });
+    expect(text(el.querySelector('[data-verdict]'))).toContain('Ready for simulation');
+    const [link] = links(group('warning'));
+    expect(text(link)).toContain('Assembly.3 is smaller than 0.01 mm');
+    expect(link.getAttribute('href')).toBe(`/setups/${SETUP_ID}/mesh`);
+    link.click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe(`/setups/${SETUP_ID}/mesh`);
     expect(store.selectedPartId()).toBe(PARTS[2].part_id);
   });
 

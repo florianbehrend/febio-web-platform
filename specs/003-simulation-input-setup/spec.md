@@ -81,6 +81,12 @@ models (`Models v1`: `circular_model`; `Models v2`: `oring_assembly`).
   R14). It refuses sizes that can only be a mistake; it does not promise that a run at
   0.01 mm finishes in a useful time, which is for the mesh generation feature to judge
   (REQ-SI-072).
+- Q: A part can be smaller than 0.01 mm in every direction. It keeps the default of 0.01 mm,
+  which is larger than the part itself, and the Mesh step says so. Should the readiness
+  check say it too, and does it stop a run (issue 129)? → A: The readiness report contains
+  a warning that names the part and leads to the Mesh step. It does not make the setup "not
+  ready": such a part is most likely a leftover in the file, and whether it can be meshed is
+  for the mesh generation feature to decide (REQ-SI-073).
 
 ### Session 2026-12-16 (issue 116)
 
@@ -601,6 +607,10 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-072**: If a user enters a maximum mesh size that is not a number, smaller than
   0.01 mm or larger than the largest dimension of the part, then the system shall not save
   it and shall state the reason, including the limit that was not met.
+- **REQ-SI-073**: If the largest dimension of a part is smaller than 0.01 mm, then the
+  readiness report shall contain a warning that names that part, says that it is smaller
+  than the smallest mesh size and leads to the Mesh step (REQ-SI-087); the warning shall
+  not stop the setup from being "ready".
 
 **Readiness check**
 

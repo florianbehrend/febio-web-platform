@@ -950,6 +950,7 @@ components:
                   - rubber_held_stiff
                   - friction_high
                   - material_warning
+                  - part_below_min_mesh_size
               severity: { type: string, enum: [blocking, warning] }
               message: { type: string }
               step: { type: string, enum: [geometry, materials, loads, interactions, mesh] }

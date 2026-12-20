@@ -183,7 +183,7 @@ def _part_below_min_mesh_size(setup: SetupDetail) -> Iterator[Finding]:
                 FindingCode.PART_BELOW_MIN_MESH_SIZE,
                 Severity.WARNING,
                 f"{part.name} is smaller than {MIN_MESH_SIZE_MM:g} mm, the smallest mesh size, "
-                "so it cannot be meshed sensibly. Check that it belongs to the model.",
+                "so its mesh size is larger than the part. Check that it belongs to the model.",
                 Step.MESH,
                 part,
             )

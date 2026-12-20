@@ -47,7 +47,7 @@ const TOO_SMALL: Finding = {
   code: 'part_below_min_mesh_size',
   severity: 'warning',
   message:
-    'Assembly.3 is smaller than 0.01 mm, the smallest mesh size, so it cannot be meshed sensibly. Check that it belongs to the model.',
+    'Assembly.3 is smaller than 0.01 mm, the smallest mesh size, so its mesh size is larger than the part. Check that it belongs to the model.',
   step: 'mesh',
   part_id: PARTS[2].part_id,
 };

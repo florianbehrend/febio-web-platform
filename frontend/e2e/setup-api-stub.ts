@@ -315,7 +315,7 @@ function readiness(state: State): { ready: boolean; findings: Finding[] } {
         'warning',
         'part_below_min_mesh_size',
         'mesh',
-        `${part.name} is smaller than 0.01 mm, the smallest mesh size, so it cannot be meshed sensibly. Check that it belongs to the model.`,
+        `${part.name} is smaller than 0.01 mm, the smallest mesh size, so its mesh size is larger than the part. Check that it belongs to the model.`,
         part,
       );
     }

@@ -13,6 +13,7 @@ PostgreSQL 17, SQLAlchemy 2.0, Alembic. Every table and column below is new unle
 |--------|------|-------|
 | `version` | integer, not null, default 1 | `CHECK (version >= 1)`. Raised by `repo.touch` on every change (REQ-GR-050, REQ-GR-051) |
 | `last_changed_by` | uuid, null, FK `account.id` | Account of the last change; null before this feature and for jobs submitted before the deploy (research R7) |
+| `last_change_source` | text, null, `request` or `processing` | Whether the last change came from a request or from processing such as the geometry import (REQ-GR-051) |
 | `updated_at` *(existing)* | timestamptz | Time of the last change, as today |
 
 ### `material` *(existing, `materials`)* — PR 1
@@ -101,9 +102,10 @@ transfer or reading.
 
 | File | PR | Content |
 |------|----|---------|
-| `0013_item_version.py` | 1 | `setup.version`, `setup.last_changed_by`, `material.last_changed_by` |
-| `0014_groups_and_setup_share.py` | 2 | `account_group`, `group_member`, `setup_share` |
-| `0015_material_share.py` | 3 | `material_share` |
+| `NNNN_item_version.py` | 1 | `setup.version`, `setup.last_changed_by`, `setup.last_change_source`, `material.last_changed_by` |
+| `NNNN_groups_and_setup_share.py` | 2 | `account_group`, `group_member`, `setup_share` |
+| `NNNN_material_share.py` | 3 | `material_share` |
 
-Renumbered on rebase if another migration lands first (research R16). Each has a working
+`NNNN` is the next free number on `main` when the PR is opened; mesh generation (spec 009) already
+uses `0013` and `0014` (research R16). Each has a working
 `downgrade`.

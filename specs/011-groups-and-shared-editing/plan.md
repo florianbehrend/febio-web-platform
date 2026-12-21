@@ -1,8 +1,8 @@
 # Implementation Plan: Groups and Shared Editing
 
-**Branch**: `009-groups-and-shared-editing` | **Date**: 2026-12-18 | **Spec**: [spec.md](spec.md)
+**Branch**: `009-groups-and-shared-editing` (spec 011) | **Date**: 2026-12-18 | **Spec**: [spec.md](spec.md)
 
-**Input**: Feature specification from `specs/009-groups-and-shared-editing/spec.md`
+**Input**: Feature specification from `specs/011-groups-and-shared-editing/spec.md`
 
 **Status**: Draft, awaiting human approval of spec and plan (Principle III)
 
@@ -33,8 +33,10 @@ shared setups, **PR 3** shared materials.
 **Primary Dependencies**: existing FastAPI, SQLAlchemy 2.0, Alembic, Pydantic v2, structlog,
 Angular Material. **No new libraries**, so no new ADR.
 
-**Storage**: PostgreSQL 17. Migrations `0013_item_version` (PR 1), `0014_groups_and_setup_share`
-(PR 2), `0015_material_share` (PR 3); see [data-model.md](data-model.md).
+**Storage**: PostgreSQL 17. Three migrations, `NNNN_item_version` (PR 1),
+`NNNN_groups_and_setup_share` (PR 2) and `NNNN_material_share` (PR 3), numbered after the last
+migration on `main` when each PR is opened (mesh generation already uses `0013` and `0014`); see
+[data-model.md](data-model.md).
 
 **Testing**: pytest (unit, contract, architecture, integration with real PostgreSQL), coverage
 ≥ 70 %. Vitest (≥ 70 %), Playwright + axe with the API stubbed.
@@ -68,7 +70,7 @@ No open NEEDS CLARIFICATION items. All technical questions are resolved in
 | I | Feature starts as a Spec Kit spec | ✅ Pass | [spec.md](spec.md), from the design walk-through of 2026-12-18 (issue #91) |
 | I | EARS requirements with unique REQ-IDs | ✅ Pass | `REQ-GR-001` … `REQ-GR-124` |
 | I | Commits, tests, PRs reference REQ-IDs | ✅ Pass (planned) | Test names start with the REQ-ID (`test_req_gr_053_stale_version_is_refused`) |
-| I | Behaviour change updates the spec in the same PR | ⚠️ Action required | Spec 003 (REQ-SI-096 and every change operation now needs the version; log events) in PR 1. Spec 006 (assumption "One kind of user", clarification 2026-12-05, REQ-OW-014, 031–033, 035, 044, 050, 060, 061 with `createGroup` on the open list, runs) in PR 2 for setups and PR 3 for materials |
+| I | Behaviour change updates the spec in the same PR | ⚠️ Action required | Spec 003 (REQ-SI-096 and every change operation now needs the version; log events) in PR 1. Spec 006 (assumption "One kind of user", clarification 2026-12-05, REQ-OW-014, 031–033, 035, 044, 050, 060, 061 with `createGroup` on the open list, runs) in PR 2 for setups and PR 3 for materials. Spec 009 mesh generation (REQ-ME-060) and spec 010 simulation runs (REQ-RN-050, deleting) in PR 2, or in their own PRs if they land later |
 | II | Acceptance tests from EARS criteria, written first | ✅ Pass (planned) | Each story's tests precede its implementation in tasks.md and must fail first |
 | II | Coverage ≥ 70 % enforced by CI | ✅ Pass | Existing gates (REQ-GR-124) |
 | II | Reference-case tests for simulation features | N/A | No simulation feature |
@@ -96,7 +98,7 @@ foreign keys by table name, as spec 006 already uses. Nothing needs Complexity T
 ### Documentation (this feature)
 
 ```text
-specs/009-groups-and-shared-editing/
+specs/011-groups-and-shared-editing/
 ├── spec.md                          # Specification
 ├── plan.md                          # This file
 ├── research.md                      # Phase 0: decisions R1–R17
@@ -123,9 +125,9 @@ backend/
 ├── pyproject.toml                              # groups layer + forbidden contract (PR 2)
 ├── openapi.json                                # regenerated (each PR)
 ├── migrations/versions/
-│   ├── 0013_item_version.py                    # PR 1
-│   ├── 0014_groups_and_setup_share.py          # PR 2
-│   └── 0015_material_share.py                  # PR 3
+│   ├── NNNN_item_version.py                    # PR 1 (next free number)
+│   ├── NNNN_groups_and_setup_share.py          # PR 2
+│   └── NNNN_material_share.py                  # PR 3
 ├── src/febio_platform/
 │   ├── core/
 │   │   ├── ownership.py                        # + Access, Need, decide, allows (PR 2)
@@ -173,6 +175,12 @@ and one new frontend feature folder (`features/groups`); everything else extends
 | 1 | US1 | – | Version on setups and materials, `If-Match`/`ETag`, 412/428, conflict banner, version CI test, spec 003 amendments |
 | 2 | US2, US3, US5 (setups), US6 | – | `groups` module, `listAccounts`, `setup_share`, access decision, groups screens, share dialog, four-caller CI tables, command, run rule, spec 006 amendments for setups, AGENTS.md |
 | 3 | US4, US5 (materials) | #91 | `material_share`, library share action and labels, remaining spec 006 amendments |
+
+**Order with mesh generation and runs**: PR 1 changes every write operation and every screen that
+saves, as do the mesh pull requests (138, 139) and the run implementation (spec 010). The team
+agrees the order before PR 1 starts. Whichever lands second adds the `If-Match` handling or the
+`needs_version=False` marks and the request-table rows for the other's operations (REQ-GR-054,
+REQ-GR-123), and the four-caller rows once PR 2 exists.
 
 ## Complexity Tracking
 

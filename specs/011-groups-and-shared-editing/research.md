@@ -104,6 +104,13 @@ Group refusals use `NotGroupManager` → 403 "Only a manager of this group can c
   last change.
 - `repo.touch(setup, actor)` (already called on every change of a setup) raises the version and
   sets `last_changed_by`. The material service does the same where it raises `version` today.
+- Scope: the version covers the setup's inputs only (REQ-GR-050). The operations of the mesh
+  (spec 009) and of runs (spec 010) under `/api/v1/setups/{id}/…` skip the `If-Match` check, and
+  their handlers do not call `repo.touch`. In `ownership_requests.py` each entry gains
+  `needs_version: bool`; the mesh and run operations set it to `False` (REQ-GR-123).
+- `setup.last_change_source` (`request` or `processing`) is set by `touch`; the import job passes
+  `processing`. The 412 body adds `last_changed_by_me` and `last_change_source`, so the screen can
+  word REQ-GR-075 without account IDs.
 - Exception, the geometry upload: `_start_geometry_upload` stores the pending geometry and
   touches the setup in a first transaction, then submits the import job. When the queue is
   unavailable (503), the second transaction that resets `pending_geometry_id` also restores the
@@ -241,12 +248,16 @@ states the rule.
   the material library.
 - No new library; existing Angular Material components (dialog, checkbox, tabs, list) only.
 
+**Client side (REQ-GR-083)**: the setup store keeps one queue of writes per item. A write is sent
+only after the previous answer has arrived and uses the version from that answer; a 412 stops the
+queue and discards the queued writes with the banner.
+
 ## R16 Migrations and numbering
 
-**Decision**: `0013_item_version.py` (PR 1: `setup.version`, `last_changed_by` on both tables),
-`0014_groups_and_setup_share.py` (PR 2) and `0015_material_share.py` (PR 3). If the open pull
-request of spec 008 merges a migration first, these are renumbered when rebasing, as done for
-`0012` in pull request 118.
+**Decision**: Three migrations, `NNNN_item_version.py` (PR 1), `NNNN_groups_and_setup_share.py`
+(PR 2) and `NNNN_material_share.py` (PR 3). Each takes the next free number on `main` when its PR
+is opened. Mesh generation (spec 009, pull request 138) already uses `0013_setup_mesh` and
+`0014_geometry_revolution`, so fixed numbers here would collide.
 
 ## R17 Delivery
 

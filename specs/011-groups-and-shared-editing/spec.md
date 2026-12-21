@@ -1,6 +1,7 @@
 # Feature Specification: Groups and Shared Editing
 
-**Feature Branch**: `009-groups-and-shared-editing`
+**Feature Branch**: `009-groups-and-shared-editing` (spec number 011: 009 is mesh generation, 010
+simulation runs; the branch keeps its first name)
 
 **Created**: 2026-12-18
 
@@ -67,6 +68,29 @@ with a group, and the members of that group may edit it, not only its owner. Bui
   page that lists the user's own items not yet shared with that group.
 - Q: How is a group repaired when its last manager's account is deactivated? → A: With a
   `groups` command on the server, like the ownership command of spec 006.
+
+### Session 2026-12-21 (review of pull request 133, against specs 009 mesh generation and 010 simulation runs)
+
+- Q: Which spec number does this feature have? → A: 011. Mesh generation is spec 009 and running
+  a simulation is spec 010.
+- Q: Does the version of a setup also cover its mesh and its runs? → A: No. The version covers the
+  setup's inputs (spec 003): name, geometry and parts, mesh sizes, material assignments, loads and
+  contacts. The mesh and the runs are results made from those inputs. Starting, deleting or
+  dismissing a mesh generation and starting, cancelling or deleting a run name no version, and a
+  finished mesh or run does not raise it. A geometry import does, because it writes parts.
+- Q: May a member generate and delete the mesh of a shared setup? → A: Yes. A member may change
+  the mesh sizes, so they must be able to make a new mesh and then start a run. This amends
+  REQ-ME-060 of spec 009, which lets only the owner do it.
+- Q: Who deletes runs? → A: Only the owner, as decided on 2026-12-18. REQ-RN-050 of spec 010 lets
+  everyone who may change the setup delete runs; it is amended for deleting (REQ-GR-090).
+- Q: The steps save field by field. Two quick saves would send the second with the version from
+  before the first answer. → A: A screen sends the changes of one item one after the other, each
+  with the version from the previous answer (REQ-GR-083).
+- Q: The user's own geometry import raises the version. Does the screen then tell the user that
+  they changed the setup? → A: No. When the last change was made by processing the same user
+  started, the screen says that the processing finished, for example "The geometry you uploaded
+  has been imported." When it was the same user in another tab, it says so instead of naming a
+  person (REQ-GR-075).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -315,7 +339,12 @@ owner with a group, take it back again, and delete a group, each with the comman
 - **A change based on an old version would not touch what changed in between**: still refused.
   The setup is the unit; the user reloads and repeats the change.
 - **The same user has the setup open in two tabs**: the second tab's change is refused in the
-  same way, naming the user themself.
+  same way; the screen says that they changed the setup in another tab or window (REQ-GR-075).
+- **The user leaves two fields in quick succession**: the second save waits for the answer to the
+  first and uses its version, so neither is refused (REQ-GR-083).
+- **A mesh generation finishes while a member edits a contact**: the version is unchanged, so the
+  member's change is applied (REQ-GR-050). The mesh is then shown as out of date, as spec 009
+  defines.
 - **Sharing and a change arrive at the same time**: they are applied one after the other
   (REQ-OW-024). Sharing does not change the item's version, so it never makes a member's change
   stale.
@@ -415,20 +444,27 @@ member of the item.
 **Version of an item**
 
 - **REQ-GR-050**: The system shall keep a version for every setup and every material, and shall
-  return it with the item. The version of a setup covers everything inside the setup.
-- **REQ-GR-051**: When anything stored in a setup or a material changes, whether by a user's
-  request or by processing that runs later (for example the import of a geometry), the system
-  shall raise the item's version and record which account made the change and when. Processing
-  that runs later is recorded for the account whose request started it.
-- **REQ-GR-052**: Every request that changes or deletes a setup or a material shall name the
-  version of the item it was made on. If the request names no version, then the system shall
+  return it with the item. The version of a setup covers its inputs: its name, geometry and parts,
+  mesh sizes, material assignments, fixations, movements, forces and contacts, and any input added
+  to setups by later features. It does not cover the setup's mesh (spec 009) or its runs
+  (spec 010).
+- **REQ-GR-051**: When an input of a setup or a material changes, whether by a user's request or by
+  processing that runs later (for example the import of a geometry, which writes parts), the system
+  shall raise the item's version and record which account made the change, when, and whether it
+  was made by a request or by processing. Processing that runs later is recorded for the account
+  whose request started it. A finished mesh generation or run does not raise the version.
+- **REQ-GR-052**: Every request that changes an input of a setup or a material, or deletes it, shall
+  name the version of the item it was made on. If the request names no version, then the system shall
   refuse it as "precondition required", saying that the version is required, and change nothing.
 - **REQ-GR-053**: If a request names a version that is not the item's current version, then the
   system shall refuse it as "precondition failed" in the standard error format, change nothing,
-  and state the current version, the display name of the account that made the last change and
-  its time.
+  and state the current version, the display name of the account that made the last change, its
+  time, whether that account is the sender, and whether the change was made by a request or by
+  processing (REQ-GR-051).
 - **REQ-GR-054**: The version check applies to every setup and material, shared or not. Creating
   a material or setup, copying a material, duplicating a setup and sharing do not name a version.
+  Neither do the operations on a setup's mesh (start, delete, dismiss a failed generation; spec
+  009) and on its runs (start, cancel, delete, change settings of an incomplete run; spec 010).
 - **REQ-GR-055**: The system shall check the version when the change is applied, after the
   checks of REQ-GR-034, so that an outsider always gets the refusal of REQ-GR-033, whatever
   version it names.
@@ -460,10 +496,16 @@ member of the item.
   creating a group.
 - **REQ-GR-074**: The setup screen and the material library shall show "last changed by <display
   name>" and the time of that change for every item.
-- **REQ-GR-075**: If a change is refused under REQ-GR-053, then the screen shall say who changed
+- **REQ-GR-075**: If a change is refused under REQ-GR-053, then the screen shall say what changed
   the item and when, keep the values the user typed visible, and offer an action whose label says
   that the typed values are discarded and the item reloaded. The screen shall not save the typed
-  values on its own.
+  values on its own. It names the other account by display name; when the last change was made by
+  processing the same user started, it says that the processing finished (for example "The
+  geometry you uploaded has been imported."); when it was the same user by a request, it says that
+  they changed the item in another tab or window.
+- **REQ-GR-083**: The screens shall send the changes of one item one after the other, each with the
+  version from the answer to the previous change, so that two quick changes by the same user (for
+  example leaving two fields in a row) are never refused under REQ-GR-053.
 - **REQ-GR-076**: If a member's change is refused because they are no longer a member, then the
   screen shall show the refusal at the place of the action and show the item read-only, as in
   REQ-OW-034.
@@ -488,10 +530,14 @@ member of the item.
 
 **Simulation runs** (rule for issue #45)
 
-- **REQ-GR-090**: Where simulation runs exist (issue #45), the system shall let every signed-in
+- **REQ-GR-090**: Where simulation runs exist (spec 010), the system shall let every signed-in
   user see the runs of every setup, shall let the owner and the members of a setup start runs of
-  it and cancel any of its runs, and shall let only the owner delete its runs. This replaces the
-  run rule in the assumptions of spec 006.
+  it, cancel any of its runs and change the settings of an incomplete run, and shall let only the
+  owner delete its runs. This replaces the run rule in the assumptions of spec 006 and amends
+  REQ-RN-050 of spec 010 for deleting.
+- **REQ-GR-091**: Where mesh generation exists (spec 009), the system shall let the owner and the
+  members of a setup start a mesh generation, delete the mesh and dismiss a failed generation.
+  This amends REQ-ME-060 of spec 009.
 
 **Administration**
 
@@ -540,7 +586,10 @@ member of the item.
   (`createGroup`), because the group it creates has no managers or members yet.
 - **REQ-GR-123**: When CI runs, an automated check shall send every operation of REQ-GR-052 once
   without a version and once with an old version, and shall fail unless each is refused as
-  required and the item is unchanged.
+  required and the item is unchanged. The operations named in REQ-GR-054 are marked as needing no
+  version, and the check fails for a write operation that is in neither group. A screen test
+  shall save two fields of one step in quick succession and fail if either is refused
+  (REQ-GR-083).
 - **REQ-GR-124**: When CI runs, the tests for this feature shall run with the existing gates:
   lint, type checks, boundary checks, and coverage at or above 70% for backend and frontend.
 
@@ -590,7 +639,10 @@ member of the item.
   - spec 006: the assumption "One kind of user" (groups exist; still no roles in the app), the
     clarification of 2026-12-05, REQ-OW-014, REQ-OW-031 to REQ-OW-033, REQ-OW-035, REQ-OW-044,
     REQ-OW-050, REQ-OW-060, REQ-OW-061 (`createGroup` joins the fixed list, and `/api/v1/groups`
-    is covered) and the assumption on runs — PR 2 and PR 3.
+    is covered) and the assumption on runs — PR 2 and PR 3;
+  - spec 009 (mesh generation): REQ-ME-060 (REQ-GR-091) — PR 2;
+  - spec 010 (simulation runs): REQ-RN-050 for deleting runs (REQ-GR-090) — PR 2, or the run
+    implementation if it comes later.
 - **No administrator role in the app.** The administrator still acts only through commands on the
   server. An in-app administrator role is a separate issue (#131).
 - **No history of changes.** The platform records only who changed an item last and when. A
@@ -609,7 +661,14 @@ member of the item.
 - **Only active accounts** can be added to a group or named manager (spec 004 accounts are never
   deleted).
 - **Users still cannot hand over ownership.** Transfer stays with the administrator (REQ-OW-040).
-- **Issue #45** applies REQ-GR-090 when runs are specified.
+- **Specs 009 (mesh generation) and 010 (simulation runs)** are written at the same time as this
+  one. Whichever of them merges after this spec adopts REQ-GR-054, REQ-GR-090 and REQ-GR-091: its
+  operations are marked as needing no version and get rows for the four callers. If this spec
+  merges after them, it amends REQ-ME-060 and REQ-RN-050 in the same pull request.
+- **Managers decide who may edit shared items.** A manager adds any active account to a group
+  without asking the owners of the items shared with it (REQ-GR-005), so the people who may change
+  an item can grow without the owner. This fits one team that trusts each other; the owner can see
+  every group's members and take a sharing back at any time.
 - **Dependencies**: ownership and its checks (spec 006), sign-in, accounts and display names
   (spec 004), setups and the material library (spec 003), the error format and job queue
   (spec 001), screens, theme and design language (specs 002 and 007).

@@ -37,7 +37,11 @@ Not read by: `createSetup`, `duplicateSetup`, `createMaterial`, `copyMaterial`,
 |--------|------|------|
 | 400 | `If-Match` malformed or `*` | Problem Details, "invalid input" |
 | 428 | `If-Match` missing (after the access check) | title "Precondition Required", detail "Send the version of the item in If-Match." |
-| 412 | `If-Match` names another version (after the access check) | title "Precondition Failed"; extension members `current_version` (integer), `last_changed_by` (string or null), `last_changed_at` (date-time) |
+| 412 | `If-Match` names another version (after the access check) | title "Precondition Failed"; extension members `current_version` (integer), `last_changed_by` (string or null), `last_changed_at` (date-time), `last_changed_by_me` (boolean), `last_change_source` (`request` or `processing`) |
+
+Not read either, because they do not change the setup's inputs (REQ-GR-054): the mesh operations
+of spec 009 (start, delete, dismiss) and the run operations of spec 010 (start, cancel, delete,
+change settings). Members may call them (REQ-GR-090, REQ-GR-091), except deleting runs.
 
 ## PR 2 — Groups, accounts, sharing of setups
 

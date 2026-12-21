@@ -8,6 +8,11 @@ wording; the tests use them.
 
 - The setup workspace header and the material library row show "Last changed by Bert, 14:02"
   (date when not today; "Last changed: unknown" when null).
+- Saves of one item go one after the other, each with the version of the previous answer
+  (REQ-GR-083); a 412 discards the queued saves.
+- On 412, the first sentence depends on the body: another account → "Bert changed this setup at
+  14:02."; the user's own processing → "The geometry you uploaded has been imported."; the user by
+  a request → "You changed this setup in another tab or window at 14:02."
 - On 412: an inline banner at the place of the action, role `alert`:
   "Bert changed this setup at 14:02. Your change was not saved." The typed values stay visible
   and editable for copying. One action: **Discard my changes and reload**. Focus moves to the

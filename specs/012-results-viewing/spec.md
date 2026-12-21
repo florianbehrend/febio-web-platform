@@ -610,13 +610,13 @@ for the full circumference. A **result** is what this feature reads from a run's
   comparison and the curve export (#108); then, only if time allows, the report and the 3D
   view (#109), in that order.
 - **Spec 010 states what a run writes** (REQ-RN-066, after the review of pull request 135):
-  travel, simulation time, the force on each rigid part, the contact gap, node displacements
-  and element stresses, as values of the sector, with the force scale factor in the metadata
-  (REQ-RN-005). This specification reads that output and scales the force (REQ-RS-021). Two
-  points are still open with spec 010: from which step the travel counts (REQ-RS-003), and
-  the contact pressure the 3D view asks for, where the output has the contact gap
-  (REQ-RS-094). If spec 010 is merged with other numbers or wording, the references here are
-  updated before this specification is approved.
+  for every converged step the simulation time and its step, the travel of each part with a
+  prescribed movement counted from the start of the second step, the force on each rigid
+  part, the contact gap and contact pressure, node displacements and element stresses, as
+  values of the sector, with the force scale factor in the metadata (REQ-RN-005). This
+  specification reads that output and scales the force (REQ-RS-003, REQ-RS-021, REQ-RS-094).
+  If spec 010 is merged with other numbers or wording, the references here are updated before
+  this specification is approved.
 - **Results exist only after an attempt has ended.** A curve that grows while the run is
   still running is not part of this feature; the progress of spec 010 (REQ-RN-053) covers a
   running run.

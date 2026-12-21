@@ -42,10 +42,10 @@
   "viewer of spec 003" because the constitution and AGENTS.md fix them
   (API-first, solver only through the adapter, quality gates). It names no library, file
   format or data structure; the solver's file formats are left to the adapter (REQ-RS-011).
-- Spec 010 (pull request 135, approved on 2026-12-21) now states what a run writes
-  (REQ-RN-066) and leaves the force scaling to this feature (REQ-RN-005, REQ-RS-021). Still
-  open with spec 010: from which step the travel counts, and contact pressure for the 3D view
-  (see Assumptions).
+- Spec 010 (pull request 135, approved on 2026-12-21) states what a run writes (REQ-RN-066),
+  including where the travel starts and the contact pressure for the 3D view, and leaves the
+  force scaling to this feature (REQ-RN-005, REQ-RS-021). Nothing is open between the two
+  specifications.
 - REQ-RS-111 states a tolerance that is a proposal until the project partner answers the
   question on tolerances (#75).
 - User stories 6 (3D view) and 7 (report) are P3 and may be left out of the first release

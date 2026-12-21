@@ -97,6 +97,9 @@ at 0.2 mm (the split brings the first back to about 0.1 mm; the tet10 elements s
   macOS (arm64) only. `netgen-mesher` 6.2.2608 pins `netgen-occt` 7.8.1 while the backend
   uses `cadquery-ocp` 8.0, so two OCCT versions share the process, and Linux resolves
   shared-library symbols differently from macOS. See the open risk under Consequences.
+  On Linux (spike for #99, `spikes/099-mesher-arm64/NOTES.md`) Netgen 6.2.2608 also loads
+  next to the CAD kernel and meshes a section in the same process: built from source on
+  arm64, and both the wheel and the source build on x86-64.
 
 ### Consequences
 
@@ -112,16 +115,39 @@ at 0.2 mm (the split brings the first back to about 0.1 mm; the tet10 elements s
   quadrilateral mesher ourselves.
 - Bad: **no Linux arm64 wheel.** `netgen-mesher` 6.2.2608 has wheels for Linux x86-64,
   macOS and Windows only (the same holds for `gmsh`). The staging VM and CI are x86-64, but
-  Docker on Apple-silicon laptops builds for arm64, where the install fails. Options are in
-  #99 (amd64 images, a separate mesher image, Debian's `python3-netgen` 6.2.2501, or a
-  source build).
+  Docker on Apple-silicon laptops builds for arm64, where the install fails. The spike for
+  #99 (`spikes/099-mesher-arm64/NOTES.md`) tried the ways out:
+  - an amd64 image emulated on Apple silicon builds, but `import netgen` hangs in it;
+  - Debian's `python3-netgen` 6.2.2501 works alone, but cannot be loaded in one process
+    with `cadquery-ocp` ("type gp_Pnt is already registered": both use the same pybind11
+    registry), and it installs about 390 MB of GUI, video and MPI libraries;
+  - **Netgen 6.2.2608 built from source** against Debian's OCCT 7.8.1 works on arm64, also
+    next to the CAD kernel. It compiles in about 3 minutes and adds about 190 MB.
+
+  Proposed for the meshing plan (#44, #101): the wheel on x86-64, and on arm64 a build stage
+  in the backend Dockerfile that compiles the same version from source, chosen by
+  `TARGETARCH`; the dependency in `pyproject.toml` gets a platform marker that leaves out
+  Linux arm64 only. Driver 5 ("installs with `uv`") then holds everywhere but on Linux
+  arm64. A mesher worker for x86-64 only is not proposed: it would leave arm64 laptops
+  without meshing.
+
+  **Open, to be decided when this ADR is accepted:** that proposal gives one dependency two
+  ways to install. The version is then pinned in two places that can drift apart, and
+  `uv sync --locked` says nothing about Netgen on Linux arm64. The alternative is the source
+  build on both architectures: one pin, but Netgen is outside `uv` everywhere, driver 5 no
+  longer holds, and a cold build takes about 6.5 minutes in CI (measured) instead of under
+  one. The spike notes compare the two.
 - Bad: the wheel brings a second copy of OCCT (about 140 MB of libraries plus 29 MB for
   Netgen) next to the one in `cadquery-ocp`.
-- Risk: **two OCCT versions in one process on Linux** are unconfirmed (see "One process"
-  above). To be checked in the Linux x86-64 backend image before the mesh job is built
-  (#99, #101). If they clash, the mesh job runs in its own worker image without
-  `cadquery-ocp`. A child process of the backend is not an option under the current module
-  rules: only `solver_adapter` may start processes.
+- Risk, settled for the pinned versions: **two OCCT versions in one process on Linux.** The
+  spike for #99 ran Netgen 6.2.2608 next to `cadquery-ocp` 8.0.1 in one process on Linux
+  x86-64 (wheel and source build, on a GitHub-hosted runner) and on Linux arm64 (source
+  build). Netgen's binaries carry a pybind11 registry of their own, different from the one
+  of `cadquery-ocp`, which keeps the two apart. The check covers one section mesh, so the
+  mesh job's tests (#101) stay the proof for real geometry, and an upgrade of either
+  package has to repeat it. If they ever clash, the mesh job runs in its own worker image
+  without `cadquery-ocp`. A child process of the backend is not an option under the current
+  module rules: only `solver_adapter` may start processes.
 - Bad: **finer meshes are unproven.** The runs at 0.05 mm (own O-grid and Gmsh) did not
   finish in the time box, and there is no refinement study of the Netgen mesh. A designer
   can enter 0.05 mm (REQ-SI-072), so the mesh spec (#44) needs either a measured lower

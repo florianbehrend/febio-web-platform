@@ -350,9 +350,9 @@ for the full circumference. A **result** is what this feature reads from a run's
   it at the start of the prescribed movement and at every converged step after it, and shall
   leave out the steps before the prescribed movement starts (the fitting and seating of
   REQ-RN-009).
-- **REQ-RS-004**: The output of a run shall contain, for every rigid part, its position and
-  the force on it at every converged step, and the step at which the prescribed movement
-  starts. This is a requirement on the solver input that spec 010 generates.
+- **REQ-RS-004**: The system shall read the travel, the simulation time and the force on each
+  rigid part from the output that spec 010 requires of every attempt (REQ-RN-066), and shall
+  need nothing else from a run for the curve and the key values.
 - **REQ-RS-005**: If the output of a run does not contain what REQ-RS-004 requires, is cut off,
   or is not in the form the solver writes, then the system shall set the result to "not
   available" with a plain reason and shall leave the run and its files unchanged.
@@ -376,8 +376,10 @@ for the full circumference. A **result** is what this feature reads from a run's
 - **REQ-RS-020**: The system shall provide, for every driven part of a run with an available
   result, a curve of the mounting force in N over the travel in mm, with one point at travel 0
   and one for every converged step of the prescribed movement.
-- **REQ-RS-021**: Where the run's model is a sector, the system shall multiply the force the
-  solver reports by 360° divided by the sector angle, exactly once, and shall state with the
+- **REQ-RS-021**: Where the run's model is a sector, the system shall multiply the force in
+  the output files, which holds the value of the sector (REQ-RN-066), by the force scale
+  factor in the run's metadata (360° divided by the sector angle, REQ-RN-005), exactly once,
+  and shall state with the
   result that the force is that of the full ring and which sector angle was computed. Where
   the model is full 3D, the system shall not scale the force and shall say so.
 - **REQ-RS-022**: The system shall not smooth, fit or interpolate the curve; every point shall
@@ -607,12 +609,14 @@ for the full circumference. A **result** is what this feature reads from a run's
   key values through the programming interface (#107); then the result screen, the
   comparison and the curve export (#108); then, only if time allows, the report and the 3D
   view (#109), in that order.
-- **Spec 010 is amended in the pull request that needs it**: REQ-RS-004 and REQ-RS-094 state
-  what the generated solver input must make the solver write. REQ-RN-005 says that the
-  simulation scales "every reported force", and REQ-RN-061 says that it does not interpret
-  the output; this specification takes the scaling (REQ-RS-021), so REQ-RN-005 keeps only the
-  planes of symmetry. If spec 010 is approved with other numbers or wording, the references
-  here are updated before this specification is approved.
+- **Spec 010 states what a run writes** (REQ-RN-066, after the review of pull request 135):
+  travel, simulation time, the force on each rigid part, the contact gap, node displacements
+  and element stresses, as values of the sector, with the force scale factor in the metadata
+  (REQ-RN-005). This specification reads that output and scales the force (REQ-RS-021). Two
+  points are still open with spec 010: from which step the travel counts (REQ-RS-003), and
+  the contact pressure the 3D view asks for, where the output has the contact gap
+  (REQ-RS-094). If spec 010 is merged with other numbers or wording, the references here are
+  updated before this specification is approved.
 - **Results exist only after an attempt has ended.** A curve that grows while the run is
   still running is not part of this feature; the progress of spec 010 (REQ-RN-053) covers a
   running run.

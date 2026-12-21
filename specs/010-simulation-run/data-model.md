@@ -44,10 +44,12 @@ can therefore both finish without a database error.
 |-------|------|------|-------|
 | `id` | UUID | no | PK |
 | `run_id` | UUID | no | FK CASCADE |
-| `number` | smallint | no | 1 or 2; unique with `run_id` |
+| `number` | smallint | no | 1, 2, …; unique with `run_id` |
+| `kind` | text | no | `first` \| `retry` (REQ-RN-040) \| `repeat` (after `worker_lost`, REQ-RN-048) |
+| `repeat_of` | UUID | yes | Attempt this one repeats; at most one repeat per attempt |
 | `job_id` | UUID | no | Job of type `simulation_attempt` |
 | `settings` | jsonb | no | Settings used (research R10) |
-| `outcome` | text | yes | `normal` \| `ended_early` \| `no_step` \| `prepare_failed`; null while active |
+| `outcome` | text | yes | `normal` \| `ended_early` \| `solver_stalled` \| `timeout` \| `solver_killed` \| `worker_lost` \| `cancelled` \| `prepare_failed`; null while active. System-set codes are copied from the job record by `recover_lost_attempts` or when read |
 | `reason` | text | yes | Readable reason when not `normal` |
 | `travel_reached_mm` | double | yes | Last converged travel |
 | `total_travel_mm` | double | yes | Null for force-only setups |
@@ -56,6 +58,8 @@ can therefore both finish without a database error.
 | `nodes`, `elements`, `contact_pairs`, `time_steps` | integer | yes | REQ-RN-062 |
 | `max_penetration_mm` | double | yes | Research R9 |
 | `log_excerpt` | text | yes | At most 100 lines (REQ-SR-014) |
+| `files_bytes` | bigint | yes | Total size of the attempt's files (REQ-RN-062) |
+| `force_scale` | double | yes | 360 / sector angle, 1 for full 3D (REQ-RN-005, REQ-RN-066) |
 | `automatic_changes` | jsonb | no | e.g. `[{"code":"corners_rounded","radius_mm":0.1}]` |
 | `started_at`, `ended_at` | timestamptz | yes | |
 
@@ -78,7 +82,7 @@ A check is **current** when its `snapshot_fingerprint` equals the setup's curren
 | `cancelled` | `cancel_requested_at` set |
 | `waiting` | Attempt 1's job is queued |
 | `running` | Attempt 1's job is running |
-| `retrying` | Attempt 2 exists and its job is queued or running |
+| `retrying` | A `retry` attempt (or a `repeat` of it) is queued or running |
 | `finished` | Last attempt `outcome = normal` |
 | `incomplete` | Last attempt ended without `normal`, and some attempt has `travel_reached_mm > 0` (or `sim_time_reached > 0`) |
 | `failed` | Last attempt ended without `normal`, and no attempt converged a step; or its job failed before the solver started |

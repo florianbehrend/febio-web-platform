@@ -35,7 +35,7 @@
   implementation choice of this feature. No library, format or framework is named.
 - Default solver values (REQ-RN-010) and the sharp-corner rule (REQ-RN-013) are deferred to the
   plan on purpose; the measured values come from ADR-014 and #117.
-- Depends on specs 008 and 009 (pull requests 127 and 134), which are not merged yet.
+- Depends on spec 008 (merged with pull request 127) and spec 009 (pull request 137, under review).
 - Defaults chosen in writing, not in the grilling session, for review: a run that hits the time
   limit is not retried; the retry is skipped when the first attempt already used the
   sharp-corner settings; a deleted setup deletes its runs; a new geometry does not change

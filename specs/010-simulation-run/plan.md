@@ -53,7 +53,7 @@ elements for sectors, up to the spec 009 element limit for full 3D.
 
 | Principle | Check | Result |
 |-----------|-------|--------|
-| I. Spec-anchored | Spec 010 with EARS requirements REQ-RN-001 to REQ-RN-065; spec 003's symmetry exclusion amended in this PR (`specs/003-simulation-input-setup/spec.md`, REQ-RN-064); spec 001's adapter contract amended with the first implementation PR (research R2) | Pass |
+| I. Spec-anchored | Spec 010 with EARS requirements REQ-RN-001 to REQ-RN-067; spec 003's symmetry exclusion amended in this PR (`specs/003-simulation-input-setup/spec.md`, REQ-RN-064); spec 001's adapter contract amended with the first implementation PR (research R2) | Pass |
 | II. Test-first | Acceptance tests from the EARS criteria named `test_req_rn_…`; reference case within 5 % (spec Reference Case); material checks against analytical responses (research R11) | Pass |
 | III. Human-governed | Spec and plan wait for human approval before `/speckit-tasks` and implementation | Pending approval |
 | IV. Controlled AI | No AI feature | N/A |
@@ -165,8 +165,9 @@ No constitution deviation. Two contract amendments are tracked instead:
 
 ## Open points for the reviewers
 
-- Spec 008 (PR 127) has changes requested; if its adapter protocol changes, research R2 and
-  the module contract follow.
+- Spec 008 is merged (PR 127); this plan uses its stop operation (REQ-SR-076), error codes
+  (REQ-SR-037) and default stall timeout. Spec 009 is under review in PR 137; changes there to
+  full 3D or to meshing held-stiff parts reach this plan before approval.
 - The check job is a design choice not named in the spec (research R4): it keeps CAD work out
   of requests while still showing sharp corners before the start.
 - Default time limits (research R12) are guesses until runs on staging are measured; the

@@ -75,17 +75,29 @@ sharp-corner study (#117).
 ## R5 Attempts and jobs
 
 - **Decision**: One job per attempt, job type `simulation_attempt` on the solver queue (spec
-  008, REQ-SR-025). The handler builds the model, runs it through the adapter, records the
-  attempt's outcome in the `simulation` tables and returns normally when the solver ended
-  early; it raises only for internal errors. When the first attempt ended early and a retry
-  is due (REQ-RN-040), the handler submits the retry attempt before it returns. Run states
-  are derived from the attempts and their jobs (R7).
+  008, REQ-SR-025). The handler builds the model, runs it through the adapter and records the
+  attempt's outcome in the `simulation` tables. How the job ends follows spec 008:
+  - the solver ended with an error termination before the full travel: the handler records
+    `ended_early` and returns normally, so the job succeeds (spec 008 leaves this to the
+    feature);
+  - the solver stalled: the adapter stops it (REQ-SR-034); the handler records
+    `solver_stalled`, submits the retry if due, and then fails the job with the error code
+    `solver_stalled` through the jobs module (REQ-SR-037);
+  - `timeout`, `solver_killed` and `worker_lost` are set by the system; the handler may no
+    longer run, so these outcomes are read from the job record (R7).
+  When a retry is due (REQ-RN-040) the handler submits it before it returns or fails. The
+  repeat after `worker_lost` (REQ-RN-048) is submitted by `recover_lost_attempts`, a task the
+  scheduler (Celery beat, already running the job reconciler) calls every 60 seconds: it finds
+  attempts whose job failed as `worker_lost`, that have no repeat yet, and submits one.
+  Run states are derived from the attempts and their jobs (R7).
 - **Rationale**: Handlers must not change job status (AGENTS). A solver that stops early is a
   result, not a crash, so the job succeeds and the attempt records "ended early". Time limit,
   worker death and cancellation are seen through the job record (spec 008 reconciler), so the
   run can be derived without the handler running.
 - **Alternatives**: One job for both attempts: rejected, the retry would share the first
-  attempt's time limit and a worker death between them would lose the retry.
+  attempt's time limit and a worker death between them would lose the retry. Submitting the
+  repeat after `worker_lost` from the handler: impossible, the handler is gone. Deriving it
+  when the run is read: rejected, a read must not submit jobs.
 
 ## R6 Snapshot, fingerprint and duplicates
 
@@ -107,9 +119,11 @@ sharp-corner study (#117).
 - **Decision**: Stored per run: `cancel_requested`, and per attempt the outcome
   (`normal`, `ended_early`, `no_step`, `prepare_failed`) with travel reached. The API state is
   derived: `waiting` (latest attempt's job queued), `running` (first attempt running),
-  `retrying` (second attempt queued or running), `finished`, `incomplete`, `failed`,
-  `cancelled` (REQ-RN-031). A job that failed because of the time limit or a lost worker gives
-  the attempt the reason "time limit reached" or "worker stopped".
+  `retrying` (retry attempt queued or running), `finished`, `incomplete`, `failed`,
+  `cancelled` (REQ-RN-031). A repeat after `worker_lost` keeps the state of the attempt it
+  repeats (`running` or `retrying`). The attempt's reason is its job's error code where the
+  system set one (`timeout`, `solver_killed`, `solver_stalled`, `worker_lost`), else
+  `ended_early` or `prepare_failed`, shown in plain words (REQ-RN-047).
 - **Rationale**: The same pattern as the geometry import (spec 003) and the mesh (spec 009):
   no state can drift from the job record.
 
@@ -128,6 +142,17 @@ sharp-corner study (#117).
   largest negative gap as `max_penetration_mm` in a new optional field of `SolverResult`.
 - **Rationale**: REQ-RN-063 and ADR-014 ask for it; reading it needs FEBio's output format,
   which only the adapter may know.
+
+## R9a What the solver writes (REQ-RN-066)
+
+- **Decision**: The model description carries output requests; the FEBio adapter maps them to
+  FEBio's plot file (node displacement, element stress, contact gap) and log-file data
+  (rigid body reaction force per rigid part, simulation time) for every converged step. The
+  `simulation` module records the travel per step from the load curve (R8). All values are
+  sector values; the metadata holds `force_scale = 360 / sector_angle_deg` (1 for full 3D)
+  and the units (mm, N, MPa, s).
+- **Rationale**: The results feature (#46) needs a stable, specified list; the spike's
+  `curve.py` read exactly the rigid body force and the contact gap.
 
 ## R10 Default settings and the sharp-corner settings
 

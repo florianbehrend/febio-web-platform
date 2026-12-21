@@ -47,7 +47,7 @@ Pydantic models, so their canonical JSON is the fingerprint input.
 
 | Symbol | Notes |
 |--------|-------|
-| `ModelDescription` (in `schemas.py`) | Solver-neutral: parts with nodes/elements or rigid outlines, materials in stored form (spec 003), contacts, symmetry planes, fixations, movements with load curves, steps, `RunSettings`, output requests |
+| `ModelDescription` (in `schemas.py`) | Solver-neutral: parts with nodes/elements or rigid outlines, materials in stored form (spec 003), contacts, symmetry planes, fixations, movements with load curves, steps, `RunSettings`, output requests of REQ-RN-066 (research R9a) |
 | `SolverAdapter.write_model(model, model_dir) -> None` | New protocol method; FEBio writes the `.feb` and converts materials (research R2, R11) |
 | `SolverResult.max_penetration_mm: float \| None` | Research R9 |
 | `SolverProgress.sim_time` | Existing (spec 008); mapped to travel in `simulation` (research R8) |
@@ -62,10 +62,12 @@ pull request of this feature.
 | `register_job_types()` | `simulation_check` (general queue), `simulation_attempt` (solver queue, REQ-SR-025) |
 | `router` | Added with `identity.include_protected` |
 | `remove_orphan_run_files()` | Periodic clean-up, like `geometry.remove_orphan_files` |
+| `recover_lost_attempts()` | Called by the scheduler every 60 s (composition root): submits one repeat for each attempt whose job failed as `worker_lost` (REQ-RN-048, research R5) |
 
 Setup deletion: the database cascade removes the run rows; files go through
 `remove_orphan_run_files`. An attempt handler checks every 5 s whether its run still exists
-and is not cancelled; otherwise it stops the solver as in REQ-SR-031 and returns
+and is not cancelled; otherwise it stops the solver with the adapter's stop operation
+(REQ-SR-076) and returns
 (REQ-RN-034, REQ-RN-035). `simulation_setup` never imports `simulation`.
 
 ## Job types
@@ -73,7 +75,7 @@ and is not cancelled; otherwise it stops the solver as in REQ-SR-031 and returns
 | Job type | Queue | Params | Handler | Max runtime |
 |----------|-------|--------|---------|-------------|
 | `simulation_check` | general | `setup_id`, `snapshot_fingerprint` | Snapshot → outlines → corners / overlaps → store result | 120 s |
-| `simulation_attempt` | solver | `run_id`, `attempt` | Build `ModelDescription` → `write_model` → `prepare` → `run` → poll `progress` (records travel every 5 s) → `collect_results` → record outcome → submit retry if due | per run (research R12) |
+| `simulation_attempt` | solver | `run_id`, `attempt` | Build `ModelDescription` → `write_model` → `prepare` → `run` → poll `progress` (records travel every 5 s) → `collect_results` → record outcome and file size → submit retry if due → on a stall, fail with `solver_stalled` (REQ-SR-037) | per run (research R12); default stall timeout |
 
 ## Ownership guard
 

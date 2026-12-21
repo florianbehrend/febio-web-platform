@@ -18,7 +18,10 @@ A new step **Run** after the Mesh step (spec 009) in the Back/Next flow (REQ-SI-
   warning.
 - **Run list** (REQ-RN-055): one row per run, newest first: state chip, start time, duration,
   model ("3° sector" or "full 3D"), marks as chips with their text on focus and hover, "setup
-  changed since" note, links to the run started from it or from which it was started.
+  changed since" note, size of its files, links to the run started from it or from which it
+  was started.
+- **Note on held-stiff parts** (REQ-RN-067): where the setup has held-stiff parts, a short
+  note says that their mesh size has no effect on the run.
 - **Run detail** (row expands):
   - waiting: "Waiting for a free worker" (REQ-RN-052);
   - running / retrying: a determinate progress bar "2.1 of 4.0 mm" (REQ-RN-053), "Cancel run";

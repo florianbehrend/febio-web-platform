@@ -16,7 +16,7 @@ start, state, cancel, snapshot) and #106 (start and follow a run in the workspac
 **Sources**: issue #45 and its hand-over notes from spec 003 (T097) and #43; the answers on
 #44 (what the mesh step hands over); spec 003 (setup, loads, contacts, held-stiff parts,
 readiness, materials, research R11 and R13); spec 006 (ownership); spec 008 (FEBio solver
-runtime, pull request 127); spec 009 (mesh generation, pull request 134); ADR-013 (mesher) and
+runtime, merged with pull request 127); spec 009 (mesh generation, pull request 137); ADR-013 (mesher) and
 ADR-014 (wedge model, fallback steps) from solver spike 2 (#42); the sharp-corner study (#117);
 issue #97 (scope of the wedge model).
 
@@ -71,6 +71,19 @@ issue #97 (scope of the wedge model).
   list says when a setup has changed since a run (REQ-RN-022, REQ-RN-033).
 - Q: What does a waiting run show? → A: Only "waiting for a free worker", with no queue
   position or expected start (REQ-RN-052).
+
+### Review of pull request 135 (2026-12-21)
+
+- A lost worker (`worker_lost`, for example at every deployment to staging) is not a model
+  problem: the attempt is repeated once with the same settings by the scheduler, and does not
+  count as the retry (REQ-RN-048). A killed solver (`solver_killed`) is not retried, like the
+  time limit (REQ-RN-040).
+- The reasons and the stop operation follow spec 008 as merged (REQ-SR-034, REQ-SR-037,
+  REQ-SR-076); every run uses the default stall timeout (REQ-RN-038).
+- What the solver writes for the results feature is a requirement, with units; output files
+  hold sector values and the metadata the force scale factor (REQ-RN-005, REQ-RN-066).
+- The run step says that the mesh size of a held-stiff part has no effect (REQ-RN-067), and
+  file sizes are recorded, logged and shown (REQ-RN-062).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -273,12 +286,17 @@ refusal.
   snapshot, and the run list says the setup has changed since (REQ-RN-033, REQ-RN-035).
 - The setup is deleted while a run is waiting or running: the run is cancelled, and all runs
   of the setup and their files are deleted with it (REQ-RN-035).
-- The solver worker is stopped or its process dies during a run: spec 008 stops the solver
-  (REQ-SR-031 to REQ-SR-036); the attempt fails with that reason and counts as a failure for
-  the retry rule.
+- The solver worker is stopped during a run, for example by a deployment to staging, which
+  ends every running simulation (spec 008, "worker lost"): nothing was wrong with the model,
+  so the attempt is repeated once with the same settings and does not count as the retry
+  (REQ-RN-048). If the repeat is lost too, the run ends and tells the designer to start it
+  again.
+- The solver is killed at the memory limit (`solver_killed`, REQ-SR-037): other contact
+  settings would not help, so it is not retried (REQ-RN-040).
 - A run reaches its maximum run time: the attempt fails with the reason "time limit reached"
   and is not retried, because a retry would take at least as long.
-- A run stalls (REQ-SR-034): the attempt fails and is retried as any other failure.
+- A run stalls (`solver_stalled`, REQ-SR-034): the attempt fails and is retried as any other
+  early end.
 - The run's first attempt already used the sharp-corner settings (REQ-RN-021): its retry uses
   the same settings, so the system skips the retry and offers the choices of REQ-RN-043 at
   once.
@@ -313,8 +331,9 @@ referenced by the tests, commits and pull requests that implement them.
 - **REQ-RN-004**: If no part of a setup is deformable, then the system shall refuse to start the
   run with the reason that at least one part must be deformable.
 - **REQ-RN-005**: Where the mesh is a sector (REQ-ME-013), the system shall constrain both cut
-  planes of every deformable part as planes of symmetry, and shall scale every reported force
-  to the full circumference by 360° divided by the sector angle.
+  planes of every deformable part as planes of symmetry, and shall record with the run the
+  force scale factor 360° divided by the sector angle (1 for a full 3D model); the output
+  files hold the values of the modelled sector (REQ-RN-066).
 - **REQ-RN-006**: The system shall apply each fixation and prescribed movement of the setup to
   its part, and each force to its part, with the directions and sizes of spec 003; a part
   with a prescribed movement shall move by exactly that vector, in the second step
@@ -396,7 +415,7 @@ referenced by the tests, commits and pull requests that implement them.
 - **REQ-RN-033**: While a setup input of REQ-RN-030 differs from a run's snapshot, the run list
   shall say that the setup has changed since that run.
 - **REQ-RN-034**: When the user cancels a waiting, running or retrying run, the system shall
-  stop it as in REQ-SR-031 and show it as "cancelled".
+  stop it with the solver adapter's stop operation (REQ-SR-076) and show it as "cancelled".
 - **REQ-RN-035**: When a setup is deleted, the system shall cancel its active runs and delete all
   its runs and their files. Any other change of the setup, including a new geometry
   (REQ-SI-018) or a deleted or regenerated mesh, shall not change its runs.
@@ -407,13 +426,16 @@ referenced by the tests, commits and pull requests that implement them.
   then the system shall apply them one after the other, as in REQ-SI-096.
 - **REQ-RN-038**: Each run shall have a maximum run time from configuration: one value for
   sector runs and a larger one for full 3D runs (REQ-SR-040). If an attempt reaches it, then
-  the attempt shall end with the reason "time limit reached".
+  the attempt shall end with the reason "time limit reached". Every run uses the solver
+  runtime's default stall timeout (REQ-SR-034, REQ-SR-043).
 
 **Retry, changed settings and partial result**
 
-- **REQ-RN-040**: If an attempt with default settings ends without reaching the full travel for
-  any reason other than cancellation or the time limit, then the system shall show the run as
-  "retrying" and solve it once more with the sharp-corner settings.
+- **REQ-RN-040**: If an attempt with default settings ends without reaching the full travel
+  because the solver ended early or stalled (`solver_stalled`, REQ-SR-037), then the system
+  shall show the run as "retrying" and solve it once more with the sharp-corner settings. An
+  attempt that was cancelled, reached the time limit (`timeout`), was killed (`solver_killed`)
+  or lost its worker (`worker_lost`, REQ-RN-048) shall not lead to this retry.
 - **REQ-RN-041**: The sharp-corner settings shall round sharp corners of rigid parts by
   0.1 mm, divide rigid profiles into segments of at most 0.03 mm, and use a contact penalty of
   100, as measured in #117.
@@ -437,8 +459,15 @@ referenced by the tests, commits and pull requests that implement them.
 - **REQ-RN-046**: A run to which REQ-RN-043 applies shall keep offering to change settings for as
   long as it exists.
 - **REQ-RN-047**: The result of an incomplete run shall say that it is incomplete, up to which
-  travel, and why; the metadata shall not call the highest force of an incomplete run the peak
-  mounting force.
+  travel, and why, naming the reason by its code (ended early, `solver_stalled`, `timeout`,
+  `solver_killed`, `worker_lost`, could not be prepared) in plain words; the metadata of an
+  incomplete run shall state that its highest force is not a peak mounting force.
+- **REQ-RN-048**: If an attempt's job fails as `worker_lost` (REQ-SR-032, REQ-SR-036), then the
+  system shall start the same attempt again once, with the same settings, without counting it
+  as the retry of REQ-RN-040, from a part of the system that keeps running when workers
+  restart. If the repeated attempt is lost too, then the run shall end with the reason that the
+  solver worker was stopped, for example by an update of the platform, and that the designer
+  can start the run again.
 
 **Screens, interface, access and logging**
 
@@ -480,8 +509,10 @@ referenced by the tests, commits and pull requests that implement them.
 - **REQ-RN-061**: The system shall not interpret the output into a force–displacement curve;
   that belongs to the results feature (#46).
 - **REQ-RN-062**: The system shall record, for every attempt, the model size (nodes, elements,
-  contact pairs), the number of time steps, the run time and the settings, so that a later
-  run-time estimate can be fitted from real runs.
+  contact pairs), the number of time steps, the run time, the settings and the total size of
+  its files, so that a later run-time estimate can be fitted from real runs; the size of a
+  run's files shall also be logged and shown in the run list. Runs and their files are kept
+  until the user deletes them (REQ-RN-036) or their setup is deleted (REQ-RN-035).
 - **REQ-RN-063**: The metadata of every run shall name the model (sector with its angle, or full
   3D), every automatic change to the geometry or settings, the settings used, whether the run
   is validated (REQ-RN-065), and the largest penetration of a deformable part into a rigid
@@ -491,6 +522,17 @@ referenced by the tests, commits and pull requests that implement them.
   finished with default settings (REQ-RN-010), with no automatic or user change to the
   geometry or settings and no contact between two deformable parts; otherwise its result
   shall carry at least one mark that says why it is not validated.
+
+- **REQ-RN-066**: For every converged time step, the output of every attempt shall contain,
+  in the values of the modelled sector or full 3D model: the travel of the moving part (mm)
+  and the simulation time; the reaction force (N, x, y and z) on each rigid part that has a
+  fixation or a prescribed movement; the contact gap of each deformable part's contact
+  surfaces (mm, negative for penetration); and the displacement (mm) of every node and the
+  Cauchy stress (MPa) of every element of the deformable parts. The run's metadata shall hold
+  the force scale factor of REQ-RN-005 and the units.
+- **REQ-RN-067**: The run step shall say that the mesh size of a held-stiff part has no effect
+  on the run, because rigid parts are modelled on the section outline of their geometry
+  (REQ-RN-003).
 
 **Specification changes in this feature**
 
@@ -531,6 +573,9 @@ Expected outcome for this feature, with default settings and a 3° sector mesh:
   meshes of about 5 % (ADR-014) is not understood.
 - The formal validation test of #76 uses this outcome. Runs with any other settings or model
   are not validated.
+- Runs of the reference case scatter by about 0.5 % between runs, and the default run at
+  friction 0.05 gave −3.0 % in #119, so the acceptance and validation tests fix the solver's
+  thread count.
 
 ## Success Criteria *(mandatory)*
 
@@ -550,9 +595,10 @@ Expected outcome for this feature, with default settings and a 3° sector mesh:
 
 ## Assumptions
 
-- Spec 008 (FEBio solver runtime) and spec 009 (mesh generation) are approved before this
-  specification's plan; this specification relies on their requirements as numbered in pull
-  requests 127 and 134.
+- Spec 008 (FEBio solver runtime) is approved and merged (pull request 127); this
+  specification uses its requirements as numbered on `main`. Spec 009 (mesh generation) is
+  under review in pull request 137; where its review changes full 3D meshing or the meshing of
+  held-stiff parts, this specification follows in the same way before it is approved.
 - The roles of ADR-014 (seal, seat, moving part) follow from the setup: deformable parts are the
   seals; a rigid part in a contact with a seal whose section overlaps it is a seat; a part with
   a prescribed movement is a moving part. More than one of each is allowed.

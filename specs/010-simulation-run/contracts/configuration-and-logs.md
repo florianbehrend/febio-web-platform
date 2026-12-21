@@ -9,8 +9,9 @@
 | `SIMULATION_SECTOR_MAX_RUNTIME_SECONDS` | 3600 | REQ-RN-038, REQ-RN-059 | Per attempt; capped by the solver job type's ceiling (REQ-SR-040) |
 | `SIMULATION_FULL3D_MAX_RUNTIME_SECONDS` | 21600 | REQ-RN-038, REQ-RN-059 | Named in the full 3D warning (REQ-RN-023) |
 | `SIMULATION_CHECK_MAX_RUNTIME_SECONDS` | 120 | research R4 | The pre-start check job |
+| `SIMULATION_FULL3D_ENABLED` | `false` | REQ-RN-016, REQ-RN-059 | Off: a full 3D mesh is refused in the check; on: the full 3D warning and limit apply |
 
-All three are also listed in the project-wide `contracts/configuration-and-logs.md`.
+All four are also listed in the project-wide `contracts/configuration-and-logs.md`.
 
 ## Log events (structlog, `snake_case`, REQ-RN-058)
 

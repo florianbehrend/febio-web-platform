@@ -37,7 +37,8 @@ cd ../frontend && npx playwright test run-step   # screens and axe
 | 7 | Run the second example model | First attempt stops, run shows "retrying", ends "finished" with mark "settings changed, not validated" | REQ-RN-040 to REQ-RN-042, SC-004 |
 | 8 | Force a second failure (e.g. a largest step of 0.1 mm on the second model via rerun) | "incomplete" with travel, reason, log; change-settings form with three fields | REQ-RN-043, REQ-RN-044 |
 | 9 | As another user, open the setup | Runs visible, no buttons; API write calls give 403 | REQ-RN-050 |
-| 10 | Set up a full 3D case whose parts do not touch | Dialog shows the full 3D warning with the configured maximum | REQ-RN-023 |
+| 10 | Start a run of a full 3D case with the default configuration | Refused: "this geometry cannot be simulated yet" | REQ-RN-016 |
+| 11 | Set `SIMULATION_FULL3D_ENABLED=true`, restart, start a full 3D case whose parts do not touch | Dialog shows the full 3D warning with the configured maximum | REQ-RN-023, REQ-RN-059 |
 
 ## Reference results (Principle II)
 

@@ -14,7 +14,8 @@ A new step **Run** after the Mesh step (spec 009) in the Back/Next flow (REQ-SI-
   check and shows "Checking the setup…" until it is done.
 - **Start dialog** (REQ-RN-022): lists readiness warnings, the full 3D warning (REQ-RN-023)
   and each sharp corner with its part (REQ-RN-021). A refusal from the check replaces the
-  start button with the reason. Buttons: "Start run" and "Cancel". Focus starts on the first
+  start button with the reason, including the refusal of a full 3D mesh while full 3D runs are
+  switched off (REQ-RN-016). Buttons: "Start run" and "Cancel". Focus starts on the first
   warning.
 - **Run list** (REQ-RN-055): one row per run, newest first: state chip, start time, duration,
   model ("3° sector" or "full 3D"), marks as chips with their text on focus and hover, "setup

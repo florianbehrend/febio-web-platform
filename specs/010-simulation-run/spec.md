@@ -32,7 +32,11 @@ issue #97 (scope of the wedge model).
 - Q: Can a full 3D mesh (spec 009, REQ-ME-013) be simulated? → A: Yes, after a warning the
   user confirms: the run can take long, the model cannot be made simpler, and the result is
   not validated. It is refused if parts overlap at the start, because no way of resolving an
-  interference fit in full 3D has been measured (REQ-RN-014, REQ-RN-015).
+  interference fit in full 3D has been measured (REQ-RN-014, REQ-RN-015). After the review
+  of pull request 135: full 3D runs are switched off by default and only offered where the
+  operator of the platform has switched them on (REQ-RN-016), because every seal setup has an
+  interference fit, a full 3D run can hold the only solver worker for hours, and tetrahedral
+  meshes overestimate the force by about 75 % (ADR-013).
 - Q: Which of ADR-014's fallback steps are in scope? → A: Roles of the parts taken from the
   setup, the automatic retry (step 2) and the partial result (step 4). A tilted assembly, a
   face or axial seal, and a half or full model of hexahedra (step 3) are out of scope. This
@@ -251,28 +255,37 @@ checks.
 
 ---
 
-### User Story 6 - Run a full 3D mesh after a warning (Priority: P3)
+### User Story 6 - Run a full 3D mesh after a warning, where switched on (Priority: P3)
 
-A setup that is not a body of revolution is meshed in full 3D (spec 009). The designer may
-still run it, after a warning that it can take long, cannot be made simpler, and is not
-validated.
+A setup that is not a body of revolution is meshed in full 3D (spec 009). By default such a
+setup cannot be simulated. Where the operator of the platform has switched full 3D runs on,
+the designer may run it after a warning that it can take long, cannot be made simpler, and is
+not validated.
 
 **Why this priority**: It lets designers try geometries outside the wedge model without
-promising a result, as long as no interference fit has to be resolved.
+promising a result, as long as no interference fit has to be resolved. It is off by default
+because seal setups almost always have an interference fit and a full 3D run can hold the
+only solver worker for hours.
 
-**Independent Test**: Start a run of a setup with a full 3D mesh whose parts do not overlap,
-confirm the warning, and check the result's marks; start one whose parts overlap and check the
+**Independent Test**: With full 3D runs switched off, start a run of a setup with a full 3D
+mesh and check the refusal. Switch them on, start a run whose parts do not overlap, confirm
+the warning, and check the result's marks; start one whose parts overlap and check the
 refusal.
 
 **Acceptance Scenarios**:
 
-1. **Given** a setup with a full 3D mesh, **When** the owner starts a run, **Then** the
+1. **Given** full 3D runs are switched off (the default), **When** the owner starts a run of a
+   setup with a full 3D mesh, **Then** it is refused with the reason that this geometry cannot
+   be simulated yet, because only bodies of revolution are supported.
+2. **Given** full 3D runs are switched on and a setup with a full 3D mesh, **When** the owner
+   starts a run, **Then** the
    confirmation warns that the run can take up to the configured full 3D maximum, that the
    model cannot be made simpler and that the result is not validated.
-2. **Given** a full 3D setup whose parts overlap at the start, **When** a run is started,
+3. **Given** full 3D runs are switched on and a full 3D setup whose parts overlap at the
+   start, **When** a run is started,
    **Then** it is refused with the reason that an interference fit can only be simulated for a
    sector model.
-3. **Given** a finished full 3D run whose mesh contains tetrahedra, **When** its result is shown,
+4. **Given** a finished full 3D run whose mesh contains tetrahedra, **When** its result is shown,
    **Then** it is marked "full 3D, not validated" and says that tetrahedral elements can
    overestimate the force considerably.
 
@@ -370,6 +383,10 @@ referenced by the tests, commits and pull requests that implement them.
 - **REQ-RN-015**: If the mesh is full 3D and the two parts of a contact overlap at the start,
   then the system shall refuse to start the run with the reason that an interference fit can
   only be simulated for a sector model.
+- **REQ-RN-016**: If the mesh is full 3D and the operator of the platform has not switched full
+  3D runs on (REQ-RN-059; off by default), then the system shall refuse to start the run with
+  the reason that this geometry cannot be simulated yet, because only parts that are bodies of
+  revolution about one common axis are supported, and shall not show the full 3D warning.
 
 **Starting a run**
 
@@ -384,7 +401,7 @@ referenced by the tests, commits and pull requests that implement them.
   readiness report, the full 3D warning (REQ-RN-023) and any sharp corner (REQ-RN-021), and
   the run shall start only when the user confirms. Through the programming interface the
   confirmation is an explicit field of the start request.
-- **REQ-RN-023**: Where the mesh is full 3D, the start confirmation shall say that the run can
+- **REQ-RN-023**: Where the mesh is full 3D and full 3D runs are switched on (REQ-RN-016), the start confirmation shall say that the run can
   take up to the configured full 3D maximum run time, that the model cannot be made simpler,
   and that its result is not validated.
 - **REQ-RN-024**: If a run of the setup that is waiting, running, retrying or finished has the
@@ -499,8 +516,9 @@ referenced by the tests, commits and pull requests that implement them.
   acting account where there is one, the model, the settings and, where known, the travel
   reached, the run time and the reason. The events shall contain no geometry, mesh or solver
   input content.
-- **REQ-RN-059**: The two maximum run times (REQ-RN-038) shall be configurable by the operator
-  of the platform as platform-wide settings; designers shall not be able to change them.
+- **REQ-RN-059**: The two maximum run times (REQ-RN-038) and whether full 3D runs are switched
+  on (REQ-RN-016, off by default) shall be configurable by the operator of the platform as
+  platform-wide settings; designers shall not be able to change them.
 
 **Results handed to the results feature**
 

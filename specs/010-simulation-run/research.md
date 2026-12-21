@@ -180,7 +180,9 @@ sharp-corner study (#117).
 
 - **Decision**: `SIMULATION_SECTOR_MAX_RUNTIME_SECONDS` (default 3600) and
   `SIMULATION_FULL3D_MAX_RUNTIME_SECONDS` (default 21600), both capped by the solver job
-  type's ceiling of spec 008. Passed per attempt with `submit_job(..., max_runtime_seconds=)`.
+  type's ceiling of spec 008. Full 3D runs are behind `SIMULATION_FULL3D_ENABLED`, `false` by
+  default (REQ-RN-016); the check job refuses a full 3D mesh while it is off, so the 6 h limit
+  only matters on platforms that switch it on. Passed per attempt with `submit_job(..., max_runtime_seconds=)`.
 - **Rationale**: REQ-RN-038, REQ-RN-059. One hour is ten times the slowest sector run of
   spike 2 on the 2-vCPU VM estimate.
 

@@ -542,12 +542,15 @@ referenced by the tests, commits and pull requests that implement them.
   shall carry at least one mark that says why it is not validated.
 
 - **REQ-RN-066**: For every converged time step, the output of every attempt shall contain,
-  in the values of the modelled sector or full 3D model: the travel of the moving part (mm)
-  and the simulation time; the reaction force (N, x, y and z) on each rigid part that has a
-  fixation or a prescribed movement; the contact gap of each deformable part's contact
-  surfaces (mm, negative for penetration); and the displacement (mm) of every node and the
-  Cauchy stress (MPa) of every element of the deformable parts. The run's metadata shall hold
-  the force scale factor of REQ-RN-005 and the units.
+  in the values of the modelled sector or full 3D model: the simulation time and the step it
+  belongs to (first or second step of REQ-RN-009); the travel of each part with a prescribed
+  movement (mm), counted from the start of the second step, so it is 0 during the first step
+  (fitting and seating); the reaction force (N, x, y and z) on each rigid part that has a
+  fixation or a prescribed movement; the contact gap (mm, negative for penetration) and the
+  contact pressure (MPa) of each deformable part's contact surfaces; and the displacement (mm)
+  of every node and the Cauchy stress (MPa) of every element of the deformable parts. The
+  run's metadata shall hold the force scale factor of REQ-RN-005, the units and the
+  simulation time at which the second step begins.
 - **REQ-RN-067**: The run step shall say that the mesh size of a held-stiff part has no effect
   on the run, because rigid parts are modelled on the section outline of their geometry
   (REQ-RN-003).

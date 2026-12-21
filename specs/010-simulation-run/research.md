@@ -146,9 +146,11 @@ sharp-corner study (#117).
 ## R9a What the solver writes (REQ-RN-066)
 
 - **Decision**: The model description carries output requests; the FEBio adapter maps them to
-  FEBio's plot file (node displacement, element stress, contact gap) and log-file data
-  (rigid body reaction force per rigid part, simulation time) for every converged step. The
-  `simulation` module records the travel per step from the load curve (R8). All values are
+  FEBio's plot file (node displacement, element stress, contact gap, contact pressure) and
+  log-file data (rigid body reaction force per rigid part, simulation time) for every
+  converged step. The `simulation` module records, per step, the step number and the travel
+  of each part with a prescribed movement from its load curve (R8), 0 during the first step;
+  the metadata holds the simulation time at which the second step begins. All values are
   sector values; the metadata holds `force_scale = 360 / sector_angle_deg` (1 for full 3D)
   and the units (mm, N, MPa, s).
 - **Rationale**: The results feature (#46) needs a stable, specified list; the spike's

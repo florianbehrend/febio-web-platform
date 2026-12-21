@@ -225,15 +225,6 @@ const anyNumber = numberCheck(() => true, 'Enter a number.');
       padding-top: var(--app-space-2);
     }
 
-    /* The unit sits where the browser's stepper arrows would be. */
-    input[type='number'] {
-      appearance: textfield;
-    }
-
-    input[type='number']::-webkit-inner-spin-button {
-      appearance: none;
-    }
-
     .note {
       max-width: 44ch;
       margin: 0;

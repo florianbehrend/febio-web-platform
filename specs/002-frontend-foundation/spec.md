@@ -126,7 +126,7 @@ Requirements use EARS notation. Each has a unique REQ-ID that commits, tests and
 - **SC-005**: 100 % of directly opened or reloaded app URLs load the app instead of a server error.
 - **SC-006**: Changing a brand colour requires editing exactly one place, and the change appears on every screen in both themes.
 - **SC-007**: The automated quality checks pass on the delivered foundation, with test coverage at or above 70 %.
-- **SC-008**: The end-to-end and accessibility tests pass in Chromium, Firefox and WebKit (REQ-FE-019).
+- **SC-008**: The end-to-end and accessibility tests pass in Chromium on every pull request; after a push to `main` the tests tagged `@cross-browser` also pass in Firefox and WebKit, and the weekly run passes all tests in all three (REQ-FE-019). A fault that only Firefox or WebKit shows is therefore found after the merge, not in the pull request.
 - **SC-009**: The automated quality checks reject the native controls listed in the design-tokens contract, and find none in the app (REQ-FE-020).
 
 ## Assumptions

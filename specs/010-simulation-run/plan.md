@@ -4,7 +4,7 @@
 
 **Input**: Feature specification from `specs/010-simulation-run/spec.md`
 
-**Status**: Draft, for review together with the spec (Principle III).
+**Status**: Approved (2026-12-21, review of pull request 135)
 
 ## Summary
 
@@ -55,7 +55,7 @@ elements for sectors, up to the spec 009 element limit for full 3D.
 |-----------|-------|--------|
 | I. Spec-anchored | Spec 010 with EARS requirements REQ-RN-001 to REQ-RN-067; spec 003's symmetry exclusion amended in this PR (`specs/003-simulation-input-setup/spec.md`, REQ-RN-064); spec 001's adapter contract amended with the first implementation PR (research R2) | Pass |
 | II. Test-first | Acceptance tests from the EARS criteria named `test_req_rn_…`; reference case within 5 % (spec Reference Case); material checks against analytical responses (research R11) | Pass |
-| III. Human-governed | Spec and plan wait for human approval before `/speckit-tasks` and implementation | Pending approval |
+| III. Human-governed | Spec and plan approved in the review of pull request 135 before `/speckit-tasks` and implementation | Pass |
 | IV. Controlled AI | No AI feature | N/A |
 | V. Modular, swappable | New module `simulation` in its own layer; FEBio only in `solver_adapter` (model description, research R2); OCP only in `cad_kernel.py`; API documented in `openapi.json` | Pass |
 | Technical constraints | Python and TypeScript; Docker; simulations only in solver workers through the job queue; no new dependencies | Pass |

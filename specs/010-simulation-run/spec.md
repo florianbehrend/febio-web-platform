@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-18
 
-**Status**: Draft
+**Status**: Approved (2026-12-21, review of pull request 135)
 
 **Input**: User description: "Spec 010: running a simulation (issue #45). From a setup that is
 ready (spec 003) and has a ready mesh (spec 009) to a finished FEBio run, through the job queue

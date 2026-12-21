@@ -62,7 +62,8 @@ with a group, and the members of that group may edit it, not only its owner. Bui
   of 2026-12-05 that took "may change" to mean "own".
 - Q: Who may start, see and cancel simulation runs of a shared setup (issue #45)? → A: Everyone
   sees them. The owner and the members of a group the setup is shared with start runs and cancel
-  any run of that setup. Only the owner deletes runs.
+  any run of that setup. Only the owner deletes runs. (Changed on 2026-12-21: everyone who may
+  change the setup deletes runs too.)
 - Q: Where does sharing happen in the screens? → A: A "Share" action on the setup list, the
   setup screen and the material library, and a "Share with this group" action on the group's
   page that lists the user's own items not yet shared with that group.
@@ -81,8 +82,10 @@ with a group, and the members of that group may edit it, not only its owner. Bui
 - Q: May a member generate and delete the mesh of a shared setup? → A: Yes. A member may change
   the mesh sizes, so they must be able to make a new mesh and then start a run. This amends
   REQ-ME-060 of spec 009, which lets only the owner do it.
-- Q: Who deletes runs? → A: Only the owner, as decided on 2026-12-18. REQ-RN-050 of spec 010 lets
-  everyone who may change the setup delete runs; it is amended for deleting (REQ-GR-090).
+- Q: Who deletes runs? REQ-RN-050 of spec 010 lets everyone who may change the setup delete
+  them, while the answer of 2026-12-18 said only the owner. → A: Everyone who may change the
+  setup, owner and members, as in REQ-RN-050. This replaces the earlier answer, and spec 010
+  needs no amendment for runs (REQ-GR-090).
 - Q: The steps save field by field. Two quick saves would send the second with the version from
   before the first answer. → A: A screen sends the changes of one item one after the other, each
   with the version from the previous answer (REQ-GR-083).
@@ -532,9 +535,8 @@ member of the item.
 
 - **REQ-GR-090**: Where simulation runs exist (spec 010), the system shall let every signed-in
   user see the runs of every setup, shall let the owner and the members of a setup start runs of
-  it, cancel any of its runs and change the settings of an incomplete run, and shall let only the
-  owner delete its runs. This replaces the run rule in the assumptions of spec 006 and amends
-  REQ-RN-050 of spec 010 for deleting.
+  it, cancel and delete any of its runs and change the settings of an incomplete run. This
+  replaces the run rule in the assumptions of spec 006 and matches REQ-RN-050 of spec 010.
 - **REQ-GR-091**: Where mesh generation exists (spec 009), the system shall let the owner and the
   members of a setup start a mesh generation, delete the mesh and dismiss a failed generation.
   This amends REQ-ME-060 of spec 009.
@@ -640,9 +642,8 @@ member of the item.
     clarification of 2026-12-05, REQ-OW-014, REQ-OW-031 to REQ-OW-033, REQ-OW-035, REQ-OW-044,
     REQ-OW-050, REQ-OW-060, REQ-OW-061 (`createGroup` joins the fixed list, and `/api/v1/groups`
     is covered) and the assumption on runs — PR 2 and PR 3;
-  - spec 009 (mesh generation): REQ-ME-060 (REQ-GR-091) — PR 2;
-  - spec 010 (simulation runs): REQ-RN-050 for deleting runs (REQ-GR-090) — PR 2, or the run
-    implementation if it comes later.
+  - spec 009 (mesh generation): REQ-ME-060 (REQ-GR-091) — PR 2. Spec 010 (simulation runs)
+    needs no amendment: REQ-RN-050 already lets everyone who may change the setup act on runs.
 - **No administrator role in the app.** The administrator still acts only through commands on the
   server. An in-app administrator role is a separate issue (#131).
 - **No history of changes.** The platform records only who changed an item last and when. A
@@ -664,7 +665,7 @@ member of the item.
 - **Specs 009 (mesh generation) and 010 (simulation runs)** are written at the same time as this
   one. Whichever of them merges after this spec adopts REQ-GR-054, REQ-GR-090 and REQ-GR-091: its
   operations are marked as needing no version and get rows for the four callers. If this spec
-  merges after them, it amends REQ-ME-060 and REQ-RN-050 in the same pull request.
+  merges after them, it amends REQ-ME-060 in the same pull request.
 - **Managers decide who may edit shared items.** A manager adds any active account to a group
   without asking the owners of the items shared with it (REQ-GR-005), so the people who may change
   an item can grow without the owner. This fits one team that trusts each other; the owner can see

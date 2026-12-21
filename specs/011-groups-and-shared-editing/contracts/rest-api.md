@@ -41,7 +41,7 @@ Not read by: `createSetup`, `duplicateSetup`, `createMaterial`, `copyMaterial`,
 
 Not read either, because they do not change the setup's inputs (REQ-GR-054): the mesh operations
 of spec 009 (start, delete, dismiss) and the run operations of spec 010 (start, cancel, delete,
-change settings). Members may call them (REQ-GR-090, REQ-GR-091), except deleting runs.
+change settings). Members may call all of them (REQ-GR-090, REQ-GR-091).
 
 ## PR 2 — Groups, accounts, sharing of setups
 

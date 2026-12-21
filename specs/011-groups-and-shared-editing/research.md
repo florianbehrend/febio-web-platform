@@ -228,8 +228,9 @@ is mainly needed for deactivated owners, but is not limited to them.
 
 **Decision**: No code in this feature; runs do not exist yet. `simulation_setup` exports
 `may_start_runs(setup_id, actor) -> bool` (the `CHANGE` decision of R4), and #45 uses it for
-"start" and "cancel" and `DELETE` for deleting runs (REQ-GR-090). The comment on #45 already
-states the rule.
+"start", "cancel", "delete" and changing the settings of an incomplete run (REQ-GR-090, which
+matches REQ-RN-050 of spec 010). Deleting runs is no longer owner-only, as the comment on #45 of
+2026-12-18 still says.
 
 ## R15 Frontend
 

@@ -17,7 +17,7 @@ paths:
     post:
       tags: [mesh]
       operationId: startSetupMesh
-      summary: Start mesh generation for a ready setup (REQ-ME-001, REQ-ME-003)
+      summary: Start mesh generation for a ready setup (REQ-ME-001, REQ-ME-003, REQ-ME-013, REQ-ME-015)
       parameters:
         - $ref: "#/components/parameters/SetupId"
       responses:
@@ -126,7 +126,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
     ValidationProblem:
-      description: Invalid input, including an element estimate over MESH_ELEMENT_LIMIT (REQ-ME-012).
+      description: Invalid input, including an element estimate over MESH_ELEMENT_LIMIT (REQ-ME-012), a part that is not a body of revolution (REQ-ME-013), or a section that touches the axis (REQ-ME-015).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/ValidationProblem" }
@@ -167,9 +167,10 @@ components:
           enum: [generating, ready, out_of_date, failed]
         kind:
           type: [string, "null"]
-          enum: [sector, full3d, null]
+          enum: [sector, half, ring, null]
         sector_angle_deg:
           type: [number, "null"]
+          description: Revolve angle of the stored mesh (sector angle, 180, or 360).
         generated_at:
           type: [string, "null"]
           format: date-time

@@ -25,9 +25,9 @@ failure.
 | `id` | UUID | no | PK |
 | `setup_id` | UUID | no | UNIQUE FK → `setup.id` ON DELETE CASCADE |
 | `generation_id` | UUID | yes | Id of the **stored** mesh; names the folder on disk. Null when no mesh is stored. |
-| `kind` | text | yes | `sector` \| `full3d` of the stored mesh (REQ-ME-014) |
-| `sector_angle_deg` | double | yes | Set when stored `kind = sector` |
-| `axis` | jsonb | yes | Unit vector + origin of the stored sector mesh |
+| `kind` | text | yes | `sector` \| `half` \| `ring` of the stored mesh (REQ-ME-014) |
+| `sector_angle_deg` | double | yes | Revolve angle of the stored mesh: configured sector angle, 180, or 360 |
+| `axis` | jsonb | yes | Unit vector + origin of the stored revolved mesh |
 | `generated_at` | timestamptz | yes | When the stored mesh was committed |
 | `duration_ms` | integer | yes | Duration of the stored generation |
 | `total_elements` | integer | yes | |
@@ -68,16 +68,17 @@ JSON object of the **choice and sizes**, not of raw load vectors:
 - `geometry_id`
 - ordered part ids and each `max_mesh_size_mm`
 - `sector_angle_deg` used
-- `kind` (`sector` / `full3d`)
-- for a sector, the axis identity (`axis_name` and origin)
+- `kind` (`sector` / `half` / `ring`)
+- the axis identity (`axis_name` and origin)
 
-Raw movement and force **directions are not stored**. REQ-ME-050 names the sector / full 3D
-choice as the input, not the directions themselves. When reading a setup, recompute that
+Raw movement and force **directions are not stored**. REQ-ME-050 names the revolve kind
+as the input, not the directions themselves. When reading a setup, recompute that
 choice (and axis) from the current geometry, movements and forces, then compare the
 resulting fingerprint with the stored one. Retyping a force from `(0, 1, 0)` to `(0, 2, 0)`
 or `(0, 0.9999, 0)` leaves the choice unchanged, so the mesh stays current (REQ-ME-052).
-A direction change that **does** flip sector ↔ full 3D changes `kind` and marks the mesh
-out of date.
+A direction change that **does** flip sector ↔ half/ring changes `kind` and marks the mesh
+out of date. A setup that is no longer a body of revolution cannot start a new generation
+(REQ-ME-013); an existing mesh then becomes out of date.
 
 Material ids, friction, fixation flags, the **size** of a movement or force, and part
 **names** are excluded (REQ-ME-052).

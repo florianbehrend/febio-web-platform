@@ -112,16 +112,18 @@ at 0.2 mm (the split brings the first back to about 0.1 mm; the tet10 elements s
   quadrilateral mesher ourselves.
 - Bad: **no Linux arm64 wheel.** `netgen-mesher` 6.2.2608 has wheels for Linux x86-64,
   macOS and Windows only (the same holds for `gmsh`). The staging VM and CI are x86-64, but
-  Docker on Apple-silicon laptops builds for arm64, where the install fails. Options are in
-  #99 (amd64 images, a separate mesher image, Debian's `python3-netgen` 6.2.2501, or a
-  source build).
+  Docker on Apple-silicon laptops builds for arm64, where the install fails. Spike #99 and
+  PR #128: build 6.2.2608 from source on Linux arm64; install the PyPI wheel on x86-64.
+  Use a platform marker `sys_platform != "linux" or platform_machine != "aarch64"` so
+  `uv sync` on arm64 does not fail looking for a missing wheel. An emulated amd64 container
+  on Apple silicon hangs at `import netgen` and is not a supported path.
 - Bad: the wheel brings a second copy of OCCT (about 140 MB of libraries plus 29 MB for
   Netgen) next to the one in `cadquery-ocp`.
-- Risk: **two OCCT versions in one process on Linux** are unconfirmed (see "One process"
-  above). To be checked in the Linux x86-64 backend image before the mesh job is built
-  (#99, #101). If they clash, the mesh job runs in its own worker image without
-  `cadquery-ocp`. A child process of the backend is not an option under the current module
-  rules: only `solver_adapter` may start processes.
+- Risk: **two OCCT versions in one process on Linux.** #128 ran the x86-64 wheel next to
+  `cadquery-ocp` in one process on a GitHub-hosted runner. Confirm again in the product
+  image before merge (#101). A separate mesh worker image is not the default plan. A child
+  process of the backend is not an option under the current module rules: only
+  `solver_adapter` may start processes.
 - Bad: **finer meshes are unproven.** The runs at 0.05 mm (own O-grid and Gmsh) did not
   finish in the time box, and there is no refinement study of the Netgen mesh. A designer
   can enter 0.05 mm (REQ-SI-072), so the mesh spec (#44) needs either a measured lower
@@ -141,7 +143,10 @@ at 0.2 mm (the split brings the first back to about 0.1 mm; the tet10 elements s
   one internal file, like `OCP` in `cad_kernel.py` (ADR-006, ADR-007).
 - Not decided here: meshing the steel parts. They are rigid surfaces in the wedge model
   (ADR-014), so they need a subdivided outline, not a mesher. If elastic steel parts are
-  ever needed, Netgen's section mesh covers them too.
+  ever needed, Netgen's section mesh covers them too. Spec 009 still has to show that
+  Housing and Seating of the reference case mesh as solids by section-then-revolve; a
+  section that touches the axis would collapse elements at r = 0 and is refused in v1.
+  This ADR stays **proposed** until a human approves spec 009.
 
 ## Pros and Cons of the Other Options
 

@@ -811,6 +811,6 @@ the project partner's reference results belongs to the simulation and results fe
 - **Out of scope**: generating the mesh, running the simulation, generating solver input,
   solver integration, result visualisation and reports, AI assistance, in-app CAD modelling,
   automatic or manual use of symmetries, importing or exporting materials or setups. (Spec
-  009 meshes axisymmetric setups as a sector; nothing in this feature changes.)
+  009 revolves axisymmetric setups into a mesh; nothing in this feature changes.)
 - **Dependencies**: the job queue, error structure, API description and module layout of
   spec 001, and the app shell, theme and accessibility baseline of spec 002.

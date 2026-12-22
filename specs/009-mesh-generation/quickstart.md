@@ -6,10 +6,11 @@ Validation guide after implementation. Does not replace tasks.md.
 
 ## Prerequisites
 
-- Docker Compose stack (`compose.yaml`) with api + worker; amd64 (Netgen, ADR-013 / #99)
+- Docker Compose stack (`compose.yaml`) with api + worker. Native Linux arm64 needs the
+  Netgen source build (#99, #128); an emulated amd64 container is not supported.
 - Signed-in account that owns a setup
 - Reference STEP available locally (git-ignored partner CAD)
-- ADR-013 / ADR-014 accepted as the meshing basis
+- ADR-013 remains **proposed** until spec 009 is approved; ADR-014 is the wedge basis
 
 ## Happy path (reference case)
 

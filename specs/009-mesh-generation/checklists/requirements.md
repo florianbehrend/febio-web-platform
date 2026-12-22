@@ -38,3 +38,7 @@
   opened a `specs/009-…` folder; that PR should take the next free number so both can merge.
 - ADR-013 and ADR-014 are on main; the plan confirms sector angle, edge-length factor 1.25,
   and how held-stiff parts relate to ADR-014's rigid steel outlines.
+- Review of 2026-12-22: spec and plan set back to Draft. v1 revolves bodies of revolution
+  into hexahedra (sector / 180° / 360°), refuses non-revolution and axis-touching sections,
+  and does not mesh free tetrahedra (REQ-ME-013, REQ-ME-015). ADR-013 stays proposed until
+  a human approves the spec.

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-09
 
-**Status**: Approved (2026-12-18, renumbered from 008 after FEBio solver runtime took that number)
+**Status**: Draft (renumbered from 008 after FEBio solver runtime took that number; not approved — PR #137 has changes requested)
 
 **Input**: User description: "Spec 009: mesh generation from a ready setup (issue #44). Goal: a designer generates a finite-element mesh from a setup that is ready (spec 003), using each part's max_mesh_size_mm, and sees mesh statistics and a 3D preview in the workspace before any simulation runs. Scope: mesh all parts of a ready setup with the mesher from #42 (ADR-013, do not name a library in the spec), honouring each part's max_mesh_size_mm; meshing runs as a job, progress and failure are reported the same way as the geometry import (spec 003); apply the idealisation decided in #42 (wedge with symmetry planes, rigid steel parts) only if it belongs to meshing, otherwise state it as out of scope; mesh statistics (element count, node count, element types, a quality measure) and a 3D mesh preview in the workspace; what happens to an existing mesh when the geometry, a part, a material assignment or a mesh size changes; readable errors when meshing fails; only the setup owner may generate or delete a mesh (spec 006). Acceptance: the spec 003 reference case (Seating 1.0 mm, Housing 0.4 mm, O-Ring 0.1 mm) meshes successfully within a stated time on the staging VM (spec 005). Out of scope: running FEBio, writing solver input files, results, contact definition."
 
@@ -17,10 +17,11 @@ spec 006 (ownership); ADR-013 (mesher) and ADR-014 (wedge idealisation) from spi
 ### Session 2026-12-09
 
 - Q: Is each part meshed in full 3D, or is an axisymmetric setup meshed as a sector? → A: A
-  setup whose parts are all solids of revolution about one common axis is meshed as a thin
-  sector, one element thick around the axis, and the maximum mesh size applies within the
-  cross-section. Every other setup is meshed in full 3D, and the size applies in every
-  direction (REQ-ME-005, REQ-ME-013). Spec 003's exclusion of symmetries is narrowed
+  setup whose parts are all solids of revolution about one common axis is meshed by
+  revolving each part's section into hex8. When every prescribed movement and force points
+  along that axis, the revolve angle is the configured sector angle (default 3°) and the
+  maximum mesh size applies within the cross-section. A part that is not a solid of
+  revolution is refused in v1 (REQ-ME-013). Spec 003's exclusion of symmetries is narrowed
   accordingly.
 - Q: Are "held stiff" parts meshed as solids or only on their surfaces? → A: As solids, like
   every other part, so that the mesh does not depend on the boundary conditions
@@ -28,10 +29,12 @@ spec 006 (ownership); ADR-013 (mesher) and ADR-014 (wedge idealisation) from spi
 - Q: Within what time must the reference case mesh be ready on the staging VM? → A: 2 minutes
   (SC-001).
 - Q: If every part is a solid of revolution but a prescribed movement or force is not along
-  their common axis, is the setup still meshed as a sector? → A: No. A sector is used only
-  when every prescribed movement and force points along the common axis; otherwise the setup
-  is meshed in full 3D. Fixations do not affect the choice. A change of direction that
-  changes this choice makes the mesh out of date (REQ-ME-013, REQ-ME-050).
+  their common axis, is the setup still meshed as a sector? → A: No. A 3° sector is used
+  only when every prescribed movement and force points along the common axis. Otherwise
+  each section is still revolved into hex8: by 180° when the assembly and its loading share
+  a mirror plane, otherwise by 360° (ADR-014 step 3). The setup is never meshed with free
+  tetrahedra. Fixations do not affect the choice. A change of direction that changes this
+  choice makes the mesh out of date (REQ-ME-013, REQ-ME-050).
 - Q: When a new generation fails but the setup already has a mesh, what is the mesh state? →
   A: The previous mesh keeps its state ("ready" or "out of date") and the failure is shown
   as a neutral note until dismissed or until the next generation starts; only a setup
@@ -42,6 +45,17 @@ spec 006 (ownership); ADR-013 (mesher) and ADR-014 (wedge idealisation) from spi
 - Q: When is a mesh too large for the 3D view? → A: When its surface has more elements than
   a configurable view limit, set in the plan so that the reference case is well below it
   (REQ-ME-044, REQ-ME-067).
+
+### Session 2026-12-22
+
+- Q: May v1 mesh a general solid with Netgen tetrahedra when the wedge path does not apply?
+  → A: No. Linear tetrahedra lock (ADR-013) and a free full-3D model is out of reach for
+  the staging VM (ADR-014). Bodies of revolution are always section-then-revolve hex8.
+  A part that is not a body of revolution, or whose section touches the axis, is refused
+  with a readable reason (REQ-ME-013, REQ-ME-015).
+- Q: What happens if a revolved section touches the axis (solid shaft, plug)? → A: The
+  generation is refused with a readable reason naming the part. v1 does not insert wedge
+  elements at r = 0 (REQ-ME-015).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -199,12 +213,14 @@ with a message naming the part and suggesting a larger size.
 - The owner transfers the setup (spec 006) while its mesh is being generated: the generation
   finishes, and from then on only the new owner may delete or regenerate the mesh.
 - One part of a setup is not a solid of revolution, or the parts revolve about different
-  axes: the whole setup is meshed in full 3D, and the element limit (REQ-ME-012) protects the
-  platform from a mesh that is too large.
-- All parts are solids of revolution, but a movement or force points sideways: the setup is
-  meshed in full 3D, because a sector would not represent a load that differs around the
-  axis. If the direction is later changed to point along the axis, the mesh becomes out of
-  date and a regeneration gives a sector.
+  axes: the start is refused with a readable reason (REQ-ME-013). v1 does not mesh that
+  setup.
+- All parts are solids of revolution, but a movement or force points sideways: each section
+  is revolved by 180° or 360° into hex8, not as a 3° sector. If the direction is later
+  changed to point along the axis, the mesh becomes out of date and a regeneration gives a
+  sector.
+- A part's half-plane section touches the revolution axis: the generation is refused with a
+  readable reason naming that part (REQ-ME-015).
 - The surface of the mesh has more elements than the view limit: the statistics are still
   shown, and the view says that it is not available for a mesh of this size (REQ-ME-044).
 
@@ -229,23 +245,29 @@ referenced by commits, tests and pull requests (Principle I).
   "generating", then the system shall refuse it with a message that a mesh is already being
   generated.
 - **REQ-ME-005**: When a mesh is generated, the system shall mesh every part of the setup with
-  elements whose size honours the part's maximum mesh size: no element edge shall be longer
-  than 1.25 times that size. For a sector mesh (REQ-ME-013) this applies to the edges within
-  the cross-section; the edges around the axis follow from the sector angle.
-- **REQ-ME-013**: Where every part of a setup is a solid of revolution about one common axis
-  and every prescribed movement and force of the setup points along that axis, the system
-  shall mesh a sector of each part of the configured angle (default 3°), one
-  element thick around the axis, and shall record the axis, the sector angle and the nodes on
-  each of the two cut planes with the mesh. Otherwise the system shall mesh every part in
-  full 3D.
-- **REQ-ME-014**: The system shall show whether a mesh is a sector or a full 3D mesh, and for
-  a sector its angle.
+  elements whose size honours the part's maximum mesh size: no element edge in the
+  cross-section shall be longer than 1.25 times that size. If an edge is longer, the
+  generation shall fail as in REQ-ME-020. The edges around the axis follow from the revolve
+  angle.
+- **REQ-ME-013**: Where every part of a setup is a solid of revolution about one common
+  axis, the system shall mesh each part by revolving its section into hexahedra and shall
+  record the axis, the revolve angle and the nodes on each of the two cut planes. When every
+  prescribed movement and force points along that axis, the angle is the configured sector
+  angle (default 3°), one element thick. Otherwise the angle is 180° when the assembly and
+  its loading share a mirror plane, otherwise 360°. If any part is not a solid of revolution
+  about one common axis, the system shall refuse to start with a readable reason and shall
+  start nothing. The system shall not mesh a part with free tetrahedra.
+- **REQ-ME-014**: The system shall show whether a mesh is a sector, a 180° half, or a 360°
+  ring, and its angle.
+- **REQ-ME-015**: If a part's section touches the revolution axis, then the system shall
+  refuse the generation with a readable reason that names the part, because revolving that
+  section would collapse elements at the axis.
 - **REQ-ME-006**: When a mesh is generated, the system shall mesh each part that is "held
   stiff" (REQ-SI-057) as a solid, in the same way as every other part.
 - **REQ-ME-007**: The mesh of each part shall have a total element volume within 1 % of the
-  volume of the part, or for a sector mesh of the matching sector of the part, and every node
-  on the surface of the mesh shall lie on the part's surface or on a cut plane within
-  0.001 mm.
+  matching revolved volume of the part (the configured sector, the 180° half, or the 360°
+  ring), and every node on the surface of the mesh shall lie on the part's surface or on a
+  cut plane within 0.001 mm.
 - **REQ-ME-008**: The system shall mesh each part separately; nodes shall not be shared
   between parts.
 - **REQ-ME-009**: When a mesh generation succeeds, the system shall store the mesh, show the
@@ -259,7 +281,8 @@ referenced by commits, tests and pull requests (Principle I).
   elements of each part from its volume and maximum mesh size. If the total is larger than the
   configured limit, then the system shall refuse to start, and the message shall name the
   parts with the most elements, the estimated total and the limit, and suggest larger mesh
-  sizes.
+  sizes. The default limit is set in the plan from what the current solver can handle on the
+  staging VM, not from what the mesher can produce.
 
 **Failures**
 
@@ -318,7 +341,7 @@ referenced by commits, tests and pull requests (Principle I).
 
 - **REQ-ME-050**: The inputs a mesh is generated from are: the setup's geometry, its set of
   parts, each part's maximum mesh size, the configured sector angle, and whether the setup
-  is meshed as a sector or in full 3D (REQ-ME-013).
+  is meshed as a sector, a 180° half, or a 360° ring (REQ-ME-013).
 - **REQ-ME-051**: When an input of REQ-ME-050 changes after a mesh was generated from it, the
   system shall show the mesh as "out of date" with the reason, naming each changed part and
   input, shall keep showing its statistics and view, and shall let the owner generate it
@@ -399,7 +422,8 @@ Expected outcome for this feature:
 
 - The mesh generation finishes with state "ready" for both friction variants, and the mesh is
   shown as a 3° sector, because all three parts are solids of revolution about the y axis
-  (REQ-ME-013, REQ-ME-014).
+  and the prescribed movement is along that axis (REQ-ME-013, REQ-ME-014). Housing and
+  Seating are meshed as solids by the same section-then-revolve path (REQ-ME-006).
 - Every part has a mesh in which no edge within the cross-section is longer than 1.25 times
   its maximum mesh size (REQ-ME-005), with no element of zero or negative volume
   (REQ-ME-021).
@@ -419,7 +443,8 @@ mounting force) belongs to the simulation feature.
 - **SC-002**: A mesh generation start is confirmed within 2 seconds in 100% of the acceptance
   tests.
 - **SC-003**: 100% of the failure cases in the acceptance tests (part that cannot be meshed,
-  element limit exceeded, time limit exceeded, internal error) end in a refused request or a
+  part that is not a body of revolution, section that touches the axis, element limit
+  exceeded, time limit exceeded, internal error) end in a refused request or a
   failed generation shown with a readable reason (REQ-ME-027); none leaves a setup in
   "generating" after the time limit.
 - **SC-004**: In 100% of the acceptance tests, a change to an input of REQ-ME-050 shows the
@@ -446,8 +471,8 @@ mounting force) belongs to the simulation feature.
   1.25 times that size (REQ-ME-005). The plan checks this factor against the chosen mesher.
 - **The quality measure** is a standard element shape measure from 0 to 1, named and
   documented in the plan; the default threshold (REQ-ME-031), the default element limit
-  (REQ-ME-012) and the default view limit (REQ-ME-044) are set in the plan from what the
-  staging VM and a typical office laptop can handle.
+  (REQ-ME-012) and the default view limit (REQ-ME-044) are set in the plan. The element
+  limit is set from what the current solver can handle on the staging VM.
 - **Readiness is unchanged.** The readiness check of spec 003 does not look at the mesh. The
   later simulation feature decides whether it needs a current mesh in addition to "ready".
 - **Parts share no nodes** (REQ-ME-008). The parts of the reference case touch only through
@@ -458,23 +483,27 @@ mounting force) belongs to the simulation feature.
   REQ-SI-093 and the readiness actions of REQ-SI-101 and REQ-SI-102 stay unchanged. The 3D
   preview of spec 003 for identifying parts is unchanged; the mesh view is a separate view.
 - **No mesh history.** Only the current mesh is kept; earlier meshes are not listed.
-- **Sector meshes for axisymmetric setups** (clarified 2026-12-09). ADR-013 measured the
-  whole O-ring at 0.1 mm at 362,000–421,000 tetrahedra (16–28 s to mesh). A 3° sector one
-  element thick is the path for the reference case. The default element limit of 500,000 is
-  above that full-ring count, so a setup that falls back to full 3D for that O-ring is
-  allowed; the three-part assembly in full 3D may be refused by REQ-ME-012. Applying
-  symmetry conditions on the cut planes and scaling forces belong to the simulation feature;
-  this feature only records what it needs (REQ-ME-013).
+- **Revolved meshes** (clarified 2026-12-09, updated 2026-12-22). ADR-013 measured linear
+  tetrahedra as locking (+75 % / +79 %) and ADR-014 keeps a free full-3D tet mesh out of
+  reach for staging. A 3° sector one element thick is the path for the reference case. The
+  default element limit is 20,000, from the staging note that Skyline solves contact models
+  of about 5,000 to 20,000 equations in seconds (ADR-012) and from Skyline not being
+  recommended for large problems (ADR-014). A 180° or 360° revolve at the reference 0.1 mm
+  density (about 15,000 or 30,000 hex8 for the seal alone, ADR-014) may exceed that limit
+  and is then refused up front (REQ-ME-012). Applying symmetry conditions on the cut planes
+  and scaling forces belong to the simulation feature; this feature only records what it
+  needs (REQ-ME-013).
 - **Axis detection in v1** uses the three global axes through the bounding-box centre
   (plan / research R4). An assembly whose axis is not global, or whose parts sit off that
-  centre, is not treated as a sector.
+  centre, is not treated as a body of revolution and is refused.
 - **Spec 006 is not changed by this spec. Spec 003 is changed in one place only**: its
-  out-of-scope note on symmetries now says that spec 009 meshes axisymmetric setups as a
-  sector. No requirement of spec 003 changes.
+  out-of-scope note on symmetries now says that spec 009 revolves axisymmetric setups; nothing
+  in spec 003 changes otherwise. No requirement of spec 003 changes.
 - **Out of scope**: running FEBio, writing solver input files, results, contact definition,
-  symmetry conditions on the cut planes, sectors of non-axisymmetric setups (for example
-  periodic features), detecting a revolution axis that is not a global x, y or z axis or
-  that does not pass through the bounding-box centre (those setups are meshed in full 3D),
+  symmetry conditions on the cut planes, meshing a part that is not a solid of revolution
+  (including free tetrahedra and tet10), wedge elements on the axis, detecting a revolution
+  axis that is not a global x, y or z axis or that does not pass through the bounding-box
+  centre (those setups are refused in v1),
   direction-dependent mesh sizes, local refinement on faces or edges, editing a mesh by hand,
   importing or exporting meshes, cancelling a running generation, and AI assistance.
 - **Dependencies**: spec 003 (setups, parts, mesh sizes, readiness, the processing pattern of

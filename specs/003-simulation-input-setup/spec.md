@@ -86,7 +86,10 @@ models (`Models v1`: `circular_model`; `Models v2`: `oring_assembly`).
   check say it too, and does it stop a run (issue 129)? → A: The readiness report contains
   a warning that names the part and leads to the Mesh step. It does not make the setup "not
   ready": such a part is most likely a leftover in the file, and whether it can be meshed is
-  for the mesh generation feature to decide (REQ-SI-073).
+  for the mesh generation feature to decide (REQ-SI-073). The warning looks only at the
+  largest dimension: a part that is thinner than 0.01 mm in one direction only, such as a
+  sheet of 10 × 10 × 0.005 mm, gets no warning and is left to the mesh generation feature
+  (issue 44).
 
 ### Session 2026-12-16 (issue 116)
 

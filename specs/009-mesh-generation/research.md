@@ -14,9 +14,10 @@ add a new feature module for v1.
 
 **Rationale**: The mesh belongs to one setup; readiness, ownership locks and the Mesh step
 already live here. Cross-module use is only `geometry` (shapes / BREP / body ids / stored
-revolution analysis), `jobs`, and `identity` — already allowed directions. Revolution
-analysis itself runs in the geometry import job, and for older geometries in job
-`geometry_revolution_analysis`, because those jobs may parse CAD.
+revolution analysis), `jobs`, and `identity` — already allowed directions. `geometry`
+imports no other feature module, so it does not import `jobs`. `simulation_setup`
+registers `geometry_import` and also `geometry_revolution_analysis`; both handlers call
+public functions of `geometry`. Those functions may parse CAD.
 
 **Alternatives considered**:
 
@@ -71,19 +72,28 @@ measured the reference file's third solid at 0.024 mm (60 surface points) and 0.
 (245 surface points), so 0.01 mm and 0.03 mm both refuse the reference. Add the second
 check from ADR-014 / #100: each solid's volume must match `2π ×` section-centroid radius
 `×` section area within **1 %**. That 1 % covers the 0.2 % by which a seating section area
-varied with angle. Store per solid: revolution flag, axis, section area, whether the
+varied with angle. The revolved-volume check uses the cut at 0°. If a half-plane cut
+returns no face, that is a **failed analysis**, not "not a body of revolution": on one
+reference part the cut works at 0° and returned no face at 0.65 and 1.57 rad in the
+review of a3ef505. Store per solid: revolution flag, axis, section area, whether the
 section touches the axis, and any analysis-failure reason (REQ-ME-016). A 3° sector is
 used only if **all** parts pass and **every** prescribed movement and force is parallel to
 that axis; fixations do not affect the choice. A sideways load is **refused** in v1.
 180° / 360° revolve is out of scope. Record axis, angle, and cut-plane node sets with the
 mesh (REQ-ME-013, REQ-ME-014). The start request reads stored analysis only.
 
-**Older geometries.** Import stores the analysis in `process_geometry`. If a ready
-geometry has null analysis, mesh start submits job `geometry_revolution_analysis`
-(`geometry_id`) and refuses as analysis-not-ready. The worker also submits that job for
-any ready geometry with null analysis when it starts. If the job fails, store
-`analysis_failure_detail`; mesh start then shows that reason, not "not a body of
-revolution". A later mesh start retries the job.
+The review of a3ef505 ran this check on both spike 042 models: surface deviation 0.034 mm
+and 0 mm against 0.05 mm; revolved-volume difference 0.18 % and 0 % against 1 %.
+
+**Import and older geometries.** `process_geometry` calls the public geometry analysis
+function after the solids are stored. If that analysis fails, the import still succeeds
+and `analysis_failure_detail` is stored. `simulation_setup` registers job
+`geometry_revolution_analysis`; its handler calls the same public geometry function.
+If a ready geometry has null analysis, mesh start submits that job (`geometry_id`) and
+refuses as analysis-not-ready. If `analysis_failure_detail` is set, mesh start shows that
+reason, submits the same job again, and does not say "not a body of revolution". The
+worker, through `simulation_setup`, also submits the job for ready geometries with null
+analysis when it starts.
 
 **v1 limitation**: an assembly whose revolution axis is not a global x/y/z axis, or whose
 solids sit off the bounding-box centre, is **not** recognised as a body of revolution and
@@ -150,9 +160,10 @@ job type ≤ that. Late results after delete/geometry replace are discarded like
 **Rationale**: Spec explicitly asks for the same reporting pattern as geometry import.
 Start uses stored revolution analysis (R4) and the section-area estimate (R10). If analysis
 is missing, start submits `geometry_revolution_analysis` and is refused as
-analysis-not-ready. If analysis failed, start shows the stored analysis-failure reason. It
-does not report either case as "not a body of revolution" (REQ-ME-016). After meshing, the
-handler fails the generation if the actual element count exceeds `MESH_ELEMENT_LIMIT`.
+analysis-not-ready. If analysis failed, start shows the stored analysis-failure reason
+and submits that job again. It does not report either case as "not a body of revolution"
+(REQ-ME-016). After meshing, the handler fails the generation if the actual element count
+exceeds `MESH_ELEMENT_LIMIT`.
 
 ## R10. Operator defaults (REQ-ME-067)
 

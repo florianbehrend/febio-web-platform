@@ -104,10 +104,12 @@ reads these fields and does not open CAD files.
 | `analysis_failure_detail` | text | yes | Readable reason if `geometry_revolution_analysis` failed; cleared when a retry starts |
 
 A geometry imported before these columns exist has null analysis. Job
-`geometry_revolution_analysis` fills them. Until then mesh start is refused as
-analysis-not-ready. If that job fails, `analysis_failure_detail` is set and mesh start
-shows that reason. Migration `0014` must store section area and axis contact, not only
-the axis.
+`geometry_revolution_analysis`, registered by `simulation_setup`, fills them. Until then
+mesh start is refused as analysis-not-ready. If analysis fails, including during import,
+the geometry stays ready, `analysis_failure_detail` is set, and mesh start shows that
+reason and submits the analysis job again. An empty section cut sets
+`analysis_failure_detail`. Migration `0014` must store section area and axis contact, not
+only the axis.
 
 ## setup_mesh_part
 

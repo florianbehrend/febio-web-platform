@@ -123,24 +123,31 @@ schemas/router stubs, ownership_requests entries. No full meshing yet.
 - [ ] T011c [P] Tests: `test_req_me_016_import_stores_revolution_analysis`;
   `test_req_me_016_older_geometry_filled_by_analysis_job`;
   `test_req_me_016_failed_analysis_is_not_reported_as_not_revolution`;
+  `test_req_me_016_failed_analysis_start_resubmits_job`;
+  `test_req_me_016_import_succeeds_when_analysis_fails`;
+  `test_req_me_016_empty_section_cut_is_failed_analysis`;
   `test_req_me_013_016_reference_case_recognised_as_body_of_revolution` (absence of the
   git-ignored reference file is not a pass)
 
 ### Implementation
 
 - [ ] T011 Add public BREP export on `geometry` if missing (e.g.
-  `export_body_brep(geometry_id, body_id, dest: Path)`) and public read/write of stored
-  revolution analysis in `backend/src/febio_platform/geometry/` +
+  `export_body_brep(geometry_id, body_id, dest: Path)`), public
+  `analyse_revolution(geometry_id)`, and public read of stored revolution analysis in
+  `backend/src/febio_platform/geometry/` +
   `specs/003-simulation-input-setup/contracts/module-interfaces.md`; no Netgen in geometry.
-  Revolution analysis uses the CAD kernel and stays inside `geometry`
-- [ ] T011b During `geometry.process_geometry`, compute and store revolution analysis
-  (REQ-ME-016): 0.05 mm CAD surface samples plus 1 % revolved volume. Register job type
-  `geometry_revolution_analysis`. Mesh start submits that job when analysis is null and
-  still answers within 2 s as analysis-not-ready. The worker also submits it for ready
-  geometries with null analysis on start. If the job fails, store
-  `analysis_failure_detail`; mesh start shows that reason, not "not a body of
-  revolution". A later mesh start retries. Mesh start must not parse CAD. Make T011c
-  pass
+  Revolution analysis uses the CAD kernel and stays inside `geometry`. `geometry` does
+  not import `jobs`
+- [ ] T011b During `geometry.process_geometry`, call `analyse_revolution` and store the
+  result (REQ-ME-016): 0.05 mm CAD surface samples plus 1 % revolved volume. If analysis
+  fails, import still succeeds and `analysis_failure_detail` is stored. An empty section
+  cut is a failed analysis. `simulation_setup` registers job type
+  `geometry_revolution_analysis`, like `geometry_import`; the handler calls
+  `geometry.analyse_revolution`. Mesh start submits that job when analysis is null and
+  still answers within 2 s as analysis-not-ready. If `analysis_failure_detail` is set,
+  mesh start shows that reason and submits the job again. The worker, through
+  `simulation_setup`, also submits it for ready geometries with null analysis on start.
+  Mesh start must not parse CAD. Make T011c pass
 - [ ] T012 Implement fingerprint + mesh API state helpers in
   `backend/src/febio_platform/simulation_setup/internal/` (pure functions covered by T008–T009)
 - [ ] T013 Implement element-count estimate from stored section area and `max_mesh_size_mm`
@@ -149,10 +156,12 @@ schemas/router stubs, ownership_requests entries. No full meshing yet.
 - [ ] T014 Add Pydantic `MeshView` / `MeshPartStats` to
   `backend/src/febio_platform/simulation_setup/schemas.py` per
   `contracts/openapi.yaml`; optional `mesh` on `SetupDetail`
-- [ ] T015 Implement `register_job_types` extension for `mesh_generation` in
-  `backend/src/febio_platform/simulation_setup/internal/mesh_job.py` with
-  `max_runtime_seconds=settings.mesh_generation_max_runtime_seconds`; handler may be a stub
-  that raises `NotImplementedError` until US1; ensure `app/main.py` and `app/worker.py` still
+- [ ] T015 Implement `register_job_types` extension for `mesh_generation` and
+  `geometry_revolution_analysis` in
+  `backend/src/febio_platform/simulation_setup/` with
+  `max_runtime_seconds=settings.mesh_generation_max_runtime_seconds` for meshing; analysis
+  handler calls `geometry.analyse_revolution`; mesh handler may be a stub that raises
+  `NotImplementedError` until US1; ensure `app/main.py` and `app/worker.py` still
   call `register_job_types`
 - [ ] T016 Add router stubs in `backend/src/febio_platform/simulation_setup/router.py` for
   `startSetupMesh`, `getSetupMesh`, `deleteSetupMesh`, `dismissSetupMeshFailure`,
@@ -192,7 +201,7 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
   `test_req_me_013_start_refused_when_part_is_not_revolution`;
   `test_req_me_013_start_refused_when_load_is_sideways`;
   `test_req_me_016_start_refused_when_analysis_not_ready`;
-  `test_req_me_016_start_refused_when_analysis_failed`
+  `test_req_me_016_start_refused_when_analysis_failed_and_job_resubmitted`
 - [ ] T020 [P] [US1] Integration tests in same file (use `run_jobs`):
   `test_req_me_009_013_014_reference_case_ready_as_3deg_sector`;
   `test_req_me_013_016_reference_case_recognised_as_body_of_revolution`;
@@ -244,7 +253,8 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
 - [ ] T028 [US1] Implement `mesh_storage.py` under
   `{STORAGE_DIR}/setups/{setup_id}/mesh/` per data-model.md
 - [ ] T029 [US1] Implement `mesh_repository.py` + `mesh_service.start_mesh_generation` /
-  read path: readiness gate, stored-analysis gate (REQ-ME-016), estimate gate
+  read path: readiness gate, stored-analysis gate (REQ-ME-016: if analysis is null or
+  failed, submit `geometry_revolution_analysis` and refuse), estimate gate
   (REQ-ME-012), revolution / sideways / axis gates (REQ-ME-013, REQ-ME-015), ownership,
   create row + submit job. Do not parse CAD in the request
 - [ ] T030 [US1] Implement real `mesh_generation` handler in `mesh_job.py`: load BREPs, mesh

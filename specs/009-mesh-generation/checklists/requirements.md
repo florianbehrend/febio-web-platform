@@ -47,3 +47,6 @@
   revolved-volume check, so the reference case is recognised. Default element limit is
   3,000; the actual count is checked after meshing. Older geometries are analysed by
   `geometry_revolution_analysis`.
+- Review of a3ef505: `simulation_setup` registers that job, like `geometry_import`. A
+  start that shows a failed analysis also resubmits the job. A failed analysis does not
+  fail the import. An empty section cut is a failed analysis.

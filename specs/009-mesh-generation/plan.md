@@ -16,8 +16,9 @@ platform sector angle (default 3°, ADR-014). A sideways load, a part that is no
 revolution, or a section that touches the axis is refused (REQ-ME-013, REQ-ME-015). The
 revolution check uses 0.05 mm on CAD surface samples plus a 1 % revolved-volume
 comparison. Free tetrahedra and 180°/360° models are not used. Revolution analysis is
-stored at geometry import, and missing analysis is filled by job
-`geometry_revolution_analysis` (REQ-ME-016); the start request does not parse CAD.
+stored at geometry import. Missing or failed analysis is filled by job
+`geometry_revolution_analysis`, registered in `simulation_setup` like `geometry_import`
+(REQ-ME-016); the start request does not parse CAD. `geometry` does not import `jobs`.
 Held-stiff parts are solid
 meshes like every other part (REQ-ME-006); ADR-014's rigid steel outlines belong to later
 model generation, not this feature. Ownership follows spec 006. Progress and failure follow

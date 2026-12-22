@@ -36,7 +36,7 @@ Validation guide after implementation. Does not replace tasks.md.
 | Estimate over `MESH_ELEMENT_LIMIT` | start refused 422 with parts named |
 | Sideways load on an otherwise axisymmetric setup | start refused 422 (REQ-ME-013) |
 | Geometry analysis not stored yet | start refused 422 as analysis-not-ready; job `geometry_revolution_analysis` runs (REQ-ME-016) |
-| Geometry analysis failed | start refused 422 with the stored analysis-failure reason, not "not a body of revolution" |
+| Geometry analysis failed | start refused 422 with the stored analysis-failure reason, not "not a body of revolution"; the same start submits `geometry_revolution_analysis` again |
 | Non-owner POST/DELETE | 403 |
 | Duplicate setup | copy has no mesh |
 

@@ -90,6 +90,22 @@ spec 006 (ownership); ADR-013 (mesher) and ADR-014 (wedge idealisation) from spi
   that reason and does not say "not a body of revolution". The owner may start again,
   which retries the analysis (REQ-ME-016).
 
+### Session 2026-12-22 (review of a3ef505)
+
+- Q: Which module registers `geometry_revolution_analysis`? → A: `simulation_setup`, the
+  same way as `geometry_import`. `geometry` imports no other feature module, including
+  `jobs`. The handler calls a public function of `geometry` that runs the CAD check and
+  stores the result (ADR-006).
+- Q: What happens on mesh start after a failed analysis? → A: The start shows the stored
+  analysis-failure reason **and** submits `geometry_revolution_analysis` again. Showing
+  the reason without a new job would never retry (REQ-ME-016).
+- Q: Does a failed analysis during import fail the import? → A: No. The import still
+  succeeds. The analysis-failure reason is stored. Mesh start then shows that reason and
+  retries the analysis.
+- Q: What if a half-plane section cut returns no face? → A: That is a failed analysis,
+  not "not a body of revolution". One reference part can cut at 0° and return no face at
+  other angles.
+
 ## User Scenarios & Testing *(mandatory)*
 
 The user is the same product designer as in spec 003: they know the component but are not a
@@ -252,10 +268,12 @@ with a message naming the part and suggesting a larger size.
   refused with a readable reason (REQ-ME-013). If an existing mesh was made while every
   load pointed along the axis, that direction change marks the mesh out of date.
 - A geometry was imported before revolution analysis was stored: the analysis runs in the
-  background as job `geometry_revolution_analysis`. Until it is stored, mesh start is
-  refused with a reason that the geometry analysis is not ready (REQ-ME-016). If that job
-  fails, mesh start shows the stored analysis-failure reason, not "not a body of
-  revolution", and the owner can start again to retry the analysis.
+  background as job `geometry_revolution_analysis`, registered in `simulation_setup`.
+  Until it is stored, mesh start is refused with a reason that the geometry analysis is
+  not ready (REQ-ME-016). If analysis fails, including during import, the import stays
+  ready, the failure reason is stored, and the next mesh start shows that reason, submits
+  the analysis job again, and does not say "not a body of revolution". An empty section
+  cut is a failed analysis.
 - Meshing finishes with more elements than the configured limit: the generation fails, the
   mesh is not stored, and the reason names the actual count and the limit (REQ-ME-012).
 - A part's half-plane section touches the revolution axis: the generation is refused with a
@@ -306,12 +324,15 @@ referenced by commits, tests and pull requests (Principle I).
   whether it is a solid of revolution about a detected common axis, that axis, the area of
   its half-plane section, and whether that section touches the axis. The check shall use
   points sampled on the CAD surfaces and the 0.05 mm tolerance of the plan, plus the
-  revolved-volume comparison of the plan. If a geometry has no stored analysis, the system
-  shall submit job `geometry_revolution_analysis` and, until the analysis is stored, shall
-  refuse mesh start with a readable reason that the geometry analysis is not ready. If that
-  job fails, the system shall store a readable analysis-failure reason and, on mesh start,
-  show that reason. The system shall not report a missing or failed analysis as "not a body
-  of revolution". The owner may start mesh generation again to retry a failed analysis.
+  revolved-volume comparison of the plan. If analysis fails during import, the import
+  shall still succeed and the system shall store a readable analysis-failure reason. An
+  empty half-plane section cut is a failed analysis, not a finding that the part is not a
+  body of revolution. If a geometry has no stored analysis, the system shall submit job
+  `geometry_revolution_analysis`, registered by `simulation_setup`, and, until the
+  analysis is stored, shall refuse mesh start with a readable reason that the geometry
+  analysis is not ready. If a stored analysis-failure reason is present, mesh start shall
+  show that reason and shall submit `geometry_revolution_analysis` again. The system shall
+  not report a missing or failed analysis as "not a body of revolution".
 - **REQ-ME-006**: When a mesh is generated, the system shall mesh each part that is "held
   stiff" (REQ-SI-057) as a solid, in the same way as every other part.
 - **REQ-ME-007**: The mesh of each part shall have a total element volume within 1 % of the

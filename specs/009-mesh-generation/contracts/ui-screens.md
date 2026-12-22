@@ -14,7 +14,8 @@ Keep per-part `max_mesh_size_mm` editors. Below them:
 2. **Actions** (owner + `may_change` only):
    - Generate mesh — enabled when ready and not generating; otherwise explain + link to
      readiness (REQ-ME-063). If geometry analysis is not ready, say so. If analysis
-     failed, show the stored analysis-failure reason (REQ-ME-016).
+     failed, show the stored analysis-failure reason; a new start retries the analysis
+     (REQ-ME-016).
    - Delete mesh — when a mesh exists and not generating.
    - Dismiss failure — when `failure_detail` is set and not generating.
 3. **Statistics** — totals and per-part table (counts, types, size used, quality min/mean,

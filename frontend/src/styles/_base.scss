@@ -19,3 +19,15 @@ body {
 a {
   color: var(--mat-sys-primary);
 }
+
+// The browser draws the spin buttons of a number field outside the theme, so no
+// number field shows them (REQ-FE-020, contracts/design-tokens.md rule 1).
+input[type='number'] {
+  appearance: textfield;
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}

@@ -22,6 +22,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from febio_platform.core.db import Base
+from febio_platform.simulation_setup.internal.mesh_defaults import MIN_MESH_SIZE_MM
 
 
 class Setup(Base):
@@ -97,7 +98,9 @@ class SetupPart(Base):
     __table_args__ = (
         UniqueConstraint("setup_id", "body_id", name="uq_setup_part_body"),
         CheckConstraint("char_length(name) BETWEEN 1 AND 100", name="ck_setup_part_name_length"),
-        CheckConstraint("max_mesh_size_mm > 0", name="ck_setup_part_mesh_size_positive"),
+        CheckConstraint(
+            f"max_mesh_size_mm >= {MIN_MESH_SIZE_MM}", name="ck_setup_part_mesh_size_minimum"
+        ),
         CheckConstraint(_finite("max_mesh_size_mm"), name="ck_setup_part_mesh_size_finite"),
         Index("uq_setup_part_name", "setup_id", text("lower(name)"), unique=True),
     )

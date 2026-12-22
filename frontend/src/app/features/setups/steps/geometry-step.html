@@ -24,7 +24,7 @@
         takes a few seconds.
       </p>
       <mat-progress-bar mode="indeterminate" aria-label="Processing the geometry file" />
-    } @else if (store.saving()) {
+    } @else if (store.uploading()) {
       <p class="status">Sending the file…</p>
       <mat-progress-bar mode="indeterminate" aria-label="Sending the geometry file" />
     } @else if (store.readOnly()) {
@@ -68,7 +68,7 @@
             mat-button
             type="button"
             aria-label="Dismiss the failed upload"
-            [disabled]="store.saving()"
+            [disabled]="locked()"
             (click)="dismiss()"
           >
             Dismiss

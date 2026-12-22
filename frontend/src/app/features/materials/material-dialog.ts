@@ -3,10 +3,14 @@ import {
   ChangeDetectorRef,
   Component,
   DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
   inject,
   signal,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   FormControl,
@@ -18,6 +22,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { CommitTypeahead } from '../../core/forms/commit-typeahead';
@@ -35,6 +40,7 @@ import {
   MaterialModel,
   PARAMETER_FIELDS,
   ParameterKey,
+  yeohWarnings,
 } from './material-format';
 
 export interface MaterialDialogData {
@@ -51,6 +57,12 @@ export interface MaterialDialogData {
   ofOthers?: readonly Material[];
   /** Whether the list behind the dialog shows them ("Show everyone's" is on). */
   everyoneShown?: boolean;
+  /**
+   * Called with the material of another user that has the wanted name, when the user chooses
+   * to go to it; the dialog then closes without saving (REQ-OW-038). Without it the action
+   * is not offered.
+   */
+  show?: (material: Material) => void;
 }
 
 export const MAX_NAME_LENGTH = 100;
@@ -69,6 +81,7 @@ function numberCheck(valid: (value: number) => boolean, message: string): Valida
 }
 
 const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
+const anyNumber = numberCheck(() => true, 'Enter a number.');
 
 /**
  * Create or edit a material (REQ-SI-033 to REQ-SI-036, REQ-SI-041 to REQ-SI-043).
@@ -82,6 +95,7 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
     MatCheckboxModule,
     MatDialogModule,
     MatFormFieldModule,
+    MatIconModule,
     MatInputModule,
     MatSelectModule,
     CommitTypeahead,
@@ -164,6 +178,9 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
               @if (field.unit) {
                 <span matTextSuffix>{{ field.unit }}</span>
               }
+              @if (field.hint) {
+                <mat-hint>{{ field.hint }}</mat-hint>
+              }
               <mat-error>{{ message(form.controls.parameters.controls[field.key]) }}</mat-error>
             </mat-form-field>
           }
@@ -176,7 +193,22 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
           </p>
         }
 
+        <!-- Always in the page, so that a warning that appears is announced (REQ-SI-108). -->
+        <div class="warnings" role="status">
+          @for (warning of warnings(); track warning) {
+            <p class="warning">
+              <mat-icon aria-hidden="true">warning</mat-icon>
+              <span>{{ warning }}</span>
+            </p>
+          }
+        </div>
+
         <p class="message" role="alert">{{ formMessage() }}</p>
+        @if (data.show && nameTakenByOther(); as taken) {
+          <button mat-stroked-button type="button" class="show" (click)="showTaken(taken)">
+            Discard and show it
+          </button>
+        }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button mat-button type="button" mat-dialog-close>Cancel</button>
@@ -193,15 +225,6 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
       padding-top: var(--app-space-2);
     }
 
-    /* The unit sits where the browser's stepper arrows would be. */
-    input[type='number'] {
-      appearance: textfield;
-    }
-
-    input[type='number']::-webkit-inner-spin-button {
-      appearance: none;
-    }
-
     .note {
       max-width: 44ch;
       margin: 0;
@@ -209,7 +232,42 @@ const positive = numberCheck((v) => v > 0, ABOVE_ZERO);
       font: var(--mat-sys-body-small);
     }
 
+    .warnings {
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      gap: var(--app-space-2);
+    }
+
+    .warning {
+      display: flex;
+      align-items: start;
+      gap: var(--app-space-2);
+      max-width: 44ch;
+      margin: 0;
+      font: var(--mat-sys-body-medium);
+    }
+
+    .warning mat-icon {
+      flex: none;
+      color: var(--mat-sys-tertiary);
+    }
+
+    /* What a refused save scrolls to keeps a little room to the edge (REQ-SI-109). */
+    .show,
+    .message,
+    mat-form-field {
+      scroll-margin-block: var(--app-space-2);
+    }
+
+    /* A form taller than the dialog must scroll, not squeeze the message into the button. */
+    .show {
+      flex-shrink: 0;
+      align-self: start;
+    }
+
     .message {
+      flex-shrink: 0;
       min-height: 1lh;
       margin: 0;
       color: var(--mat-sys-error);
@@ -223,6 +281,8 @@ export class MaterialDialog {
   private readonly api = inject(ApiClient);
   private readonly changes = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   protected readonly maxLength = MAX_NAME_LENGTH;
   protected readonly models = MODELS;
@@ -233,22 +293,52 @@ export class MaterialDialog {
   protected readonly maxShoreA = MAX_SHORE_A;
   protected readonly busy = signal(false);
   protected readonly formMessage = signal('');
+  /** The material of another user that has the name the last save was refused for. */
+  protected readonly nameTakenByOther = signal<Material | null>(null);
 
   /**
    * The last estimate: a hardness and the coefficients it gave. The material is stored as
    * "estimated from hardness" only while the form still holds exactly these (REQ-SI-043).
    */
-  private estimated: { shoreA: number; c10: number; bulk: number } | null = null;
+  private readonly estimated = signal<{ shoreA: number; c10: number; bulk: number } | null>(null);
   private estimateCalls = 0;
 
   protected readonly form = this.buildForm();
+  /**
+   * Changes with every value of the form, whatever set it. What the template derives from the
+   * values reads it, so that it never depends on something else re-rendering the dialog.
+   *
+   * Switching a field on or off does not change it (`setEnabled` uses `emitEvent: false`).
+   * That is safe only because `enableFields` runs in the subscriptions of `model` and
+   * `from_hardness`, which fire before the form emits its own `valueChanges`. Anything else
+   * that switches a field on or off must let the form emit, or the note goes stale.
+   */
+  private readonly formValues = toSignal(this.form.valueChanges);
+
+  /** What is worth a second look in the entered Yeoh values; saving stays possible (REQ-SI-108). */
+  protected readonly warnings = computed(() => {
+    this.formValues();
+    const { model, parameters } = this.form.controls;
+    return model.value === 'yeoh' ? yeohWarnings(parameters.getRawValue()) : [];
+  });
+
+  /** The coefficients of the estimate for the entered hardness were changed by hand. */
+  protected readonly changedByHand = computed(() => {
+    this.formValues();
+    const shoreA = this.form.controls.shore_a;
+    return shoreA.enabled && shoreA.value === this.estimated()?.shoreA && !this.estimateShown();
+  });
 
   constructor() {
     const { model, from_hardness: fromHardness, shore_a: shoreA } = this.form.controls;
     const stored = this.form.controls.parameters.getRawValue();
     if (shoreA.value !== null && stored.c10_mpa !== null && stored.bulk_modulus_mpa !== null) {
       // A stored hardness belongs to the stored coefficients.
-      this.estimated = { shoreA: shoreA.value, c10: stored.c10_mpa, bulk: stored.bulk_modulus_mpa };
+      this.estimated.set({
+        shoreA: shoreA.value,
+        c10: stored.c10_mpa,
+        bulk: stored.bulk_modulus_mpa,
+      });
     }
     this.enableFields();
     const untilClosed = takeUntilDestroyed(this.destroyRef);
@@ -292,6 +382,9 @@ export class MaterialDialog {
           stored.c01_mpa,
           numberCheck((v) => v >= 0, 'Enter a number of 0 or above.'),
         ),
+        // The higher Yeoh coefficients may be zero or negative (REQ-SI-044).
+        c20_mpa: number(stored.c20_mpa, anyNumber),
+        c30_mpa: number(stored.c30_mpa, anyNumber),
         bulk_modulus_mpa: number(stored.bulk_modulus_mpa, positive),
       }),
     });
@@ -336,7 +429,11 @@ export class MaterialDialog {
       if (call !== this.estimateCalls || shoreA.value !== hardness) {
         return; // another hardness was entered in the meantime
       }
-      this.estimated = { shoreA: hardness, c10: estimate.c10_mpa, bulk: estimate.bulk_modulus_mpa };
+      this.estimated.set({
+        shoreA: hardness,
+        c10: estimate.c10_mpa,
+        bulk: estimate.bulk_modulus_mpa,
+      });
       this.form.controls.parameters.patchValue({
         c10_mpa: estimate.c10_mpa,
         bulk_modulus_mpa: estimate.bulk_modulus_mpa,
@@ -353,7 +450,7 @@ export class MaterialDialog {
   /** The form holds the entered hardness and exactly the coefficients estimated from it. */
   private estimateShown(): boolean {
     const { shore_a: shoreA, parameters } = this.form.controls;
-    const estimated = this.estimated;
+    const estimated = this.estimated();
     return (
       shoreA.enabled &&
       estimated !== null &&
@@ -363,22 +460,19 @@ export class MaterialDialog {
     );
   }
 
-  /** The coefficients of the estimate for the entered hardness were changed by hand. */
-  protected changedByHand(): boolean {
-    const shoreA = this.form.controls.shore_a;
-    return shoreA.enabled && shoreA.value === this.estimated?.shoreA && !this.estimateShown();
-  }
-
   protected async submit(): Promise<void> {
     if (this.busy()) {
       return;
     }
+    // What an earlier save was refused for is no longer the reason (REQ-SI-109).
+    this.formMessage.set('');
+    this.nameTakenByOther.set(null);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      this.revealRefusal();
       return;
     }
     this.busy.set(true);
-    this.formMessage.set('');
     const value = this.form.getRawValue();
     const body = {
       name: value.name.trim(),
@@ -398,7 +492,9 @@ export class MaterialDialog {
       );
       this.ref.close(true);
     } catch (error) {
-      const owner = isConflict(error) ? this.otherOwnerOf(body.name) : null;
+      const taken = isConflict(error) ? this.ofOtherUser(body.name) : null;
+      const owner = taken?.owner_display_name ?? null;
+      this.nameTakenByOther.set(taken);
       this.showErrors(
         owner === null
           ? toFormErrors(error)
@@ -407,21 +503,50 @@ export class MaterialDialog {
       if (isForbidden(error)) {
         this.data.forbidden?.();
       }
+      this.revealRefusal();
     }
     this.busy.set(false);
     this.changes.markForCheck();
   }
 
   /**
-   * The owner of another user's material that uses this name, or null (REQ-OW-037). Names
-   * are compared without letter case, as the API does (REQ-SI-035).
+   * Once the refusal is rendered, scroll to what explains it: a form taller than the dialog
+   * can hide it, and "Save" then seems to do nothing (REQ-SI-109). The action under the
+   * message comes first, so that both are in view; without a message for the form, the first
+   * field that has one.
    */
-  private otherOwnerOf(name: string): string | null {
-    const wanted = name.toLowerCase();
-    const clash = (this.data.ofOthers ?? []).find(
-      (material) => material.name.toLowerCase() === wanted,
+  private revealRefusal(): void {
+    afterNextRender(
+      {
+        read: () => {
+          const dialog = this.host.nativeElement;
+          const target =
+            dialog.querySelector('.show') ??
+            dialog.querySelector(
+              this.formMessage() ? '.message' : 'mat-form-field.mat-form-field-invalid',
+            );
+          target?.scrollIntoView({ block: 'nearest' });
+        },
+      },
+      { injector: this.injector },
     );
-    return clash?.owner_display_name ?? null;
+  }
+
+  /**
+   * Another user's material that uses this name, or null (REQ-OW-037). Names are compared
+   * without letter case, as the API does (REQ-SI-035).
+   */
+  private ofOtherUser(name: string): Material | null {
+    const wanted = name.toLowerCase();
+    return (
+      (this.data.ofOthers ?? []).find((material) => material.name.toLowerCase() === wanted) ?? null
+    );
+  }
+
+  /** Leave without saving and let the caller show the material that has the name (REQ-OW-038). */
+  protected showTaken(material: Material): void {
+    this.data.show?.(material);
+    this.ref.close(false);
   }
 
   /** Whose material has the name, and where to find it while the list hides it (REQ-OW-037). */

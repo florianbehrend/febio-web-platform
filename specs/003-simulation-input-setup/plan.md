@@ -252,11 +252,12 @@ with the REQ-ID.
 | REQ-SI-045 – 047 | integration | Assign, replace, remove; shown per part |
 | REQ-SI-050 – 058 | unit (schemas), integration, Vitest | Fixation needs one direction; zero vector and non-numeric rejected; conflict → 409 both ways; `held_stiff` derived; force does not set it; a second PUT replaces the first (REQ-SI-059) |
 | REQ-SI-060 – 064 | integration, Vitest | Same part, duplicate pair (either order), negative friction rejected; friction > 1 stored with a warning |
-| REQ-SI-070 – 072 | unit (defaults), integration | Default from dimensions (O-ring → 0.15); zero, negative, larger than the part rejected |
+| REQ-SI-070 – 072 | unit (defaults), integration | Default from dimensions (O-ring → 0.15); zero, negative, below 0.01 mm, larger than the part rejected |
 | REQ-SI-080 – 088 | unit (readiness, table-driven), integration, Playwright | One test per finding code; reference case → ready with no findings for friction 0.05 and 0.01; same input → identical report; finding click navigates and selects |
 | REQ-SI-090 | contract | Generated schema covers every path, method, status and schema field of `contracts/openapi.yaml`; OpenAPI drift check |
 | REQ-SI-091 | architecture (frontend lint) | No `HttpClient` use and no `/api/` literal outside `core/api/` |
 | REQ-SI-092 | contract, Vitest | 422 has `errors[].field`; the form shows each message at its field |
+| REQ-SI-109 | Vitest, Playwright | after a refused save the message, its action or the first field with a message is in view, at 1366×768, 1366×650 and 375×667 |
 | REQ-SI-093 – 095 | Playwright, axe | Step order and free navigation; reload keeps inputs; keyboard-only run of the reference case except rotation; contrast in light and dark |
 | REQ-SI-096 | integration (two threads, real PostgreSQL) | Fixation in y and movement in y sent at the same moment: exactly one is stored, the other gets 409; duplicate and delete of the original at the same moment: either 404 for the duplicate, or the copy exists and its geometry row and folder still exist; the same contact pair twice: one 201, one 409 |
 

@@ -1,4 +1,4 @@
-"""Validation of material input (REQ-SI-033, REQ-SI-034, REQ-SI-035, REQ-SI-043)."""
+"""Validation of material input (REQ-SI-033 to REQ-SI-035, REQ-SI-043, REQ-SI-044)."""
 
 from typing import Any
 
@@ -11,12 +11,15 @@ from febio_platform.materials.schemas import (
     MaterialModel,
     MooneyRivlinParameters,
     NeoHookeParameters,
+    YeohParameters,
 )
 
 VALID_PARAMETERS: dict[str, dict[str, float]] = {
     "linear_elastic": {"youngs_modulus_mpa": 210000, "poissons_ratio": 0.3},
     "neo_hooke": {"c10_mpa": 0.409, "bulk_modulus_mpa": 81.6},
     "mooney_rivlin": {"c10_mpa": 0.3, "c01_mpa": 0.08, "bulk_modulus_mpa": 80},
+    # the project partner's rubber for the reference case (#75)
+    "yeoh": {"c10_mpa": 0.3901, "c20_mpa": -0.0048, "c30_mpa": 0.0015, "bulk_modulus_mpa": 2000},
 }
 
 
@@ -49,6 +52,7 @@ def error_fields(body: dict[str, Any]) -> list[str]:
         ("linear_elastic", LinearElasticParameters),
         ("neo_hooke", NeoHookeParameters),
         ("mooney_rivlin", MooneyRivlinParameters),
+        ("yeoh", YeohParameters),
     ],
 )
 def test_req_si_033_each_model_has_its_own_parameter_set(model: str, parameter_type: type) -> None:
@@ -91,6 +95,8 @@ def test_req_si_034_a_parameter_must_be_a_finite_number(value: Any) -> None:
         ("neo_hooke", "bulk_modulus_mpa"),
         ("mooney_rivlin", "c10_mpa"),
         ("mooney_rivlin", "bulk_modulus_mpa"),
+        ("yeoh", "c10_mpa"),
+        ("yeoh", "bulk_modulus_mpa"),
     ],
 )
 def test_req_si_034_stiffness_values_must_be_above_zero(model: str, key: str) -> None:
@@ -117,6 +123,28 @@ def test_req_si_034_poissons_ratio_is_from_0_to_below_one_half() -> None:
 def test_req_si_034_c01_may_be_zero_but_not_negative() -> None:
     assert MaterialInput.model_validate(with_parameter("mooney_rivlin", "c01_mpa", 0))
     assert error_fields(with_parameter("mooney_rivlin", "c01_mpa", -0.1)) == ["parameters.c01_mpa"]
+
+
+@pytest.mark.parametrize("key", ["c20_mpa", "c30_mpa"])
+def test_req_si_044_the_higher_yeoh_coefficients_may_be_zero_or_negative(key: str) -> None:
+    for value in (-0.0048, 0, 0.0015):
+        stored = MaterialInput.model_validate(with_parameter("yeoh", key, value))
+        assert getattr(stored.parameters, key) == value
+    for value in ("0.1", None, float("nan"), float("inf")):
+        assert error_fields(with_parameter("yeoh", key, value)) == [f"parameters.{key}"]
+
+
+def test_req_si_044_yeoh_takes_three_coefficients_and_the_bulk_modulus() -> None:
+    stored = MaterialInput.model_validate(material("yeoh"))
+    assert stored.parameters == YeohParameters(
+        c10_mpa=0.3901, c20_mpa=-0.0048, c30_mpa=0.0015, bulk_modulus_mpa=2000
+    )
+    assert error_fields(material("yeoh", parameters={"c10_mpa": 0.39})) == [
+        "parameters.bulk_modulus_mpa",
+        "parameters.c20_mpa",
+        "parameters.c30_mpa",
+    ]
+    assert error_fields(with_parameter("yeoh", "c01_mpa", 0.1)) == ["parameters.c01_mpa"]
 
 
 def test_req_si_034_every_invalid_field_is_listed_at_once() -> None:
@@ -153,7 +181,7 @@ def test_req_si_043_the_hardness_belongs_to_neo_hooke_only() -> None:
         MaterialInput.model_validate(material(estimated_from_shore_a=None)).estimated_from_shore_a
         is None
     )
-    for model in ("linear_elastic", "mooney_rivlin"):
+    for model in ("linear_elastic", "mooney_rivlin", "yeoh"):
         assert error_fields(material(model, estimated_from_shore_a=70)) == [
             "estimated_from_shore_a"
         ]

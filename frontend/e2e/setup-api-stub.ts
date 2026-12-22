@@ -62,6 +62,7 @@ function predefinedMaterials(): Material[] {
       updated_at: CREATED,
       owner_display_name: null,
       may_change: false,
+      warnings: [],
     },
     {
       material_id: STEEL_ID,
@@ -76,6 +77,7 @@ function predefinedMaterials(): Material[] {
       updated_at: CREATED,
       owner_display_name: null,
       may_change: false,
+      warnings: [],
     },
   ];
 }
@@ -230,6 +232,14 @@ function readiness(state: State): { ready: boolean; findings: Finding[] } {
     add('blocking', 'geometry_missing', 'geometry', 'Upload a geometry file.');
     return { ready: false, findings };
   }
+  if (state.pollsLeft !== null && state.failure === null) {
+    add(
+      'blocking',
+      'geometry_processing',
+      'geometry',
+      `${state.pendingFile} is still being processed. The parts may change when it is finished.`,
+    );
+  }
   const { parts, contacts } = state;
   const heldStiff = (part: Part) => !!part.fixation || !!part.movement;
   for (const part of parts.filter((p) => !p.assigned)) {
@@ -298,6 +308,17 @@ function readiness(state: State): { ready: boolean; findings: Finding[] } {
       'interactions',
       `The contact between ${name(contact.part_a_id)} and ${name(contact.part_b_id)} has a coefficient of friction of ${contact.friction_coefficient}, which is unusually high.`,
     );
+  }
+  for (const part of parts) {
+    if (Math.max(...Object.values(part.dimensions_mm)) < 0.01) {
+      add(
+        'warning',
+        'part_below_min_mesh_size',
+        'mesh',
+        `${part.name} is smaller than 0.01 mm, the smallest mesh size, so its mesh size is larger than the part. Check that it belongs to the model.`,
+        part,
+      );
+    }
   }
   return { ready: findings.every((f) => f.severity !== 'blocking'), findings };
 }
@@ -632,9 +653,12 @@ export async function stubSetupApi(
     const size = body.max_mesh_size_mm;
     if (size !== undefined) {
       const largest = Math.max(...Object.values(part.dimensions_mm));
-      if (typeof size !== 'number' || !(size > 0)) {
+      if (typeof size !== 'number' || !(size >= 0.01)) {
         return route.fulfill(
-          validationProblem('body.max_mesh_size_mm', 'Input should be greater than 0'),
+          validationProblem(
+            'body.max_mesh_size_mm',
+            'Input should be greater than or equal to 0.01',
+          ),
         );
       }
       if (size > largest) {
@@ -817,6 +841,8 @@ export async function stubSetupApi(
       // The new material belongs to the signed-in user (REQ-OW-001).
       owner_display_name: viewer,
       may_change: true,
+      // The stub does not work out the warnings of REQ-SI-108.
+      warnings: [],
     };
     state.materials.push(material);
     return route.fulfill({ status: 201, json: material });

@@ -4,6 +4,12 @@ import { SETUP_ID, stubSetupApi } from './setup-api-stub';
 
 const WITH_GEOMETRY = { exists: true, name: 'O-ring seal', hasGeometry: true, filename: 'a.step' };
 
+/**
+ * "All of it" for an element at the end of a scrolled area: the scroll position is a whole
+ * pixel and the layout is not, so up to half a pixel of a 20 px line stays outside.
+ */
+const IN_VIEW = 0.95;
+
 function row(page: Page, name: string) {
   return page.getByRole('row').filter({ has: page.getByRole('rowheader', { name }) });
 }
@@ -98,6 +104,57 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(dialog.getByRole('alert')).toContainText('already has this name');
     await expect(dialog.getByLabel('Young’s modulus')).toHaveValue('200000');
+  });
+
+  // The sizes at which the message was below the visible area (issue 120).
+  for (const { width, height, tall } of [
+    { width: 1366, height: 768, tall: true },
+    { width: 1366, height: 650, tall: false },
+    { width: 375, height: 667, tall: false },
+  ]) {
+    test(`REQ-SI-109: the message after a refused save is in view at ${width}×${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await stubSetupApi(page);
+      await page.goto('/materials');
+      await page.getByRole('button', { name: 'New material' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('Name').fill('steel'); // taken
+      await dialog.getByLabel('Density').fill('7850');
+      if (tall) {
+        // The tallest form: Neo-Hooke from a hardness, with a coefficient changed by hand.
+        await chooseOption(dialog.getByLabel('Model'), 'Neo-Hooke');
+        await dialog.getByLabel('From Shore A hardness').check();
+        await dialog.getByLabel('Hardness', { exact: true }).fill('70');
+        await expect(dialog.getByLabel('C10')).toHaveValue('0.92');
+        await dialog.getByLabel('C10').fill('1');
+        await expect(dialog.getByText('changed by hand')).toBeVisible();
+      } else {
+        await dialog.getByLabel('Young’s modulus').fill('200000');
+        await dialog.getByLabel('Poisson’s ratio').fill('0.3');
+      }
+      await dialog.getByLabel('Name').scrollIntoViewIfNeeded();
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await expect(dialog.getByRole('alert')).toContainText('already has this name');
+      await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: IN_VIEW });
+    });
+  }
+
+  test('REQ-SI-109: a field message above the visible area is brought into view', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await stubSetupApi(page);
+    await page.goto('/materials');
+    await page.getByRole('button', { name: 'New material' }).click();
+    const dialog = page.getByRole('dialog');
+    await chooseOption(dialog.getByLabel('Model'), 'Neo-Hooke');
+    await dialog.getByLabel('From Shore A hardness').check();
+    await dialog.getByLabel('Bulk modulus').scrollIntoViewIfNeeded();
+    await expect(dialog.getByLabel('Name')).not.toBeInViewport();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog.getByText('Enter a name.')).toBeInViewport({ ratio: IN_VIEW });
   });
 
   test('REQ-SI-038, REQ-SI-039, REQ-SI-045, REQ-SI-049: assign, edit in the library, update the part', async ({

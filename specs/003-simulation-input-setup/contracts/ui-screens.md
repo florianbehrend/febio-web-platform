@@ -75,11 +75,11 @@ preview canvas has `role="img"` and a label listing the part names.
 
 | Step | Content | Saving |
 |------|---------|--------|
-| Geometry | File picker and drop zone (accepts `.stp,.step,.igs,.iges`); file name, format, upload time; import state: "processing" with a progress indicator, or "failed" with the file name, the reason, "upload again" and "Dismiss" (REQ-SI-105); the failure is an error only while the setup has no geometry, otherwise a neutral note saying that the previous geometry is still in use (REQ-SI-104); part list with rename. Replacing an existing geometry asks for confirmation first and then sends `replace=true`. | Upload on file choice. Rename on blur or Enter. |
+| Geometry | File picker and drop zone (accepts `.stp,.step,.igs,.iges`); file name, format, upload time; import state: "processing" with a progress indicator, or "failed" with the file name, the reason, "upload again" and "Dismiss" (REQ-SI-105); the failure is an error only while the setup has no geometry, otherwise a neutral note saying that the previous geometry is still in use (REQ-SI-104); "Sending the file…" only while a file is being sent, so that renaming a part does not move the page (REQ-SI-107); part list with rename. Replacing an existing geometry asks for confirmation first and then sends `replace=true`. | Upload on file choice. Rename on blur or Enter. |
 | Materials | Per part: assigned material (name, model, values with units) or "none"; a select with the library; link to the library; note and "update to library version" when `library_state` is `changed`; note when `deleted`. | On selection. |
 | Loads | Per part: fixation (three checkboxes x, y, z), movement and force (toggle "axis + distance" / "components"; units shown). Parts with a fixation or movement show the chip "held stiff" with an explanation tooltip (REQ-SI-057). | On blur or Enter per field group, after client-side checks. |
 | Interactions | List of contacts (part A, part B, friction); "add contact" with two part selects that exclude the same part and existing pairs; warning text above 1. | On add; friction on blur or Enter. |
-| Mesh | Per part: maximum mesh size in mm, with the default pre-filled and the part's largest dimension as the upper limit ("At most … mm"). | On blur or Enter, after client-side checks. |
+| Mesh | Per part: maximum mesh size in mm, with the default pre-filled and the range allowed, from 0.01 mm to the part's largest dimension ("0.01 to … mm"). A part smaller than 0.01 mm shows "Smaller than 0.01 mm, so it keeps 0.01 mm", and its field is read-only; the readiness report warns about it (REQ-SI-073). | On blur or Enter, after client-side checks. |
 | Readiness | "Ready for simulation" or "Not ready for simulation: n to fix", then the findings grouped by severity: "To fix" (blocking) and "Worth a second look" (warnings, also shown for a ready setup). Each finding is a link that names its step; selecting it navigates to `finding.step` and selects `finding.part_id`, or marks the contact `finding.contact_id` in the Interactions step (REQ-SI-087). One main action below the verdict: "Back to setups" when ready (REQ-SI-101), otherwise "Fix: <step of the first blocking finding>", which does what selecting that finding does (REQ-SI-102). | — |
 
 ## Material library screen
@@ -90,7 +90,15 @@ preview canvas has `role="img"` and a label listing the part names.
   (REQ-SI-040). With model Neo-Hooke, the toggle "from Shore A hardness" shows a hardness
   field; on a valid value the dialog calls the estimate endpoint and fills C10 and bulk
   modulus, which stay editable (REQ-SI-041).
+- After a refused save the dialog scrolls to what explains it: the form-level error with
+  its action "Discard and show it", or else the first field with a message (REQ-SI-109).
+  The form can be taller than the dialog, at 375×667 and at 1366×768 alike.
 - Predefined rows offer only "copy" (REQ-SI-037).
+- Warnings (REQ-SI-108): a row shows each entry of the material's `warnings` under its
+  parameters, with a warning icon. The dialog shows the same sentences above its buttons
+  while the entered Yeoh values meet a condition, in a live region (`role="status"`), and
+  still saves. The dialog works them out itself from the two rules of data-model.md; the
+  sentences are the ones the API returns.
 
 ## Errors, loading and empty states
 

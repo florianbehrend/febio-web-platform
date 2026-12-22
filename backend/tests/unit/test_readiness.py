@@ -16,6 +16,7 @@ from febio_platform.materials.schemas import (
     MaterialModel,
     MooneyRivlinParameters,
     NeoHookeParameters,
+    YeohParameters,
 )
 from febio_platform.simulation_setup import evaluate_readiness
 from febio_platform.simulation_setup.schemas import (
@@ -24,7 +25,9 @@ from febio_platform.simulation_setup.schemas import (
     Finding,
     Fixation,
     Force,
+    GeometryImport,
     GeometryInfo,
+    ImportStatus,
     LibraryState,
     MaterialAssignment,
     Movement,
@@ -55,6 +58,15 @@ MOONEY = MaterialAssignment(
     model=MaterialModel.MOONEY_RIVLIN,
     density_kg_m3=1400,
     parameters=MooneyRivlinParameters(c10_mpa=0.3, c01_mpa=0.1, bulk_modulus_mpa=40),
+    library_state=LibraryState.CURRENT,
+)
+YEOH = MaterialAssignment(
+    name="Rubber, three terms",
+    model=MaterialModel.YEOH,
+    density_kg_m3=1400,
+    parameters=YeohParameters(
+        c10_mpa=0.3901, c20_mpa=-0.0048, c30_mpa=0.0015, bulk_modulus_mpa=2000
+    ),
     library_state=LibraryState.CURRENT,
 )
 FIXED = Fixation(x=True, y=True, z=True)
@@ -151,6 +163,64 @@ def test_req_si_081_a_setup_without_geometry_reports_only_that() -> None:
         "geometry",
         None,
     )
+
+
+def replacement(status: ImportStatus) -> GeometryImport:
+    """An upload that has not been taken over, as ``SetupDetail.geometry_import``."""
+    return GeometryImport(
+        geometry_id=uuid.uuid4(),
+        original_filename="assembly-v2.step",
+        format=GeometryFormat.STEP,
+        status=status,
+        error_message="The file has no solid." if status is ImportStatus.FAILED else None,
+        uploaded_at=NOW,
+    )
+
+
+def test_req_si_081_a_replacement_that_is_still_processing_makes_a_ready_setup_not_ready() -> None:
+    case = reference_case().model_copy(
+        update={"geometry_import": replacement(ImportStatus.PROCESSING)}
+    )
+    report = evaluate_readiness(case)
+    assert report.ready is False
+    [finding] = report.findings
+    assert (finding.code, finding.severity, finding.step, finding.part_id) == (
+        "geometry_processing",
+        "blocking",
+        "geometry",
+        None,
+    )
+    assert finding.message == (
+        "assembly-v2.step is still being processed. The parts may change when it is finished."
+    )
+
+
+def test_req_si_082_a_processing_replacement_stands_before_the_other_findings() -> None:
+    housing = part("Housing", None, movement=DOWN)
+    seating = part("Seating", STEEL)
+    case = setup([housing, seating]).model_copy(
+        update={"geometry_import": replacement(ImportStatus.PROCESSING)}
+    )
+    assert codes(evaluate_readiness(case)) == [
+        "geometry_processing",
+        "material_missing",
+        "fixation_missing",
+        "contacts_missing",
+        "part_unused",
+    ]
+
+
+def test_req_si_081_a_failed_replacement_does_not_change_the_report() -> None:
+    # The geometry in use stays as it is (REQ-SI-029).
+    case = reference_case().model_copy(update={"geometry_import": replacement(ImportStatus.FAILED)})
+    assert evaluate_readiness(case) == ReadinessReport(ready=True, findings=[])
+
+
+def test_req_si_082_a_first_upload_that_is_processing_reports_only_the_missing_geometry() -> None:
+    case = setup([], with_geometry=False).model_copy(
+        update={"geometry_import": replacement(ImportStatus.PROCESSING)}
+    )
+    assert codes(evaluate_readiness(case)) == ["geometry_missing"]
 
 
 def test_req_si_082_one_blocking_finding_for_each_part_without_a_material() -> None:
@@ -269,7 +339,9 @@ def test_req_si_084_a_part_with_no_input_at_all_is_named() -> None:
     assert finding.step == "loads"
 
 
-@pytest.mark.parametrize(("material", "warned"), [(RUBBER, True), (MOONEY, True), (STEEL, False)])
+@pytest.mark.parametrize(
+    ("material", "warned"), [(RUBBER, True), (MOONEY, True), (YEOH, True), (STEEL, False)]
+)
 @pytest.mark.parametrize("held", [{"fixation": FIXED}, {"movement": DOWN}])
 def test_req_si_088_rubber_that_is_held_stiff_is_a_warning(
     material: MaterialAssignment, warned: bool, held: dict[str, Any]
@@ -293,6 +365,45 @@ def test_req_si_088_rubber_with_only_a_force_is_not_warned() -> None:
     assert only(report, "rubber_held_stiff") == []
 
 
+UNSTABLE = YEOH.model_copy(
+    update={
+        "name": "Rubber, fitted",
+        "parameters": YeohParameters(c10_mpa=0.39, c20_mpa=-5, c30_mpa=-5, bulk_modulus_mpa=0.001),
+    }
+)
+
+
+def test_req_si_089_a_material_with_warnings_is_reported_for_its_part() -> None:
+    """One finding per warning of REQ-SI-108, on the copy the part holds; the setup stays ready."""
+    case = reference_case()
+    housing, seating, ring = case.parts
+    ring = ring.model_copy(update={"material": UNSTABLE})
+    report = evaluate_readiness(case.model_copy(update={"parts": [housing, seating, ring]}))
+    assert report.ready is True
+    stiffness, bulk = report.findings
+    for finding in (stiffness, bulk):
+        assert (finding.code, finding.severity, finding.step) == (
+            "material_warning",
+            "warning",
+            "materials",
+        )
+        assert finding.part_id == ring.part_id
+        assert finding.message.startswith("O-Ring (Rubber, fitted): ")
+    assert "loses its stiffness" in stiffness.message
+    assert "bulk modulus" in bulk.message
+
+
+@pytest.mark.parametrize("material", [STEEL, RUBBER, MOONEY, YEOH], ids=lambda m: m.model.value)
+def test_req_si_089_materials_without_warnings_are_not_reported(
+    material: MaterialAssignment,
+) -> None:
+    case = reference_case()
+    housing, seating, ring = case.parts
+    ring = ring.model_copy(update={"material": material})
+    report = evaluate_readiness(case.model_copy(update={"parts": [housing, seating, ring]}))
+    assert only(report, "material_warning") == []
+
+
 def test_req_si_062_friction_above_one_is_a_warning_naming_both_parts() -> None:
     case = reference_case()
     housing, _, ring = case.parts
@@ -314,6 +425,59 @@ def test_req_si_062_friction_above_one_is_a_warning_naming_both_parts() -> None:
         case.model_copy(update={"contacts": [exactly_one, case.contacts[1]]})
     )
     assert report.findings == []
+
+
+def tiny(name: str, largest_mm: float) -> PartView:
+    """A part whose largest dimension is ``largest_mm``, with the default mesh size it keeps."""
+    return part(name, STEEL).model_copy(
+        update={
+            "dimensions_mm": Dimensions(x=largest_mm / 2, y=largest_mm, z=largest_mm / 4),
+            "max_mesh_size_mm": 0.01,
+        }
+    )
+
+
+def test_req_si_073_a_part_smaller_than_the_smallest_mesh_size_is_a_warning() -> None:
+    case = reference_case()
+    chip = tiny("Chip", 0.004)
+    contacts = [*case.contacts, contact(chip, case.parts[0])]
+    report = evaluate_readiness(
+        case.model_copy(update={"parts": [*case.parts, chip], "contacts": contacts})
+    )
+    # A warning only: the setup stays ready (issue 129).
+    assert report.ready is True
+    [finding] = report.findings
+    assert (finding.code, finding.severity, finding.step) == (
+        "part_below_min_mesh_size",
+        "warning",
+        "mesh",
+    )
+    assert (finding.part_id, finding.contact_id) == (chip.part_id, None)
+    assert "Chip" in finding.message and "0.01 mm" in finding.message
+
+
+@pytest.mark.parametrize("largest_mm", [0.01, 0.0101, 5.0])
+def test_req_si_073_a_part_of_at_least_the_smallest_mesh_size_is_not_warned(
+    largest_mm: float,
+) -> None:
+    """At exactly 0.01 mm the one allowed size fits the part (REQ-SI-072)."""
+    case = reference_case()
+    speck = tiny("Speck", largest_mm)
+    contacts = [*case.contacts, contact(speck, case.parts[0])]
+    report = evaluate_readiness(
+        case.model_copy(update={"parts": [*case.parts, speck], "contacts": contacts})
+    )
+    assert only(report, "part_below_min_mesh_size") == []
+
+
+def test_req_si_073_one_warning_for_each_part_that_is_too_small_in_part_order() -> None:
+    case = reference_case()
+    first, second = tiny("Chip A", 0.002), tiny("Chip B", 0.009)
+    report = evaluate_readiness(case.model_copy(update={"parts": [first, *case.parts, second]}))
+    found = only(report, "part_below_min_mesh_size")
+    assert [f.part_id for f in found] == [first.part_id, second.part_id]
+    # After every other warning (data-model.md, "Readiness report").
+    assert codes(report)[-2:] == ["part_below_min_mesh_size"] * 2
 
 
 def test_req_si_080_every_finding_has_code_severity_message_and_step() -> None:
@@ -353,7 +517,7 @@ def test_req_si_080_findings_are_ordered_blocking_first_then_by_part_order() -> 
 def test_req_si_080_warnings_are_ordered_by_rule_then_by_part_and_contact_order() -> None:
     """Every warning that can occur together (``contacts_missing`` excludes ``friction_high``)."""
     case = reference_case()
-    gasket = part("Gasket", RUBBER, fixation=FIXED)
+    gasket = part("Gasket", UNSTABLE, fixation=FIXED)
     spare = part("Spare", STEEL)
     high = [
         case.contacts[0].model_copy(update={"friction_coefficient": 1.5}),
@@ -368,6 +532,8 @@ def test_req_si_080_warnings_are_ordered_by_rule_then_by_part_and_contact_order(
         ("rubber_held_stiff", gasket.part_id, None),
         ("friction_high", None, high[0].contact_id),
         ("friction_high", None, high[1].contact_id),
+        ("material_warning", gasket.part_id, None),
+        ("material_warning", gasket.part_id, None),
     ]
 
 

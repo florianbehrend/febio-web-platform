@@ -445,8 +445,9 @@ def update_part(
     """Rename a part and/or set its maximum mesh size; nothing is stored if one is refused.
 
     Names are unique within a setup, ignoring letter case (REQ-SI-023). The mesh size may be
-    at most the part's largest dimension (REQ-SI-072). Raises ``SetupNotFound``,
-    ``PartNotFound``, ``NotSetupOwner``, ``PartNameTaken``, ``MeshSizeTooLarge``.
+    at most the part's largest dimension (REQ-SI-072); ``PartUpdate`` checks the
+    minimum. Raises ``SetupNotFound``, ``PartNotFound``, ``NotSetupOwner``,
+    ``PartNameTaken``, ``MeshSizeTooLarge``.
     """
     # Read before the setup is locked, as in ``assign_material``. If the geometry is replaced
     # in between, the part no longer exists and the request ends with ``PartNotFound``.

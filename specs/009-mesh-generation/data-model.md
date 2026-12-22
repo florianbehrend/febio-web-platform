@@ -25,8 +25,8 @@ failure.
 | `id` | UUID | no | PK |
 | `setup_id` | UUID | no | UNIQUE FK → `setup.id` ON DELETE CASCADE |
 | `generation_id` | UUID | yes | Id of the **stored** mesh; names the folder on disk. Null when no mesh is stored. |
-| `kind` | text | yes | `sector` \| `half` \| `ring` of the stored mesh (REQ-ME-014) |
-| `sector_angle_deg` | double | yes | Revolve angle of the stored mesh: configured sector angle, 180, or 360 |
+| `kind` | text | yes | `sector` of the stored mesh (REQ-ME-014) |
+| `sector_angle_deg` | double | yes | Configured sector angle of the stored mesh |
 | `axis` | jsonb | yes | Unit vector + origin of the stored revolved mesh |
 | `generated_at` | timestamptz | yes | When the stored mesh was committed |
 | `duration_ms` | integer | yes | Duration of the stored generation |
@@ -57,6 +57,7 @@ Computed when reading a setup (same idea as geometry import state):
 | `ready` | Stored mesh exists and stored fingerprint matches current inputs |
 | `out of date` | Stored mesh exists and stored fingerprint ≠ current inputs (REQ-ME-051) |
 | `failed` | No stored mesh and undismissed failure |
+| *(absent)* | No stored mesh and the failure was dismissed (REQ-ME-024) |
 
 If a generation fails but a previous mesh remains, state stays `ready` or `out of date`
 and `failure_detail` is shown as a note (REQ-ME-027).
@@ -68,17 +69,18 @@ JSON object of the **choice and sizes**, not of raw load vectors:
 - `geometry_id`
 - ordered part ids and each `max_mesh_size_mm`
 - `sector_angle_deg` used
-- `kind` (`sector` / `half` / `ring`)
+- `kind` (`sector`)
 - the axis identity (`axis_name` and origin)
+- `loads_along_axis` (true when every prescribed movement and force points along the axis)
 
-Raw movement and force **directions are not stored**. REQ-ME-050 names the revolve kind
-as the input, not the directions themselves. When reading a setup, recompute that
-choice (and axis) from the current geometry, movements and forces, then compare the
-resulting fingerprint with the stored one. Retyping a force from `(0, 1, 0)` to `(0, 2, 0)`
-or `(0, 0.9999, 0)` leaves the choice unchanged, so the mesh stays current (REQ-ME-052).
-A direction change that **does** flip sector ↔ half/ring changes `kind` and marks the mesh
-out of date. A setup that is no longer a body of revolution cannot start a new generation
-(REQ-ME-013); an existing mesh then becomes out of date.
+Raw movement and force **directions are not stored**. REQ-ME-050 names whether the loads
+are along the axis, not the directions themselves. When reading a setup, take the axis from
+the stored revolution analysis and recompute `loads_along_axis` from the current movements
+and forces, then compare the resulting fingerprint with the stored one. Do not parse CAD
+on read. Retyping a force from `(0, 1, 0)` to `(0, 2, 0)` or `(0, 0.9999, 0)` leaves the
+choice unchanged, so the mesh stays current (REQ-ME-052).
+A direction change that takes a load off the axis sets `loads_along_axis` to false and
+marks the mesh out of date. A later start is then refused (REQ-ME-013).
 
 Material ids, friction, fixation flags, the **size** of a movement or force, and part
 **names** are excluded (REQ-ME-052).
@@ -86,6 +88,22 @@ Material ids, friction, fixation flags, the **size** of a movement or force, and
 While a generation is running, compare against the **stored** fingerprint, not
 `pending_fingerprint`. `pending_fingerprint` is applied to the stored mesh only when the
 run succeeds (REQ-ME-057).
+
+## Geometry revolution analysis (REQ-ME-016)
+
+Stored on the geometry (or one row per body) when import succeeds. The mesh start request
+reads these fields and does not open CAD files.
+
+| Field | Type | Null | Notes |
+|-------|------|------|-------|
+| `is_revolution` | boolean | yes | Null until analysis exists |
+| `axis_name` | text | yes | `x`, `y` or `z` when recognised |
+| `axis_origin` | jsonb | yes | Point on the axis |
+| `section_area_mm2` | double | yes | Half-plane section area of that solid |
+| `section_touches_axis` | boolean | yes | True if the section meets r = 0 |
+
+A geometry imported before these columns exist has null analysis. A background job fills
+them. Until then mesh start is refused as analysis-not-ready.
 
 ## setup_mesh_part
 

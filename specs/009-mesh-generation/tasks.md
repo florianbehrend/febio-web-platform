@@ -19,8 +19,8 @@ titles: `it('REQ-ME-040: ...')` / `test('REQ-ME-063: ...')`.
 
 | Phase | Story | Priority | Outcome |
 |-------|-------|----------|---------|
-| 1–2 | — | — | Deps, settings, migration, job shell, ownership entries |
-| 3 | US1 | P1 🎯 MVP | Generate mesh as job; stats; revolved hex8 path |
+| 1–2 | — | — | Deps, settings, migrations, stored revolution analysis, job shell, ownership entries |
+| 3 | US1 | P1 🎯 MVP | Generate mesh as job; stats; 3° sector hex8 path |
 | 4 | US2 | P1 | 3D mesh edge preview in Mesh step |
 | 5 | US3 | P2 | Out of date / delete / duplicate / geometry replace |
 | 6 | US4 | P2 | Readable failures, dismiss, element/time limits |
@@ -36,12 +36,13 @@ titles: `it('REQ-ME-040: ...')` / `test('REQ-ME-063: ...')`.
 
 - Follow [research.md](research.md) **R1–R12**. ADR-014 rigid steel outlines are **out of
   scope**; mesh every part as a solid (REQ-ME-006), including held-stiff.
-- Revolve path (REQ-ME-013): Netgen section triangles at **2×** `max_mesh_size_mm`, split to
-  quads, revolve to **hex8** (sector angle, 180°, or 360°); reject non-all-hex (R2). Default
-  sector angle **3°** (R10). No free tetrahedra. Refuse a non-revolution part (REQ-ME-013)
-  and a section that touches the axis (REQ-ME-015).
-- Edge check: no section-plane edge longer than **1.25×** size; a longer edge fails the
-  generation (REQ-ME-005, R5).
+- Sector path (REQ-ME-013): Netgen section triangles starting at **2×** `max_mesh_size_mm`,
+  split to quads, project boundary midpoints onto the outline, revolve **one layer** of
+  **hex8**; retry finer triangle sizes if a section edge exceeds 1.25× (R2, R5). Default
+  sector angle **3°** (R10). No free tetrahedra, 180° or 360°. Refuse a non-revolution
+  part or a sideways load (REQ-ME-013) and a section that touches the axis (REQ-ME-015).
+- Edge check: no section-plane edge longer than **1.25×** size after retry; otherwise the
+  generation fails (REQ-ME-005, R5).
 - Quality: scaled Jacobian (hex/quad), threshold **0.3** (R7).
 - Only `simulation_setup/internal/mesher.py` may import `netgen` (R1, R2). No `subprocess`
   outside `solver_adapter`.
@@ -63,7 +64,7 @@ titles: `it('REQ-ME-040: ...')` / `test('REQ-ME-063: ...')`.
   (`TARGETARCH`); document that emulated amd64 on Apple silicon is unsupported (#99, #128)
 - [ ] T002 [P] Add Mesh settings to `backend/src/febio_platform/core/config.py` with defaults from
   research R10: `mesh_sector_angle_deg=3`, `mesh_generation_max_runtime_seconds=1200`,
-  `mesh_generation_max_wait_seconds=1800`, `mesh_element_limit=20000`,
+  `mesh_generation_max_wait_seconds=1800`, `mesh_element_limit=5000`,
   `mesh_quality_threshold=0.3`, `mesh_view_surface_element_limit=250000`; validators (angle in
   (0, 180), wait > runtime, threshold in (0, 1], limits ≥ 1; runtime ≤
   `job_max_runtime_limit_seconds`); unit tests in `backend/tests/unit/test_config.py`; rows in
@@ -79,15 +80,20 @@ titles: `it('REQ-ME-040: ...')` / `test('REQ-ME-063: ...')`.
   default false; `preview_available` default false; part unique (`setup_mesh_id`,
   `setup_part_id`); quality fields double NOT NULL when a stored part row exists); no data
   backfill
-- [ ] T005 Add ORM models matching T004 in
-  `backend/src/febio_platform/simulation_setup/internal/mesh_models.py` (or extend
-  `internal/models.py`) so `alembic check` is clean; wire metadata for Alembic
+- [ ] T004b Create migration `backend/migrations/versions/0014_geometry_revolution.py`
+  (`revision="0014"`, `down_revision="0013"`): stored revolution analysis per geometry body
+  (`is_revolution`, `axis_name`, `axis_origin`, `section_area_mm2`,
+  `section_touches_axis`); null means analysis not ready (REQ-ME-016)
+- [ ] T005 Add ORM models matching T004 and T004b so `alembic check` is clean; wire
+  metadata for Alembic
 - [ ] T006 [P] Create empty modules with docstrings naming purpose:
   `backend/src/febio_platform/simulation_setup/internal/mesher.py`,
   `sector.py`, `mesh_stats.py`, `mesh_preview.py`, `mesh_storage.py`, `mesh_job.py`,
   `mesh_repository.py`, `mesh_service.py`
 - [ ] T007 [P] Extend `backend/tests/integration/test_migrations.py` with
-  `test_req_me_010_setup_mesh_tables_exist_after_0013` (upgrade/downgrade round trip)
+  `test_req_me_010_setup_mesh_tables_exist_after_0013` and
+  `test_req_me_016_geometry_revolution_columns_exist_after_0014` (upgrade/downgrade round
+  trip)
 
 **Checkpoint**: `uv sync` on x86-64 (and on native arm64 once T001 is in); `alembic upgrade
 head && alembic check`; `lint-imports` green.
@@ -104,23 +110,29 @@ schemas/router stubs, ownership_requests entries. No full meshing yet.
 ### Tests first ⚠️
 
 - [ ] T008 [P] Unit tests in `backend/tests/unit/test_mesh_fingerprint.py`:
-  `test_req_me_050_fingerprint_includes_geometry_parts_sizes_kind_axis`;
+  `test_req_me_050_fingerprint_includes_geometry_parts_sizes_sector_axis_and_loads_along_axis`;
   `test_req_me_052_fingerprint_ignores_friction_material_names_fixation_and_raw_load_directions`
 - [ ] T009 [P] Unit tests in `backend/tests/unit/test_mesh_state.py`: mapping generating / ready /
   out_of_date / failed / absent per data-model.md (REQ-ME-027, REQ-ME-051)
 - [ ] T010 [P] Unit tests in `backend/tests/unit/test_element_estimate.py`:
+  `test_req_me_012_estimate_from_section_area_not_volume`;
+  `test_req_me_012_reference_case_estimate_under_default_limit`;
   `test_req_me_012_estimate_refuses_when_over_limit` (names parts with most elements)
 
 ### Implementation
 
 - [ ] T011 Add public BREP export on `geometry` if missing (e.g.
-  `export_body_brep(geometry_id, body_id, dest: Path)`) in
-  `backend/src/febio_platform/geometry/` public surface +
-  `specs/003-simulation-input-setup/contracts/module-interfaces.md`; no Netgen in geometry
+  `export_body_brep(geometry_id, body_id, dest: Path)`) and public read/write of stored
+  revolution analysis in `backend/src/febio_platform/geometry/` +
+  `specs/003-simulation-input-setup/contracts/module-interfaces.md`; no Netgen in geometry.
+  Revolution analysis uses the CAD kernel and stays inside `geometry`
+- [ ] T011b During `geometry.process_geometry`, compute and store revolution analysis
+  (REQ-ME-016). Add a background path that fills null analysis for geometries imported
+  earlier; mesh start must not parse CAD
 - [ ] T012 Implement fingerprint + mesh API state helpers in
   `backend/src/febio_platform/simulation_setup/internal/` (pure functions covered by T008–T009)
-- [ ] T013 Implement element-count estimate from part volume and `max_mesh_size_mm` in
-  `mesh_stats.py` (or dedicated helper); make T010 pass
+- [ ] T013 Implement element-count estimate from stored section area and `max_mesh_size_mm`
+  (`ceil(1.5 × area / size²)`); make T010 pass. Do not use volume / size³
 - [ ] T014 Add Pydantic `MeshView` / `MeshPartStats` to
   `backend/src/febio_platform/simulation_setup/schemas.py` per
   `contracts/openapi.yaml`; optional `mesh` on `SetupDetail`
@@ -164,19 +176,22 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
   `test_req_me_002_not_ready_refused`;
   `test_req_me_004_second_start_while_generating_conflict`;
   `test_req_me_060_non_owner_cannot_start`;
-  `test_req_me_013_start_refused_when_part_is_not_revolution`
+  `test_req_me_013_start_refused_when_part_is_not_revolution`;
+  `test_req_me_013_start_refused_when_load_is_sideways`;
+  `test_req_me_016_start_refused_when_analysis_not_ready`
 - [ ] T020 [P] [US1] Integration tests in same file (use `run_jobs`):
   `test_req_me_009_013_014_reference_case_ready_as_3deg_sector`;
   `test_req_me_005_007_021_edges_volume_no_inverted`;
   `test_req_me_006_held_stiff_parts_have_solid_hex_stats` (Housing and Seating of the
   reference case; skip is not a pass);
-  `test_req_me_005_longest_section_edge_after_split_on_reference_parts`;
+  `test_req_me_005_section_edges_within_1_25_after_retry`;
+  `test_req_me_007_boundary_nodes_on_section_outline`;
   `test_req_me_008_parts_share_no_nodes`;
   `test_req_me_011_second_run_same_counts`;
   `test_req_me_030_031_032_part_stats_and_quality_fields`
 - [ ] T021 [P] [US1] Unit tests in `backend/tests/unit/test_sector.py`:
   `test_req_me_013_sector_when_all_solids_of_revolution_and_loads_along_axis`;
-  `test_req_me_013_half_or_ring_when_load_is_sideways`;
+  `test_req_me_013_refuse_when_load_is_sideways`;
   `test_req_me_013_refuse_when_part_is_not_revolution_or_axis_not_global`;
   `test_req_me_015_refuse_when_section_touches_axis`
 - [ ] T022 [P] [US1] Unit tests in `backend/tests/unit/test_mesher_hex.py` (fixture section BREP
@@ -192,18 +207,25 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
 
 ### Implementation for User Story 1
 
-- [ ] T025 [US1] Implement `sector.py`: solid-of-revolution detection (0.01 mm tolerance, R4),
-  load-direction check, choose `sector` / `half` / `ring`, refuse non-revolution and
-  axis-touching sections; make T021 pass
-- [ ] T026 [US1] Implement `mesher.py`: Netgen section mesh + revolve hex8 (3° / 180° / 360°);
-  no free tetrahedra (R6); pin RNG/seed for counts (R12); only file importing netgen
+- [ ] T057 [US1] Before T026: mesh Housing and Seating of the reference case with the
+  section-revolve path and record counts and longest edge. Spike 042 sections already show
+  that neither touches the axis. Do not treat REQ-ME-006 as met until this is recorded.
+- [ ] T058 [US1] Before T026: confirm the R2 retry and outline projection on the three
+  reference sections so REQ-ME-005 and REQ-ME-007 can be promised
+- [ ] T025 [US1] Implement `sector.py`: read stored analysis, load-direction check, allow
+  only `sector`, refuse non-revolution, sideways load and axis-touching sections; make T021
+  pass
+- [ ] T026 [US1] Implement `mesher.py`: Netgen section mesh, outline projection, retry
+  sizing, revolve one layer of hex8; no free tetrahedra (R2, R6); pin RNG/seed for counts
+  (R12); only file importing netgen
 - [ ] T027 [US1] Implement `mesh_stats.py`: scaled Jacobian quality, thresholds,
   edge-length and volume checks (REQ-ME-005, 007, 021, 031)
 - [ ] T028 [US1] Implement `mesh_storage.py` under
   `{STORAGE_DIR}/setups/{setup_id}/mesh/` per data-model.md
 - [ ] T029 [US1] Implement `mesh_repository.py` + `mesh_service.start_mesh_generation` /
-  read path: readiness gate, estimate gate (REQ-ME-012), revolution / axis gates
-  (REQ-ME-013, REQ-ME-015), ownership, create row + submit job
+  read path: readiness gate, stored-analysis gate (REQ-ME-016), estimate gate
+  (REQ-ME-012), revolution / sideways / axis gates (REQ-ME-013, REQ-ME-015), ownership,
+  create row + submit job. Do not parse CAD in the request
 - [ ] T030 [US1] Implement real `mesh_generation` handler in `mesh_job.py`: load BREPs, mesh
   each part as solid, validate, write files, commit stats; discard if setup gone / geometry
   replaced; log success/failure (REQ-ME-066)
@@ -212,7 +234,7 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
   `schema.d.ts`
 - [ ] T032 [US1] Update Mesh step UI in
   `frontend/src/app/features/setups/steps/mesh-step.{ts,html,scss}` and `setup.store.ts`:
-  generate button, generating elapsed time, stats table, revolve kind and angle
+  generate button, generating elapsed time, stats table, sector angle
   (REQ-ME-014, 063, 064);
   make T023 pass
 - [ ] T033 [US1] Make T019–T022 and T024 pass; run `ruff`, `mypy`, `lint-imports`,
@@ -272,7 +294,7 @@ duplicate has no mesh.
 - [ ] T041 [P] [US3] Integration in `backend/tests/integration/test_mesh_staleness.py`:
   `test_req_me_051_mesh_size_change_marks_out_of_date`;
   `test_req_me_052_friction_or_rename_keeps_ready`;
-  `test_req_me_050_off_axis_load_change_flips_kind_marks_out_of_date`;
+  `test_req_me_050_sideways_load_change_marks_out_of_date`;
   `test_req_me_053_new_geometry_ready_deletes_mesh`;
   `test_req_me_055_060_owner_deletes_mesh`;
   `test_req_me_056_duplicate_has_no_mesh`;
@@ -305,7 +327,7 @@ or note; dismiss clears note.
 
 - [ ] T045 [P] [US4] Integration:
   `test_req_me_012_element_limit_refused_before_job`;
-  `test_req_me_013_015_non_revolution_or_axis_touch_refused_with_part_name`;
+  `test_req_me_013_015_016_non_revolution_sideways_axis_or_analysis_refused`;
   `test_req_me_020_027_part_failure_keeps_previous_mesh_with_note`;
   `test_req_me_027_first_failure_shows_failed_state`;
   `test_req_me_022_wait_exceeded_fails_with_readable_reason`;
@@ -335,23 +357,15 @@ or note; dismiss clears note.
 - [ ] T050 [P] Document wheel-on-x86-64 plus source-on-arm64 packaging, the platform marker,
   and LGPL notice obligations (#99, #128, ADR-013) in deploy/backend docs; do not claim
   emulated amd64 on Apple silicon
-- [ ] T057 [P] Mesh Housing and Seating of the reference case with the section-revolve path
-  and record counts, longest edge, and whether either section touches the axis; if a
-  section touches the axis, the generation must refuse with REQ-ME-015 rather than store
-  collapsed hexes. Do not treat REQ-ME-006 as met until this is recorded.
-- [ ] T058 [P] Measure the longest section edge after the triangle split at the reference
-  sizes on Housing, Seating and O-Ring; if any edge exceeds 1.25× the part size, change the
-  mesher sizing so REQ-ME-005 holds, or fail the spec assumption in the plan before
-  promising the factor.
-- [ ] T051 [P] Update `AGENTS.md` Decisions with ADR-013 / ADR-014; note Netgen import rule
-  next to OCP
+- [x] T051 Update `AGENTS.md` Decisions with ADR-013 / ADR-014; note Netgen import rule
+  next to OCP (done in this docs PR)
 - [ ] T052 [P] E2E Playwright reference-case mesh generation path (or extend
   `frontend/e2e/reference-case.spec.ts`) for US1+US2 smoke (REQ-ME-063)
 - [ ] T053 Run [quickstart.md](quickstart.md) on local compose; tick checklist in PR
 - [ ] T054 Record staging SC-001: reference mesh ready within 2 minutes on staging VM (2
   vCPU, 8 GB); note duration in this `tasks.md` or staging notes (like spec 005)
-  — **Follow-up**: SC-001 not measured on staging yet (Docker daemon unavailable in this
-  implement session); record wall time on first staging deploy of `009-mesh-generation`
+- [ ] T059 [P] Update spec 010 so it no longer expects a full 3D tetrahedral mesh from
+  spec 009 (User Story 6, REQ-RN-014 to REQ-RN-016). Spec 009 v1 produces only a sector.
 - [ ] T055 [P] Leave `specs/003-simulation-input-setup/spec.md` as amended by spec 010
   (REQ-RN-064); no REQ-SI changes
 - [ ] T056 Final quality gate: `uv run ruff check . && uv run ruff format . && uv run mypy &&
@@ -392,12 +406,13 @@ or note; dismiss clears note.
 # Tests together:
 T019 integration start/refuse
 T020 integration reference mesh
-T021 unit revolve kind
+T021 unit sector choice
 T022 unit mesher hex
+T057 / T058 reference-section checks before T026
 T023 frontend mesh-step
 T024 logging
 
-# Then implementation in order: sector → mesher → stats → storage → service → job → router → UI
+# Then: T057/T058, then sector → mesher → stats → storage → service → job → router → UI
 ```
 
 ---
@@ -422,7 +437,7 @@ T024 logging
 ### Issue split (after this file)
 
 Prefer one GitHub issue per user story (US1–US4) plus a foundation/packaging issue for
-Phases 1–2 and T049–T050, T057–T058 (#99/#101), all linked to #44.
+Phases 1–2 and T049–T050 (#99/#101), plus T059 for spec 010, all linked to #44.
 
 ---
 

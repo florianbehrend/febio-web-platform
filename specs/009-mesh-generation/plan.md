@@ -12,12 +12,13 @@ Generate a finite-element mesh for a ready setup as a background job, honouring 
 `max_mesh_size_mm`, show per-part statistics and a 3D mesh preview in the existing Mesh step,
 and mark the mesh out of date when mesh inputs change. The mesher is Netgen (ADR-013): each
 part's half-plane section is meshed and revolved into hex8. Axisymmetric loads use the
-platform sector angle (default 3°, ADR-014); a sideways load uses 180° or 360°. A part that
-is not a body of revolution, or whose section touches the axis, is refused (REQ-ME-013,
-REQ-ME-015). Free tetrahedra are not used. Held-stiff parts are solid meshes like every
-other part (REQ-ME-006); ADR-014's rigid steel outlines belong to later model generation,
-not this feature. Ownership follows spec 006. Progress and failure follow the geometry-import
-pattern (spec 003).
+platform sector angle (default 3°, ADR-014). A sideways load, a part that is not a body of
+revolution, or a section that touches the axis is refused (REQ-ME-013, REQ-ME-015). Free
+tetrahedra and 180°/360° models are not used. Revolution analysis is stored at geometry
+import (REQ-ME-016); the start request does not parse CAD. Held-stiff parts are solid
+meshes like every other part (REQ-ME-006); ADR-014's rigid steel outlines belong to later
+model generation, not this feature. Ownership follows spec 006. Progress and failure follow
+the geometry-import pattern (spec 003).
 
 Details: [research.md](research.md).
 
@@ -31,9 +32,10 @@ Pydantic v2, structlog, Angular Material, three.js (ADR-008). **New**: `netgen-m
 surface / BREP already produced by the import path (ADR-007); Netgen is imported only in
 one internal file (same pattern as `OCP` in `cad_kernel.py`).
 
-**Storage**: PostgreSQL 17 (new `setup_mesh` / `setup_mesh_part` tables — see
-[data-model.md](data-model.md); stored mesh and pending generation kept apart); mesh
-binaries and a mesh-preview glTF under `STORAGE_DIR` in `mesh/{generation_id}/`.
+**Storage**: PostgreSQL 17 (new `setup_mesh` / `setup_mesh_part` tables and stored
+revolution fields on geometry — see [data-model.md](data-model.md); stored mesh and pending
+generation kept apart); mesh binaries and a mesh-preview glTF under `STORAGE_DIR` in
+`mesh/{generation_id}/`.
 
 **Testing**: pytest (unit, contract, architecture, integration; e2e with compose);
 coverage ≥ 70 %. Vitest ≥ 70 %. Playwright + axe. Reference case (Seating 1.0 / Housing 0.4 /
@@ -55,8 +57,9 @@ must run in-process in the worker — research R8); LGPL obligations for Netgen 
 distributing images (ADR-013); no partner CAD in git.
 
 **Scale/Scope**: tens of designers, hundreds of setups, few parts per setup; REQ-ME-001…067
-plus REQ-ME-015; new job type; Mesh step UI extension; one migration; operator settings for
-limits and sector angle (REQ-ME-067).
+plus REQ-ME-015 and REQ-ME-016; new job type; Mesh step UI extension; two migrations
+(mesh tables, geometry revolution analysis); operator settings for limits and sector angle
+(REQ-ME-067).
 
 No open NEEDS CLARIFICATION items. Decisions are in [research.md](research.md) (R1–R12).
 Packaging (#99, #101) is recorded under [Risks](#risks-and-open-points).
@@ -70,9 +73,9 @@ Checked against constitution v1.1.0.
 | # | Rule | Status | How this plan complies |
 |---|------|--------|------------------------|
 | I | Feature starts as a Spec Kit spec | ✅ Pass | [spec.md](spec.md), clarified 2026-12-09 and 2026-12-22, renumbered 009 on 2026-12-18 |
-| I | EARS requirements with unique REQ-IDs | ✅ Pass | `REQ-ME-001` … `REQ-ME-067`, plus `REQ-ME-015` |
+| I | EARS requirements with unique REQ-IDs | ✅ Pass | `REQ-ME-001` … `REQ-ME-067`, plus `REQ-ME-015` and `REQ-ME-016` |
 | I | Commits, tests, PRs reference REQ-IDs | ✅ Pass (planned) | Test names start with `test_req_me_…` |
-| I | Behaviour change updates the spec in the same PR | ✅ Pass | Spec 003 is unchanged here; spec 010 already notes that spec 009 meshes bodies of revolution |
+| I | Behaviour change updates the spec in the same PR | ✅ Pass | Spec 003 is unchanged here. Spec 010 still describes a full 3D tetrahedral mesh; T059 is the follow-up before that feature is implemented |
 | II | Acceptance tests from EARS, written first | ✅ Pass (planned) | Per user story in tasks.md |
 | II | Coverage ≥ 70 % | ✅ Pass | Existing CI gates |
 | II | Reference-case test within tolerance | ✅ Pass | Spec Reference Case + SC-001; volume / edge / counts per REQ-ME-005, 007, 011 |
@@ -122,7 +125,8 @@ spikes/042-mesher-idealisation/          # reference scripts; not product code
 
 backend/
 ├── pyproject.toml                       # + netgen-mesher pin; import-linter for netgen
-├── migrations/versions/00NN_setup_mesh.py
+├── migrations/versions/0013_setup_mesh.py
+├── migrations/versions/0014_geometry_revolution.py
 ├── openapi.json                         # regenerated
 └── src/febio_platform/
     ├── core/config.py                   # MESH_* settings (REQ-ME-067)
@@ -136,7 +140,7 @@ backend/
             ├── mesh_repository.py
             ├── mesh_models.py           # setup_mesh, setup_mesh_part
             ├── mesher.py                # ONLY file that imports netgen
-            ├── sector.py                # axis / solid-of-revolution / revolve kind
+            ├── sector.py                # stored revolution / axis / sector choice
             ├── mesh_stats.py            # quality (scaled Jacobian), estimates
             └── mesh_preview.py          # surface edges → glTF for the viewer
 
@@ -168,8 +172,8 @@ feature module and no separate mesh-worker image for the OCCT clash (R8).
 | Area | REQ-IDs | Primary tests (planned) |
 |------|---------|-------------------------|
 | Start / job / ready | REQ-ME-001…004, 009…011 | integration `test_mesh_generation.py` |
-| Revolve / sizes / solids | REQ-ME-005…008, 013, 014, 015 | unit sector + integration reference case |
-| Failures / dismiss | REQ-ME-020…027, 013, 015 | integration failure paths |
+| Sector / sizes / solids | REQ-ME-005…008, 013, 014, 015, 016 | unit sector + integration reference case |
+| Failures / dismiss | REQ-ME-020…027, 013, 015, 016 | integration failure paths |
 | Statistics / quality | REQ-ME-030…032 | unit `mesh_stats` + API |
 | Preview | REQ-ME-040…044 | contract + frontend mesh-step / e2e |
 | Stale / delete / duplicate | REQ-ME-050…058 | integration |

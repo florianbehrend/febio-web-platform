@@ -18,8 +18,7 @@ Keep per-part `max_mesh_size_mm` editors. Below them:
    - Dismiss failure — when `failure_detail` is set and not generating.
 3. **Statistics** — totals and per-part table (counts, types, size used, quality min/mean,
    below-threshold count). Warn when any part has `quality_below_threshold > 0`
-   (REQ-ME-032). Show whether the mesh is a sector, a 180° half, or a 360° ring, and its
-   angle (REQ-ME-014).
+   (REQ-ME-032). Show that the mesh is a sector and its angle (REQ-ME-014).
 4. **Mesh view** — toggle or tab in the shared 3D panel: geometry preview vs mesh edges.
    Hide/show parts; selection sync with part list (REQ-ME-041, REQ-ME-042). Banner when out
    of date (REQ-ME-043). If `preview_available` is false, show message instead of canvas

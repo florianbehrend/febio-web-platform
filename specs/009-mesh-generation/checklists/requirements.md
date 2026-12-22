@@ -36,9 +36,10 @@
 - Spec renumbered 008 → 009 (2026-12-18) after FEBio solver runtime claimed 008.
 - Mesh generation keeps spec number **009**. Groups and shared editing landed on main as
   spec 011 after #133 was renumbered.
-- ADR-013 and ADR-014 are on main; the plan confirms sector angle, edge-length factor 1.25,
-  and how held-stiff parts relate to ADR-014's rigid steel outlines.
-- Review of 2026-12-22: spec and plan set back to Draft. v1 revolves bodies of revolution
-  into hexahedra (sector / 180° / 360°), refuses non-revolution and axis-touching sections,
-  and does not mesh free tetrahedra (REQ-ME-013, REQ-ME-015). ADR-013 stays proposed until
-  a human approves the spec.
+- ADR-013 and ADR-014 are on main; the plan confirms sector angle, edge-length factor 1.25
+  with a finer-triangle retry and outline projection, and how held-stiff parts relate to
+  ADR-014's rigid steel outlines.
+- Review of 2026-12-22: spec and plan set back to Draft. v1 meshes only a 3° sector,
+  refuses non-revolution, sideways loads and axis-touching sections, and does not mesh
+  free tetrahedra (REQ-ME-013, REQ-ME-015). Revolution analysis is stored at import
+  (REQ-ME-016). ADR-013 stays proposed until a human approves the spec.

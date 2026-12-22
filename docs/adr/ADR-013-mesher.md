@@ -130,14 +130,10 @@ at 0.2 mm (the split brings the first back to about 0.1 mm; the tet10 elements s
   `sys_platform != "linux" or platform_machine != "aarch64"` that leaves out Linux arm64
   only. Driver 5 ("installs with `uv`") then holds everywhere but on Linux arm64. A mesher
   worker for x86-64 only is not proposed: it would leave arm64 laptops without meshing.
-  The Draft meshing plan (spec 009) follows that first proposal.
-
-  **Open, to be decided when this ADR is accepted:** that proposal gives one dependency two
-  ways to install. The version is then pinned in two places that can drift apart, and
-  `uv sync --locked` says nothing about Netgen on Linux arm64. The alternative is the source
-  build on both architectures: one pin, but Netgen is outside `uv` everywhere, driver 5 no
-  longer holds, and a cold build takes about 6.5 minutes in CI (measured) instead of under
-  one. The spike notes compare the two.
+  The Draft meshing plan (spec 009) chooses that first proposal: wheel on x86-64 and source
+  build on Linux arm64. The ADR stays proposed until a human approves spec 009; the
+  remaining trade-off (two install paths versus a source build everywhere) is recorded
+  here and is not reopened by the plan.
 - Bad: the wheel brings a second copy of OCCT (about 140 MB of libraries plus 29 MB for
   Netgen) next to the one in `cadquery-ocp`.
 - Risk, settled for the pinned versions: **two OCCT versions in one process on Linux.** The

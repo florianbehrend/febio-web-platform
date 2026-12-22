@@ -32,6 +32,8 @@ Validation guide after implementation. Does not replace tasks.md.
 | Change O-Ring size 0.1 → 0.08 | `out_of_date`, reason names O-Ring |
 | Change friction only | still `ready` |
 | Estimate over `MESH_ELEMENT_LIMIT` | start refused 422 with parts named |
+| Sideways load on an otherwise axisymmetric setup | start refused 422 (REQ-ME-013) |
+| Geometry analysis not stored yet | start refused 422 as analysis-not-ready (REQ-ME-016) |
 | Non-owner POST/DELETE | 403 |
 | Duplicate setup | copy has no mesh |
 

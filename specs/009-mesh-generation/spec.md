@@ -71,6 +71,25 @@ spec 006 (ownership); ADR-013 (mesher) and ADR-014 (wedge idealisation) from spi
   background; until that finishes, start is refused as "geometry analysis is not ready",
   not as "not a body of revolution".
 
+### Session 2026-12-22 (review of 67d9fd0)
+
+- Q: What revolution tolerance lets the reference case pass? → A: **0.05 mm** on the CAD
+  solid. The reference file's third solid measures about 0.024 to 0.031 mm on the
+  surfaces, so 0.01 mm and 0.03 mm both refuse it. The check samples points on the CAD
+  surfaces, not on a triangulation. A second check compares each solid's volume with the
+  volume of its revolved section, within 1 % (REQ-ME-013, REQ-ME-016).
+- Q: How is the element limit applied if the start estimate is low? → A: The start still
+  refuses when the cheap section-area estimate is over the limit. After meshing, the
+  actual element count is checked; if it is over the limit, the generation fails and the
+  mesh is not stored (REQ-ME-012). The default limit is 3,000 elements, so that about 6
+  equations per hex8 stay under the 20,000 where Skyline becomes slow.
+- Q: Which job analyses a geometry imported before revolution analysis existed, and what
+  does the user see if it fails? → A: Job type `geometry_revolution_analysis`. Mesh start
+  submits it when the stored analysis is missing and still answers within 2 seconds as
+  analysis-not-ready. If that job fails, the failure reason is stored; mesh start shows
+  that reason and does not say "not a body of revolution". The owner may start again,
+  which retries the analysis (REQ-ME-016).
+
 ## User Scenarios & Testing *(mandatory)*
 
 The user is the same product designer as in spec 003: they know the component but are not a
@@ -233,8 +252,12 @@ with a message naming the part and suggesting a larger size.
   refused with a readable reason (REQ-ME-013). If an existing mesh was made while every
   load pointed along the axis, that direction change marks the mesh out of date.
 - A geometry was imported before revolution analysis was stored: the analysis runs in the
-  background. Until it is stored, mesh start is refused with a reason that the geometry
-  analysis is not ready (REQ-ME-016).
+  background as job `geometry_revolution_analysis`. Until it is stored, mesh start is
+  refused with a reason that the geometry analysis is not ready (REQ-ME-016). If that job
+  fails, mesh start shows the stored analysis-failure reason, not "not a body of
+  revolution", and the owner can start again to retry the analysis.
+- Meshing finishes with more elements than the configured limit: the generation fails, the
+  mesh is not stored, and the reason names the actual count and the limit (REQ-ME-012).
 - A part's half-plane section touches the revolution axis: the generation is refused with a
   readable reason naming that part (REQ-ME-015).
 - The surface of the mesh has more elements than the view limit: the statistics are still
@@ -281,18 +304,23 @@ referenced by commits, tests and pull requests (Principle I).
   section would collapse elements at the axis.
 - **REQ-ME-016**: When a geometry import succeeds, the system shall store, for each solid,
   whether it is a solid of revolution about a detected common axis, that axis, the area of
-  its half-plane section, and whether that section touches the axis. If a geometry has no
-  stored analysis, the system shall analyse it in the background and, until the analysis is
-  stored, shall refuse mesh start with a readable reason that the geometry analysis is not
-  ready. The system shall not report such a geometry as "not a body of revolution".
+  its half-plane section, and whether that section touches the axis. The check shall use
+  points sampled on the CAD surfaces and the 0.05 mm tolerance of the plan, plus the
+  revolved-volume comparison of the plan. If a geometry has no stored analysis, the system
+  shall submit job `geometry_revolution_analysis` and, until the analysis is stored, shall
+  refuse mesh start with a readable reason that the geometry analysis is not ready. If that
+  job fails, the system shall store a readable analysis-failure reason and, on mesh start,
+  show that reason. The system shall not report a missing or failed analysis as "not a body
+  of revolution". The owner may start mesh generation again to retry a failed analysis.
 - **REQ-ME-006**: When a mesh is generated, the system shall mesh each part that is "held
   stiff" (REQ-SI-057) as a solid, in the same way as every other part.
 - **REQ-ME-007**: The mesh of each part shall have a total element volume within 1 % of the
   matching sector of the part, and every node on the surface of the mesh shall lie on the
   part's surface or on a cut plane within 0.001 mm. Boundary nodes of the section shall lie
   on the section outline. Whether a part is a solid of revolution is decided with the
-  0.01 mm tolerance of the stored analysis on the CAD solid (REQ-ME-016), not with the
-  0.001 mm node rule and not from which points a triangulation happens to yield.
+  0.05 mm tolerance of the stored analysis on the CAD solid, and with the revolved-volume
+  check of the plan (REQ-ME-016), not with the 0.001 mm node rule and not from a
+  triangulation.
 - **REQ-ME-008**: The system shall mesh each part separately; nodes shall not be shared
   between parts.
 - **REQ-ME-009**: When a mesh generation succeeds, the system shall store the mesh, show the
@@ -306,9 +334,11 @@ referenced by commits, tests and pull requests (Principle I).
   elements of each part from its stored section area and maximum mesh size, for one layer
   around the axis. If the total is larger than the configured limit, then the system shall
   refuse to start, and the message shall name the parts with the most elements, the
-  estimated total and the limit, and suggest larger mesh sizes. The default limit is set in
-  the plan so that the reference case is allowed and the solver's equation budget on the
-  staging VM is respected.
+  estimated total and the limit, and suggest larger mesh sizes. After meshing, if the
+  actual total number of elements is larger than the configured limit, the system shall
+  fail the generation as in REQ-ME-020 and shall not store the mesh. The default limit is
+  set in the plan so that the reference case is allowed and the solver's equation budget
+  on the staging VM is respected.
 
 **Failures**
 
@@ -446,10 +476,11 @@ sizes Seating 1.0 mm, Housing 0.4 mm, O-Ring 0.1 mm.
 
 Expected outcome for this feature:
 
-- The mesh generation finishes with state "ready" for both friction variants, and the mesh is
-  shown as a 3° sector, because all three parts are solids of revolution about the y axis
-  and the prescribed movement is along that axis (REQ-ME-013, REQ-ME-014). Housing and
-  Seating are meshed as solids by the same section-then-revolve path (REQ-ME-006).
+- After import, the stored analysis recognises all three parts as solids of revolution
+  about the y axis (REQ-ME-013, REQ-ME-016). The mesh generation finishes with state
+  "ready" for both friction variants, and the mesh is shown as a 3° sector, because the
+  prescribed movement is along that axis (REQ-ME-013, REQ-ME-014). Housing and Seating
+  are meshed as solids by the same section-then-revolve path (REQ-ME-006).
 - Every part has a mesh in which no edge within the cross-section is longer than 1.25 times
   its maximum mesh size (REQ-ME-005), with no element of zero or negative volume
   (REQ-ME-021).
@@ -470,9 +501,10 @@ mounting force) belongs to the simulation feature.
   tests.
 - **SC-003**: 100% of the failure cases in the acceptance tests (part that cannot be meshed,
   part that is not a body of revolution, section that touches the axis, sideways load,
-  geometry analysis not ready, element limit exceeded, time limit exceeded, internal error)
-  end in a refused request or a failed generation shown with a readable reason
-  (REQ-ME-027); none leaves a setup in "generating" after the time limit.
+  geometry analysis not ready, geometry analysis failed, element limit exceeded at start
+  or after meshing, time limit exceeded, internal error) end in a refused request or a
+  failed generation shown with a readable reason (REQ-ME-027); none leaves a setup in
+  "generating" after the time limit.
 - **SC-004**: In 100% of the acceptance tests, a change to an input of REQ-ME-050 shows the
   mesh as "out of date" at the next view of the setup, and a change to any other input does
   not.
@@ -513,16 +545,16 @@ mounting force) belongs to the simulation feature.
 - **Sector meshes** (clarified 2026-12-09, updated 2026-12-22). ADR-013 measured linear
   tetrahedra as locking (+75 % / +79 %) and ADR-014 keeps a free full-3D tet mesh out of
   reach for staging. A 3° sector one element thick is the only v1 mesh. The default element
-  limit is 5,000 elements. ADR-015 says Skyline becomes slow above roughly 20,000
-  equations; that figure is equations, not elements. A one-layer sector of the reference
-  case is well below 5,000 elements. Applying symmetry conditions on the cut planes and
-  scaling forces belong to the simulation feature; this feature only records what it needs
-  (REQ-ME-013).
+  limit is 3,000 elements. ADR-015 says Skyline becomes slow above roughly 20,000
+  equations; that figure is equations, not elements. At about 6 equations per hex8,
+  3,000 elements is about 18,000 equations. A one-layer sector of the reference case is
+  about 2,007 elements after the edge-check retry. Applying symmetry conditions on the cut
+  planes and scaling forces belong to the simulation feature; this feature only records
+  what it needs (REQ-ME-013).
 - **Axis detection in v1** uses the three global axes through the bounding-box centre
-  (plan / research R4), with a 0.01 mm tolerance that must not depend on which surface
-  points a triangulation happens to yield (#100, #117). An assembly whose axis is not
-  global, or whose parts sit off that centre, is not treated as a body of revolution and
-  is refused.
+  (plan / research R4), with a 0.05 mm tolerance on points sampled on the CAD surfaces,
+  plus a 1 % revolved-volume check (#100, #117). An assembly whose axis is not global, or
+  whose parts sit off that centre, is not treated as a body of revolution and is refused.
 - **Spec 006 is not changed by this spec. Spec 003 is not changed by this spec either**:
   spec 010 already amended its out-of-scope note so that the mesh (spec 009) uses a sector
   model for bodies of revolution about one common axis. No requirement of spec 003 changes.

@@ -43,3 +43,7 @@
   refuses non-revolution, sideways loads and axis-touching sections, and does not mesh
   free tetrahedra (REQ-ME-013, REQ-ME-015). Revolution analysis is stored at import
   (REQ-ME-016). ADR-013 stays proposed until a human approves the spec.
+- Review of 67d9fd0: revolution tolerance is 0.05 mm on CAD surface samples, plus a 1 %
+  revolved-volume check, so the reference case is recognised. Default element limit is
+  3,000; the actual count is checked after meshing. Older geometries are analysed by
+  `geometry_revolution_analysis`.

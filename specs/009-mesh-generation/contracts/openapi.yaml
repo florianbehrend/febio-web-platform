@@ -126,7 +126,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
     ValidationProblem:
-      description: Invalid input, including an element estimate over MESH_ELEMENT_LIMIT (REQ-ME-012), a part that is not a body of revolution or a sideways load (REQ-ME-013), a section that touches the axis (REQ-ME-015), or geometry analysis that is not ready (REQ-ME-016).
+      description: Invalid input, including an element estimate over MESH_ELEMENT_LIMIT (REQ-ME-012), a part that is not a body of revolution or a sideways load (REQ-ME-013), a section that touches the axis (REQ-ME-015), geometry analysis that is not ready, or a stored geometry-analysis failure (REQ-ME-016).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/ValidationProblem" }

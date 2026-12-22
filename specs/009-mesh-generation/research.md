@@ -15,7 +15,8 @@ add a new feature module for v1.
 **Rationale**: The mesh belongs to one setup; readiness, ownership locks and the Mesh step
 already live here. Cross-module use is only `geometry` (shapes / BREP / body ids / stored
 revolution analysis), `jobs`, and `identity` — already allowed directions. Revolution
-analysis itself runs in the geometry import job, because that job may parse CAD.
+analysis itself runs in the geometry import job, and for older geometries in job
+`geometry_revolution_analysis`, because those jobs may parse CAD.
 
 **Alternatives considered**:
 
@@ -61,16 +62,28 @@ at the axis — deferred past v1.
 ## R4. Sector choice and angle (ADR-014 / REQ-ME-013)
 
 **Decision**: Default sector angle **3°** (`MESH_SECTOR_ANGLE_DEG`, REQ-ME-067). During
-geometry import, detect solids of revolution with the spike approach: test the three
-**global** axes through the bounding-box **centre**, tolerance **0.01 mm** (sewing
-tolerance of spec 003 R2). The check must not depend on which surface points a
-triangulation yields (#100, #117 measured 0.024 mm on one copy of the reference file).
-Store per solid: revolution flag, axis, section area, and whether the section touches the
-axis (REQ-ME-016). A 3° sector is used only if **all** parts pass and **every** prescribed
-movement and force is parallel to that axis; fixations do not affect the choice. A sideways
-load is **refused** in v1. 180° / 360° revolve is out of scope. Record axis, angle, and
-cut-plane node sets with the mesh (REQ-ME-013, REQ-ME-014). The start request reads stored
-analysis only.
+geometry import, detect solids of revolution as follows. Test the three **global** axes
+through the bounding-box **centre**. Sample points **on the CAD surfaces** (curve/surface
+evaluation, not a triangulation). Rotate each sample about the candidate axis by the same
+three angles as the spike and measure the distance back to the surface. A solid is a body
+of revolution only if the largest distance is at most **0.05 mm**. The review of 67d9fd0
+measured the reference file's third solid at 0.024 mm (60 surface points) and 0.031 mm
+(245 surface points), so 0.01 mm and 0.03 mm both refuse the reference. Add the second
+check from ADR-014 / #100: each solid's volume must match `2π ×` section-centroid radius
+`×` section area within **1 %**. That 1 % covers the 0.2 % by which a seating section area
+varied with angle. Store per solid: revolution flag, axis, section area, whether the
+section touches the axis, and any analysis-failure reason (REQ-ME-016). A 3° sector is
+used only if **all** parts pass and **every** prescribed movement and force is parallel to
+that axis; fixations do not affect the choice. A sideways load is **refused** in v1.
+180° / 360° revolve is out of scope. Record axis, angle, and cut-plane node sets with the
+mesh (REQ-ME-013, REQ-ME-014). The start request reads stored analysis only.
+
+**Older geometries.** Import stores the analysis in `process_geometry`. If a ready
+geometry has null analysis, mesh start submits job `geometry_revolution_analysis`
+(`geometry_id`) and refuses as analysis-not-ready. The worker also submits that job for
+any ready geometry with null analysis when it starts. If the job fails, store
+`analysis_failure_detail`; mesh start then shows that reason, not "not a body of
+revolution". A later mesh start retries the job.
 
 **v1 limitation**: an assembly whose revolution axis is not a global x/y/z axis, or whose
 solids sit off the bounding-box centre, is **not** recognised as a body of revolution and
@@ -136,8 +149,10 @@ job type ≤ that. Late results after delete/geometry replace are discarded like
 
 **Rationale**: Spec explicitly asks for the same reporting pattern as geometry import.
 Start uses stored revolution analysis (R4) and the section-area estimate (R10). If analysis
-is missing, start is refused as analysis-not-ready and a background analysis runs; it does
-not report "not a body of revolution" (REQ-ME-016).
+is missing, start submits `geometry_revolution_analysis` and is refused as
+analysis-not-ready. If analysis failed, start shows the stored analysis-failure reason. It
+does not report either case as "not a body of revolution" (REQ-ME-016). After meshing, the
+handler fails the generation if the actual element count exceeds `MESH_ELEMENT_LIMIT`.
 
 ## R10. Operator defaults (REQ-ME-067)
 
@@ -146,14 +161,26 @@ not report "not a body of revolution" (REQ-ME-016).
 | `MESH_SECTOR_ANGLE_DEG` | `3` | ADR-014 / spike |
 | `MESH_GENERATION_MAX_WAIT_SECONDS` | `1800` | Spec default 30 min |
 | `MESH_GENERATION_MAX_RUNTIME_SECONDS` | `1200` | < wait; SC-001 target ≪ this |
-| `MESH_ELEMENT_LIMIT` | `5000` | Element count, not equations. ADR-015: Skyline becomes slow above roughly 20,000 **equations**. The estimate is stored section area / size² × one layer (REQ-ME-012). The O-ring sector is 252 hex8; the three-part reference sector is well below 5,000. A volume/size³ estimate would give about 91,000 for the O-ring alone and must not be used. |
+| `MESH_ELEMENT_LIMIT` | `3000` | Element count, not equations. ADR-015: Skyline becomes slow above roughly 20,000 **equations**. At about 6 equations per hex8, 3,000 elements is about 18,000 equations. The review of 67d9fd0 measured the reference sector at 2,007 hex8 after the 1.25× retry. A volume/size³ estimate would give about 91,000 for the O-ring alone and must not be used. |
 | `MESH_QUALITY_THRESHOLD` | `0.3` | R7 |
 | `MESH_VIEW_SURFACE_ELEMENT_LIMIT` | `250000` | Reference sector well below; protects browser (REQ-ME-044) |
 
-**Estimate (REQ-ME-012).** For each part, `ceil(section_area_mm2 / max_mesh_size_mm²)`.
-That under-counts the spike O-ring (about 177 against 252), so the start check uses
-`ceil(1.5 × section_area / size²)` so a slightly denser mesh is not refused up front and
-the start is still refused when sizes ask for far more elements than the limit.
+**Estimate (REQ-ME-012).** For each part, the start check uses
+`ceil(1.5 × section_area_mm2 / max_mesh_size_mm²)`. The review of 67d9fd0 measured that
+estimate at 391 for the reference, against 2,007 actual elements, because small features
+of the steel parts force a finer mesh. A single larger multiplier cannot fix that without
+refusing the reference. The start estimate is therefore only a cheap refusal for obviously
+large sizes. After meshing, if the actual total exceeds `MESH_ELEMENT_LIMIT`, the
+generation fails and the mesh is not stored.
+
+**Planning numbers for T057 / T058** (review of 67d9fd0, spike mesher; the product mesher
+must confirm them):
+
+| Part | Triangle factor that passes | Longest edge / size | Elements | Start estimate |
+|------|----------------------------:|--------------------:|---------:|---------------:|
+| O-Ring | 1.5 | 1.08 | 438 | 266 |
+| Housing | 1.5 | 1.07 | 486 | 88 |
+| Seating | 1.5 | 1.06 | 1,083 | 37 |
 
 ## R11. Preview format
 

@@ -13,9 +13,12 @@ Generate a finite-element mesh for a ready setup as a background job, honouring 
 and mark the mesh out of date when mesh inputs change. The mesher is Netgen (ADR-013): each
 part's half-plane section is meshed and revolved into hex8. Axisymmetric loads use the
 platform sector angle (default 3°, ADR-014). A sideways load, a part that is not a body of
-revolution, or a section that touches the axis is refused (REQ-ME-013, REQ-ME-015). Free
-tetrahedra and 180°/360° models are not used. Revolution analysis is stored at geometry
-import (REQ-ME-016); the start request does not parse CAD. Held-stiff parts are solid
+revolution, or a section that touches the axis is refused (REQ-ME-013, REQ-ME-015). The
+revolution check uses 0.05 mm on CAD surface samples plus a 1 % revolved-volume
+comparison. Free tetrahedra and 180°/360° models are not used. Revolution analysis is
+stored at geometry import, and missing analysis is filled by job
+`geometry_revolution_analysis` (REQ-ME-016); the start request does not parse CAD.
+Held-stiff parts are solid
 meshes like every other part (REQ-ME-006); ADR-014's rigid steel outlines belong to later
 model generation, not this feature. Ownership follows spec 006. Progress and failure follow
 the geometry-import pattern (spec 003).
@@ -57,9 +60,11 @@ must run in-process in the worker — research R8); LGPL obligations for Netgen 
 distributing images (ADR-013); no partner CAD in git.
 
 **Scale/Scope**: tens of designers, hundreds of setups, few parts per setup; REQ-ME-001…067
-plus REQ-ME-015 and REQ-ME-016; new job type; Mesh step UI extension; two migrations
+plus REQ-ME-015 and REQ-ME-016; job types `mesh_generation` and
+`geometry_revolution_analysis`; Mesh step UI extension; two migrations
 (mesh tables, geometry revolution analysis); operator settings for limits and sector angle
-(REQ-ME-067).
+(REQ-ME-067). Default `MESH_ELEMENT_LIMIT` is 3,000; after meshing the actual count is
+checked against that limit.
 
 No open NEEDS CLARIFICATION items. Decisions are in [research.md](research.md) (R1–R12).
 Packaging (#99, #101) is recorded under [Risks](#risks-and-open-points).
@@ -86,15 +91,17 @@ Checked against constitution v1.1.0.
 | V | FEBio only through solver adapter | ✅ Pass | No FEBio; meshing only |
 | V | API-first OpenAPI | ✅ Pass | [contracts/openapi.yaml](contracts/openapi.yaml); regenerate `openapi.json` / `schema.d.ts` |
 | TC | Python / TypeScript / Docker | ✅ Pass | |
-| TC | No long work in a request | ✅ Pass | Job type `mesh_generation` |
+| TC | No long work in a request | ✅ Pass | Job types `mesh_generation` and `geometry_revolution_analysis` |
 | TC | Open-source commercial-use deps + ADR | ✅ Pass | ADR-013 (Netgen LGPL-2.1); ADR-014 for wedge idealisation decisions consumed here |
 | WF | Protected main; green CI + approval | ✅ Pass (at PR time) | |
 
 **Gate result (pre-research)**: PASS, with plan approval still pending.
 
 **Re-check after Phase 1 design**: PASS. Design adds Netgen behind one internal import
-contract, one job type, tables under `simulation_setup`, and Mesh-step UI. No Complexity
-Tracking rows. Packaging of Netgen on Linux (#99 / #101) follows spike #99 / PR #128.
+contract, job types `mesh_generation` and `geometry_revolution_analysis`, tables under
+`simulation_setup` plus stored revolution fields on geometry, and Mesh-step UI. No
+Complexity Tracking rows. Packaging of Netgen on Linux (#99 / #101) follows spike #99 /
+PR #128.
 
 ## Project Structure
 
@@ -130,7 +137,7 @@ backend/
 ├── openapi.json                         # regenerated
 └── src/febio_platform/
     ├── core/config.py                   # MESH_* settings (REQ-ME-067)
-    ├── app/{main,worker}.py             # register mesh job
+    ├── app/{main,worker}.py             # register mesh and revolution-analysis jobs
     └── simulation_setup/
         ├── __init__.py                  # public: start/delete/dismiss/mesh views
         ├── schemas.py / router.py

@@ -20,8 +20,10 @@ Validation guide after implementation. Does not replace tasks.md.
 3. Confirm readiness `ready`.
 4. `POST /api/v1/setups/{id}/mesh` → **202**, state `generating` within 2 s.
 5. Poll until `ready` (staging target ≤ 2 min, SC-001).
-6. Assert `kind === sector`, `sector_angle_deg === 3`, three part stats, no zero-volume
-   elements, edge lengths ≤ 1.25 × sizes, volume within 1 % of sector (REQ-ME-005…007).
+6. Assert the stored analysis marks all three parts as bodies of revolution, then
+   `kind === sector`, `sector_angle_deg === 3`, three part stats, no zero-volume
+   elements, edge lengths ≤ 1.25 × sizes, volume within 1 % of sector (REQ-ME-005…007,
+   REQ-ME-016).
 7. Open mesh preview glTF; hide Housing and Seating; select O-Ring.
 8. Reload page — mesh and stats still present.
 
@@ -33,7 +35,8 @@ Validation guide after implementation. Does not replace tasks.md.
 | Change friction only | still `ready` |
 | Estimate over `MESH_ELEMENT_LIMIT` | start refused 422 with parts named |
 | Sideways load on an otherwise axisymmetric setup | start refused 422 (REQ-ME-013) |
-| Geometry analysis not stored yet | start refused 422 as analysis-not-ready (REQ-ME-016) |
+| Geometry analysis not stored yet | start refused 422 as analysis-not-ready; job `geometry_revolution_analysis` runs (REQ-ME-016) |
+| Geometry analysis failed | start refused 422 with the stored analysis-failure reason, not "not a body of revolution" |
 | Non-owner POST/DELETE | 403 |
 | Duplicate setup | copy has no mesh |
 

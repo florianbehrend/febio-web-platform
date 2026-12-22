@@ -15,8 +15,8 @@ No other module imports `netgen` or `simulation_setup.internal`.
 
 | Symbol | Signature (sketch) | Notes |
 |--------|-------------------|--------|
-| `register_job_types` | existing; also registers `mesh_generation` | Called from app/worker |
-| `start_mesh_generation` | `(setup_id, *, actor) -> MeshView` | 202 path; ownership + ready + stored analysis + estimate. No CAD parse. |
+| `register_job_types` | existing; also registers `mesh_generation` | Called from app/worker. Geometry registers `geometry_revolution_analysis`. |
+| `start_mesh_generation` | `(setup_id, *, actor) -> MeshView` | 202 path; ownership + ready + stored analysis + estimate. If analysis is null, submit `geometry_revolution_analysis` and refuse as analysis-not-ready. If `analysis_failure_detail` is set, refuse with that reason. No CAD parse. |
 | `delete_mesh` | `(setup_id, *, actor) -> None` | |
 | `dismiss_mesh_failure` | `(setup_id, *, actor) -> None` | |
 | `get_mesh` | `(setup_id) -> MeshView \| None` | Embedded in setup detail preferred |
@@ -30,7 +30,7 @@ No other module imports `netgen` or `simulation_setup.internal`.
 | | |
 |--|--|
 | Params | `setup_id`, `pending_generation_id`, `account_id` (starting owner, REQ-ME-066), pending fingerprint |
-| Handler | Load geometry BREPs → mesh each sector part into `mesh/{pending_generation_id}/` → validate → on success swap that folder and fingerprint to the stored mesh; on failure set `failure_detail` and leave the stored mesh and its folder unchanged. Revolution, axis-contact and sideways-load refusals happen at start from stored analysis, not in this job. |
+| Handler | Load geometry BREPs → mesh each sector part into `mesh/{pending_generation_id}/` → validate, including the actual element count against `MESH_ELEMENT_LIMIT` → on success swap that folder and fingerprint to the stored mesh; on failure set `failure_detail` and leave the stored mesh and its folder unchanged. Revolution, axis-contact and sideways-load refusals happen at start from stored analysis, not in this job. |
 | Max runtime | `settings.mesh_generation_max_runtime_seconds` |
 | Failures | Raise after recording readable reason; jobs module marks job failed |
 
@@ -38,10 +38,13 @@ No other module imports `netgen` or `simulation_setup.internal`.
 
 Read-only for meshing: body ids, solid shapes/BREP paths already available from import,
 and stored revolution analysis (REQ-ME-016). `process_geometry` writes that analysis with
-the CAD kernel. If analysis is null, a background job fills it. Mesh start only reads the
-stored values. If BREP is not yet a public export, add a narrow public helper (e.g.
-`export_body_brep(geometry_id, body_id, dest: Path)`) plus a public read of the stored
-analysis — no OCP leakage into `simulation_setup` except through those helpers.
+the CAD kernel, using 0.05 mm surface samples and the 1 % revolved-volume check. If
+analysis is null, geometry job `geometry_revolution_analysis` fills it (params:
+`geometry_id`). The worker also submits that job for ready geometries with null analysis
+when it starts. Mesh start only reads the stored values. If BREP is not yet a public
+export, add a narrow public helper (e.g. `export_body_brep(geometry_id, body_id, dest:
+Path)`) plus a public read of the stored analysis — no OCP leakage into
+`simulation_setup` except through those helpers.
 
 ## Import-linter
 

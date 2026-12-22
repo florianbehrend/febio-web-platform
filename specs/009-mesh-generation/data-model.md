@@ -101,9 +101,13 @@ reads these fields and does not open CAD files.
 | `axis_origin` | jsonb | yes | Point on the axis |
 | `section_area_mm2` | double | yes | Half-plane section area of that solid |
 | `section_touches_axis` | boolean | yes | True if the section meets r = 0 |
+| `analysis_failure_detail` | text | yes | Readable reason if `geometry_revolution_analysis` failed; cleared when a retry starts |
 
-A geometry imported before these columns exist has null analysis. A background job fills
-them. Until then mesh start is refused as analysis-not-ready.
+A geometry imported before these columns exist has null analysis. Job
+`geometry_revolution_analysis` fills them. Until then mesh start is refused as
+analysis-not-ready. If that job fails, `analysis_failure_detail` is set and mesh start
+shows that reason. Migration `0014` must store section area and axis contact, not only
+the axis.
 
 ## setup_mesh_part
 

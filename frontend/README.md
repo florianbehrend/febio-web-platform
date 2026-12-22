@@ -15,7 +15,7 @@ Angular 22 + Angular Material single-page app. Spec: [`specs/002-frontend-founda
 | `npm ci`                          | Install dependencies                                                                                                                                               |
 | `npm start`                       | Dev server on http://localhost:4200                                                                                                                                |
 | `npm run build`                   | Production build to `dist/frontend/browser`                                                                                                                        |
-| `npm run lint`                    | ESLint (TypeScript + templates, incl. accessibility rules)                                                                                                         |
+| `npm run lint`                    | ESLint (TypeScript + templates, incl. accessibility rules), plus a self-test of our own rules                                                                      |
 | `npm run lint:styles`             | Stylelint, plus a self-test proving literal colours are rejected                                                                                                   |
 | `npm run format` / `format:check` | Prettier                                                                                                                                                           |
 | `npm run typecheck`               | TypeScript, app + specs                                                                                                                                            |
@@ -30,6 +30,7 @@ Headless Firefox has no WebGL, so the tests with the 3D preview fail there; on L
 display run `PLAYWRIGHT_FIREFOX_HEADED=1 xvfb-run --auto-servernum npm run e2e -- --project=firefox`, as CI
 does.
 
+The supported browsers are the latest two versions of Chrome, Edge, Firefox and Safari (REQ-FE-019).
 Tests whose result can depend on the browser (axe scans, keyboard and focus, theme, the 3D
 preview, dropdown overlays, sticky footer) carry the tag `@cross-browser`. CI runs them in
 Firefox and WebKit on every push to `main`; pull requests run Chromium only, to save Actions
@@ -68,7 +69,7 @@ The production build warns when the initial bundle (everything loaded before the
 
 The full contract is [`contracts/design-tokens.md`](../specs/002-frontend-foundation/contracts/design-tokens.md). In short:
 
-1. **Use an Angular Material component first.** Build a custom one only when Material has none.
+1. **Use an Angular Material component first.** Build a custom one only when Material has none. ESLint rejects native controls that the browser draws outside the theme, such as `<select>` (REQ-FE-020).
 2. **Colours only from `--mat-sys-*` tokens**, always in pairs (`surface` / `on-surface`, `primary` / `on-primary`, …). Literal colours (hex, named, `rgb()`, …) are allowed only in `src/styles/_theme*.scss`; Stylelint fails anywhere else.
 3. **Spacing** only from `--app-space-1` (4 px) … `--app-space-8` (64 px); layout and z-index from `--app-layout-*` / `--app-z-*` (`src/styles/_tokens.scss`).
 4. **Type** from Material's scale (`font: var(--mat-sys-body-medium)`, `--mat-sys-title-large`, …). Use `var(--app-font-mono)` or `<code>` for numbers, IDs and logs.

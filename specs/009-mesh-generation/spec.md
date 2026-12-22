@@ -486,9 +486,9 @@ mounting force) belongs to the simulation feature.
 - **Revolved meshes** (clarified 2026-12-09, updated 2026-12-22). ADR-013 measured linear
   tetrahedra as locking (+75 % / +79 %) and ADR-014 keeps a free full-3D tet mesh out of
   reach for staging. A 3° sector one element thick is the path for the reference case. The
-  default element limit is 20,000, from the staging note that Skyline solves contact models
-  of about 5,000 to 20,000 equations in seconds (ADR-012) and from Skyline not being
-  recommended for large problems (ADR-014). A 180° or 360° revolve at the reference 0.1 mm
+  default element limit is 20,000, from Skyline becoming slow above roughly
+  20,000 equations (ADR-015) and from Skyline not being recommended for large problems
+  (ADR-014). A 180° or 360° revolve at the reference 0.1 mm
   density (about 15,000 or 30,000 hex8 for the seal alone, ADR-014) may exceed that limit
   and is then refused up front (REQ-ME-012). Applying symmetry conditions on the cut planes
   and scaling forces belong to the simulation feature; this feature only records what it
@@ -496,9 +496,9 @@ mounting force) belongs to the simulation feature.
 - **Axis detection in v1** uses the three global axes through the bounding-box centre
   (plan / research R4). An assembly whose axis is not global, or whose parts sit off that
   centre, is not treated as a body of revolution and is refused.
-- **Spec 006 is not changed by this spec. Spec 003 is changed in one place only**: its
-  out-of-scope note on symmetries now says that spec 009 revolves axisymmetric setups; nothing
-  in spec 003 changes otherwise. No requirement of spec 003 changes.
+- **Spec 006 is not changed by this spec. Spec 003 is not changed by this spec either**:
+  spec 010 already amended its out-of-scope note so that the mesh (spec 009) uses a sector
+  model for bodies of revolution about one common axis. No requirement of spec 003 changes.
 - **Out of scope**: running FEBio, writing solver input files, results, contact definition,
   symmetry conditions on the cut planes, meshing a part that is not a solid of revolution
   (including free tetrahedra and tet10), wedge elements on the axis, detecting a revolution

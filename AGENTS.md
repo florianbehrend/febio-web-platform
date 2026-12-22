@@ -209,4 +209,6 @@ Caddy ·
 [ADR-013](docs/adr/ADR-013-mesher.md) Netgen section→hex8 meshing (import only in
 `simulation_setup.internal.mesher`, like OCP in `geometry.internal.cad_kernel`) ·
 [ADR-014](docs/adr/ADR-014-idealisation-and-model-generation.md) sector wedge idealisation
-(rigid steel outlines out of scope for mesh generation)
+(rigid steel outlines out of scope for mesh generation) ·
+[ADR-015](docs/adr/ADR-015-febio-solver-image.md) FEBio 4.13 from source in the backend image,
+own solver worker

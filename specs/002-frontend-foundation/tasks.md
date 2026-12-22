@@ -116,6 +116,14 @@ description: "Task list for Frontend Foundation & Theming"
 
 ---
 
+## Phase 8: Supported browsers and themed controls (issue #64)
+
+- [X] T037 Make the supported browsers and the themed controls requirements in `spec.md` (REQ-FE-019, REQ-FE-020) and name them in `contracts/design-tokens.md`. The tests already run in Chromium, Firefox and WebKit (issue #65)
+- [X] T038 Self-test first: `frontend/scripts/check-eslint-rule.mjs` with the fixtures `bad-native-controls.html` and `good-controls.html` in `frontend/eslint-fixtures/`, for template files and inline templates (REQ-FE-020)
+- [X] T039 ESLint rule in `frontend/eslint.config.js` that rejects native controls drawn by the browser (REQ-FE-020)
+
+---
+
 ## Dependencies & Execution Order
 
 - Setup (T001–T009) → Foundational (T010–T014) → US1 → US2 → US4 / US3 (US4 and US3 are independent of each other) → Polish.

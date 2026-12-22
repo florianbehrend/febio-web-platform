@@ -1,0 +1,11 @@
+<!-- Fixture for scripts/check-eslint-rule.mjs (REQ-FE-020). Not part of the app: the page draws
+     these controls from the theme (or the system dialog is exempt), so none may be reported. -->
+<mat-select aria-label="Material"></mat-select>
+<mat-checkbox>Fixed</mat-checkbox>
+<mat-progress-bar aria-label="Upload" />
+<input matInput aria-label="Name" />
+<input matInput type="text" aria-label="Title" />
+<input matInput type="number" aria-label="Size" />
+<input matInput type="password" aria-label="Password" />
+<!-- Assumes the file input is visually hidden behind our own drop zone; lint cannot check that. -->
+<input type="file" class="cdk-visually-hidden" aria-label="CAD file" />

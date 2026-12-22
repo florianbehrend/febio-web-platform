@@ -137,7 +137,7 @@ job type ≤ that. Late results after delete/geometry replace are discarded like
 | `MESH_SECTOR_ANGLE_DEG` | `3` | ADR-014 / spike |
 | `MESH_GENERATION_MAX_WAIT_SECONDS` | `1800` | Spec default 30 min |
 | `MESH_GENERATION_MAX_RUNTIME_SECONDS` | `1200` | < wait; SC-001 target ≪ this |
-| `MESH_ELEMENT_LIMIT` | `20000` | ADR-012: Skyline contact models of about 5,000 to 20,000 equations should solve in seconds on the staging VM. ADR-014: Skyline is not recommended for large problems, and a 180°/360° revolve at 0.1 mm is about 15,000 or 30,000 hex8 for the seal alone. The 3° reference sector is well below 20,000. A 180°/360° job at that density may be **refused** up front (REQ-ME-012) until sizes are larger or the solver changes. |
+| `MESH_ELEMENT_LIMIT` | `20000` | ADR-015: Skyline becomes slow above roughly 20,000 equations. ADR-014: Skyline is not recommended for large problems, and a 180°/360° revolve at 0.1 mm is about 15,000 or 30,000 hex8 for the seal alone. The 3° reference sector is well below 20,000. A 180°/360° job at that density may be **refused** up front (REQ-ME-012) until sizes are larger or the solver changes. |
 | `MESH_QUALITY_THRESHOLD` | `0.3` | R7 |
 | `MESH_VIEW_SURFACE_ELEMENT_LIMIT` | `250000` | Reference sector well below; protects browser (REQ-ME-044) |
 

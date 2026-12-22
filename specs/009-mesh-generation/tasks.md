@@ -352,8 +352,8 @@ or note; dismiss clears note.
   vCPU, 8 GB); note duration in this `tasks.md` or staging notes (like spec 005)
   — **Follow-up**: SC-001 not measured on staging yet (Docker daemon unavailable in this
   implement session); record wall time on first staging deploy of `009-mesh-generation`
-- [ ] T055 [P] Ensure `specs/003-simulation-input-setup/spec.md` out-of-scope note still says
-  **spec 009** for revolving axisymmetric setups; no REQ-SI changes
+- [ ] T055 [P] Leave `specs/003-simulation-input-setup/spec.md` as amended by spec 010
+  (REQ-RN-064); no REQ-SI changes
 - [ ] T056 Final quality gate: `uv run ruff check . && uv run ruff format . && uv run mypy &&
   uv run lint-imports && uv run pytest --cov` (backend); `npm run check` + e2e (frontend);
   coverage ≥ 70 %

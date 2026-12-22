@@ -72,7 +72,7 @@ Checked against constitution v1.1.0.
 | I | Feature starts as a Spec Kit spec | ✅ Pass | [spec.md](spec.md), clarified 2026-12-09 and 2026-12-22, renumbered 009 on 2026-12-18 |
 | I | EARS requirements with unique REQ-IDs | ✅ Pass | `REQ-ME-001` … `REQ-ME-067`, plus `REQ-ME-015` |
 | I | Commits, tests, PRs reference REQ-IDs | ✅ Pass (planned) | Test names start with `test_req_me_…` |
-| I | Behaviour change updates the spec in the same PR | ✅ Pass | Spec 003 out-of-scope note points at spec 009 revolving axisymmetric setups |
+| I | Behaviour change updates the spec in the same PR | ✅ Pass | Spec 003 is unchanged here; spec 010 already notes that spec 009 meshes bodies of revolution |
 | II | Acceptance tests from EARS, written first | ✅ Pass (planned) | Per user story in tasks.md |
 | II | Coverage ≥ 70 % | ✅ Pass | Existing CI gates |
 | II | Reference-case test within tolerance | ✅ Pass | Spec Reference Case + SC-001; volume / edge / counts per REQ-ME-005, 007, 011 |

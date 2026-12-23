@@ -47,7 +47,8 @@ class Job(Base):
             name="ck_job_failed_has_error",
         ),
         CheckConstraint(
-            "error_code IS NULL OR error_code IN ('job_error','timeout','worker_lost')",
+            "error_code IS NULL OR error_code IN "
+            "('job_error','timeout','worker_lost','solver_stalled','solver_killed')",
             name="ck_job_error_code",
         ),
         CheckConstraint("max_runtime_seconds > 0", name="ck_job_max_runtime_positive"),

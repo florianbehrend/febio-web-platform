@@ -4,7 +4,7 @@
 
 **Input**: Feature specification from `specs/008-febio-solver-runtime/spec.md` (approved in #127)
 
-**Status**: Draft, waiting for approval
+**Status**: Approved (florianbehrend, #143)
 
 ## Summary
 
@@ -163,7 +163,7 @@ deploy/compose.prod.yaml                        # + solver-worker image, cpus 1.
 .github/ci/compose.cache.yaml, compose.cache-write.yaml   # + solver-worker
 .github/workflows/backend-ci.yml                # e2e step for the solver tests (stack already up)
 .env.example                                    # + SOLVER_THREADS, SOLVER_STALL_TIMEOUT_SECONDS,
-                                                #   SOLVER_CPUS, SOLVER_MEMORY_LIMIT
+                                                #   SOLVER_CPUS, SOLVER_MEMORY_LIMIT, SOLVER_EXECUTABLE
 specs/001-backend-foundation/contracts/{jobs-module,solver-adapter,configuration-and-logs}.md
 specs/001-backend-foundation/spec.md            # REQ-BF-043 note, REQ-BF-014 points to REQ-SR-050
 README.md                                       # "Solver worker" section (REQ-SR-073)

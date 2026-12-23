@@ -1,0 +1,162 @@
+"""Spec 008: smoke job, its CLI and the solver worker's startup check.
+
+REQ-SR-054, REQ-SR-060 to REQ-SR-062 (research R10, R11). Tests that start the fake solver
+need Linux with GNU ``timeout``.
+"""
+
+from pathlib import Path
+
+import pytest
+
+from febio_platform.app import solver_smoke
+from febio_platform.core.config import Settings
+from febio_platform.jobs import JobErrorCode, JobHandlerError, JobStatus
+from febio_platform.jobs.schemas import JobError, JobView
+from febio_platform.solver_adapter import SolverNotAvailable, check_solver
+from febio_platform.solver_adapter.internal import febio_log
+from tests.unit.conftest import needs_linux
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "febio"
+
+
+@pytest.fixture
+def version_file(tmp_path: Path) -> Path:
+    path = tmp_path / "VERSION"
+    path.write_text("4.13.0\n")
+    return path
+
+
+# -- startup check (REQ-SR-054) -----------------------------------------------------------
+
+
+@needs_linux
+def test_req_sr_054_check_solver_returns_pinned_version(
+    fake_solver_settings: Settings, version_file: Path
+) -> None:
+    assert check_solver(fake_solver_settings, version_file=version_file) == "4.13.0"
+    assert list((fake_solver_settings.storage_dir / "runs").iterdir()) == []
+
+
+@needs_linux
+def test_req_sr_054_check_solver_requires_pinned_version(
+    fake_solver_settings: Settings, version_file: Path, log_capture: list[dict[str, object]]
+) -> None:
+    version_file.write_text("4.12.0\n")
+    with pytest.raises(SolverNotAvailable, match="reports version 4.13.0, expected 4.12.0"):
+        check_solver(fake_solver_settings, version_file=version_file)
+    assert [e["event"] for e in log_capture if e["event"] == "solver_check_failed"]
+
+
+@needs_linux
+def test_req_sr_054_check_solver_without_version_file(
+    fake_solver_settings: Settings, tmp_path: Path
+) -> None:
+    with pytest.raises(SolverNotAvailable, match="pinned solver version is missing"):
+        check_solver(fake_solver_settings, version_file=tmp_path / "none")
+
+
+@needs_linux
+def test_req_sr_054_check_solver_needs_normal_termination(
+    fake_solver_settings: Settings, version_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "error")
+    with pytest.raises(SolverNotAvailable, match="did not end the smoke model normally"):
+        check_solver(fake_solver_settings, version_file=version_file)
+
+
+def test_req_sr_054_check_solver_without_binary(
+    fake_solver_settings: Settings, version_file: Path
+) -> None:
+    settings = fake_solver_settings.model_copy(update={"solver_executable": "no-such-febio"})
+    with pytest.raises(SolverNotAvailable):
+        check_solver(settings, version_file=version_file)
+
+
+# -- smoke job (REQ-SR-062) ----------------------------------------------------------------
+
+
+def test_req_sr_062_reaction_force_from_last_block() -> None:
+    force = solver_smoke.read_reaction_force(FIXTURES / "cube_rz.txt")
+    assert force == pytest.approx(0.02481, rel=0.005)
+
+
+def test_req_sr_062_more_time_steps_keep_total_time(tmp_path: Path) -> None:
+    path = tmp_path / "smoke.feb"
+    solver_smoke.write_smoke_model(path, time_steps=400)
+    assert febio_log.total_time(path) == pytest.approx(1.0)
+    assert "<time_steps>400</time_steps>" in path.read_text()
+
+
+@needs_linux
+def test_req_sr_062_handler_returns_force_and_removes_run_dir(
+    fake_solver_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(solver_smoke, "get_settings", lambda: fake_solver_settings)
+    result = solver_smoke.run_solver_smoke(solver_smoke.SolverSmokeParams())
+    assert result["reaction_force_n"] == pytest.approx(0.02481)
+    assert result["expected_n"] == 0.02481
+    assert result["deviation"] < 0.001
+    assert result["solver_version"] == "4.13.0"
+    assert list((fake_solver_settings.storage_dir / "runs").iterdir()) == []
+
+
+@needs_linux
+def test_req_sr_061_handler_fails_when_solver_ends_abnormally(
+    fake_solver_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(solver_smoke, "get_settings", lambda: fake_solver_settings)
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "error")
+    with pytest.raises(JobHandlerError, match="did not end normally"):
+        solver_smoke.run_solver_smoke(solver_smoke.SolverSmokeParams())
+
+
+def test_req_sr_062_params_bounded() -> None:
+    with pytest.raises(ValueError):
+        solver_smoke.SolverSmokeParams(time_steps=0)
+    with pytest.raises(ValueError):
+        solver_smoke.SolverSmokeParams(time_steps=100_001)
+
+
+# -- CLI verdict (REQ-SR-061) --------------------------------------------------------------
+
+
+def _view(status: JobStatus, **fields: object) -> JobView:
+    import uuid
+    from datetime import UTC, datetime
+
+    return JobView(
+        job_id=uuid.uuid4(),
+        job_type="solver_smoke",
+        status=status,
+        params={},
+        created_at=datetime.now(UTC),
+        **fields,  # type: ignore[arg-type]
+    )
+
+
+def test_req_sr_062_cli_accepts_force_within_tolerance() -> None:
+    view = _view(JobStatus.SUCCEEDED, result={"reaction_force_n": 0.0248, "deviation": 0.0004})
+    assert solver_smoke.verdict(view) == (0, "ok")
+
+
+@pytest.mark.parametrize(
+    ("view", "reason"),
+    [
+        (
+            _view(JobStatus.SUCCEEDED, result={"reaction_force_n": 0.0246, "deviation": 0.0085}),
+            "deviates 0.85 % from 0.02481 N (more than 0.5 %)",
+        ),
+        (
+            _view(
+                JobStatus.FAILED,
+                error=JobError(code=JobErrorCode.JOB_ERROR, message="the solver did not end"),
+            ),
+            "job failed (job_error): the solver did not end",
+        ),
+        (_view(JobStatus.RUNNING), "job still running after 120 s"),
+    ],
+)
+def test_req_sr_061_smoke_cli_names_reason(view: JobView, reason: str) -> None:
+    code, message = solver_smoke.verdict(view, waited_seconds=120)
+    assert code == 1
+    assert message == reason

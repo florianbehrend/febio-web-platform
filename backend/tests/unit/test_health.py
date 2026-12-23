@@ -31,10 +31,18 @@ def probes(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
         worker: Callable[[float], ComponentStatus] = _probe(
             ComponentStatus(status="ok", workers=1)
         ),
+        solver_worker: Callable[[float], ComponentStatus] = _probe(
+            ComponentStatus(status="ok", workers=1, version="4.13.0")
+        ),
     ) -> None:
         monkeypatch.setattr(health, "check_database", database)
         monkeypatch.setattr(health, "check_queue", queue)
-        monkeypatch.setattr(health, "check_workers", worker)
+        # check_workers reports one component per worker queue (spec 008, REQ-SR-050).
+        monkeypatch.setattr(
+            health,
+            "check_workers",
+            lambda t: {"worker": worker(t), "solver_worker": solver_worker(t)},
+        )
 
     return set_probes
 
@@ -45,7 +53,7 @@ def test_req_bf_010_011_all_components_ok(client: TestClient, probes: Callable[.
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert set(body["components"]) == {"backend", "database", "queue", "worker"}
+    assert set(body["components"]) == {"backend", "database", "queue", "worker", "solver_worker"}
     assert all(c["status"] == "ok" for c in body["components"].values())
     assert body["components"]["worker"]["workers"] == 1
     assert "checked_at" in body

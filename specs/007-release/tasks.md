@@ -53,8 +53,14 @@ Tests come first (Principle II): T002 to T004 are written and seen failing befor
 
 ## Phase 6: Release v0.1.0 (after merge, by a maintainer)
 
-- [ ] T011 Pull request that moves "Unreleased" to `[0.1.0] - <date>`; after its merge and
+- [x] T011 Pull request that moves "Unreleased" to `[0.1.0] - <date>`; after its merge and
   staging deployment, push `v0.1.0` on the merge commit; check the release page, the image
   digests (SC-004) and staging (SC-001). Record the result here.
+  - Result (2026-12-23): pull request 142 merged as 2c9cf9e and deployed to staging, then
+    tagged `v0.1.0`. Release run 51380730445 passed every step. The release page has the
+    changelog section. Both images got the version tag with the digest of `sha-2c9cf9e…`,
+    compared by the run (backend `sha256:504717c9…`, frontend `sha256:6f5c41e9…`). Nothing
+    was rebuilt. Staging deployed `v0.1.0`; the smoke test passed and the health endpoint
+    reports `ok`.
 - [ ] T012 A second team member reads `docs/releasing.md` and cuts the next release or a dry run
   (SC-006).

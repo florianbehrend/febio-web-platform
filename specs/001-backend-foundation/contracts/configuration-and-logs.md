@@ -35,6 +35,11 @@ The session and sign-in variables from spec 004 are validated too: all integers 
 | `MAX_UPLOAD_BYTES`             | no       | `52428800`     | no     | api                        | Largest accepted geometry file (REQ-SI-013)         |
 | `GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS` | no | `300`         | no     | api, worker                | Maximum run time of a geometry import job           |
 | `GEOMETRY_IMPORT_MAX_WAIT_SECONDS` | no  | `600`          | no     | api, worker                | Upload-to-finished limit of an import (REQ-SI-029)  |
+| `SOLVER_THREADS`               | no       | `2`            | no     | solver-worker              | OpenMP threads per FEBio run (spec 008, REQ-SR-018); ≥ 1 |
+| `SOLVER_STALL_TIMEOUT_SECONDS` | no       | `600`          | no     | solver-worker              | Stop a run when no time step converged for this long (REQ-SR-034); > 0 |
+| `SOLVER_EXECUTABLE`            | no       | `febio4`       | no     | solver-worker              | Solver binary on `PATH`; operators leave it, tests point it at a fake solver (spec 008 research R2) |
+| `SOLVER_CPUS`                  | no (Compose only) | `0` (no limit) locally, `1.5` on staging | no | `solver-worker` (`cpus`) | CPU limit of the solver worker (REQ-SR-023, REQ-SR-071); commented out in `.env.example` so the staging default applies |
+| `SOLVER_MEMORY_LIMIT`          | no (Compose only) | `4g` locally, `3g` on staging | no | `solver-worker` (`mem_limit`) | Memory limit of the solver worker (REQ-SR-023, REQ-SR-071); commented out in `.env.example` like `SOLVER_CPUS` |
 | `STACK_SUBNET`                 | no (Compose only) | `10.231.250.0/24` | no | `compose.yaml` network   | Subnet of the Compose network (spec 004 research R5); change only if it is in use on the host |
 | `STACK_IP_RANGE`               | no (Compose only) | `10.231.250.128/25` | no | `compose.yaml` network | Range Docker assigns to containers without a fixed address; must not contain `PROXY_ADDRESS` |
 | `PROXY_ADDRESS`                | no (Compose only) | `10.231.250.10` | no | `frontend` (`ipv4_address`), `api` (`FORWARDED_ALLOW_IPS`) | Fixed address of the frontend proxy; inside `STACK_SUBNET`, outside `STACK_IP_RANGE` |
@@ -77,6 +82,18 @@ Context fields, when known: `request_id`, `job_id`, `job_type`.
 | `job_submit_failed`  | api        | `job_type`, `reason`, `request_id`                                   | REQ-BF-037  |
 | `migration_failed`   | migrate    | `revision`, `error`                                                  | REQ-BF-023  |
 | `startup`            | all        | `service`, `version`, settings with secrets shown as `**********`    | REQ-BF-073  |
+
+### Solver events (spec 008)
+
+No solver event contains model or result file contents (REQ-SR-072).
+
+| Event | Level | Written by | Extra fields | Requirement |
+|---|---|---|---|---|
+| `solver_check_ok` | `info` | solver-worker | `solver_version`, `seconds` | REQ-SR-054 |
+| `solver_check_failed` | `error` | solver-worker | `reason` | REQ-SR-054 |
+| `solver_leftover_killed` | `warning` | solver-worker | `pids` | REQ-SR-036 |
+| `solver_run_started` | `info` | solver-worker | `job_id` (context), `run_id`, `solver_version`, `threads`, `stall_timeout_seconds`, `max_runtime_seconds` | REQ-SR-072 |
+| `solver_run_finished` | `info` | solver-worker | `job_id` (context), `run_id`, `outcome`, `stop_reason`, `exit_code`, `run_seconds`, `sim_time`, `output_bytes` | REQ-SR-072 |
 
 ### Authentication events (spec 004)
 

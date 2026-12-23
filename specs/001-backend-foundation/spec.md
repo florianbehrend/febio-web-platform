@@ -246,7 +246,8 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-BF-013**: The health endpoint shall respond within 2 seconds, even when a checked
   component does not answer.
 - **REQ-BF-014**: The health endpoint shall report whether at least one worker is available
-  to take jobs, as information only.
+  to take jobs, as information only. (Spec 008 reports the solver worker as its own
+  component, REQ-SR-050.)
 - **REQ-BF-015**: If no worker is available but the backend, database and job queue are
   reachable, then the health endpoint shall still respond with a success status and mark
   the worker as unavailable.
@@ -306,7 +307,9 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-BF-042**: The job status shall only move forward along `queued` → `running` →
   `succeeded` or `failed`; finished jobs shall not change status.
 - **REQ-BF-043**: The jobs module shall be generic, so that later features can register new
-  job types without changing the queueing and status-tracking mechanism.
+  job types without changing the queueing and status-tracking mechanism. (Amended by spec
+  008: a job type that names a queue other than the default also needs a worker service that
+  consumes that queue, REQ-SR-025, REQ-SR-074.)
 
 **Modular structure and solver adapter**
 
@@ -321,7 +324,8 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
   solver directly, CI shall fail and name the violation.
 - **REQ-BF-054**: The solver adapter shall define an interface with operations to prepare a
   simulation input, run it, report progress and collect results, without a real solver
-  implementation.
+  implementation. (Spec 008 adds the FEBio implementation and the operations `wait`,
+  `started` and `stop`, REQ-SR-076.)
 - **REQ-BF-055**: The solver adapter shall include a stub implementation that returns
   fixed results, for use in tests.
 

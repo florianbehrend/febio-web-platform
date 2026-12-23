@@ -1,0 +1,462 @@
+"""Spec 008: the FEBio adapter with a fake solver (research R14).
+
+US1: REQ-SR-010 to REQ-SR-018, REQ-SR-072. US3: REQ-SR-024, REQ-SR-026, REQ-SR-030 to
+REQ-SR-036, REQ-SR-043. Tests that start the fake need Linux with GNU ``timeout``.
+"""
+
+import multiprocessing
+import os
+import signal
+import subprocess
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from celery.exceptions import SoftTimeLimitExceeded
+
+from febio_platform.core.config import Settings
+from febio_platform.solver_adapter import (
+    SolverError,
+    SolverKilled,
+    SolverNotAvailable,
+    SolverProgress,
+    SolverStalled,
+    SolverTimedOut,
+    StopReason,
+)
+from febio_platform.solver_adapter.internal import processes
+from febio_platform.solver_adapter.internal.febio import FebioSolverAdapter
+from tests.unit.conftest import FAKE_FEBIO, needs_linux
+
+FAKE_NAME = FAKE_FEBIO.name
+
+
+# -- helpers -----------------------------------------------------------------------------
+
+
+def _alive(pid: int) -> bool:
+    """True if the process exists and is not a zombie."""
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (FileNotFoundError, IndexError):
+        return False
+    return state != "Z"
+
+
+def _fake_pids() -> list[int]:
+    pids = []
+    for entry in Path("/proc").iterdir():
+        if entry.name.isdigit():
+            try:
+                if (entry / "comm").read_text().strip() == FAKE_NAME and _alive(int(entry.name)):
+                    pids.append(int(entry.name))
+            except OSError:
+                continue
+    return pids
+
+
+def _wait_for(condition: Callable[[], bool], timeout: float = 10.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.05)
+    return condition()
+
+
+def _fake_ready(directory: Path) -> bool:
+    """The fake has renamed itself (it starts through ``env`` and ``python3``) and is running."""
+    return _wait_for((directory / "env.txt").exists) and _wait_for(lambda: bool(_fake_pids()))
+
+
+@pytest.fixture
+def adapter(fake_solver_settings: Settings) -> FebioSolverAdapter:
+    return FebioSolverAdapter(fake_solver_settings)
+
+
+@pytest.fixture
+def fast_stop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Short grace and wrapper times so the kill paths take seconds, not minutes."""
+    monkeypatch.setattr(processes, "STOP_GRACE_SECONDS", 0.5)
+    monkeypatch.setattr(processes, "WRAPPER_EXTRA_SECONDS", 0)
+    monkeypatch.setattr(processes, "WRAPPER_KILL_AFTER_SECONDS", 1)
+
+
+# -- US1: prepare (no process started) ---------------------------------------------------
+
+
+def test_req_sr_010_prepare_rejects_missing_none_or_two_inputs(
+    adapter: FebioSolverAdapter, model_dir: Path, tmp_path: Path
+) -> None:
+    with pytest.raises(SolverError, match="does not exist"):
+        adapter.prepare(tmp_path / "missing", {})
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(SolverError, match="exactly one .feb file, found no"):
+        adapter.prepare(empty, {})
+    (model_dir / "second.feb").write_text((model_dir / "model.feb").read_text())
+    with pytest.raises(SolverError, match="exactly one .feb file, found 2"):
+        adapter.prepare(model_dir, {})
+
+
+def test_req_sr_010_prepare_fills_input_and_defaults(
+    adapter: FebioSolverAdapter, model_dir: Path, fake_solver_settings: Settings
+) -> None:
+    solver_input = adapter.prepare(model_dir, {})
+    assert solver_input.input_file == model_dir / "model.feb"
+    assert solver_input.total_time == pytest.approx(1.0)
+    assert solver_input.options == {
+        "threads": fake_solver_settings.solver_threads,
+        "stall_timeout_seconds": fake_solver_settings.solver_stall_timeout_seconds,
+        "max_runtime_seconds": fake_solver_settings.job_max_runtime_limit_seconds,
+    }
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"threads": 0},
+        {"threads": True},
+        {"max_runtime_seconds": 0},
+        {"stall_timeout_seconds": 0},
+        {"stall_timeout_seconds": -1},
+        {"stall_timeout_seconds": "60"},
+        {"steps": 10},
+    ],
+)
+def test_req_sr_043_invalid_options_rejected_without_starting(
+    adapter: FebioSolverAdapter, model_dir: Path, options: dict[str, object]
+) -> None:
+    with pytest.raises(SolverError):
+        adapter.prepare(model_dir, options)
+    assert list(model_dir.iterdir()) == [model_dir / "model.feb"]
+
+
+def test_req_sr_017_missing_binary_raises_not_available(
+    model_dir: Path, fake_solver_settings: Settings
+) -> None:
+    settings = fake_solver_settings.model_copy(update={"solver_executable": "no-such-febio"})
+    adapter = FebioSolverAdapter(settings)
+    with pytest.raises(SolverNotAvailable, match="not installed"):
+        adapter.run(adapter.prepare(model_dir, {}))
+
+
+def test_req_sr_015_unknown_run_raises(adapter: FebioSolverAdapter, model_dir: Path) -> None:
+    from febio_platform.solver_adapter import SolverRun
+
+    with pytest.raises(SolverError, match="unknown run"):
+        adapter.collect_results(SolverRun(run_id="nope", work_dir=model_dir))
+
+
+# -- US1: running ------------------------------------------------------------------------
+
+
+@needs_linux
+def test_req_sr_011_run_starts_in_model_dir_with_threads(
+    adapter: FebioSolverAdapter, model_dir: Path
+) -> None:
+    run = adapter.run(adapter.prepare(model_dir, {"threads": 3}))
+    result = adapter.wait(run, poll_seconds=0.05)
+    assert result.succeeded
+    env = (model_dir / "env.txt").read_text()
+    assert "OMP_NUM_THREADS=3" in env
+    assert "OMP_WAIT_POLICY=passive" in env
+    assert f"cwd={model_dir}" in env
+    assert result.solver_version == "4.13.0"
+    assert result.sim_time == pytest.approx(1.0)
+    assert result.stop_reason is None
+    assert {p.name for p in result.output_files} == {"model.log", "cube_rz.txt", "env.txt"}
+
+
+@needs_linux
+def test_req_sr_076_run_returns_at_once(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_STEP_SECONDS", "0.5")
+    began = time.monotonic()
+    run = adapter.run(adapter.prepare(model_dir, {}))
+    assert time.monotonic() - began < 0.5
+    with pytest.raises(SolverError, match="not ended"):
+        adapter.collect_results(run)  # REQ-SR-015
+    adapter.stop(run, StopReason.CANCELLED)
+
+
+@needs_linux
+def test_req_sr_012_progress_reports_sim_time(adapter: FebioSolverAdapter, model_dir: Path) -> None:
+    seen: list[SolverProgress] = []
+    run = adapter.run(adapter.prepare(model_dir, {}))
+    adapter.wait(run, on_poll=seen.append, poll_seconds=0.01)
+    final = adapter.progress(run)
+    assert final.fraction == pytest.approx(1.0)
+    assert final.sim_time == pytest.approx(1.0)
+    assert "N O R M A L" in final.message
+    assert all(0.0 <= p.fraction <= 1.0 for p in seen)
+
+
+@needs_linux
+@pytest.mark.parametrize("mode", ["error", "exit1", "no_status"])
+def test_req_sr_013_success_needs_normal_termination_and_exit_0(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_MODE", mode)
+    result = adapter.wait(adapter.run(adapter.prepare(model_dir, {})), poll_seconds=0.05)
+    assert not result.succeeded
+    assert result.stop_reason is None
+
+
+@needs_linux
+def test_req_sr_014_log_excerpt_at_most_100_lines_with_final_status(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_EXTRA_LINES", "500")
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "error")
+    result = adapter.wait(adapter.run(adapter.prepare(model_dir, {})), poll_seconds=0.05)
+    lines = result.log_excerpt.splitlines()
+    assert len(lines) == 100
+    assert lines[-1].strip() == "E R R O R   T E R M I N A T I O N"
+
+
+@needs_linux
+def test_req_sr_072_run_events_logged_without_contents(
+    adapter: FebioSolverAdapter, model_dir: Path, log_capture: list[dict[str, object]]
+) -> None:
+    run = adapter.run(adapter.prepare(model_dir, {}))
+    adapter.wait(run, poll_seconds=0.05)
+    events = {e["event"]: e for e in log_capture if str(e["event"]).startswith("solver_run")}
+    started = events["solver_run_started"]
+    assert started["run_id"] == run.run_id
+    assert started["threads"] == 2
+    assert {"stall_timeout_seconds", "max_runtime_seconds"} <= set(started)
+    finished = events["solver_run_finished"]
+    assert finished["outcome"] == "succeeded"
+    assert finished["stop_reason"] is None
+    assert {"run_seconds", "sim_time", "output_bytes"} <= set(finished)
+    text = repr(log_capture)
+    assert "converged at time" not in text
+    assert "febio_spec" not in text
+
+
+# -- US3: stopping -----------------------------------------------------------------------
+
+
+@needs_linux
+@pytest.mark.parametrize("mode", ["spawn_child", "ignore_term"])
+def test_req_sr_030_soft_limit_stops_process_group(
+    adapter: FebioSolverAdapter,
+    model_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fast_stop: None,
+    mode: str,
+) -> None:
+    """The soft time limit interrupts ``wait``; the run and its children end (REQ-SR-033)."""
+    monkeypatch.setenv("FAKE_FEBIO_MODE", mode)
+    run = adapter.run(adapter.prepare(model_dir, {"stall_timeout_seconds": 60}))
+    assert _fake_ready(model_dir)
+    if mode == "spawn_child":
+        assert _wait_for((model_dir / "child.pid").exists)
+    polls = 0
+
+    def soft_limit(_progress: SolverProgress) -> None:
+        nonlocal polls
+        polls += 1
+        if polls == 3:
+            raise SoftTimeLimitExceeded()
+
+    with pytest.raises(SoftTimeLimitExceeded):
+        adapter.wait(run, on_poll=soft_limit, poll_seconds=0.05)
+    assert _fake_pids() == []
+    if mode == "spawn_child":
+        assert not _alive(int((model_dir / "child.pid").read_text()))
+    assert adapter.collect_results(run).stop_reason is StopReason.ABORTED
+
+
+@needs_linux
+@pytest.mark.parametrize("mode", ["stall", "ignore_term"])
+def test_req_sr_030_wrapper_kill_after_limit_is_time_limit(
+    adapter: FebioSolverAdapter,
+    model_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fast_stop: None,
+    mode: str,
+) -> None:
+    """The wrapper fires (124, or 137 after --kill-after): ``SolverTimedOut``."""
+    monkeypatch.setenv("FAKE_FEBIO_MODE", mode)
+    run = adapter.run(
+        adapter.prepare(model_dir, {"max_runtime_seconds": 1, "stall_timeout_seconds": 60})
+    )
+    with pytest.raises(SolverTimedOut, match="maximum run time of 1 s"):
+        adapter.wait(run, poll_seconds=0.05)
+    assert _fake_pids() == []
+
+
+@needs_linux
+def test_req_sr_024_external_sigkill_raises_solver_killed(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+    run = adapter.run(adapter.prepare(model_dir, {"stall_timeout_seconds": 60}))
+    assert _fake_ready(model_dir)
+
+    def oom_kill(_progress: SolverProgress) -> None:
+        for pid in _fake_pids():
+            os.kill(pid, signal.SIGKILL)
+
+    with pytest.raises(SolverKilled, match="more memory") as caught:
+        adapter.wait(run, on_poll=oom_kill, poll_seconds=0.05)
+    assert caught.value.job_error_code == "solver_killed"
+    assert caught.value.sim_time == pytest.approx(0.2)
+
+
+@needs_linux
+def test_req_sr_031_exception_in_wait_stops_run(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+    run = adapter.run(adapter.prepare(model_dir, {"stall_timeout_seconds": 60}))
+
+    def broken(_progress: SolverProgress) -> None:
+        raise RuntimeError("handler bug")
+
+    with pytest.raises(RuntimeError, match="handler bug"):
+        adapter.wait(run, on_poll=broken, poll_seconds=0.05)
+    assert _fake_pids() == []
+    assert adapter.collect_results(run).stop_reason is StopReason.ABORTED
+
+
+@needs_linux
+def test_req_sr_031_started_stops_run_on_exit(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+    solver_input = adapter.prepare(model_dir, {"stall_timeout_seconds": 60})
+    with pytest.raises(KeyError), adapter.started(solver_input) as run:
+        assert _fake_ready(model_dir)
+        raise KeyError("own loop failed")
+    assert _fake_pids() == []
+    assert adapter.collect_results(run).stop_reason is StopReason.ABORTED
+
+
+@needs_linux
+def test_req_sr_030_cancel_from_on_poll_returns_result(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+    run = adapter.run(adapter.prepare(model_dir, {"stall_timeout_seconds": 60}))
+    result = adapter.wait(
+        run, on_poll=lambda _p: adapter.stop(run, StopReason.CANCELLED), poll_seconds=0.05
+    )
+    assert result.stop_reason is StopReason.CANCELLED
+    assert not result.succeeded
+    adapter.stop(run, StopReason.ABORTED)  # idempotent
+    assert adapter.collect_results(run).stop_reason is StopReason.CANCELLED
+
+
+@needs_linux
+def test_req_sr_034_stall_stops_run_with_message(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+    run = adapter.run(adapter.prepare(model_dir, {"stall_timeout_seconds": 0.5}))
+    with pytest.raises(SolverStalled, match=r"no time step converged for 0.5 s") as caught:
+        adapter.wait(run, poll_seconds=0.05)
+    assert caught.value.job_error_code == "solver_stalled"
+    assert _fake_pids() == []
+    with pytest.raises(SolverStalled):
+        adapter.progress(run)  # own polling loops see the stall too
+
+
+@needs_linux
+def test_req_sr_034_progress_applies_stall_timeout(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+    solver_input = adapter.prepare(model_dir, {"stall_timeout_seconds": 0.5})
+    with adapter.started(solver_input) as run, pytest.raises(SolverStalled):
+        while True:
+            adapter.progress(run)
+            time.sleep(0.05)
+    assert _fake_pids() == []
+
+
+@needs_linux
+def test_req_sr_035_slow_progress_not_stopped(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Steps 0.3 s apart with a 0.5 s stall timeout: slow, but never stalled."""
+    monkeypatch.setenv("FAKE_FEBIO_STEP_SECONDS", "0.3")
+    result = adapter.wait(
+        adapter.run(adapter.prepare(model_dir, {"stall_timeout_seconds": 0.5})),
+        poll_seconds=0.05,
+    )
+    assert result.succeeded
+
+
+@needs_linux
+def test_req_sr_043_per_run_stall_timeout(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The run's own stall timeout (0.3 s) replaces the configured one (5 s)."""
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+    began = time.monotonic()
+    with pytest.raises(SolverStalled):
+        adapter.wait(
+            adapter.run(adapter.prepare(model_dir, {"stall_timeout_seconds": 0.3})),
+            poll_seconds=0.05,
+        )
+    assert time.monotonic() - began < 4
+
+
+@needs_linux
+def test_req_sr_026_solver_oom_score_adj_raised(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+    solver_input = adapter.prepare(model_dir, {"stall_timeout_seconds": 60})
+    with adapter.started(solver_input):
+        assert _fake_ready(model_dir)
+        (pid,) = _fake_pids()
+        assert Path(f"/proc/{pid}/oom_score_adj").read_text().strip() == "1000"
+
+
+def _start_and_hang(settings: Settings, model_dir: Path) -> None:  # runs in a child process
+    adapter = FebioSolverAdapter(settings)
+    adapter.run(adapter.prepare(model_dir, {"stall_timeout_seconds": 60}))
+    while True:
+        time.sleep(1)
+
+
+@needs_linux
+def test_req_sr_036_parent_death_ends_solver(
+    fake_solver_settings: Settings, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The pool process dies: the solver itself (not only ``timeout``) ends."""
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+    parent = multiprocessing.get_context("fork").Process(
+        target=_start_and_hang, args=(fake_solver_settings, model_dir)
+    )
+    parent.start()
+    assert _fake_ready(model_dir)
+    (solver_pid,) = _fake_pids()
+    os.kill(parent.pid or 0, signal.SIGKILL)
+    parent.join()
+    assert _wait_for(lambda: not _alive(solver_pid), timeout=10)
+
+
+@needs_linux
+def test_req_sr_036_leftover_swept_before_run(
+    adapter: FebioSolverAdapter, model_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    leftover_dir = tmp_path / "old"
+    leftover_dir.mkdir()
+    (leftover_dir / "m.feb").write_text("")
+    leftover = subprocess.Popen(
+        [str(FAKE_FEBIO), "-i", "m.feb"],
+        cwd=leftover_dir,
+        env={**os.environ, "FAKE_FEBIO_MODE": "stall"},
+    )
+    assert _fake_ready(leftover_dir)
+    assert leftover.pid in _fake_pids()
+    result = adapter.wait(adapter.run(adapter.prepare(model_dir, {})), poll_seconds=0.05)
+    assert leftover.wait(timeout=5) == -signal.SIGKILL
+    assert result.succeeded

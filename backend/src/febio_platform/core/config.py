@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     sign_in_max_failures_per_name: PositiveInt = 5
     sign_in_max_failures_per_address: PositiveInt = 20
     sign_in_failure_window_seconds: PositiveInt = 900
+    #: Solver runs (spec 008). OpenMP threads per run (REQ-SR-018).
+    solver_threads: PositiveInt = 2
+    #: Stop a run when no time step has converged for this long (REQ-SR-034).
+    solver_stall_timeout_seconds: PositiveFloat = 600
+    #: The solver binary on PATH; tests point it at a fake solver (spec 008 research R2).
+    solver_executable: str = "febio4"
 
     @field_validator("database_url")
     @classmethod

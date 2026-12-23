@@ -63,4 +63,4 @@ does nothing; `check_solver` is not provided by the stub.
 - Only `febio_platform.solver_adapter` may start processes (Ruff `banned-api`, REQ-BF-053).
 - No module outside it imports `febio_platform.solver_adapter.internal` (import-linter).
 - `solver_adapter` and `jobs` stay independent of each other (layers contract); job handlers
-  that use both live in `app/` or in a higher feature module (`simulation_setup`, #45).
+  that use both live in `app/` or in a higher feature module (`simulation`, spec 010 / #45).

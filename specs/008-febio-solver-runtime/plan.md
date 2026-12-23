@@ -110,14 +110,14 @@ specs/008-febio-solver-runtime/
 
 ```text
 backend/
-├── Dockerfile                                  # + febio-build stage, /opt/febio, FEBIO_VERSION (R1)
+├── Dockerfile                                  # + febio-build stage, /opt/febio, VERSION file (R1)
 ├── migrations/versions/0013_job_solver_error_codes.py
 ├── openapi.json                                # regenerated
 ├── pyproject.toml                              # package data for the smoke model
 └── src/febio_platform/
     ├── core/
     │   ├── config.py                           # + solver_threads, solver_stall_timeout_seconds,
-    │   │                                       #   solver_executable, febio_version
+    │   │                                       #   solver_executable
     │   └── health.py                           # + ComponentStatus.version
     ├── jobs/
     │   ├── __init__.py                         # + current_job_max_runtime, declare_worker_queue,
@@ -141,7 +141,8 @@ backend/
     │       └── stub.py                         # + wait, stop
     └── app/
         ├── health.py                           # + solver_worker component
-        ├── worker.py                           # -Q/-n handled in compose; registers solver_smoke if dummy jobs on
+        ├── worker.py                           # default worker entrypoint; registers solver_smoke if dummy jobs on
+        ├── worker_signals.py                   # new: hooks shared by both workers (logging, worker_ready)
         ├── solver_worker.py                    # new: startup check, facts, Celery worker_main (R10)
         ├── solver_jobs.py                      # new: SOLVER_QUEUE, adapter options from settings (R6)
         └── solver_smoke.py                     # new: solver_smoke job type + CLI (R11)
@@ -199,7 +200,7 @@ solver-worker (concurrency 1, cpus/mem limits, init)
 
 ```text
 solver-worker container: python -m febio_platform.app.solver_worker
-  check_solver(): febio4 on packaged smoke.feb (≤ 60 s), version == FEBIO_VERSION?
+  check_solver(): febio4 on packaged smoke.feb (≤ 60 s), version == /opt/febio/VERSION?
      no  → log solver_check_failed, exit 1 → never answers → unhealthy, /health unavailable
      yes → set_worker_facts({solver_version}) → Celery -Q solver -c 1 -n solver@%h
 /health → check_workers: broadcast worker_facts (limit 2, 0.8 s)
@@ -231,24 +232,24 @@ solver; "e2e" = `tests/e2e/test_solver_runtime.py`.
 | REQ-SR-020, 021, 025 | `test_jobs_queue_and_limits.py::test_req_sr_025_job_type_queue_used_on_submit`; integration `test_req_sr_020_default_worker_ignores_solver_queue`; contract `test_req_sr_021_solver_worker_concurrency_1` |
 | REQ-SR-022 | e2e `test_req_sr_022_dummy_job_runs_during_solver_job` |
 | REQ-SR-023, 071 | contract `test_req_sr_023_solver_worker_limits`, `test_req_sr_071_staging_leaves_half_cpu_and_2gb` |
-| REQ-SR-024 | fake `test_req_sr_024_external_sigkill_raises_solver_killed` + `test_jobs_error_codes.py` mapping |
+| REQ-SR-024 | fake `test_req_sr_024_external_sigkill_raises_solver_killed` (before the wrapper limit) and `test_req_sr_030_wrapper_kill_after_limit_is_time_limit` (after it); `test_jobs_error_codes.py` (`job_error_code` recorded) |
 | REQ-SR-026 | fake `test_req_sr_026_solver_oom_score_adj_raised` (Linux) |
 | REQ-SR-027 | e2e `test_req_sr_027_solver_not_root` |
 | REQ-SR-030, 033 | fake `test_req_sr_030_soft_limit_stops_process_group` (incl. grandchild, ignored SIGTERM); e2e `test_req_sr_030_time_limit_leaves_no_process` |
 | REQ-SR-031 | fake `test_req_sr_031_exception_in_wait_stops_run` |
-| REQ-SR-032 | e2e `test_req_sr_032_stopping_solver_worker_ends_solver` (job `worker_lost`) |
+| REQ-SR-032 | e2e `test_req_sr_032_stopping_solver_worker_ends_solver` (job `worker_lost`); unit `test_req_sr_032_solver_worker_ready_fails_left_running_jobs` |
 | REQ-SR-034 | fake `test_req_sr_034_stall_stops_run_with_message` |
 | REQ-SR-035 | fake `test_req_sr_035_slow_progress_not_stopped` |
-| REQ-SR-036 | fake `test_req_sr_036_parent_death_ends_solver` (Linux); fake `test_req_sr_036_leftover_swept_before_run`; e2e `test_req_sr_036_killed_pool_process_leaves_no_solver` |
+| REQ-SR-036 | fake `test_req_sr_036_parent_death_ends_solver` (Linux; asserts the grandchild `febio4` is gone, not only `timeout`); fake `test_req_sr_036_leftover_swept_before_run`; e2e `test_req_sr_036_killed_pool_process_leaves_no_solver` |
 | REQ-SR-037 | `test_jobs_error_codes.py::test_req_sr_037_handler_error_code_recorded`; integration `test_migration_0013` |
 | REQ-SR-040, 041, 042 | `test_jobs_queue_and_limits.py::test_req_sr_040_per_run_limit_used`, `..._041_rejected_without_row`, `..._042_ceiling_default` |
 | REQ-SR-043 | fake `test_req_sr_043_per_run_stall_timeout` |
 | REQ-SR-050, 051, 052 | `test_health_solver_worker.py` (grouping, overall 200 without solver worker, time budget); e2e `test_req_sr_051_health_200_with_solver_worker_stopped` |
-| REQ-SR-053, 054 | unit `test_req_sr_054_check_solver_requires_pinned_version` (fake); contract `test_req_sr_053_solver_worker_healthcheck`; e2e `test_req_sr_054_health_shows_version` |
+| REQ-SR-053, 054 | unit `test_req_sr_054_check_solver_requires_pinned_version` (fake); contract `test_req_sr_053_solver_worker_healthcheck` (asserts `CMD-SHELL`); e2e `test_req_sr_054_health_shows_version` |
 | REQ-SR-060, 061, 062 | e2e `test_req_sr_062_smoke_model_reaction_force` (CLI exit code, JSON); fake `test_req_sr_061_smoke_cli_names_reason` |
 | REQ-SR-063 | review: `solver_adapter/internal/data/smoke.feb` header comment documents material, size, load, expected value |
 | REQ-SR-064 | contract `test_req_sr_064_prod_solver_worker_has_healthcheck` (`up --wait` fails on unhealthy) |
-| REQ-SR-070 | contract `test_req_sr_070_solver_variables_documented` |
+| REQ-SR-070 | contract `test_req_sr_070_solver_variables_documented`; existing `test_req_bf_064_example_lists_every_setting` |
 | REQ-SR-072 | fake `test_req_sr_072_run_events_logged_without_contents` |
 | REQ-SR-073 | README review; quickstart L2 by a second team member (SC-006) |
 | REQ-SR-074, 076 | review of spec 001 contract diffs; `test_req_sr_076_protocol_has_wait_and_stop` |
@@ -258,7 +259,8 @@ solver; "e2e" = `tests/e2e/test_solver_runtime.py`.
 
 1. **Verify FEBio's output** (R3): build the image's FEBio stage, run `smoke.feb`, record the
    exact converged, termination and version lines in `febio_log.py` constants and in a log
-   fixture for the parser tests.
+   fixture for the parser tests. Record the image's `timeout` return codes when its limit
+   fires with `--kill-after` and when the child is SIGKILLed from outside (R6).
 2. **Tests first** for the jobs changes (queue, per-run limit, error codes, worker facts,
    `check_workers`), then implement them, plus migration 0013 and `openapi.json`.
 3. **Fake solver and adapter tests** (R14), then `febio_log.py`, `processes.py`, `febio.py`,

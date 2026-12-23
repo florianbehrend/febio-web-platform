@@ -114,5 +114,6 @@ own.
 ├── lib/*.so
 └── LICENSE                  # FEBio, MIT (REQ-SR-003)
 /usr/share/doc/libgomp1/copyright, /usr/share/doc/zlib1g/copyright
-ENV FEBIO_VERSION=4.13.0, PATH+=/opt/febio/bin, LD_LIBRARY_PATH=/opt/febio/lib
+/opt/febio/VERSION          # pinned version, read by the startup check (REQ-SR-054)
+PATH+=/opt/febio/bin, LD_LIBRARY_PATH=/opt/febio/lib
 ```

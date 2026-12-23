@@ -17,13 +17,16 @@ exact strings, only on where they are configured (one module-level constant each
 (`USE_MKL=OFF`, HYPRE, MMG, levmar, NLopt, FFTW off, zlib on, `-DCMAKE_EXE_LINKER_FLAGS=-fopenmp
 -DCMAKE_SHARED_LINKER_FLAGS=-fopenmp`). The runtime stage adds `libgomp1` to its apt line
 (`zlib1g` is already in the slim base), copies `bin/` and `lib/` to `/opt/febio`, copies
-FEBio's `LICENSE` to `/opt/febio/LICENSE`, and sets `PATH`, `LD_LIBRARY_PATH` and
-`ENV FEBIO_VERSION=4.13.0`. The stage is placed before the Python `builder` stage so the
+FEBio's `LICENSE` to `/opt/febio/LICENSE`, writes the pinned version to `/opt/febio/VERSION`
+(from `ARG FEBIO_VERSION=4.13.0`), and sets `PATH` and `LD_LIBRARY_PATH`. The stage is placed before the Python `builder` stage so the
 Actions layer cache keeps it while Python dependencies change.
 
 **Rationale**: ADR-015 O1/L1; same glibc and libgomp as the runtime. The commit check makes
-REQ-SR-002 a build failure. `FEBIO_VERSION` lets the startup check compare the version FEBio
-reports with the pinned one (REQ-SR-054).
+REQ-SR-002 a build failure. `/opt/febio/VERSION` lets the startup check compare the version
+FEBio reports with the pinned one (REQ-SR-054). It is a file in the image, not an environment
+variable: a variable would be overridden by `env_file: .env`, and an empty or stale value in a
+developer's `.env` would switch the check off or make it fail (review of #143). It is image
+metadata, not configuration, so it is not a `Settings` field.
 
 **Alternatives**: copy the spike's Ubuntu-built binary (different glibc); a separate image
 (rejected in ADR-015, L2).
@@ -40,8 +43,10 @@ stub construct `StubSolverAdapter()` themselves; nothing selects the stub by con
 A missing or non-executable binary makes `run` (and the startup check, R10) raise
 `SolverNotAvailable(SolverError)` (REQ-SR-017).
 
-**Executable**: `Settings.solver_executable` (default `febio4`, resolved on `PATH`). Unit
-tests point it at a fake solver script (R14). It is not documented as an operator setting.
+**Executable**: `Settings.solver_executable` (`SOLVER_EXECUTABLE`, default `febio4`, resolved
+on `PATH`). Unit tests point it at a fake solver script (R14). Like every setting it is listed
+in `.env.example` and the configuration contract (AGENTS.md; `test_req_bf_064_example_lists_every_setting`),
+with a note that operators leave it at `febio4`.
 
 **Rationale**: one adapter in production removes the "fake results" path the review found.
 
@@ -119,8 +124,12 @@ clock starts at process start and restarts at every converged step. Elapsed time
 - `preexec_fn` that (a) calls `prctl(PR_SET_PDEATHSIG, SIGTERM)` through `ctypes` (Linux only;
   skipped elsewhere), so `timeout` and through it FEBio end when the pool process dies
   (REQ-SR-036); (b) writes `1000` to `/proc/self/oom_score_adj`, which an unprivileged process
-  may raise, so the kernel ends the solver first at the memory limit (REQ-SR-026). Both are
-  inherited by FEBio across `exec`.
+  may raise, so the kernel ends the solver first at the memory limit (REQ-SR-026).
+  `oom_score_adj` is inherited by FEBio across `fork` and `exec`. The parent-death signal is
+  **not**: `prctl(2)` clears it in the child of a `fork`, and `timeout` forks FEBio. FEBio
+  still ends because `timeout`, on receiving `SIGTERM`, passes it on to FEBio and sends
+  `SIGKILL` after `--kill-after`. The test of REQ-SR-036 therefore checks that the fake
+  `febio4` (the grandchild) is gone, not only `timeout`, so dropping the wrapper would fail it.
 - **Left-over sweep** before every start: scan `/proc/<pid>/comm` for `febio4` and `timeout`
   processes of the same user in the container and `SIGKILL` their process groups; log
   `solver_leftover_killed` if any. With concurrency 1 no legitimate run exists at that moment.
@@ -138,13 +147,25 @@ restarts; `/proc` is the truth).
 **Decision**: The job's soft time limit (Celery, `max_runtime_seconds`) fires first and stops
 the run through `wait`'s `finally`; the job is `failed` with `timeout` by the jobs module as
 today (REQ-SR-030, REQ-BF-040). The `timeout` wrapper is set 15 s later as a backstop for a
-pool process that no longer reacts. If the wrapper fires anyway (exit 124 or 137 with no stop
-reason recorded), the adapter reports `StopReason.TIME_LIMIT` and raises `SolverTimedOut`.
+pool process that no longer reacts.
 
-A process that ends by `SIGKILL` (return code −9 or 137) without a stop recorded by the
-adapter is `StopReason.KILLED` → `SolverKilled`, message: "the solver was killed from
-outside, most likely because the run needed more memory than the solver worker's limit"
-(REQ-SR-024).
+**Classifying how the process ended** (review of #143): the return code alone is ambiguous.
+`timeout` returns 124 when its limit fired and the child accepted `SIGTERM`, but 137 or −9 both
+when `--kill-after` fired and when the child was SIGKILLed from outside, and GNU coreutils
+(in `python:3.13-slim`) and uutils differ in which. The adapter therefore decides in this
+order:
+
+1. a stop the adapter sent itself (`stop`) → that stop's reason;
+2. return code 124 → `TIME_LIMIT` → `SolverTimedOut`;
+3. return code 137 or −9, and the elapsed run time (monotonic) ≥ the wrapper's limit →
+   `TIME_LIMIT` → `SolverTimedOut`;
+4. return code 137 or −9 before that → `KILLED` → `SolverKilled`, message: "the solver was
+   killed from outside, most likely because the run needed more memory than the solver
+   worker's limit" (REQ-SR-024);
+5. anything else → a normal end, judged by REQ-SR-013.
+
+Implementation step 1 records the real codes of both cases with the image's `timeout`, and
+the fake solver has one test per case.
 
 **The error code travels with the exception.** The adapter does not import `jobs` (the
 layers contract keeps them independent), so its exceptions carry a plain attribute
@@ -223,15 +244,26 @@ the two new values (downgrade maps them to `job_error` first, then restores the 
 **Decision**:
 
 - **Entrypoint** `febio_platform/app/solver_worker.py` (`python -m febio_platform.app.solver_worker`):
-  loads settings, configures logging, calls `solver_adapter.check_solver(settings)`; on
+  loads settings, configures logging, imports the worker signal hooks (below), calls
+  `solver_adapter.check_solver(settings)`; on
   `SolverError` logs `solver_check_failed` and exits 1 (Compose restarts it with backoff,
   `restart: unless-stopped`). On success it calls `jobs.set_worker_facts({"solver_version":
   version})` and starts Celery in-process with `app.worker_main([...])`.
+- **Worker signal hooks shared with `worker`** (review of #143): the hooks in `app/worker.py`
+  move into `app/worker_signals.py`, which both entrypoints import: `setup_logging` (keep our
+  logging), `celeryd_init` (configure logging, log startup) and `worker_ready`, which calls
+  `fail_jobs_of_restarted_worker(hostname)`. Without it, a solver job left `running` by a
+  stopped `solver-worker` would stay `running` until the visibility timeout (about 6 h), since
+  the reconciler's ping finds the same hostname alive again (REQ-SR-032, REQ-BF-044).
+  `remove_orphan_files` (geometry) stays on the default worker only: `worker_ready` runs it
+  when the hostname starts with `default@`. A unit test checks that the solver worker's
+  `worker_ready` fails jobs left `running` under `solver@<host>`.
 - **`check_solver`** runs FEBio on the smoke model that ships inside the package
   (`solver_adapter/internal/data/smoke.feb`, also used by CI; REQ-SR-063) in a temporary
   directory under `storage_dir`, with a 60 s limit; it requires normal termination and a
-  reported version equal to `Settings.febio_version` when that is set (from the image's
-  `FEBIO_VERSION`). Returns the version.
+  reported version equal to the content of `/opt/febio/VERSION` when that file exists (it
+  does in the image; a developer's own FEBio without it skips the comparison). Returns the
+  version.
 - **Worker facts**: `jobs/internal/control.py` registers a Celery inspect command
   `worker_facts` (`celery.worker.control.inspect_command`) that returns
   `{"queues": [...consumed queue names], "facts": {...}}`. `set_worker_facts` stores the dict
@@ -251,8 +283,10 @@ the two new values (downgrade maps them to `job_error` first, then restores the 
   `ComponentStatus` gets `version: str | None`. Both are informational (REQ-SR-050, 051). The
   health endpoint never starts FEBio (review note on #127): it reports what the worker found at
   startup.
-- **Container healthcheck** on `solver-worker`:
-  `celery -A febio_platform.app.worker inspect worker_facts -d solver@$$HOSTNAME --timeout 5`,
+- **Container healthcheck** on `solver-worker`, in shell form so that `$$HOSTNAME` is expanded
+  inside the container (as the `db` healthcheck does; in exec form the destination would be the
+  literal `solver@$HOSTNAME` and the container would never be healthy):
+  `test: ["CMD-SHELL", "celery -A febio_platform.app.worker inspect worker_facts -d solver@$$HOSTNAME --timeout 5"]`,
   interval 30 s, start period 90 s (the startup check runs first). A worker whose solver
   failed never answers (it exited), so it is unhealthy (REQ-SR-053, REQ-SR-054).
 - **Deployment** (REQ-SR-064): `deploy.sh` already runs `docker compose up --detach --wait`,

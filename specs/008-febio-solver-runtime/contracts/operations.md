@@ -36,7 +36,7 @@ regenerated (REQ-SR-075).
 | Service | Change |
 | --- | --- |
 | `worker` | command gets `-Q celery -n default@%h` |
-| `solver-worker` (new) | backend image; `python -m febio_platform.app.solver_worker`; `init: true`; `stop_grace_period: 30s`; `cpus: ${SOLVER_CPUS}`; `mem_limit: ${SOLVER_MEMORY_LIMIT}`; healthcheck `celery -A febio_platform.app.worker inspect worker_facts -d solver@$$HOSTNAME --timeout 5` (interval 30 s, start period 90 s) |
+| `solver-worker` (new) | backend image; `python -m febio_platform.app.solver_worker`; `init: true`; `stop_grace_period: 30s`; `cpus: ${SOLVER_CPUS}`; `mem_limit: ${SOLVER_MEMORY_LIMIT}`; healthcheck `["CMD-SHELL", "celery -A febio_platform.app.worker inspect worker_facts -d solver@$$HOSTNAME --timeout 5"]` (shell form, so `$$HOSTNAME` expands; interval 30 s, start period 90 s) |
 | `deploy/compose.prod.yaml` | `solver-worker`: GHCR image, prod environment, logging, `cpus` default 1.5, `mem_limit` default 3g (REQ-SR-071) |
 | `.github/ci/compose.cache*.yaml` | `solver-worker` reads and writes the backend layer cache |
 
@@ -51,11 +51,12 @@ become healthy (REQ-SR-064).
 | `SOLVER_STALL_TIMEOUT_SECONDS` | `Settings.solver_stall_timeout_seconds` | `600` | default stall timeout (REQ-SR-034) |
 | `SOLVER_CPUS` | Compose | `0` (no limit) locally, `1.5` on staging | CPU limit of `solver-worker` (REQ-SR-023) |
 | `SOLVER_MEMORY_LIMIT` | Compose | `4g` locally, `3g` on staging | memory limit of `solver-worker` (REQ-SR-023) |
-| `FEBIO_VERSION` | `Settings.febio_version` | set by the image (`4.13.0`); not in `.env` | pinned version the startup check expects (REQ-SR-054) |
+| `SOLVER_EXECUTABLE` | `Settings.solver_executable` | `febio4` | the solver binary on `PATH`; operators leave it, tests point it at a fake solver |
 
-`SOLVER_*` go into `.env.example` and spec 001 `contracts/configuration-and-logs.md`
-(REQ-SR-070). `Settings.solver_executable` (default `febio4`) exists for tests and is not
-documented as an operator setting.
+All `SOLVER_*` variables go into `.env.example` and spec 001
+`contracts/configuration-and-logs.md` (REQ-SR-070; `test_req_bf_064_example_lists_every_setting`).
+The pinned FEBio version is not a variable: the image writes it to `/opt/febio/VERSION`, and
+the startup check reads that file (research R1).
 
 ## Log events (ADR-004)
 

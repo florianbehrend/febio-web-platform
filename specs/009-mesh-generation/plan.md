@@ -12,13 +12,16 @@ Generate a finite-element mesh for a ready setup as a background job, honouring 
 `max_mesh_size_mm`, show per-part statistics and a 3D mesh preview in the existing Mesh step,
 and mark the mesh out of date when mesh inputs change. The mesher is Netgen (ADR-013): each
 part's half-plane section is meshed and revolved into hex8. Axisymmetric loads use the
-platform sector angle (default 3°, ADR-014). A sideways load, a part that is not a body of
-revolution, or a section that touches the axis is refused (REQ-ME-013, REQ-ME-015). The
+platform sector angle (default 3°, at most 10°, ADR-014). A load more than 1° off the
+axis, a part that is not a body of revolution, or a section that touches the axis is
+refused (REQ-ME-013, REQ-ME-015). The
 revolution check uses 0.05 mm on CAD surface samples plus a 1 % revolved-volume
-comparison. Free tetrahedra and 180°/360° models are not used. Revolution analysis is
-stored at geometry import. Missing or failed analysis is filled by job
-`geometry_revolution_analysis`, registered in `simulation_setup` like `geometry_import`
-(REQ-ME-016); the start request does not parse CAD. `geometry` does not import `jobs`.
+comparison. Free tetrahedra and 180°/360° models are not used. After import take-over,
+revolution analysis runs as job `geometry_revolution_analysis`, registered in
+`simulation_setup` like `geometry_import` (REQ-ME-016). One active analysis job per
+geometry; a dead job is a failed analysis. The start request does not parse CAD.
+`geometry` does not import `jobs`. A load is along the axis within 1°. The sector angle
+is at most 10°.
 Held-stiff parts are solid
 meshes like every other part (REQ-ME-006); ADR-014's rigid steel outlines belong to later
 model generation, not this feature. Ownership follows spec 006. Progress and failure follow

@@ -106,6 +106,29 @@ spec 006 (ownership); ADR-013 (mesher) and ADR-014 (wedge idealisation) from spi
   not "not a body of revolution". One reference part can cut at 0° and return no face at
   other angles.
 
+### Session 2026-12-23 (review of afefdcc)
+
+- Q: What happens if the analysis job dies without writing a reason? → A: Each geometry
+  stores `analysis_job_id` and allows one active analysis job. If that job is gone,
+  failed, or past its time limit while analysis is still missing, the system stores a
+  readable analysis-failure reason. A start then shows that reason instead of looping on
+  "analysis not ready". The setup response includes the analysis state so the screen can
+  see when analysis has finished (REQ-ME-016).
+- Q: When does analysis run relative to import take-over? → A: After the setup has taken
+  over the new geometry. `process_geometry` does not run the analysis. A crash or timeout
+  of the analysis job does not fail a valid import (REQ-ME-016).
+- Q: When is a load "along the axis"? → A: When the angle between the load direction and
+  the axis, or the opposite of the axis, is at most **1°**. `(0.001, 1, 0)` on a y-axis
+  setup is along the axis. The same 1° rule decides refusal and "out of date"
+  (REQ-ME-013, REQ-ME-050).
+- Q: What is the allowed sector angle? → A: Greater than 0° and at most **10°**. A
+  one-layer straight-sided sector has volume `sin(α)/α` of the true sector; at 10° that
+  loss stays under the 1 % of REQ-ME-007. Larger angles are refused by the setting
+  validator.
+- Q: Which nodes does the 0.001 mm rule of REQ-ME-007 check? → A: The nodes of the
+  section outline. In a one-layer sector every node lies on a cut plane, so a check
+  against "the surface or a cut plane" would check nothing.
+
 ## User Scenarios & Testing *(mandatory)*
 
 The user is the same product designer as in spec 003: they know the component but are not a
@@ -264,16 +287,19 @@ with a message naming the part and suggesting a larger size.
 - One part of a setup is not a solid of revolution, or the parts revolve about different
   axes: the start is refused with a readable reason (REQ-ME-013). v1 does not mesh that
   setup.
-- All parts are solids of revolution, but a movement or force points sideways: the start is
-  refused with a readable reason (REQ-ME-013). If an existing mesh was made while every
-  load pointed along the axis, that direction change marks the mesh out of date.
-- A geometry was imported before revolution analysis was stored: the analysis runs in the
-  background as job `geometry_revolution_analysis`, registered in `simulation_setup`.
-  Until it is stored, mesh start is refused with a reason that the geometry analysis is
-  not ready (REQ-ME-016). If analysis fails, including during import, the import stays
-  ready, the failure reason is stored, and the next mesh start shows that reason, submits
-  the analysis job again, and does not say "not a body of revolution". An empty section
-  cut is a failed analysis.
+- All parts are solids of revolution, but a movement or force is more than 1° off the
+  axis: the start is refused with a readable reason (REQ-ME-013). If an existing mesh was
+  made while every load was within 1° of the axis, that direction change marks the mesh
+  out of date.
+- After import take-over, or for a geometry imported before revolution analysis was
+  stored, the analysis runs as job `geometry_revolution_analysis`, registered in
+  `simulation_setup`. Until it is stored, mesh start is refused with a reason that the
+  geometry analysis is not ready (REQ-ME-016). Only one analysis job runs per geometry.
+  If that job dies or times out, the analysis is treated as failed with a readable
+  reason. If analysis fails, the import stays ready, the failure reason is stored, and
+  the next mesh start shows that reason, submits the analysis job again if none is
+  active, and does not say "not a body of revolution". An empty section cut is a failed
+  analysis.
 - Meshing finishes with more elements than the configured limit: the generation fails, the
   mesh is not stored, and the reason names the actual count and the limit (REQ-ME-012).
 - A part's half-plane section touches the revolution axis: the generation is refused with a
@@ -308,11 +334,13 @@ referenced by commits, tests and pull requests (Principle I).
   sizing rule in the plan, the generation shall fail as in REQ-ME-020. The sector is one
   element thick around the axis.
 - **REQ-ME-013**: Where every part of a setup is a solid of revolution about one common
-  axis and every prescribed movement and force points along that axis, the system shall
-  mesh a sector of each part of the configured angle (default 3°), one element thick around
-  the axis, by revolving the part's section into hexahedra, and shall record the axis, the
-  sector angle and the nodes on each of the two cut planes. If any part is not a solid of
-  revolution about one common axis, or a prescribed movement or force does not point along
+  axis and every prescribed movement and force is along that axis, the system shall
+  mesh a sector of each part of the configured angle (default 3°, at most 10°), one
+  element thick around the axis, by revolving the part's section into hexahedra, and shall
+  record the axis, the sector angle and the nodes on each of the two cut planes. A
+  movement or force is along the axis when the angle between its direction and the axis,
+  or the opposite of the axis, is at most 1°. If any part is not a solid of
+  revolution about one common axis, or a prescribed movement or force is not along
   that axis, the system shall refuse to start with a readable reason and shall start
   nothing. The system shall not mesh a part with free tetrahedra, a 180° half, or a 360°
   ring.
@@ -320,25 +348,29 @@ referenced by commits, tests and pull requests (Principle I).
 - **REQ-ME-015**: If a part's section touches the revolution axis, then the system shall
   refuse the start with a readable reason that names the part, because revolving that
   section would collapse elements at the axis.
-- **REQ-ME-016**: When a geometry import succeeds, the system shall store, for each solid,
-  whether it is a solid of revolution about a detected common axis, that axis, the area of
-  its half-plane section, and whether that section touches the axis. The check shall use
-  points sampled on the CAD surfaces and the 0.05 mm tolerance of the plan, plus the
-  revolved-volume comparison of the plan. If analysis fails during import, the import
-  shall still succeed and the system shall store a readable analysis-failure reason. An
+- **REQ-ME-016**: After a geometry import has succeeded and the setup has taken over that
+  geometry, the system shall analyse the geometry in job `geometry_revolution_analysis`,
+  registered by `simulation_setup`, and store, for each solid, whether it is a solid of
+  revolution about a detected common axis, that axis, the area of its half-plane section,
+  and whether that section touches the axis. The check shall use points sampled on the CAD
+  surfaces and the 0.05 mm tolerance of the plan, plus the revolved-volume comparison of
+  the plan. The import itself shall not run this analysis. If analysis fails, the import
+  shall stay successful and the system shall store a readable analysis-failure reason. An
   empty half-plane section cut is a failed analysis, not a finding that the part is not a
-  body of revolution. If a geometry has no stored analysis, the system shall submit job
-  `geometry_revolution_analysis`, registered by `simulation_setup`, and, until the
-  analysis is stored, shall refuse mesh start with a readable reason that the geometry
-  analysis is not ready. If a stored analysis-failure reason is present, mesh start shall
-  show that reason and shall submit `geometry_revolution_analysis` again. The system shall
-  not report a missing or failed analysis as "not a body of revolution".
+  body of revolution. The system shall store the analysis job id and shall keep at most
+  one active analysis job per geometry. If that job is gone, failed, or past its time
+  limit while analysis is still missing, the system shall treat the analysis as failed
+  and store a readable reason. Until analysis is stored, mesh start shall refuse with a
+  readable reason that the geometry analysis is not ready. If a stored analysis-failure
+  reason is present, mesh start shall show that reason and shall submit
+  `geometry_revolution_analysis` again if no analysis job is already active. The setup
+  response shall include the analysis state (`pending`, `ready`, or `failed`). The system
+  shall not report a missing or failed analysis as "not a body of revolution".
 - **REQ-ME-006**: When a mesh is generated, the system shall mesh each part that is "held
   stiff" (REQ-SI-057) as a solid, in the same way as every other part.
 - **REQ-ME-007**: The mesh of each part shall have a total element volume within 1 % of the
-  matching sector of the part, and every node on the surface of the mesh shall lie on the
-  part's surface or on a cut plane within 0.001 mm. Boundary nodes of the section shall lie
-  on the section outline. Whether a part is a solid of revolution is decided with the
+  matching sector of the part. Every node of the meshed section outline shall lie on that
+  outline within 0.001 mm. Whether a part is a solid of revolution is decided with the
   0.05 mm tolerance of the stored analysis on the CAD solid, and with the revolved-volume
   check of the plan (REQ-ME-016), not with the 0.001 mm node rule and not from a
   triangulation.
@@ -418,15 +450,15 @@ referenced by commits, tests and pull requests (Principle I).
 
 - **REQ-ME-050**: The inputs a mesh is generated from are: the setup's geometry, its set of
   parts, each part's maximum mesh size, the configured sector angle, and whether every
-  prescribed movement and force points along the common axis (REQ-ME-013).
+  prescribed movement and force is along the common axis within 1° (REQ-ME-013).
 - **REQ-ME-051**: When an input of REQ-ME-050 changes after a mesh was generated from it, the
   system shall show the mesh as "out of date" with the reason, naming each changed part and
   input, shall keep showing its statistics and view, and shall let the owner generate it
   again.
 - **REQ-ME-052**: When any other input of a setup changes (material assignments, contacts,
   fixations, the size of a movement or force, a direction change that keeps every load
-  along the axis, part names), the system shall keep the mesh state unchanged and show
-  current part names with the mesh.
+  along the axis within 1°, part names), the system shall keep the mesh state unchanged
+  and show current part names with the mesh.
 - **REQ-ME-053**: When a new geometry of a setup becomes ready (REQ-SI-018), the system shall
   delete the setup's mesh and discard the result of any generation in progress.
 - **REQ-ME-054**: When a setup is deleted, the system shall delete its mesh, including when a
@@ -458,9 +490,9 @@ referenced by commits, tests and pull requests (Principle I).
   and mesh view in the existing mesh size step (REQ-SI-093). They shall offer to start the
   generation only to the owner and only while the setup is "ready", and otherwise say why
   not, with a link to the readiness summary.
-- **REQ-ME-064**: While a mesh is "generating", the input screens shall show that state and
-  the time since the generation was started, and shall update the state without a reload when
-  it changes.
+- **REQ-ME-064**: While a mesh is "generating", or while geometry analysis is pending, the
+  input screens shall show that state and, for meshing, the time since the generation was
+  started, and shall update the state without a reload when it changes.
 - **REQ-ME-065**: The screens of this feature shall follow the accessibility and theme
   behaviour of spec 002, including operation by keyboard for everything except free rotation
   of the mesh view, for which the part list is the keyboard alternative.
@@ -482,7 +514,11 @@ referenced by commits, tests and pull requests (Principle I).
   for each part. At most one per setup.
 - **Part mesh**: The mesh of one part. Has its nodes and elements, element types, the maximum
   mesh size used, and statistics (element count, node count, quality summary). Shares no
-  nodes with other part meshes.
+  nodes with other part meshes. The mesh also records the axis, the sector angle, and the
+  nodes on each of the two cut planes (REQ-ME-013).
+- **Geometry analysis**: Stored after import take-over for the setup's current geometry.
+  Has a state (`pending`, `ready`, or `failed`), one analysis job id, and a readable
+  reason when the state is `failed` (REQ-ME-016).
 - **Mesh generation**: One attempt to generate the mesh of a setup. Has a start time, a state
   and, when failed, a readable reason naming the part if one is concerned, and whether the
   owner has dismissed it. A failed attempt leaves the previous mesh in place.
@@ -506,7 +542,7 @@ Expected outcome for this feature:
   its maximum mesh size (REQ-ME-005), with no element of zero or negative volume
   (REQ-ME-021).
 - Each part's mesh volume is within 1 % of the matching 3° sector of the part, and its
-  surface nodes lie on the part's surface or a cut plane within 0.001 mm (REQ-ME-007).
+  section-outline nodes lie on that outline within 0.001 mm (REQ-ME-007).
 - Meshing the setup twice gives the same element and node counts (REQ-ME-011).
 
 Whether the mesh is fine enough for accurate results (for example a mesh study of the
@@ -569,7 +605,9 @@ mounting force) belongs to the simulation feature.
   limit is 3,000 elements. ADR-015 says Skyline becomes slow above roughly 20,000
   equations; that figure is equations, not elements. At about 6 equations per hex8,
   3,000 elements is about 18,000 equations. A one-layer sector of the reference case is
-  about 2,007 elements after the edge-check retry. Applying symmetry conditions on the cut
+  about 2,007 elements after the edge-check retry. The configured sector angle is at most
+  10°, so the one-layer volume loss stays within REQ-ME-007. A load is along the axis
+  within 1°. Applying symmetry conditions on the cut
   planes and scaling forces belong to the simulation feature; this feature only records
   what it needs (REQ-ME-013).
 - **Axis detection in v1** uses the three global axes through the bounding-box centre

@@ -17,7 +17,8 @@ already live here. Cross-module use is only `geometry` (shapes / BREP / body ids
 revolution analysis), `jobs`, and `identity` — already allowed directions. `geometry`
 imports no other feature module, so it does not import `jobs`. `simulation_setup`
 registers `geometry_import` and also `geometry_revolution_analysis`; both handlers call
-public functions of `geometry`. Those functions may parse CAD.
+public functions of `geometry`. Those functions may parse CAD. Analysis runs **after**
+the import take-over, not inside `process_geometry`.
 
 **Alternatives considered**:
 
@@ -62,8 +63,11 @@ at the axis — deferred past v1.
 
 ## R4. Sector choice and angle (ADR-014 / REQ-ME-013)
 
-**Decision**: Default sector angle **3°** (`MESH_SECTOR_ANGLE_DEG`, REQ-ME-067). During
-geometry import, detect solids of revolution as follows. Test the three **global** axes
+**Decision**: Default sector angle **3°** (`MESH_SECTOR_ANGLE_DEG`, REQ-ME-067). The
+validator accepts an angle greater than 0° and at most **10°**. A one-layer straight-sided
+sector has volume `sin(α)/α` of the true sector; the review of afefdcc notes that the
+loss reaches the 1 % of REQ-ME-007 at about 14°, so 10° stays inside that check. After
+import take-over, detect solids of revolution as follows. Test the three **global** axes
 through the bounding-box **centre**. Sample points **on the CAD surfaces** (curve/surface
 evaluation, not a triangulation). Rotate each sample about the candidate axis by the same
 three angles as the spike and measure the distance back to the surface. A solid is a body
@@ -76,24 +80,33 @@ varied with angle. The revolved-volume check uses the cut at 0°. If a half-plan
 returns no face, that is a **failed analysis**, not "not a body of revolution": on one
 reference part the cut works at 0° and returned no face at 0.65 and 1.57 rad in the
 review of a3ef505. Store per solid: revolution flag, axis, section area, whether the
-section touches the axis, and any analysis-failure reason (REQ-ME-016). A 3° sector is
-used only if **all** parts pass and **every** prescribed movement and force is parallel to
-that axis; fixations do not affect the choice. A sideways load is **refused** in v1.
+section touches the axis, the analysis job id, and any analysis-failure reason
+(REQ-ME-016). A 3° sector is used only if **all** parts pass and **every** prescribed
+movement and force is along that axis within **1°** (angle between the load direction and
+the axis or its opposite). `(0.001, 1, 0)` on a y-axis setup is along the axis.
+Fixations do not affect the choice. A load more than 1° off the axis is **refused** in
+v1.
 180° / 360° revolve is out of scope. Record axis, angle, and cut-plane node sets with the
 mesh (REQ-ME-013, REQ-ME-014). The start request reads stored analysis only.
 
 The review of a3ef505 ran this check on both spike 042 models: surface deviation 0.034 mm
 and 0 mm against 0.05 mm; revolved-volume difference 0.18 % and 0 % against 1 %.
 
-**Import and older geometries.** `process_geometry` calls the public geometry analysis
-function after the solids are stored. If that analysis fails, the import still succeeds
-and `analysis_failure_detail` is stored. `simulation_setup` registers job
-`geometry_revolution_analysis`; its handler calls the same public geometry function.
-If a ready geometry has null analysis, mesh start submits that job (`geometry_id`) and
-refuses as analysis-not-ready. If `analysis_failure_detail` is set, mesh start shows that
-reason, submits the same job again, and does not say "not a body of revolution". The
-worker, through `simulation_setup`, also submits the job for ready geometries with null
-analysis when it starts.
+**Import and older geometries.** `process_geometry` does **not** run the revolution
+analysis. After `geometry_import` has taken the new geometry over, `simulation_setup`
+submits `geometry_revolution_analysis` if analysis is missing. The handler calls
+`geometry.analyse_revolution`. If that analysis fails, the import stays successful and
+`analysis_failure_detail` is stored. Each geometry stores `analysis_job_id` and keeps at
+most one active analysis job. If a ready geometry has null analysis and no active job,
+mesh start submits the job and refuses as analysis-not-ready. If an analysis job is
+already queued or running, start does not submit another. If `analysis_job_id` names a
+job that is gone, failed, or past its time limit while analysis is still missing, the
+system stores a readable analysis-failure reason such as "The geometry analysis did not
+finish." If `analysis_failure_detail` is set, mesh start shows that reason, submits the
+job again if none is active, and does not say "not a body of revolution". The worker,
+through `simulation_setup`, also submits the job for ready geometries with null analysis
+when it starts, still one job per geometry. The setup response includes
+`geometry_analysis.state` (`pending`, `ready`, or `failed`).
 
 **v1 limitation**: an assembly whose revolution axis is not a global x/y/z axis, or whose
 solids sit off the bounding-box centre, is **not** recognised as a body of revolution and
@@ -159,17 +172,19 @@ job type ≤ that. Late results after delete/geometry replace are discarded like
 
 **Rationale**: Spec explicitly asks for the same reporting pattern as geometry import.
 Start uses stored revolution analysis (R4) and the section-area estimate (R10). If analysis
-is missing, start submits `geometry_revolution_analysis` and is refused as
-analysis-not-ready. If analysis failed, start shows the stored analysis-failure reason
-and submits that job again. It does not report either case as "not a body of revolution"
-(REQ-ME-016). After meshing, the handler fails the generation if the actual element count
-exceeds `MESH_ELEMENT_LIMIT`.
+is missing and no analysis job is active, start submits `geometry_revolution_analysis`
+and is refused as analysis-not-ready. If the stored analysis job is dead, start first
+records a failed analysis. If analysis failed, start shows the stored analysis-failure
+reason and submits that job again if none is active. It does not report either case as
+"not a body of revolution" (REQ-ME-016). After meshing, the handler fails the generation
+if the actual element count exceeds `MESH_ELEMENT_LIMIT`. The setup response includes
+`geometry_analysis.state` so the Mesh step can poll while analysis is pending.
 
 ## R10. Operator defaults (REQ-ME-067)
 
 | Setting | Default | Basis |
 |---------|---------|--------|
-| `MESH_SECTOR_ANGLE_DEG` | `3` | ADR-014 / spike |
+| `MESH_SECTOR_ANGLE_DEG` | `3` | ADR-014 / spike. Allowed range: greater than 0° and at most 10° (R4). |
 | `MESH_GENERATION_MAX_WAIT_SECONDS` | `1800` | Spec default 30 min |
 | `MESH_GENERATION_MAX_RUNTIME_SECONDS` | `1200` | < wait; SC-001 target ≪ this |
 | `MESH_ELEMENT_LIMIT` | `3000` | Element count, not equations. ADR-015: Skyline becomes slow above roughly 20,000 **equations**. At about 6 equations per hex8, 3,000 elements is about 18,000 equations. The review of 67d9fd0 measured the reference sector at 2,007 hex8 after the 1.25× retry. A volume/size³ estimate would give about 91,000 for the O-ring alone and must not be used. |

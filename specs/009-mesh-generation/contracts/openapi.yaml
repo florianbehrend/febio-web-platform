@@ -47,7 +47,10 @@ paths:
         - $ref: "#/components/parameters/SetupId"
       responses:
         "200":
-          description: Current mesh view, or null body if none.
+          description: >
+            Current mesh view, or null body if none. When a mesh exists, MeshView also
+            includes geometry_analysis (REQ-ME-016). Setup detail always includes
+            geometry_analysis, even when mesh is null.
           content:
             application/json:
               schema:
@@ -111,6 +114,9 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
 
+  # GET /api/v1/setups/{setup_id} (spec 003 SetupDetail) also returns
+  # geometry_analysis: GeometryAnalysis (REQ-ME-016). Mesh may still be null.
+
 components:
   parameters:
     SetupId:
@@ -126,7 +132,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
     ValidationProblem:
-      description: Invalid input, including an element estimate over MESH_ELEMENT_LIMIT (REQ-ME-012), a part that is not a body of revolution or a sideways load (REQ-ME-013), a section that touches the axis (REQ-ME-015), geometry analysis that is not ready, or a stored geometry-analysis failure (REQ-ME-016).
+      description: Invalid input, including an element estimate over MESH_ELEMENT_LIMIT (REQ-ME-012), a part that is not a body of revolution or a load more than 1° off the axis (REQ-ME-013), a section that touches the axis (REQ-ME-015), geometry analysis that is not ready, or a stored geometry-analysis failure (REQ-ME-016).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/ValidationProblem" }
@@ -158,10 +164,22 @@ components:
                   field: { type: string }
                   message: { type: string }
 
+    GeometryAnalysis:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [pending, ready, failed]
+        failure_detail:
+          type: [string, "null"]
+
     MeshView:
       type: object
       required: [state, may_change]
       properties:
+        geometry_analysis:
+          $ref: "#/components/schemas/GeometryAnalysis"
         state:
           type: string
           enum: [generating, ready, out_of_date, failed]

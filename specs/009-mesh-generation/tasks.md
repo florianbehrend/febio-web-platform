@@ -39,8 +39,9 @@ titles: `it('REQ-ME-040: ...')` / `test('REQ-ME-063: ...')`.
 - Sector path (REQ-ME-013): Netgen section triangles starting at **2×** `max_mesh_size_mm`,
   split to quads, project boundary midpoints onto the outline, revolve **one layer** of
   **hex8**; retry finer triangle sizes if a section edge exceeds 1.25× (R2, R5). Default
-  sector angle **3°** (R10). No free tetrahedra, 180° or 360°. Refuse a non-revolution
-  part or a sideways load (REQ-ME-013) and a section that touches the axis (REQ-ME-015).
+  sector angle **3°**, at most **10°** (R10). No free tetrahedra, 180° or 360°. Refuse a
+  non-revolution part or a load more than 1° off the axis (REQ-ME-013) and a section
+  that touches the axis (REQ-ME-015).
 - Edge check: no section-plane edge longer than **1.25×** size after retry; otherwise the
   generation fails (REQ-ME-005, R5).
 - Quality: scaled Jacobian (hex/quad), threshold **0.3** (R7).
@@ -66,7 +67,7 @@ titles: `it('REQ-ME-040: ...')` / `test('REQ-ME-063: ...')`.
   research R10: `mesh_sector_angle_deg=3`, `mesh_generation_max_runtime_seconds=1200`,
   `mesh_generation_max_wait_seconds=1800`, `mesh_element_limit=3000`,
   `mesh_quality_threshold=0.3`, `mesh_view_surface_element_limit=250000`; validators (angle in
-  (0, 180), wait > runtime, threshold in (0, 1], limits ≥ 1; runtime ≤
+  (0, 10], wait > runtime, threshold in (0, 1], limits ≥ 1; runtime ≤
   `job_max_runtime_limit_seconds`); unit tests in `backend/tests/unit/test_config.py`; rows in
   `.env.example` and `specs/001-backend-foundation/contracts/configuration-and-logs.md` plus
   `specs/009-mesh-generation/contracts/configuration-and-logs.md`
@@ -78,13 +79,14 @@ titles: `it('REQ-ME-040: ...')` / `test('REQ-ME-063: ...')`.
   [data-model.md](data-model.md) (`setup_id` UNIQUE FK CASCADE; stored mesh fields separate
   from `pending_generation_id` / `pending_job_id` / `pending_fingerprint`; `failure_dismissed`
   default false; `preview_available` default false; part unique (`setup_mesh_id`,
-  `setup_part_id`); quality fields double NOT NULL when a stored part row exists); no data
-  backfill
+  `setup_part_id`); quality fields double NOT NULL when a stored part row exists;
+  `cut_plane_nodes` jsonb per data-model.md (REQ-ME-013)); no data backfill
 - [ ] T004b Create migration `backend/migrations/versions/0014_geometry_revolution.py`
   (`revision="0014"`, `down_revision="0013"`): stored revolution analysis per geometry body
   (`is_revolution`, `axis_name`, `axis_origin`, `section_area_mm2`,
-  `section_touches_axis`, `analysis_failure_detail`); null analysis means not ready
-  (REQ-ME-016). Store section area and axis contact, not only the axis
+  `section_touches_axis`) plus geometry-level `analysis_job_id` and
+  `analysis_failure_detail`; null analysis means not ready (REQ-ME-016). Store section
+  area, axis contact and the analysis job id, not only the axis
 - [ ] T005 Add ORM models matching T004 and T004b so `alembic check` is clean; wire
   metadata for Alembic
 - [ ] T006 [P] Create empty modules with docstrings naming purpose:
@@ -112,7 +114,8 @@ schemas/router stubs, ownership_requests entries. No full meshing yet.
 
 - [ ] T008 [P] Unit tests in `backend/tests/unit/test_mesh_fingerprint.py`:
   `test_req_me_050_fingerprint_includes_geometry_parts_sizes_sector_axis_and_loads_along_axis`;
-  `test_req_me_052_fingerprint_ignores_friction_material_names_fixation_and_raw_load_directions`
+  `test_req_me_052_fingerprint_ignores_friction_material_names_fixation_and_raw_load_directions`;
+  `test_req_me_052_fingerprint_treats_load_within_1_degree_as_along_axis`
 - [ ] T009 [P] Unit tests in `backend/tests/unit/test_mesh_state.py`: mapping generating / ready /
   out_of_date / failed / absent per data-model.md (REQ-ME-027, REQ-ME-051)
 - [ ] T010 [P] Unit tests in `backend/tests/unit/test_element_estimate.py`:
@@ -120,12 +123,15 @@ schemas/router stubs, ownership_requests entries. No full meshing yet.
   `test_req_me_012_reference_case_estimate_under_default_limit`;
   `test_req_me_012_estimate_refuses_when_over_limit` (names parts with most elements);
   `test_req_me_012_actual_count_over_limit_fails_after_meshing`
-- [ ] T011c [P] Tests: `test_req_me_016_import_stores_revolution_analysis`;
+- [ ] T011c [P] Tests: `test_req_me_016_analysis_runs_after_import_takeover`;
   `test_req_me_016_older_geometry_filled_by_analysis_job`;
   `test_req_me_016_failed_analysis_is_not_reported_as_not_revolution`;
   `test_req_me_016_failed_analysis_start_resubmits_job`;
   `test_req_me_016_import_succeeds_when_analysis_fails`;
   `test_req_me_016_empty_section_cut_is_failed_analysis`;
+  `test_req_me_016_dead_analysis_job_is_failed_analysis`;
+  `test_req_me_016_one_active_analysis_job_per_geometry`;
+  `test_req_me_016_setup_includes_analysis_state`;
   `test_req_me_013_016_reference_case_recognised_as_body_of_revolution` (absence of the
   git-ignored reference file is not a pass)
 
@@ -138,16 +144,22 @@ schemas/router stubs, ownership_requests entries. No full meshing yet.
   `specs/003-simulation-input-setup/contracts/module-interfaces.md`; no Netgen in geometry.
   Revolution analysis uses the CAD kernel and stays inside `geometry`. `geometry` does
   not import `jobs`
-- [ ] T011b During `geometry.process_geometry`, call `analyse_revolution` and store the
-  result (REQ-ME-016): 0.05 mm CAD surface samples plus 1 % revolved volume. If analysis
-  fails, import still succeeds and `analysis_failure_detail` is stored. An empty section
-  cut is a failed analysis. `simulation_setup` registers job type
-  `geometry_revolution_analysis`, like `geometry_import`; the handler calls
-  `geometry.analyse_revolution`. Mesh start submits that job when analysis is null and
+- [ ] T011b `geometry.process_geometry` does not run revolution analysis. After
+  `geometry_import` take-over, `simulation_setup` submits
+  `geometry_revolution_analysis` if analysis is missing (REQ-ME-016). The handler calls
+  `geometry.analyse_revolution` (0.05 mm CAD surface samples plus 1 % revolved volume)
+  and stores the result. If analysis fails, import still succeeds and
+  `analysis_failure_detail` is stored. An empty section cut is a failed analysis. Store
+  `analysis_job_id` and keep at most one active analysis job per geometry. If that job
+  is gone, failed, or past its time limit while analysis is still missing, reading the
+  setup, starting a mesh, or starting the worker stores a readable analysis-failure
+  reason. Mesh start submits the job when analysis is null and no job is active, and
   still answers within 2 s as analysis-not-ready. If `analysis_failure_detail` is set,
-  mesh start shows that reason and submits the job again. The worker, through
-  `simulation_setup`, also submits it for ready geometries with null analysis on start.
-  Mesh start must not parse CAD. Make T011c pass
+  mesh start shows that reason and submits the job again if none is active. The worker,
+  through `simulation_setup`, also submits it for ready geometries with null analysis
+  on start, still one job per geometry. The setup response includes
+  `geometry_analysis.state` (`pending` / `ready` / `failed`). Mesh start must not parse
+  CAD. Make T011c pass
 - [ ] T012 Implement fingerprint + mesh API state helpers in
   `backend/src/febio_platform/simulation_setup/internal/` (pure functions covered by T008–T009)
 - [ ] T013 Implement element-count estimate from stored section area and `max_mesh_size_mm`
@@ -155,7 +167,7 @@ schemas/router stubs, ownership_requests entries. No full meshing yet.
   count exceeds `MESH_ELEMENT_LIMIT`. Make T010 pass. Do not use volume / size³
 - [ ] T014 Add Pydantic `MeshView` / `MeshPartStats` to
   `backend/src/febio_platform/simulation_setup/schemas.py` per
-  `contracts/openapi.yaml`; optional `mesh` on `SetupDetail`
+  `contracts/openapi.yaml`; optional `mesh` and `geometry_analysis` on `SetupDetail`
 - [ ] T015 Implement `register_job_types` extension for `mesh_generation` and
   `geometry_revolution_analysis` in
   `backend/src/febio_platform/simulation_setup/` with
@@ -200,8 +212,10 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
   `test_req_me_060_non_owner_cannot_start`;
   `test_req_me_013_start_refused_when_part_is_not_revolution`;
   `test_req_me_013_start_refused_when_load_is_sideways`;
+  `test_req_me_013_start_accepts_load_within_1_degree_of_axis`;
   `test_req_me_016_start_refused_when_analysis_not_ready`;
-  `test_req_me_016_start_refused_when_analysis_failed_and_job_resubmitted`
+  `test_req_me_016_start_refused_when_analysis_failed_and_job_resubmitted`;
+  `test_req_me_016_start_does_not_queue_second_analysis_job`
 - [ ] T020 [P] [US1] Integration tests in same file (use `run_jobs`):
   `test_req_me_009_013_014_reference_case_ready_as_3deg_sector`;
   `test_req_me_013_016_reference_case_recognised_as_body_of_revolution`;
@@ -209,13 +223,15 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
   `test_req_me_006_held_stiff_parts_have_solid_hex_stats` (Housing and Seating of the
   reference case; skip is not a pass);
   `test_req_me_005_section_edges_within_1_25_after_retry`;
-  `test_req_me_007_boundary_nodes_on_section_outline`;
+  `test_req_me_007_section_outline_nodes_within_0_001_mm`;
+  `test_req_me_013_cut_plane_nodes_recorded`;
   `test_req_me_008_parts_share_no_nodes`;
   `test_req_me_011_second_run_same_counts`;
   `test_req_me_030_031_032_part_stats_and_quality_fields`
 - [ ] T021 [P] [US1] Unit tests in `backend/tests/unit/test_sector.py`:
   `test_req_me_013_sector_when_all_solids_of_revolution_and_loads_along_axis`;
   `test_req_me_013_refuse_when_load_is_sideways`;
+  `test_req_me_013_load_within_1_degree_is_along_axis`;
   `test_req_me_013_refuse_when_part_is_not_revolution_or_axis_not_global`;
   `test_req_me_015_refuse_when_section_touches_axis`
 - [ ] T022 [P] [US1] Unit tests in `backend/tests/unit/test_mesher_hex.py` (fixture section BREP
@@ -224,7 +240,7 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
 - [ ] T023 [P] [US1] Frontend unit tests in
   `frontend/src/app/features/setups/steps/mesh-step.spec.ts`:
   `REQ-ME-063: generate only when may_change and ready`;
-  `REQ-ME-064: polls while generating`;
+  `REQ-ME-064: polls while generating or while analysis is pending`;
   `REQ-ME-030: shows totals and per-part stats when ready`
 - [ ] T024 [P] [US1] Logging test in `backend/tests/unit/test_mesh_logging.py` or integration:
   `test_req_me_066_start_success_events_have_setup_account_counts_no_mesh_payload`
@@ -242,19 +258,21 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
   O-Ring factor 1.5, longest edge 1.08×, 438 elements; all three parts pass 1.25× at
   factor 1.5 or earlier; volume within 0.3 % with midpoints on the outline. Product
   mesher must confirm.
-- [ ] T025 [US1] Implement `sector.py`: read stored analysis, load-direction check, allow
-  only `sector`, refuse non-revolution, sideways load and axis-touching sections; make T021
-  pass
+- [ ] T025 [US1] Implement `sector.py`: read stored analysis, 1° load-direction check, allow
+  only `sector`, refuse non-revolution, loads more than 1° off the axis, and
+  axis-touching sections; make T021 pass
 - [ ] T026 [US1] Implement `mesher.py`: Netgen section mesh, outline projection, retry
   sizing, revolve one layer of hex8; no free tetrahedra (R2, R6); pin RNG/seed for counts
   (R12); only file importing netgen
 - [ ] T027 [US1] Implement `mesh_stats.py`: scaled Jacobian quality, thresholds,
-  edge-length and volume checks (REQ-ME-005, 007, 021, 031)
+  edge-length, volume, and section-outline 0.001 mm checks (REQ-ME-005, 007, 021, 031);
+  store cut-plane node sets (REQ-ME-013)
 - [ ] T028 [US1] Implement `mesh_storage.py` under
   `{STORAGE_DIR}/setups/{setup_id}/mesh/` per data-model.md
 - [ ] T029 [US1] Implement `mesh_repository.py` + `mesh_service.start_mesh_generation` /
-  read path: readiness gate, stored-analysis gate (REQ-ME-016: if analysis is null or
-  failed, submit `geometry_revolution_analysis` and refuse), estimate gate
+  read path: readiness gate, stored-analysis gate (REQ-ME-016: if a stored analysis job
+  is dead, record a failed analysis; if analysis is null or failed and no analysis job
+  is active, submit `geometry_revolution_analysis` and refuse), estimate gate
   (REQ-ME-012), revolution / sideways / axis gates (REQ-ME-013, REQ-ME-015), ownership,
   create row + submit job. Do not parse CAD in the request
 - [ ] T030 [US1] Implement real `mesh_generation` handler in `mesh_job.py`: load BREPs, mesh
@@ -266,8 +284,8 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
   `schema.d.ts`
 - [ ] T032 [US1] Update Mesh step UI in
   `frontend/src/app/features/setups/steps/mesh-step.{ts,html,scss}` and `setup.store.ts`:
-  generate button, generating elapsed time, stats table, sector angle
-  (REQ-ME-014, 063, 064);
+  generate button, generating elapsed time, stats table, sector angle, analysis pending
+  or failed state (REQ-ME-014, 016, 063, 064);
   make T023 pass
 - [ ] T033 [US1] Make T019–T022 and T024 pass; run `ruff`, `mypy`, `lint-imports`,
   `pytest -m "not e2e" -k mesh`
@@ -327,6 +345,7 @@ duplicate has no mesh.
   `test_req_me_051_mesh_size_change_marks_out_of_date`;
   `test_req_me_052_friction_or_rename_keeps_ready`;
   `test_req_me_050_sideways_load_change_marks_out_of_date`;
+  `test_req_me_052_load_direction_within_1_degree_keeps_ready`;
   `test_req_me_053_new_geometry_ready_deletes_mesh`;
   `test_req_me_055_060_owner_deletes_mesh`;
   `test_req_me_056_duplicate_has_no_mesh`;

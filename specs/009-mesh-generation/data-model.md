@@ -28,6 +28,7 @@ failure.
 | `kind` | text | yes | `sector` of the stored mesh (REQ-ME-014) |
 | `sector_angle_deg` | double | yes | Configured sector angle of the stored mesh |
 | `axis` | jsonb | yes | Unit vector + origin of the stored revolved mesh |
+| `cut_plane_nodes` | jsonb | yes | Node ids on each of the two cut planes, per part (REQ-ME-013) |
 | `generated_at` | timestamptz | yes | When the stored mesh was committed |
 | `duration_ms` | integer | yes | Duration of the stored generation |
 | `total_elements` | integer | yes | |
@@ -71,16 +72,17 @@ JSON object of the **choice and sizes**, not of raw load vectors:
 - `sector_angle_deg` used
 - `kind` (`sector`)
 - the axis identity (`axis_name` and origin)
-- `loads_along_axis` (true when every prescribed movement and force points along the axis)
+- `loads_along_axis` (true when every prescribed movement and force is along the axis
+  within 1°)
 
 Raw movement and force **directions are not stored**. REQ-ME-050 names whether the loads
-are along the axis, not the directions themselves. When reading a setup, take the axis from
-the stored revolution analysis and recompute `loads_along_axis` from the current movements
-and forces, then compare the resulting fingerprint with the stored one. Do not parse CAD
-on read. Retyping a force from `(0, 1, 0)` to `(0, 2, 0)` or `(0, 0.9999, 0)` leaves the
-choice unchanged, so the mesh stays current (REQ-ME-052).
-A direction change that takes a load off the axis sets `loads_along_axis` to false and
-marks the mesh out of date. A later start is then refused (REQ-ME-013).
+are along the axis within 1°, not the directions themselves. When reading a setup, take
+the axis from the stored revolution analysis and recompute `loads_along_axis` from the
+current movements and forces, then compare the resulting fingerprint with the stored one.
+Do not parse CAD on read. Retyping a force from `(0, 1, 0)` to `(0, 2, 0)` or
+`(0.001, 1, 0)` leaves the choice unchanged, so the mesh stays current (REQ-ME-052).
+A direction change that takes a load more than 1° off the axis sets `loads_along_axis`
+to false and marks the mesh out of date. A later start is then refused (REQ-ME-013).
 
 Material ids, friction, fixation flags, the **size** of a movement or force, and part
 **names** are excluded (REQ-ME-052).
@@ -91,8 +93,10 @@ run succeeds (REQ-ME-057).
 
 ## Geometry revolution analysis (REQ-ME-016)
 
-Stored on the geometry (or one row per body) when import succeeds. The mesh start request
-reads these fields and does not open CAD files.
+Stored on the geometry after import take-over. The mesh start request reads these fields
+and does not open CAD files. `process_geometry` does not write them.
+
+Per solid:
 
 | Field | Type | Null | Notes |
 |-------|------|------|-------|
@@ -101,15 +105,35 @@ reads these fields and does not open CAD files.
 | `axis_origin` | jsonb | yes | Point on the axis |
 | `section_area_mm2` | double | yes | Half-plane section area of that solid |
 | `section_touches_axis` | boolean | yes | True if the section meets r = 0 |
-| `analysis_failure_detail` | text | yes | Readable reason if `geometry_revolution_analysis` failed; cleared when a retry starts |
+
+Per geometry:
+
+| Field | Type | Null | Notes |
+|-------|------|------|-------|
+| `analysis_job_id` | UUID | yes | The one active or last analysis job for this geometry |
+| `analysis_failure_detail` | text | yes | Readable reason if analysis failed or the job died; cleared when a retry starts |
+
+Computed when reading a setup (REQ-ME-016):
+
+| `geometry_analysis.state` | When |
+|---------------------------|------|
+| `pending` | Analysis missing and no stored analysis-failure reason |
+| `ready` | Analysis stored for every solid and no analysis-failure reason |
+| `failed` | `analysis_failure_detail` is set |
+
+Reading a setup, starting a mesh, or starting the worker first records a dead, failed, or
+timed-out `analysis_job_id` as `failed` when analysis is still missing.
 
 A geometry imported before these columns exist has null analysis. Job
-`geometry_revolution_analysis`, registered by `simulation_setup`, fills them. Until then
-mesh start is refused as analysis-not-ready. If analysis fails, including during import,
-the geometry stays ready, `analysis_failure_detail` is set, and mesh start shows that
-reason and submits the analysis job again. An empty section cut sets
-`analysis_failure_detail`. Migration `0014` must store section area and axis contact, not
-only the axis.
+`geometry_revolution_analysis`, registered by `simulation_setup`, fills them after
+take-over. At most one analysis job is active per geometry. If that job is gone, failed,
+or past its time limit while analysis is still missing, `analysis_failure_detail` is set
+to a readable reason. Until analysis is stored, mesh start is refused as
+analysis-not-ready. If analysis fails, the geometry stays ready, and mesh start shows
+that reason and submits the analysis job again if none is active. An empty section cut
+sets `analysis_failure_detail`. The setup response includes analysis state `pending`,
+`ready`, or `failed`. Migration `0014` must store section area, axis contact, and
+`analysis_job_id`, not only the axis.
 
 ## setup_mesh_part
 

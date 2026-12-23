@@ -13,9 +13,9 @@ Keep per-part `max_mesh_size_mm` editors. Below them:
    failed; out-of-date reason when present.
 2. **Actions** (owner + `may_change` only):
    - Generate mesh — enabled when ready and not generating; otherwise explain + link to
-     readiness (REQ-ME-063). If geometry analysis is not ready, say so. If analysis
-     failed, show the stored analysis-failure reason; a new start retries the analysis
-     (REQ-ME-016).
+     readiness (REQ-ME-063). If `geometry_analysis.state` is `pending`, say that analysis
+     is not ready. If it is `failed`, show the stored analysis-failure reason; a new
+     start retries the analysis (REQ-ME-016).
    - Delete mesh — when a mesh exists and not generating.
    - Dismiss failure — when `failure_detail` is set and not generating.
 3. **Statistics** — totals and per-part table (counts, types, size used, quality min/mean,
@@ -30,8 +30,9 @@ Non-owners see status, stats and view read-only; no generate/delete/dismiss (REQ
 
 ## Polling
 
-While `state === generating`, poll setup/mesh every ~1 s (same pattern as geometry import);
-stop on terminal state or destroy (REQ-ME-064).
+While `state === generating`, or while `geometry_analysis.state === pending`, poll
+setup/mesh every ~1 s (same pattern as geometry import); stop on terminal state or
+destroy (REQ-ME-064).
 
 ## Accessibility (REQ-ME-065)
 

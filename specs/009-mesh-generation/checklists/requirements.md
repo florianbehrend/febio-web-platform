@@ -41,8 +41,8 @@
   ADR-014's rigid steel outlines.
 - Review of 2026-12-22: spec and plan set back to Draft. v1 meshes only a 3° sector,
   refuses non-revolution, sideways loads and axis-touching sections, and does not mesh
-  free tetrahedra (REQ-ME-013, REQ-ME-015). Revolution analysis is stored at import
-  (REQ-ME-016). ADR-013 stays proposed until a human approves the spec.
+  free tetrahedra (REQ-ME-013, REQ-ME-015). Revolution analysis is stored after import
+  take-over (REQ-ME-016). ADR-013 stays proposed until a human approves the spec.
 - Review of 67d9fd0: revolution tolerance is 0.05 mm on CAD surface samples, plus a 1 %
   revolved-volume check, so the reference case is recognised. Default element limit is
   3,000; the actual count is checked after meshing. Older geometries are analysed by
@@ -50,3 +50,7 @@
 - Review of a3ef505: `simulation_setup` registers that job, like `geometry_import`. A
   start that shows a failed analysis also resubmits the job. A failed analysis does not
   fail the import. An empty section cut is a failed analysis.
+- Review of afefdcc: analysis runs after take-over, with one job id per geometry; a dead
+  job is a failed analysis; the setup response includes analysis state. A load is along
+  the axis within 1°. Sector angle is at most 10°. REQ-ME-007 checks section-outline
+  nodes. Cut-plane node sets are stored.

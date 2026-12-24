@@ -65,6 +65,34 @@ def test_req_me_020_fail_records_reason_and_keeps_pending_cleared(
     assert mesh_row.pending_generation_id is None
 
 
+def test_req_me_010_stale_fail_does_not_overwrite_newer_generation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    setup_id = uuid.uuid4()
+    stale = uuid.uuid4()
+    current = uuid.uuid4()
+    mesh_row = SimpleNamespace(
+        pending_generation_id=current,
+        failure_detail=None,
+        failure_dismissed=True,
+        pending_job_id=uuid.uuid4(),
+        pending_fingerprint={"kind": "sector"},
+        updated_at=None,
+    )
+    deleted: list[uuid.UUID] = []
+    monkeypatch.setattr(mesh_job, "session_scope", _scope())
+    monkeypatch.setattr(mesh_job.mesh_repo, "get_by_setup", lambda *_a, **_k: mesh_row)
+    monkeypatch.setattr(mesh_job, "delete_generation_files", lambda _sid, gid: deleted.append(gid))
+    with pytest.raises(JobHandlerError, match="too thin"):
+        mesh_job._fail(
+            mesh_job.MeshGenerationParams(setup_id=setup_id, pending_generation_id=stale),
+            "too thin",
+        )
+    assert mesh_row.failure_detail is None
+    assert mesh_row.pending_generation_id == current
+    assert deleted == [stale]
+
+
 def test_req_me_010_stale_generation_is_discarded(monkeypatch: pytest.MonkeyPatch) -> None:
     setup_id = uuid.uuid4()
     pending = uuid.uuid4()

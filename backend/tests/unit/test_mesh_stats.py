@@ -76,6 +76,20 @@ def test_req_me_031_hex8_quality_is_scaled_jacobian() -> None:
     assert below == 0
 
 
+def test_req_me_031_skewed_hex_quality_drops_below_threshold() -> None:
+    """A sheared hex has positive volume but scaled Jacobian below 0.3 (REQ-ME-031, 032)."""
+    from febio_platform.simulation_setup.internal.mesh_stats import quality_summary
+
+    skewed = [list(point) for point in _unit_cube_hex8()]
+    for index in (4, 5, 6, 7):
+        skewed[index][0] += 3.2
+    mesh = {"dim": 3, "nodes": skewed, "elements": {"hex8": [[0, 1, 2, 3, 4, 5, 6, 7]]}}
+    assert _element_volume("hex8", skewed) > 0
+    qmin, _qmean, below = quality_summary(mesh, threshold=0.3)
+    assert qmin < 0.3
+    assert below == 1
+
+
 def test_req_me_007_section_outline_nodes_within_0_001_mm() -> None:
     from febio_platform.simulation_setup.internal.mesh_stats import outline_nodes_within
 

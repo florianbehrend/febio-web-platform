@@ -97,6 +97,45 @@ def test_req_me_016_failed_analysis_is_not_reported_as_not_revolution() -> None:
     assert "not a body of revolution" not in str(exc.value).lower()
 
 
+def test_req_me_016_succeeded_job_with_missing_analysis_stays_pending(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A succeeded job is not dead: missing analysis stays pending so start can resubmit."""
+    from febio_platform.simulation_setup.internal import analysis_job
+
+    geometry_id = uuid.uuid4()
+    job_id = uuid.uuid4()
+    recorded: list[str] = []
+
+    monkeypatch.setattr(
+        analysis_job.geometry,
+        "get_revolution_analysis",
+        lambda _gid: {
+            "state": "pending",
+            "failure_detail": None,
+            "analysis_job_id": job_id,
+            "bodies": [],
+        },
+    )
+    monkeypatch.setattr(
+        analysis_job.jobs,
+        "get_job",
+        lambda _jid: SimpleNamespace(
+            status=JobStatus.SUCCEEDED,
+            created_at=datetime.now(UTC),
+            started_at=datetime.now(UTC),
+        ),
+    )
+    monkeypatch.setattr(
+        analysis_job.geometry,
+        "record_analysis_failure",
+        lambda _gid, detail: recorded.append(detail),
+    )
+    state = analysis_job.reconcile_geometry_analysis(geometry_id)
+    assert state["state"] == "pending"
+    assert recorded == []
+
+
 def test_req_me_016_analysis_job_past_runtime_is_dead() -> None:
     from febio_platform.simulation_setup.internal.analysis_job import analysis_job_is_active
 

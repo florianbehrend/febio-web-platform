@@ -75,6 +75,29 @@ def analysis_job_is_active(
     return bool(age <= max_runtime_seconds)
 
 
+def analysis_job_is_dead(
+    job: object | None,
+    *,
+    now: datetime,
+    max_runtime_seconds: int,
+) -> bool:
+    """True when the stored job is gone, failed, or past its time limit (REQ-ME-016)."""
+    if job is None:
+        return True
+    status = getattr(job, "status", None)
+    if status is None:
+        status_value = ""
+    elif hasattr(status, "value"):
+        status_value = str(status.value)
+    else:
+        status_value = str(status)
+    if status_value == JobStatus.SUCCEEDED.value:
+        return False
+    if status_value == JobStatus.FAILED.value:
+        return True
+    return not analysis_job_is_active(job, now=now, max_runtime_seconds=max_runtime_seconds)
+
+
 def reconcile_geometry_analysis(geometry_id: uuid.UUID) -> dict[str, object]:
     """Record a dead analysis job as failed, then return the stored analysis state."""
     settings = get_settings()
@@ -87,7 +110,7 @@ def reconcile_geometry_analysis(geometry_id: uuid.UUID) -> dict[str, object]:
             job = jobs.get_job(job_id)
         except JobNotFound:
             job = None
-        if job is None or not analysis_job_is_active(
+        if analysis_job_is_dead(
             job,
             now=datetime.now(UTC),
             max_runtime_seconds=settings.geometry_import_max_runtime_seconds,

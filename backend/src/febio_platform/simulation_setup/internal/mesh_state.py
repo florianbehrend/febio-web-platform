@@ -27,7 +27,10 @@ def build_fingerprint(
     """Inputs of REQ-ME-050 (excludes materials, friction, names, fixations — REQ-ME-052)."""
     return {
         "geometry_id": str(geometry_id),
-        "parts": [{"part_id": str(pid), "max_mesh_size_mm": size} for pid, size in parts],
+        "parts": [
+            {"part_id": str(pid), "max_mesh_size_mm": size}
+            for pid, size in sorted(parts, key=lambda item: str(item[0]))
+        ],
         "sector_angle_deg": sector_angle_deg,
         "kind": kind,
         "axis_name": axis_name,

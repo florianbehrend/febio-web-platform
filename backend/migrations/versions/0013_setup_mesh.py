@@ -4,8 +4,8 @@ Revision ID: 0013
 Revises: 0012
 Create Date: 2026-12-18
 
-At most one mesh per setup (REQ-ME-010). Statistics live in the part rows; binaries are on
-disk under STORAGE_DIR.
+At most one mesh per setup (REQ-ME-010). The stored mesh and a generation in progress
+are separate. Statistics live in the part rows; binaries are on disk under STORAGE_DIR.
 """
 
 from collections.abc import Sequence
@@ -25,15 +25,19 @@ def upgrade() -> None:
         "setup_mesh",
         sa.Column("id", sa.Uuid(), primary_key=True, nullable=False),
         sa.Column("setup_id", sa.Uuid(), nullable=False),
-        sa.Column("job_id", sa.Uuid(), nullable=True),
+        sa.Column("generation_id", sa.Uuid(), nullable=True),
         sa.Column("kind", sa.Text(), nullable=True),
         sa.Column("sector_angle_deg", sa.Float(), nullable=True),
         sa.Column("axis", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
+        sa.Column("cut_plane_nodes", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.Column("generated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("duration_ms", sa.Integer(), nullable=True),
         sa.Column("total_elements", sa.Integer(), nullable=True),
         sa.Column("total_nodes", sa.Integer(), nullable=True),
-        sa.Column("input_fingerprint", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+        sa.Column("input_fingerprint", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
+        sa.Column("pending_generation_id", sa.Uuid(), nullable=True),
+        sa.Column("pending_job_id", sa.Uuid(), nullable=True),
+        sa.Column("pending_fingerprint", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.Column("failure_detail", sa.Text(), nullable=True),
         sa.Column(
             "failure_dismissed",
@@ -67,7 +71,7 @@ def upgrade() -> None:
         ),
         sa.UniqueConstraint("setup_id", name="uq_setup_mesh_setup"),
         sa.CheckConstraint(
-            "kind IS NULL OR kind IN ('sector', 'full3d')",
+            "kind IS NULL OR kind IN ('sector')",
             name="ck_setup_mesh_kind",
         ),
     )

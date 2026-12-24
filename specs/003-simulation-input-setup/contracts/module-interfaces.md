@@ -53,12 +53,21 @@ discriminated check), so the same rules apply to the API and to internal callers
 |------|-----------|-----------|
 | `GENERIC_IMPORT_ERROR` | `str` | The sentence shown when an import fails for a reason the designer cannot act on. The single source of this text; `simulation_setup` uses it for failed jobs as well. |
 | `store_upload` | `(filename: str, stream: BinaryIO, *, session: Session \| None = None) -> GeometryView` | Checks extension, size (exact cap `MAX_UPLOAD_BYTES`) and signature while copying to storage; creates the row with status `processing`. The request body itself is capped earlier, see "Rules". Raises `UnsupportedFormat`, `ContentMismatch`, `FileTooLarge`, `EmptyFile`. Never parses CAD content. With `session`, the row joins the caller's transaction (the upload does this, so the row and `setup.pending_geometry_id` are committed together); if that transaction fails, the caller removes the file with `delete_geometry`. |
-| `process_geometry` | `(geometry_id: UUID) -> GeometryView \| None` | Runs in a worker. Reads the file with the kernel and writes `preview.glb.tmp` without a lock; then locks the row, renames the preview, stores the bodies and sets `ready` in one transaction. Returns `None` and removes the folder if the row was deleted meanwhile. On failure sets `failed` with a readable message and raises `GeometryImportError`. Safe to call again on a `ready` geometry (returns it unchanged). |
+| `process_geometry` | `(geometry_id: UUID) -> GeometryView \| None` | Runs in a worker. Reads the file with the kernel and writes `preview.glb.tmp` without a lock; then locks the row, renames the preview, stores the bodies and sets `ready` in one transaction. Returns `None` and removes the folder if the row was deleted meanwhile. On failure sets `failed` with a readable message and raises `GeometryImportError`. Safe to call again on a `ready` geometry (returns it unchanged). Does not run revolution analysis (spec 009, REQ-ME-016). |
 | `attach_job` | `(geometry_id: UUID, job_id: UUID) -> None` | Records the import job. |
 | `get_geometry` | `(geometry_id: UUID) -> GeometryView` | Includes bodies when `ready`. Raises `GeometryNotFound`. |
 | `open_preview` | `(geometry_id: UUID) -> Path` | Path of the preview file. Raises `GeometryNotFound` if missing or not ready. |
 | `delete_geometry` | `(geometry_id: UUID) -> None` | Deletes the row (waiting for a worker that is finishing), commits, then removes the folder. Raises `GeometryInUse` if a setup still references it; nothing is removed then. Unknown IDs are ignored. |
 | `remove_orphan_files` | `() -> int` | Removes storage folders that have no row and are older than `GEOMETRY_IMPORT_MAX_WAIT_SECONDS`. Called when a worker starts. |
+| `export_body_brep` | `(geometry_id: UUID, body_id: UUID, dest: Path) -> None` | Writes one ready solid as BREP for meshing (spec 009). Raises `GeometryNotFound` or `GeometryError`. |
+| `export_section_brep` | `(geometry_id, body_id, axis_name, origin, dest) -> None` | Half-plane section BREP of one body (spec 009 sector path). |
+| `analyse_revolution` | `(geometry_id: UUID) -> None` | Worker: CAD surface samples (0.05 mm) and 1 % revolved volume; stores per-solid analysis or `analysis_failure_detail`. Does not fail the import. `geometry` does not import `jobs`. |
+| `get_revolution_analysis` | `(geometry_id: UUID) -> dict` | Stored analysis only (`state` `pending` / `ready` / `failed`, bodies, job id). Never opens the CAD file. |
+| `set_analysis_job_id` | `(geometry_id: UUID, job_id: UUID) -> None` | Records the one active or last analysis job and clears the failure reason when a retry starts. |
+| `record_analysis_failure` | `(geometry_id: UUID, detail: str) -> None` | Stores a readable analysis-failure reason without failing the import. |
+| `list_ready_geometries_missing_analysis` | `() -> list[UUID]` | Ready geometries whose analysis is still missing. |
+| `project_section_points` | `(section_brep: Path, points) -> list` | Projects points onto a stored section outline (REQ-ME-007). |
+| `distances_to_section_outline` | `(section_brep: Path, points) -> list[float]` | Distance of each point to the section outline, in mm. |
 | `router` | `APIRouter` | `GET /api/v1/geometries/{geometry_id}/preview` |
 
 Schemas (`geometry.schemas`): `GeometryFormat`, `GeometryStatus`, `GeometryView`,
@@ -78,21 +87,23 @@ Internal structure (not importable from outside):
 
 | Name | Signature | Behaviour |
 |------|-----------|-----------|
-| `register_job_types` | `(settings: Settings \| None = None) -> None` | Registers `geometry_import` (max runtime 300 s). Called by `app/main.py` and `app/worker.py`; safe to call twice. |
-| `get_setup` | `(setup_id: UUID) -> SetupDetail` | Full view with parts, contacts, import state (derived as in data-model.md, "State transitions") and readiness. Raises `SetupNotFound`. |
+| `register_job_types` | `(settings: Settings \| None = None) -> None` | Registers `geometry_import`, `mesh_generation` and `geometry_revolution_analysis`. Called by `app/main.py` and `app/worker.py`; safe to call twice. |
+| `submit_missing_revolution_analyses` | `() -> int` | Worker start: submit analysis for ready geometries whose stored result is still missing (REQ-ME-016). |
+| `get_setup` | `(setup_id: UUID) -> SetupDetail` | Full view with parts, contacts, import state (derived as in data-model.md, "State transitions"), readiness, mesh and `geometry_analysis`. Raises `SetupNotFound`. |
 | `evaluate_readiness` | `(setup: SetupDetail) -> ReadinessReport` | Pure and deterministic (REQ-SI-085). The simulation feature calls `get_setup(...).readiness` before submitting a run. |
 | `router` | `APIRouter` | `/api/v1/setups…` |
 
 Schemas (`simulation_setup.schemas`): `SetupSummary`, `SetupDetail`, `PartView`,
 `MaterialAssignment`, `Fixation`, `Movement`, `Force`, `ContactView`, `GeometryInfo`,
-`GeometryImport`, `ReadinessReport`, `Finding`, `FindingCode`.
+`GeometryImport`, `ReadinessReport`, `Finding`, `FindingCode`, `MeshView`, `MeshPartStats`,
+`GeometryAnalysis`.
 
 ### Job type `geometry_import`
 
 | Property | Value |
 |----------|-------|
 | Params | `{ "setup_id": UUID, "geometry_id": UUID }` |
-| Handler | `geometry.process_geometry(geometry_id)`, then, with the setup row locked, take the geometry over into the setup (data-model.md, "Import succeeds"). If the setup was deleted or has a newer upload meanwhile, delete the geometry and succeed. |
+| Handler | `geometry.process_geometry(geometry_id)`, then, with the setup row locked, take the geometry over into the setup (data-model.md, "Import succeeds"). If the setup was deleted or has a newer upload meanwhile, delete the geometry and succeed. After a successful take-over, submit `geometry_revolution_analysis` if analysis is missing (spec 009, REQ-ME-016). |
 | Result | `{ "geometry_id": …, "part_count": n }` |
 | Failure | `GeometryImportError` is re-raised as `JobHandlerError` with the same readable message; the setup keeps its previous geometry. |
 | Idempotence | Running twice for the same geometry leaves one set of parts (the take-over checks `setup.pending_geometry_id == geometry_id`). A second delivery after a worker stopped between "geometry ready" and the take-over completes the take-over. |

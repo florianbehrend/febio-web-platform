@@ -19,9 +19,11 @@ from febio_platform.core.db import session_scope
 from febio_platform.geometry.internal import glb, storage
 from febio_platform.geometry.internal import repository as repo
 from febio_platform.geometry.internal.errors import (
+    AnalysisFailed,
     ContentMismatch,
     EmptyFile,
     FileTooLarge,
+    GeometryError,
     GeometryImportError,
     GeometryInUse,
     GeometryNotFound,
@@ -225,8 +227,6 @@ def process_geometry(geometry_id: uuid.UUID) -> GeometryView | None:
             ],
             storage.preview_tmp_path(geometry_id),
         )
-        # Store once at import so request handlers never open the CAD (REQ-ME-013).
-        revolution = cad_kernel.find_common_revolution_axis(source, fmt)
     except KernelError as exc:
         if not _fail(geometry_id, str(exc)):
             storage.delete(geometry_id)
@@ -266,17 +266,6 @@ def process_geometry(geometry_id: uuid.UUID) -> GeometryView | None:
             row.status = GeometryStatus.READY.value
             row.error_message = None
             row.processed_at = datetime.now(UTC)
-            if revolution is None:
-                row.revolution_axis = None
-                row.revolution_origin_x = None
-                row.revolution_origin_y = None
-                row.revolution_origin_z = None
-            else:
-                axis_name, origin, _worst = revolution
-                row.revolution_axis = axis_name
-                row.revolution_origin_x = origin[0]
-                row.revolution_origin_y = origin[1]
-                row.revolution_origin_z = origin[2]
             s.flush()
             storage.preview_tmp_path(geometry_id).replace(storage.preview_path(geometry_id))
         view = _view(row, repo.list_bodies(s, geometry_id))
@@ -294,33 +283,166 @@ def export_body_brep(geometry_id: uuid.UUID, body_id: uuid.UUID, dest: Path) -> 
     from febio_platform.geometry.internal import cad_kernel
 
     fmt, index = _ready_body_index(geometry_id, body_id)
-    cad_kernel.write_body_brep(storage.source_path(geometry_id), fmt, index, dest)
+    try:
+        cad_kernel.write_body_brep(storage.source_path(geometry_id), fmt, index, dest)
+    except KernelError as exc:
+        raise GeometryError(str(exc)) from exc
 
 
-def analyse_revolution(
-    geometry_id: uuid.UUID,
-) -> tuple[str, tuple[float, float, float], float] | None:
-    """Common revolution axis stored at import, or ``None`` (ADR-014 / REQ-ME-013).
+def get_revolution_analysis(geometry_id: uuid.UUID) -> dict[str, object]:
+    """Stored revolution analysis (REQ-ME-016).
 
-    Reads only the geometry row — never opens the CAD file (request-path safe).
+    Reads only stored columns — never opens the CAD file (request-path safe).
     """
     with session_scope() as s:
         row = repo.get(s, geometry_id)
         if row is None or row.status != GeometryStatus.READY.value:
             raise GeometryNotFound
-        if row.revolution_axis is None:
-            return None
-        if (
-            row.revolution_origin_x is None
-            or row.revolution_origin_y is None
-            or row.revolution_origin_z is None
-        ):
-            return None
-        return (
-            row.revolution_axis,
-            (row.revolution_origin_x, row.revolution_origin_y, row.revolution_origin_z),
-            0.0,
+        if row.analysis_failure_detail:
+            return {
+                "state": "failed",
+                "failure_detail": row.analysis_failure_detail,
+                "analysis_job_id": row.analysis_job_id,
+                "bodies": [],
+            }
+        bodies = repo.list_bodies(s, geometry_id)
+        if not bodies or any(body.is_revolution is None for body in bodies):
+            return {
+                "state": "pending",
+                "failure_detail": None,
+                "analysis_job_id": row.analysis_job_id,
+                "bodies": [],
+            }
+        return {
+            "state": "ready",
+            "failure_detail": None,
+            "analysis_job_id": row.analysis_job_id,
+            "bodies": [
+                {
+                    "body_id": body.id,
+                    "is_revolution": bool(body.is_revolution),
+                    "axis_name": body.axis_name,
+                    "axis_origin": (
+                        (body.axis_origin_x, body.axis_origin_y, body.axis_origin_z)
+                        if body.axis_origin_x is not None
+                        and body.axis_origin_y is not None
+                        and body.axis_origin_z is not None
+                        else None
+                    ),
+                    "section_area_mm2": body.section_area_mm2,
+                    "section_touches_axis": body.section_touches_axis,
+                }
+                for body in bodies
+            ],
+        }
+
+
+def analyse_revolution(geometry_id: uuid.UUID) -> None:
+    """Analyse a ready geometry with the CAD kernel and store the result (REQ-ME-016).
+
+    Runs in a worker. A failed analysis stores ``analysis_failure_detail`` and does not
+    change the geometry import status.
+    """
+    from febio_platform.geometry.internal import cad_kernel
+
+    with session_scope() as s:
+        row = repo.get(s, geometry_id)
+        if row is None:
+            return
+        if row.status != GeometryStatus.READY.value:
+            raise GeometryNotFound
+        fmt = GeometryFormat(row.format)
+        bodies = repo.list_bodies(s, geometry_id)
+        body_indexes = [(body.id, body.index) for body in bodies]
+
+    try:
+        results = cad_kernel.analyse_solids_of_revolution(
+            storage.source_path(geometry_id), fmt, [index for _id, index in body_indexes]
         )
+    except AnalysisFailed as exc:
+        _store_analysis_failure(geometry_id, str(exc))
+        return
+    except KernelError as exc:
+        _store_analysis_failure(geometry_id, str(exc) or "The geometry analysis did not finish.")
+        return
+
+    with session_scope() as s:
+        row = repo.get(s, geometry_id, for_update=True)
+        if row is None:
+            return
+        stored = {body.id: body for body in repo.list_bodies(s, geometry_id)}
+        for (body_id, _index), result in zip(body_indexes, results, strict=True):
+            body = stored.get(body_id)
+            if body is None:
+                continue
+            body.is_revolution = result.is_revolution
+            body.axis_name = result.axis_name
+            if result.axis_origin is None:
+                body.axis_origin_x = body.axis_origin_y = body.axis_origin_z = None
+            else:
+                body.axis_origin_x, body.axis_origin_y, body.axis_origin_z = result.axis_origin
+            body.section_area_mm2 = result.section_area_mm2
+            body.section_touches_axis = result.section_touches_axis
+        row.analysis_failure_detail = None
+
+
+def set_analysis_job_id(geometry_id: uuid.UUID, job_id: uuid.UUID) -> None:
+    """Record the one active or last analysis job (REQ-ME-016)."""
+    with session_scope() as s:
+        row = repo.get(s, geometry_id, for_update=True)
+        if row is None:
+            return
+        row.analysis_job_id = job_id
+        row.analysis_failure_detail = None
+
+
+def record_analysis_failure(geometry_id: uuid.UUID, detail: str) -> None:
+    """Store a readable analysis-failure reason without failing the import (REQ-ME-016)."""
+    _store_analysis_failure(geometry_id, detail)
+
+
+def list_ready_geometries_missing_analysis() -> list[uuid.UUID]:
+    """Ready geometries whose revolution analysis is not stored yet (REQ-ME-016)."""
+    with session_scope() as s:
+        return repo.list_ready_missing_analysis(s)
+
+
+def _store_analysis_failure(geometry_id: uuid.UUID, detail: str) -> None:
+    with session_scope() as s:
+        row = repo.get(s, geometry_id, for_update=True)
+        if row is None:
+            return
+        row.analysis_failure_detail = detail
+        for body in repo.list_bodies(s, geometry_id):
+            body.is_revolution = None
+            body.axis_name = None
+            body.axis_origin_x = body.axis_origin_y = body.axis_origin_z = None
+            body.section_area_mm2 = None
+            body.section_touches_axis = None
+
+
+def project_section_points(
+    section_brep: Path, points: list[tuple[float, float, float]]
+) -> list[tuple[float, float, float]]:
+    """Project points onto a stored section BREP outline (REQ-ME-007)."""
+    from febio_platform.geometry.internal import cad_kernel
+
+    try:
+        return cad_kernel.project_points_onto_section_outline(section_brep, points)
+    except KernelError as exc:
+        raise GeometryError(str(exc)) from exc
+
+
+def distances_to_section_outline(
+    section_brep: Path, points: list[tuple[float, float, float]]
+) -> list[float]:
+    """Distance of each point to the section outline, in mm (REQ-ME-007)."""
+    from febio_platform.geometry.internal import cad_kernel
+
+    try:
+        return cad_kernel.distances_to_section_outline_mm(section_brep, points)
+    except KernelError as exc:
+        raise GeometryError(str(exc)) from exc
 
 
 def export_section_brep(
@@ -334,9 +456,12 @@ def export_section_brep(
     from febio_platform.geometry.internal import cad_kernel
 
     fmt, index = _ready_body_index(geometry_id, body_id)
-    cad_kernel.write_section_brep(
-        storage.source_path(geometry_id), fmt, index, axis_name, origin, dest
-    )
+    try:
+        cad_kernel.write_section_brep(
+            storage.source_path(geometry_id), fmt, index, axis_name, origin, dest
+        )
+    except KernelError as exc:
+        raise GeometryError(str(exc)) from exc
 
 
 def _ready_format(geometry_id: uuid.UUID) -> GeometryFormat:

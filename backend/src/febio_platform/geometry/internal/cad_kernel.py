@@ -21,12 +21,13 @@ from OCP.IFSelect import IFSelect_RetDone
 from OCP.IGESControl import IGESControl_Reader
 from OCP.Message import Message
 from OCP.STEPControl import STEPControl_Reader
-from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Shell
 
 from febio_platform.geometry.internal.errors import (
+    AnalysisFailed,
     DegeneratePartError,
     KernelError,
     NoDisplayMeshError,
@@ -44,6 +45,12 @@ LINEAR_DEFLECTION_SHARE = 0.001
 ANGULAR_DEFLECTION_RAD = 0.3
 #: A sewn shell with less volume than this is not a part.
 MIN_VOLUME_MM3 = 1e-9
+#: CAD surface samples must stay this close after rotation (REQ-ME-013, REQ-ME-016).
+REVOLUTION_TOLERANCE_MM = 0.05
+#: Revolved section volume must match the solid within this share (REQ-ME-016).
+REVOLVED_VOLUME_TOLERANCE = 0.01
+#: A section point this close to the axis counts as touching it (REQ-ME-015).
+AXIS_CONTACT_MM = 0.05
 
 Vector = tuple[float, float, float]
 #: A kernel shape. The bindings have no type stubs (ADR-007), so shapes are untyped here.
@@ -275,48 +282,115 @@ def write_body_brep(path: Path, fmt: GeometryFormat, body_index: int, dest: Path
         raise KernelError("Could not write the part shape for meshing.")
 
 
-def find_common_revolution_axis(
-    path: Path, fmt: GeometryFormat, tolerance_mm: float = SEWING_TOLERANCE_MM
-) -> tuple[str, tuple[float, float, float], float] | None:
-    """Return ``(axis_name, origin, worst_mm)`` if every solid is a body of revolution.
+@dataclass(frozen=True)
+class BodyRevolutionResult:
+    """Stored revolution analysis of one solid (REQ-ME-016)."""
 
-    Uses the spike-2 point-rotation test (ADR-014). Returns ``None`` when no global axis
-    stays within ``tolerance_mm``.
-    """
+    is_revolution: bool
+    axis_name: str | None
+    axis_origin: Vector | None
+    section_area_mm2: float | None
+    section_touches_axis: bool | None
+    worst_mm: float
+
+
+def analyse_solids_of_revolution(
+    path: Path, fmt: GeometryFormat, body_indexes: list[int]
+) -> list[BodyRevolutionResult]:
+    """Analyse each requested solid. Empty section cuts raise :class:`AnalysisFailed`."""
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
     from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt
 
     solids = _raw_solids(path, fmt)
     if not solids:
-        return None
+        raise AnalysisFailed("The geometry analysis did not finish.")
     model_low, model_high = _bounding_box_of_shapes(solids)
-    origin: tuple[float, float, float] = (
+    origin: Vector = (
         (model_low[0] + model_high[0]) / 2,
         (model_low[1] + model_high[1]) / 2,
         (model_low[2] + model_high[2]) / 2,
     )
-    samples = [(_first_shell(solid), _surface_points(solid)) for solid in solids]
     axes = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
-    best: tuple[str, tuple[float, float, float], float] | None = None
-    for name, direction in axes.items():
-        ax = gp_Ax1(gp_Pnt(*origin), gp_Dir(*direction))
-        worst = 0.0
-        for shell, points in samples:
+    results: list[BodyRevolutionResult] = []
+    for index in body_indexes:
+        if index < 0 or index >= len(solids):
+            raise AnalysisFailed("The geometry analysis did not finish.")
+        solid = solids[index]
+        shell = _first_shell(solid)
+        points = _cad_surface_points(solid)
+        best_name: str | None = None
+        best_worst = float("inf")
+        for name, direction in axes.items():
+            ax = gp_Ax1(gp_Pnt(*origin), gp_Dir(*direction))
+            worst = 0.0
             for theta in (0.65, 1.57, 3.5):
                 for point in points:
-                    q = gp_Pnt(*point).Rotated(ax, theta)
+                    rotated = gp_Pnt(*point).Rotated(ax, theta)
                     dist = BRepExtrema_DistShapeShape(
-                        BRepBuilderAPI_MakeVertex(q).Vertex(), shell
+                        BRepBuilderAPI_MakeVertex(rotated).Vertex(), shell
                     ).Value()
                     worst = max(worst, dist)
                 if worst > 1.0:
                     break
-        if best is None or worst < best[2]:
-            best = (name, origin, worst)
-    if best is None or best[2] > tolerance_mm:
+            if worst < best_worst:
+                best_worst = worst
+                best_name = name
+        section = _section_face(solid, best_name or "y", origin)
+        area, centroid = _face_area_and_centroid(section)
+        touches = _section_touches_axis(section, best_name or "y", origin)
+        radius = _radial_distance(centroid, best_name or "y", origin)
+        revolved = 2.0 * math.pi * radius * area
+        volume = _volume(solid)
+        volume_ok = volume > 0 and abs(revolved - volume) / volume <= REVOLVED_VOLUME_TOLERANCE
+        is_rev = (
+            best_name is not None
+            and best_worst <= REVOLUTION_TOLERANCE_MM
+            and volume_ok
+            and area > 0
+        )
+        results.append(
+            BodyRevolutionResult(
+                is_revolution=is_rev,
+                axis_name=best_name if is_rev else None,
+                axis_origin=origin if is_rev else None,
+                section_area_mm2=area if area > 0 else None,
+                section_touches_axis=touches,
+                worst_mm=best_worst,
+            )
+        )
+    if results and all(item.is_revolution for item in results):
+        axis_names = {item.axis_name for item in results}
+        if len(axis_names) != 1:
+            results = [
+                BodyRevolutionResult(
+                    is_revolution=False,
+                    axis_name=None,
+                    axis_origin=None,
+                    section_area_mm2=item.section_area_mm2,
+                    section_touches_axis=item.section_touches_axis,
+                    worst_mm=item.worst_mm,
+                )
+                for item in results
+            ]
+    return results
+
+
+def find_common_revolution_axis(
+    path: Path, fmt: GeometryFormat, tolerance_mm: float = REVOLUTION_TOLERANCE_MM
+) -> tuple[str, tuple[float, float, float], float] | None:
+    """Return ``(axis_name, origin, worst_mm)`` if every solid is a body of revolution."""
+    solids = _raw_solids(path, fmt)
+    results = analyse_solids_of_revolution(path, fmt, list(range(len(solids))))
+    if not results or not all(item.is_revolution for item in results):
         return None
-    return best
+    first = results[0]
+    if first.axis_name is None or first.axis_origin is None:
+        return None
+    worst = max(item.worst_mm for item in results)
+    if worst > tolerance_mm:
+        return None
+    return first.axis_name, first.axis_origin, worst
 
 
 def write_section_brep(
@@ -405,20 +479,145 @@ def _first_shell(solid: Shape) -> Shape:
     return shells[0]
 
 
-def _surface_points(solid: Shape, count: int = 40) -> list[Vector]:
-    BRepMesh_IncrementalMesh(solid, 0.05, False, 0.3, True)
+def _cad_surface_points(solid: Shape, samples_per_face: int = 10) -> list[Vector]:
+    """Sample points on CAD surfaces, not on a triangulation (REQ-ME-016)."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+    from OCP.BRepClass import BRepClass_FaceClassifier
+    from OCP.gp import gp_Pnt2d
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_IN, TopAbs_ON
+
     points: list[Vector] = []
     for face_shape in _sub_shapes(solid, TopAbs_FACE):
         face = TopoDS.Face(face_shape)
-        location = TopLoc_Location()
-        triangulation = BRep_Tool.Triangulation_s(face, location)
-        if triangulation is None:
+        adaptor = BRepAdaptor_Surface(face)
+        u0, u1 = adaptor.FirstUParameter(), adaptor.LastUParameter()
+        v0, v1 = adaptor.FirstVParameter(), adaptor.LastVParameter()
+        if not all(math.isfinite(value) for value in (u0, u1, v0, v1)):
             continue
-        transformation = location.Transformation()
-        for node in range(1, triangulation.NbNodes() + 1):
-            point = triangulation.Node(node).Transformed(transformation)
-            points.append((point.X(), point.Y(), point.Z()))
+        for i in range(samples_per_face):
+            u = u0 + (u1 - u0) * (i + 0.5) / samples_per_face
+            for j in range(samples_per_face):
+                v = v0 + (v1 - v0) * (j + 0.5) / samples_per_face
+                classifier = BRepClass_FaceClassifier(face, gp_Pnt2d(u, v), 1e-7)
+                if classifier.State() not in {TopAbs_IN, TopAbs_ON}:
+                    continue
+                point = adaptor.Value(u, v)
+                points.append((point.X(), point.Y(), point.Z()))
+        for edge_shape in _sub_shapes(face, TopAbs_EDGE):
+            curve = BRepAdaptor_Curve(TopoDS.Edge(edge_shape))
+            t0, t1 = curve.FirstParameter(), curve.LastParameter()
+            if not (math.isfinite(t0) and math.isfinite(t1)):
+                continue
+            for k in range(8):
+                t = t0 + (t1 - t0) * (k + 0.5) / 8
+                point = curve.Value(t)
+                points.append((point.X(), point.Y(), point.Z()))
     if not points:
-        return []
-    step = max(1, len(points) // count)
-    return points[::step]
+        raise AnalysisFailed("The geometry analysis did not finish.")
+    return points
+
+
+def _section_face(solid: Shape, axis_name: str, origin: Vector) -> Shape:
+    """Half-plane section at 0°. An empty cut is a failed analysis (REQ-ME-016)."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+    from OCP.gp import gp_Pnt
+
+    axes = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
+    radial = {
+        "x": ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+        "y": ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
+        "z": ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+    }
+    if axis_name not in axes:
+        raise AnalysisFailed("The geometry analysis did not finish.")
+    low, high = _bounding_box(solid)
+    size = max(math.dist(low, high) * 2, 1.0)
+    u0, _w0 = radial[axis_name]
+    axis = axes[axis_name]
+    pts = [
+        gp_Pnt(*(origin[k] + r * u0[k] + y * axis[k] for k in range(3)))
+        for r, y in ((0.0, -size), (size, -size), (size, size), (0.0, size))
+    ]
+    plane = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakePolygon(*pts, True).Wire()).Face()
+    section = BRepAlgoAPI_Common(plane, solid).Shape()
+    faces = _sub_shapes(section, TopAbs_FACE)
+    if not faces:
+        raise AnalysisFailed("The geometry analysis failed: a section cut returned no face.")
+    if len(faces) > 1:
+        raise AnalysisFailed("The geometry analysis failed: a section cut returned no face.")
+    return faces[0]
+
+
+def _face_area_and_centroid(face: Shape) -> tuple[float, Vector]:
+    props = GProp_GProps()
+    BRepGProp.SurfaceProperties_s(face, props)
+    centre = props.CentreOfMass()
+    return float(props.Mass()), (centre.X(), centre.Y(), centre.Z())
+
+
+def _radial_distance(point: Vector, axis_name: str, origin: Vector) -> float:
+    axes = {"x": 0, "y": 1, "z": 2}
+    axis = axes[axis_name]
+    delta = [point[k] - origin[k] for k in range(3)]
+    delta[axis] = 0.0
+    return math.sqrt(sum(value * value for value in delta))
+
+
+def _section_touches_axis(face: Shape, axis_name: str, origin: Vector) -> bool:
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.TopAbs import TopAbs_EDGE
+
+    for edge_shape in _sub_shapes(face, TopAbs_EDGE):
+        curve = BRepAdaptor_Curve(TopoDS.Edge(edge_shape))
+        t0, t1 = curve.FirstParameter(), curve.LastParameter()
+        for i in range(9):
+            t = t0 + (t1 - t0) * i / 8
+            point = curve.Value(t)
+            if (
+                _radial_distance((point.X(), point.Y(), point.Z()), axis_name, origin)
+                <= AXIS_CONTACT_MM
+            ):
+                return True
+    return False
+
+
+def read_section_brep(path: Path) -> Shape:
+    from OCP.BRepTools import BRepTools
+    from OCP.TopoDS import TopoDS_Shape
+
+    shape = TopoDS_Shape()
+    builder = BRep_Builder()
+    if not BRepTools.Read_s(shape, str(path), builder):
+        raise KernelError("Could not read the section shape for meshing.")
+    return shape
+
+
+def project_points_onto_section_outline(section_brep: Path, points: list[Vector]) -> list[Vector]:
+    """Closest points on the section face boundary (REQ-ME-007)."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from OCP.gp import gp_Pnt
+
+    face = read_section_brep(section_brep)
+    projected: list[Vector] = []
+    for point in points:
+        vertex = BRepBuilderAPI_MakeVertex(gp_Pnt(*point)).Vertex()
+        best: Vector | None = None
+        best_dist = float("inf")
+        for edge_shape in _sub_shapes(face, TopAbs_EDGE):
+            extrema = BRepExtrema_DistShapeShape(vertex, edge_shape)
+            if not extrema.IsDone() or extrema.NbSolution() < 1:
+                continue
+            dist = extrema.Value()
+            if dist < best_dist:
+                closest = extrema.PointOnShape2(1)
+                best = (closest.X(), closest.Y(), closest.Z())
+                best_dist = dist
+        projected.append(best if best is not None else point)
+    return projected
+
+
+def distances_to_section_outline_mm(section_brep: Path, points: list[Vector]) -> list[float]:
+    projected = project_points_onto_section_outline(section_brep, points)
+    return [math.dist(a, b) for a, b in zip(points, projected, strict=True)]

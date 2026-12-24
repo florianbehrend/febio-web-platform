@@ -62,6 +62,7 @@ specs/                       Specs, plans, tasks
   `getHealth` and `signIn` are public; `create_app` fails otherwise.
 - Only `febio_platform/geometry/internal/cad_kernel.py` may import `OCP` (the CAD kernel,
   ADR-007).
+- Only `febio_platform/simulation_setup/internal/mesher.py` may import `netgen` (ADR-013).
 - **Adding a module**: create `febio_platform/<name>/__init__.py` with a docstring (purpose and
   public API), an empty `internal/__init__.py`, and a new `forbidden` contract in
   `backend/pyproject.toml` protecting `febio_platform.<name>.internal`. Add the module to the
@@ -205,5 +206,9 @@ review, not on every push. To get another review after new commits, add the labe
 [ADR-011](docs/adr/ADR-011-session-cookies.md) server-side sessions in cookies ·
 [ADR-012](docs/adr/ADR-012-deployment-target.md) deployment: one VM with Docker Compose and
 Caddy ·
+[ADR-013](docs/adr/ADR-013-mesher.md) Netgen section→hex8 meshing (import only in
+`simulation_setup.internal.mesher`, like OCP in `geometry.internal.cad_kernel`) ·
+[ADR-014](docs/adr/ADR-014-idealisation-and-model-generation.md) sector wedge idealisation
+(rigid steel outlines out of scope for mesh generation) ·
 [ADR-015](docs/adr/ADR-015-febio-solver-image.md) FEBio 4.13 from source in the backend image,
 own solver worker

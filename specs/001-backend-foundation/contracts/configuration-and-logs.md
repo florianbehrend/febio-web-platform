@@ -35,6 +35,12 @@ The session and sign-in variables from spec 004 are validated too: all integers 
 | `MAX_UPLOAD_BYTES`             | no       | `52428800`     | no     | api                        | Largest accepted geometry file (REQ-SI-013)         |
 | `GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS` | no | `300`         | no     | api, worker                | Maximum run time of a geometry import job           |
 | `GEOMETRY_IMPORT_MAX_WAIT_SECONDS` | no  | `600`          | no     | api, worker                | Upload-to-finished limit of an import (REQ-SI-029)  |
+| `MESH_SECTOR_ANGLE_DEG`            | no  | `3`            | no     | api, worker                | Sector angle when loads are along the axis within 1°; allowed (0, 10] (spec 009, REQ-ME-067) |
+| `MESH_GENERATION_MAX_RUNTIME_SECONDS` | no | `1200`       | no     | api, worker                | Max run time of `mesh_generation` job |
+| `MESH_GENERATION_MAX_WAIT_SECONDS` | no  | `1800`         | no     | api, worker                | Wall time from start until "did not finish" (REQ-ME-022) |
+| `MESH_ELEMENT_LIMIT`               | no  | `3000`         | no     | api, worker                | Refuse start if the sector estimate exceeds this element count, and fail after meshing if the actual count does (REQ-ME-012) |
+| `MESH_QUALITY_THRESHOLD`           | no  | `0.3`          | no     | api, worker                | Count elements below this quality (REQ-ME-031) |
+| `MESH_VIEW_SURFACE_ELEMENT_LIMIT`  | no  | `250000`       | no     | api, worker                | Skip mesh preview glTF above this (REQ-ME-044) |
 | `STACK_SUBNET`                 | no (Compose only) | `10.231.250.0/24` | no | `compose.yaml` network   | Subnet of the Compose network (spec 004 research R5); change only if it is in use on the host |
 | `STACK_IP_RANGE`               | no (Compose only) | `10.231.250.128/25` | no | `compose.yaml` network | Range Docker assigns to containers without a fixed address; must not contain `PROXY_ADDRESS` |
 | `PROXY_ADDRESS`                | no (Compose only) | `10.231.250.10` | no | `frontend` (`ipv4_address`), `api` (`FORWARDED_ALLOW_IPS`) | Fixed address of the frontend proxy; inside `STACK_SUBNET`, outside `STACK_IP_RANGE` |

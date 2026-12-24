@@ -33,3 +33,21 @@ def test_req_bf_044_default_worker_ready_fails_jobs_and_cleans_files(calls: list
 def test_req_bf_044_worker_without_name_still_cleans(calls: list[str]) -> None:
     worker_signals.on_worker_ready(sender=None)
     assert calls == ["orphans"]
+
+
+@pytest.mark.parametrize(
+    ("node_name", "service"),
+    [("solver@abc", "solver-worker"), ("default@abc", "worker"), (None, "worker")],
+)
+def test_req_sr_072_solver_worker_logs_under_its_own_service(
+    monkeypatch: pytest.MonkeyPatch, node_name: str | None, service: str
+) -> None:
+    """Review of #145: celeryd_init must not relabel the solver worker's logs as "worker"."""
+    from tests.conftest import make_settings
+
+    seen: list[str] = []
+    monkeypatch.setattr(worker_signals, "configure_logging", lambda _s, name: seen.append(name))
+    monkeypatch.setattr(worker_signals, "log_startup", lambda _s, name: seen.append(name))
+    monkeypatch.setitem(worker_signals._state, "settings", make_settings())
+    worker_signals._on_worker_init(sender=node_name)
+    assert seen == [service, service]

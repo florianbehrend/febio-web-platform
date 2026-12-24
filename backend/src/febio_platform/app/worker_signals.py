@@ -31,10 +31,17 @@ def _keep_our_logging(**_kwargs: object) -> None:
     """Connected so that Celery does not install its own logging configuration."""
 
 
-def _on_worker_init(**_kwargs: object) -> None:
+def service_name(node_name: object) -> str:
+    """The log ``service`` of a worker: ``solver-worker`` for ``solver@…``, else ``worker``."""
+    return "solver-worker" if str(node_name).startswith(f"{SOLVER_QUEUE}@") else "worker"
+
+
+def _on_worker_init(sender: object = None, **_kwargs: object) -> None:
+    """Set up logging; the solver worker keeps its own service name (review of #145)."""
     settings = _state["settings"]
-    configure_logging(settings, "worker")
-    log_startup(settings, "worker")
+    service = service_name(sender)
+    configure_logging(settings, service)
+    log_startup(settings, service)
 
 
 def connect(settings: Settings) -> None:

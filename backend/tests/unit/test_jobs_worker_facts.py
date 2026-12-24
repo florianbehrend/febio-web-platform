@@ -23,12 +23,12 @@ def _reset() -> Iterator[None]:
 
 @pytest.fixture
 def replies(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
-    """Set the broadcast answer; records the (timeout, limit) of each call."""
+    """Set the broadcast answer; records the (timeout, queues) of each call."""
     calls: list[Any] = []
     answer: Broadcast = []
 
-    def broadcast(timeout: float, limit: int) -> Broadcast:
-        calls.append((timeout, limit))
+    def broadcast(timeout: float, queues: Any) -> Broadcast:
+        calls.append((timeout, list(queues)))
         return answer
 
     monkeypatch.setattr(control, "broadcast_worker_facts", broadcast)
@@ -62,14 +62,12 @@ def test_req_sr_051_missing_solver_worker_unavailable(replies: list[Any]) -> Non
     assert result["solver_worker"].workers == 0
 
 
-def test_req_sr_052_waits_at_most_80_percent_and_stops_when_all_answered(
-    replies: list[Any],
-) -> None:
+def test_req_sr_052_waits_at_most_80_percent_for_every_queue(replies: list[Any]) -> None:
     declare_worker_queue("solver")
     check_workers(2.0)
-    timeout, limit = replies[1]
+    timeout, queues = replies[1]
     assert timeout == pytest.approx(1.6)
-    assert limit == 2
+    assert queues == ["celery", "solver"]
 
 
 def test_req_bf_014_only_default_queue_without_declarations(replies: list[Any]) -> None:
@@ -77,13 +75,13 @@ def test_req_bf_014_only_default_queue_without_declarations(replies: list[Any]) 
     result = check_workers(2.0)
     assert set(result) == {"worker"}
     assert result["worker"].status == "ok"
-    assert replies[1][1] == 1
+    assert replies[1][1] == ["celery"]
 
 
 def test_req_bf_014_broker_error_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
     declare_worker_queue("solver")
 
-    def broken(timeout: float, limit: int) -> Broadcast:
+    def broken(timeout: float, queues: Any) -> Broadcast:
         raise ConnectionError("broker down")
 
     monkeypatch.setattr(control, "broadcast_worker_facts", broken)
@@ -100,3 +98,61 @@ def test_req_sr_054_worker_reports_its_facts() -> None:
 def test_req_sr_050_declaring_default_queue_adds_nothing(replies: list[Any]) -> None:
     declare_worker_queue("celery")
     assert set(check_workers(2.0)) == {"worker"}
+
+
+class FakeControl:
+    """Stands in for ``celery_app.control``: feeds replies to the callback one by one."""
+
+    def __init__(self, replies: Broadcast) -> None:
+        self.replies = replies
+        self.delivered = 0
+
+    def broadcast(self, command: str, **kwargs: Any) -> Broadcast:
+        assert command == "worker_facts"
+        assert "limit" not in kwargs  # a reply count cannot tell queues apart
+        for reply in self.replies:
+            self.delivered += 1
+            kwargs["callback"](reply)
+        return self.replies
+
+
+def _broadcast_with(monkeypatch: pytest.MonkeyPatch, replies: Broadcast) -> FakeControl:
+    fake = FakeControl(replies)
+    monkeypatch.setattr(control.celery_app, "control", fake)
+    return fake
+
+
+def test_req_sr_050_two_default_replies_do_not_hide_the_solver_worker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review of #145: a reply limit of 2 ended the broadcast before solver@ answered."""
+    declare_worker_queue("solver")
+    _broadcast_with(
+        monkeypatch,
+        [
+            {"default@a": {"facts": {}}},
+            {"default@b": {"facts": {}}},
+            {"solver@c": {"facts": {"solver_version": "4.13.0"}}},
+        ],
+    )
+    result = check_workers(2.0)
+    assert result["worker"].status == "ok"
+    assert result["solver_worker"].status == "ok"
+    assert result["solver_worker"].version == "4.13.0"
+
+
+def test_req_sr_052_broadcast_stops_once_every_queue_answered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    declare_worker_queue("solver")
+    fake = _broadcast_with(
+        monkeypatch,
+        [
+            {"solver@c": {"facts": {}}},
+            {"default@a": {"facts": {}}},
+            {"default@b": {"facts": {}}},
+        ],
+    )
+    replies = control.broadcast_worker_facts(1.0, ["celery", "solver"])
+    assert fake.delivered == 2
+    assert [next(iter(r)) for r in replies] == ["solver@c", "default@a"]

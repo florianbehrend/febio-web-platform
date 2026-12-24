@@ -6,7 +6,7 @@ for its facts with one broadcast and groups the answers by that name prefix, so 
 can show each worker service separately (REQ-SR-050) and the solver version (REQ-SR-054).
 """
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from celery.worker.control import inspect_command
@@ -46,11 +46,33 @@ def worker_facts(state: object) -> dict[str, Any]:
     return worker_facts_reply()
 
 
-def broadcast_worker_facts(timeout: float, limit: int) -> list[dict[str, Any]]:
-    """Ask all workers for their facts; returns early once ``limit`` workers answered."""
-    replies: list[dict[str, Any]] = (
-        celery_app.control.broadcast("worker_facts", reply=True, timeout=timeout, limit=limit) or []
-    )
+class _AllAnswered(Exception):
+    """Raised from the reply callback to end the broadcast early."""
+
+
+def broadcast_worker_facts(timeout: float, queues: Collection[str]) -> list[dict[str, Any]]:
+    """Ask all workers for their facts; stop once a worker of every queue has answered.
+
+    Celery's ``limit`` counts replies, not queues: two default workers answering first would
+    end the broadcast before the solver worker answers (review of #145). The callback
+    therefore tracks which queues have answered and ends the collection by raising, which
+    kombu's reply loop lets through after closing its consumer. Without all answers, the
+    broadcast ends once no reply arrives for ``timeout`` seconds.
+    """
+    replies: list[dict[str, Any]] = []
+    missing = set(queues)
+
+    def on_reply(reply: dict[str, Any]) -> None:
+        replies.append(reply)
+        for node_name in reply:
+            missing.discard(_queue_of(node_name))
+        if not missing:
+            raise _AllAnswered
+
+    try:
+        celery_app.control.broadcast("worker_facts", reply=True, timeout=timeout, callback=on_reply)
+    except _AllAnswered:
+        pass
     return replies
 
 
@@ -67,12 +89,13 @@ def check_workers(timeout_s: float) -> dict[str, ComponentStatus]:
     """Health probe per worker service (REQ-BF-014, REQ-SR-050 to REQ-SR-052; informational).
 
     One entry per queue: ``worker`` for the default queue, ``<queue>_worker`` for each
-    declared queue. Waits at most 80 % of ``timeout_s`` and stops early once one worker per
-    queue answered, so ``workers`` is 0 or 1 per component, not the number of workers.
+    declared queue. Waits for replies at most 80 % of ``timeout_s`` and stops early once a
+    worker of every queue answered, so ``workers`` is 0 or 1 per component, not the number of
+    workers.
     """
     queues = [DEFAULT_QUEUE, *sorted(_queues)]
     try:
-        replies = broadcast_worker_facts(timeout_s * 0.8, len(queues))
+        replies = broadcast_worker_facts(timeout_s * 0.8, queues)
     except Exception as exc:
         down = ComponentStatus(status="unavailable", detail=type(exc).__name__, workers=0)
         return {_component(q): down for q in queues}

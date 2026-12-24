@@ -276,6 +276,7 @@ class FindingCode(StrEnum):
     RUBBER_HELD_STIFF = "rubber_held_stiff"
     FRICTION_HIGH = "friction_high"
     MATERIAL_WARNING = "material_warning"
+    PART_BELOW_MIN_MESH_SIZE = "part_below_min_mesh_size"
 
 
 class Severity(StrEnum):

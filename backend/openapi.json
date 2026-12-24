@@ -309,7 +309,8 @@
           "part_unused",
           "rubber_held_stiff",
           "friction_high",
-          "material_warning"
+          "material_warning",
+          "part_below_min_mesh_size"
         ],
         "title": "FindingCode",
         "type": "string"

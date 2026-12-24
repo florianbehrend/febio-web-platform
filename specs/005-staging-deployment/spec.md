@@ -313,8 +313,8 @@ creates a user account with the account command; the repository's secret scan fi
 - The staging address is a free domain from the GitHub Student Developer Pack (.tech or .me),
   owned by a team member (ADR-012).
 - CI builds the images and stores them as private packages in the repository's container
-  registry, keeping the last two versions; exceeding the registry quota must block, not
-  charge (ADR-012).
+  registry, keeping the last two versions besides released ones (changed by spec 007,
+  REQ-RL-030); exceeding the registry quota must block, not charge (ADR-012).
 - The instance is open to the internet; the platform's sign-in (spec 004) is the access
   control. There is no extra network restriction for users.
 - "The team is notified" means a notification that reaches every team member without them

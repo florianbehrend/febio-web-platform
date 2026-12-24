@@ -28,7 +28,7 @@ export default defineConfig({
         launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true } },
       },
     },
-    // Stands in for Safari, one of the supported browsers (spec 002, #64, #65).
+    // Stands in for Safari, one of the supported browsers (REQ-FE-019, #65).
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: {

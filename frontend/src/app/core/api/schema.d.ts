@@ -674,7 +674,8 @@ export interface components {
       | 'part_unused'
       | 'rubber_held_stiff'
       | 'friction_high'
-      | 'material_warning';
+      | 'material_warning'
+      | 'part_below_min_mesh_size';
     /**
      * Fixation
      * @description Directions in which a part cannot move; at least one (REQ-SI-050).

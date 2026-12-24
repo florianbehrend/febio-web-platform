@@ -648,3 +648,7 @@ green CI and one human approval, and is reviewed by the reviewer agent.
     - REQ-SI-005, REQ-SI-013: the proxy tests of `test_stack_geometry.py` use `E2E_CADDY_URL` when
       `E2E_FRONTEND_URL` is not set, so they also run against the staging variant, where
       only Caddy is published (spec 005).
+  - Issue 129 (REQ-SI-073): a part whose largest dimension is below 0.01 mm gets the
+    warning `part_below_min_mesh_size` in the readiness report, leading to the Mesh step.
+    Tests first in `backend/tests/unit/test_readiness.py` and `readiness-step.spec.ts`; the
+    rule is `_part_below_min_mesh_size` in `simulation_setup/internal/readiness.py`.

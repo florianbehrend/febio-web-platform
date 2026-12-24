@@ -4,7 +4,7 @@
 
 **Input**: Feature specification from `specs/009-mesh-generation/spec.md`
 
-**Status**: Draft (not approved; PR #137 has changes requested)
+**Status**: Approved (2026-12-24, merge of pull request 137)
 
 ## Summary
 
@@ -88,7 +88,7 @@ Checked against constitution v1.1.0.
 | II | Acceptance tests from EARS, written first | ✅ Pass (planned) | Per user story in tasks.md |
 | II | Coverage ≥ 70 % | ✅ Pass | Existing CI gates |
 | II | Reference-case test within tolerance | ✅ Pass | Spec Reference Case + SC-001; volume / edge / counts per REQ-ME-005, 007, 011 |
-| III | Humans approve spec and plan | ⏳ Pending | Spec and plan are Draft until a human approves PR #137 |
+| III | Humans approve spec and plan | ✅ Pass | Spec and plan approved 2026-12-24 with the merge of PR #137 |
 | III | Independent reviewer; same-repo branch | ✅ Pass | `009-mesh-generation` in this repository |
 | IV | AI features | N/A | None |
 | V | Modular monolith | ✅ Pass | No new feature module; work lives in `simulation_setup` (+ Netgen import gate). Uses `geometry`, `jobs`, `identity` public surfaces only |
@@ -99,7 +99,7 @@ Checked against constitution v1.1.0.
 | TC | Open-source commercial-use deps + ADR | ✅ Pass | ADR-013 (Netgen LGPL-2.1); ADR-014 for wedge idealisation decisions consumed here |
 | WF | Protected main; green CI + approval | ✅ Pass (at PR time) | |
 
-**Gate result (pre-research)**: PASS, with plan approval still pending.
+**Gate result (pre-research)**: PASS.
 
 **Re-check after Phase 1 design**: PASS. Design adds Netgen behind one internal import
 contract, job types `mesh_generation` and `geometry_revolution_analysis`, tables under
@@ -193,6 +193,6 @@ feature module and no separate mesh-worker image for the OCCT clash (R8).
 
 ## Delivery
 
-Prefer one implementation PR series after a human approves the Draft spec, plan and tasks
+Prefer one implementation PR series after the spec, plan and tasks are approved
 (PR #137), split by user story if needed (US1 job+stats → US2 preview → US3 stale → US4
 failures), closing #44.

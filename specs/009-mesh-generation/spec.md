@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-09
 
-**Status**: Draft (renumbered from 008 after FEBio solver runtime took that number; not approved — PR #137 has changes requested)
+**Status**: Approved (2026-12-24, merge of pull request 137)
 
 **Input**: User description: "Spec 009: mesh generation from a ready setup (issue #44). Goal: a designer generates a finite-element mesh from a setup that is ready (spec 003), using each part's max_mesh_size_mm, and sees mesh statistics and a 3D preview in the workspace before any simulation runs. Scope: mesh all parts of a ready setup with the mesher from #42 (ADR-013, do not name a library in the spec), honouring each part's max_mesh_size_mm; meshing runs as a job, progress and failure are reported the same way as the geometry import (spec 003); apply the idealisation decided in #42 (wedge with symmetry planes, rigid steel parts) only if it belongs to meshing, otherwise state it as out of scope; mesh statistics (element count, node count, element types, a quality measure) and a 3D mesh preview in the workspace; what happens to an existing mesh when the geometry, a part, a material assignment or a mesh size changes; readable errors when meshing fails; only the setup owner may generate or delete a mesh (spec 006). Acceptance: the spec 003 reference case (Seating 1.0 mm, Housing 0.4 mm, O-Ring 0.1 mm) meshes successfully within a stated time on the staging VM (spec 005). Out of scope: running FEBio, writing solver input files, results, contact definition."
 

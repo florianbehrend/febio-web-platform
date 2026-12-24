@@ -701,6 +701,22 @@ export interface components {
       fz_n: number;
     };
     /**
+     * GeometryAnalysis
+     * @description Stored revolution analysis state of the setup geometry (REQ-ME-016).
+     */
+    GeometryAnalysis: {
+      /** Failure Detail */
+      failure_detail?: string | null;
+      /**
+       * State
+       * @example pending
+       * @example ready
+       * @example failed
+       * @enum {string}
+       */
+      state: 'pending' | 'ready' | 'failed';
+    };
+    /**
      * GeometryFormat
      * @description Supported CAD file formats (REQ-SI-010).
      * @enum {string}
@@ -1086,10 +1102,10 @@ export interface components {
       failure_detail?: string | null;
       /** Generated At */
       generated_at?: string | null;
+      geometry_analysis?: components['schemas']['GeometryAnalysis'] | null;
       /**
        * Kind
        * @example sector
-       * @example full3d
        */
       kind?: string | null;
       /**
@@ -1286,6 +1302,8 @@ export interface components {
       created_at: string;
       /** @description The geometry the parts belong to; null until a first import succeeds. */
       geometry: components['schemas']['GeometryInfo'] | null;
+      /** @description Revolution analysis state of the current geometry (REQ-ME-016). */
+      geometry_analysis?: components['schemas']['GeometryAnalysis'] | null;
       /** @description The latest upload that has not been taken over (processing or failed); null otherwise. Inputs that refer to parts are offered only while `geometry` is not null (REQ-SI-027). */
       geometry_import: components['schemas']['GeometryImport'] | null;
       /**

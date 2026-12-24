@@ -239,10 +239,14 @@ def _detail(
     from febio_platform.simulation_setup.internal import mesh_service as mesh_svc
 
     mesh_view = None
-    try:
-        mesh_view = mesh_svc.get_mesh(setup.id, viewer=viewer)
-    except SetupNotFound:
-        mesh_view = None
+    analysis_view = None
+    if setup.geometry_id is not None:
+        try:
+            mesh_view = mesh_svc.get_mesh(setup.id, viewer=viewer)
+        except SetupNotFound:
+            mesh_view = None
+        if info is not None:
+            analysis_view = mesh_svc.geometry_analysis_view(info.geometry_id)
     detail = SetupDetail(
         setup_id=setup.id,
         name=setup.name,
@@ -251,6 +255,7 @@ def _detail(
         parts=part_views,
         contacts=contact_views,
         mesh=mesh_view,
+        geometry_analysis=analysis_view,
         readiness=ReadinessReport(ready=False, findings=[]),
         created_at=setup.created_at,
         updated_at=setup.updated_at,

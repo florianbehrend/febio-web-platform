@@ -365,6 +365,41 @@
         "title": "Force",
         "type": "object"
       },
+      "GeometryAnalysis": {
+        "description": "Stored revolution analysis state of the setup geometry (REQ-ME-016).",
+        "properties": {
+          "failure_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Detail"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "examples": [
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "GeometryAnalysis",
+        "type": "object"
+      },
       "GeometryFormat": {
         "description": "Supported CAD file formats (REQ-SI-010).",
         "enum": [
@@ -1138,6 +1173,16 @@
             ],
             "title": "Generated At"
           },
+          "geometry_analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeometryAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "kind": {
             "anyOf": [
               {
@@ -1148,8 +1193,7 @@
               }
             ],
             "examples": [
-              "sector",
-              "full3d"
+              "sector"
             ],
             "title": "Kind"
           },
@@ -1591,6 +1635,17 @@
               }
             ],
             "description": "The geometry the parts belong to; null until a first import succeeds."
+          },
+          "geometry_analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeometryAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Revolution analysis state of the current geometry (REQ-ME-016)."
           },
           "geometry_import": {
             "anyOf": [

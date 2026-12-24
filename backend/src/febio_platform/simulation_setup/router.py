@@ -599,6 +599,8 @@ def start_setup_mesh(setup_id: UUID, account: SignedIn) -> MeshView:
         raise ProblemError(409, "Conflict", str(exc)) from None
     except ElementLimitExceeded as exc:
         raise ProblemError(422, "Unprocessable Entity", str(exc)) from None
+    except mesh_service.MeshRefused as exc:
+        raise ProblemError(422, "Unprocessable Entity", str(exc)) from None
     except QueueUnavailable:
         raise ProblemError(
             503, "Service Unavailable", "The job queue is temporarily unavailable."

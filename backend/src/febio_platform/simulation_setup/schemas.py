@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import (
@@ -339,6 +339,13 @@ class SetupSummary(BaseModel):
     )
 
 
+class GeometryAnalysis(BaseModel):
+    """Stored revolution analysis state of the setup geometry (REQ-ME-016)."""
+
+    state: Literal["pending", "ready", "failed"] = Field(examples=["pending", "ready", "failed"])
+    failure_detail: str | None = None
+
+
 class MeshPartStats(BaseModel):
     """Per-part mesh statistics (REQ-ME-030, REQ-ME-031)."""
 
@@ -357,7 +364,8 @@ class MeshView(BaseModel):
     """Mesh state and statistics for a setup (spec 009 contracts/openapi.yaml)."""
 
     state: str = Field(examples=["ready", "generating", "out_of_date", "failed"])
-    kind: str | None = Field(default=None, examples=["sector", "full3d"])
+    kind: str | None = Field(default=None, examples=["sector"])
+    geometry_analysis: GeometryAnalysis | None = None
     sector_angle_deg: float | None = None
     generated_at: datetime | None = None
     duration_ms: int | None = None
@@ -391,6 +399,10 @@ class SetupDetail(BaseModel):
     mesh: MeshView | None = Field(
         default=None,
         description="Current mesh state and statistics, if any (spec 009).",
+    )
+    geometry_analysis: GeometryAnalysis | None = Field(
+        default=None,
+        description="Revolution analysis state of the current geometry (REQ-ME-016).",
     )
     readiness: ReadinessReport
     created_at: datetime

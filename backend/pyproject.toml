@@ -322,6 +322,7 @@ source_modules = [
     "febio_platform.simulation_setup.internal.repository",
     "febio_platform.simulation_setup.internal.service",
     "febio_platform.simulation_setup.internal.import_job",
+    "febio_platform.simulation_setup.internal.analysis_job",
     "febio_platform.simulation_setup.internal.mesh_job",
     "febio_platform.simulation_setup.internal.mesh_service",
     "febio_platform.simulation_setup.internal.mesh_repository",

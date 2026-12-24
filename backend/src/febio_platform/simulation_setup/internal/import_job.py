@@ -70,6 +70,7 @@ def _run(params: GeometryImportParams) -> dict[str, Any]:
 
     replaced: uuid.UUID | None = None
     discard_reason: str | None = None
+    took_over = False
     max_wait_seconds = get_settings().geometry_import_max_wait_seconds
     with session_scope() as s:
         setup = repo.lock_setup(s, params.setup_id)
@@ -86,6 +87,7 @@ def _run(params: GeometryImportParams) -> dict[str, Any]:
             # upload removes the geometry.
             discard_reason = "timed_out"
         else:
+            took_over = True
             replaced = setup.geometry_id
             # Parts of the old geometry go, with everything entered for them (REQ-SI-018).
             repo.delete_parts(s, setup.id)
@@ -107,11 +109,17 @@ def _run(params: GeometryImportParams) -> dict[str, Any]:
     if discard_reason is not None:
         delete_geometry_if_unused(params.geometry_id)
         return _discarded(params, discard_reason)
-    # New geometry ready: drop any previous mesh (REQ-ME-053).
+    from febio_platform.simulation_setup.internal.analysis_job import (
+        submit_revolution_analysis_if_needed,
+    )
     from febio_platform.simulation_setup.internal.mesh_service import delete_mesh_for_setup
 
-    delete_mesh_for_setup(params.setup_id)
-    delete_geometry_if_unused(replaced)
+    if took_over:
+        # New geometry ready: drop any previous mesh (REQ-ME-053).
+        delete_mesh_for_setup(params.setup_id)
+        delete_geometry_if_unused(replaced)
+    # After take-over, analyse revolution if the stored result is missing (REQ-ME-016).
+    submit_revolution_analysis_if_needed(params.geometry_id)
     return {"geometry_id": str(params.geometry_id), "part_count": len(view.bodies)}
 
 

@@ -54,6 +54,7 @@ def enter_reference_case(
     setup_id = create_setup(api, name)
     assert upload(api, setup_id, fixture_file("assembly.step")).status_code == 202
     run_jobs()
+    run_jobs()  # geometry_revolution_analysis submitted after take-over (REQ-ME-016)
     parts = name_parts_by_size(api, setup_id)
     base = f"/api/v1/setups/{setup_id}"
     for part_name, material_id in MATERIALS.items():

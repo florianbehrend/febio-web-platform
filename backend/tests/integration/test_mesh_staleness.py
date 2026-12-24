@@ -79,7 +79,7 @@ def test_req_me_052_friction_or_rename_keeps_ready(
     assert get_setup(api, setup_id)["mesh"]["state"] == "ready"
 
 
-def test_req_me_050_off_axis_load_change_flips_kind_marks_out_of_date(
+def test_req_me_050_sideways_load_change_marks_out_of_date(
     api: TestClient, meshed: tuple[str, dict[str, str]]
 ) -> None:
     setup_id, parts = meshed
@@ -90,9 +90,22 @@ def test_req_me_050_off_axis_load_change_flips_kind_marks_out_of_date(
             json={"fx_n": 10.0, "fy_n": 0.0, "fz_n": 0.0},
         )
     )
-    # Off-axis force → full3d fingerprint differs from sector mesh.
     mesh = get_setup(api, setup_id)["mesh"]
     assert mesh["state"] == "out_of_date"
+
+
+def test_req_me_052_load_direction_within_1_degree_keeps_ready(
+    api: TestClient, meshed: tuple[str, dict[str, str]]
+) -> None:
+    setup_id, parts = meshed
+    ok(api.delete(f"/api/v1/setups/{setup_id}/parts/{parts['Housing']}/movement"))
+    ok(
+        api.put(
+            f"/api/v1/setups/{setup_id}/parts/{parts['Housing']}/movement",
+            json={"dx_mm": 0.001, "dy_mm": -4.0, "dz_mm": 0.0},
+        )
+    )
+    assert get_setup(api, setup_id)["mesh"]["state"] == "ready"
 
 
 def test_req_me_053_new_geometry_ready_deletes_mesh(

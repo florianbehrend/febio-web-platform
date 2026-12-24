@@ -14,59 +14,69 @@ def write_preview_glb(
     setup_id: uuid.UUID,
     part_meshes: list[tuple[uuid.UUID, dict[str, Any]]],
     surface_element_limit: int,
+    generation_id: uuid.UUID,
 ) -> bool:
     """Write ``preview.glb`` with line edges. Return False if over the view limit."""
     edges_by_part: list[tuple[uuid.UUID, list[tuple[list[float], list[float]]]]] = []
     surface_count = 0
     for part_id, mesh in part_meshes:
-        edges = _surface_edges(mesh)
-        surface_count += len(edges)
-        edges_by_part.append((part_id, edges))
+        faces = _surface_faces(mesh)
+        surface_count += len(faces)
+        edges_by_part.append((part_id, _surface_edges(mesh)))
     if surface_count > surface_element_limit:
         return False
-    ensure_dirs(setup_id)
-    _write_lines_glb(preview_path(setup_id), edges_by_part)
+    ensure_dirs(setup_id, generation_id)
+    _write_lines_glb(preview_path(setup_id, generation_id), edges_by_part)
     return True
 
 
-def _surface_edges(mesh: dict[str, Any]) -> list[tuple[list[float], list[float]]]:
-    """Unique edges that appear on exactly one face (approximate surface edges)."""
-    nodes = mesh["nodes"]
-    count: dict[tuple[int, int], int] = {}
+def _surface_faces(mesh: dict[str, Any]) -> list[tuple[int, ...]]:
+    """Faces used by exactly one element (research R11)."""
+    count: dict[tuple[int, ...], int] = {}
+    original: dict[tuple[int, ...], tuple[int, ...]] = {}
     for kind, conn in mesh["elements"].items():
         for element in conn:
-            for a, b in _local_edges(kind, element):
-                key = (min(a, b), max(a, b))
+            for face in _local_faces(kind, element):
+                key = tuple(sorted(face))
                 count[key] = count.get(key, 0) + 1
-    return [(nodes[a], nodes[b]) for (a, b), n in count.items() if n == 1]
+                original[key] = face
+    return [original[key] for key, n in count.items() if n == 1]
 
 
-def _local_edges(kind: str, element: list[int]) -> list[tuple[int, int]]:
+def _surface_edges(mesh: dict[str, Any]) -> list[tuple[list[float], list[float]]]:
+    """Edges of faces used by exactly one element."""
+    nodes = mesh["nodes"]
+    edges: dict[tuple[int, int], None] = {}
+    for face in _surface_faces(mesh):
+        for i, a in enumerate(face):
+            b = face[(i + 1) % len(face)]
+            edges[(min(a, b), max(a, b))] = None
+    return [(nodes[a], nodes[b]) for a, b in edges]
+
+
+def _local_faces(kind: str, element: list[int]) -> list[tuple[int, ...]]:
     if kind == "hex8":
-        pairs = [
-            (0, 1),
-            (1, 2),
-            (2, 3),
-            (3, 0),
-            (4, 5),
-            (5, 6),
-            (6, 7),
-            (7, 4),
-            (0, 4),
-            (1, 5),
-            (2, 6),
-            (3, 7),
-        ]
-        return [(element[i], element[j]) for i, j in pairs]
+        hex_faces: tuple[tuple[int, ...], ...] = (
+            (0, 1, 2, 3),
+            (4, 5, 6, 7),
+            (0, 1, 5, 4),
+            (1, 2, 6, 5),
+            (2, 3, 7, 6),
+            (3, 0, 4, 7),
+        )
+        return [tuple(element[i] for i in face) for face in hex_faces]
     if kind == "tet4":
-        pairs = [(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)]
-        return [(element[i], element[j]) for i, j in pairs]
-    if kind == "tet10":
-        pairs = [(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)]
-        return [(element[i], element[j]) for i, j in pairs]
+        tet_faces: tuple[tuple[int, ...], ...] = ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3))
+        return [tuple(element[i] for i in face) for face in tet_faces]
     if kind == "penta6":
-        pairs = [(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3), (0, 3), (1, 4), (2, 5)]
-        return [(element[i], element[j]) for i, j in pairs]
+        penta_faces: tuple[tuple[int, ...], ...] = (
+            (0, 1, 2),
+            (3, 4, 5),
+            (0, 1, 4, 3),
+            (1, 2, 5, 4),
+            (2, 0, 3, 5),
+        )
+        return [tuple(element[i] for i in face) for face in penta_faces]
     return []
 
 
@@ -77,7 +87,6 @@ def _write_lines_glb(
     """Minimal glTF binary with LINE primitives named by part id (same idea as geometry glb)."""
     import json
 
-    # Flatten all segments into one buffer for simplicity; one mesh per part.
     bin_chunks: list[bytes] = []
     accessors: list[dict[str, Any]] = []
     buffer_views: list[dict[str, Any]] = []
@@ -123,7 +132,6 @@ def _write_lines_glb(
         offset += byte_length
 
     binary = b"".join(bin_chunks)
-    # Pad binary to 4-byte alignment
     while len(binary) % 4:
         binary += b"\x00"
 

@@ -38,6 +38,37 @@ def test_req_me_012_element_limit_refused_before_job(
         get_settings.cache_clear()
 
 
+def test_req_me_012_actual_element_count_over_limit_fails_generation(
+    api: TestClient,
+    fixture_file: Callable[[str], Path],
+    run_jobs: Callable[[], list[uuid.UUID]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from febio_platform.core.config import get_settings
+
+    setup_id, _ = enter_reference_case(api, fixture_file, run_jobs)
+    monkeypatch.setenv("MESH_ELEMENT_LIMIT", "500")
+    get_settings.cache_clear()
+    try:
+        start = api.post(f"/api/v1/setups/{setup_id}/mesh")
+        assert start.status_code == 202, start.text
+        run_jobs()
+        mesh = None
+        for _ in range(60):
+            mesh = get_setup(api, setup_id).get("mesh")
+            if mesh and mesh["state"] in {"failed", "ready"}:
+                break
+            time.sleep(0.05)
+            run_jobs()
+        assert mesh is not None
+        assert mesh["state"] == "failed", mesh
+        assert "500" in (mesh.get("failure_detail") or "")
+        assert mesh.get("total_elements") in (None, 0)
+    finally:
+        monkeypatch.delenv("MESH_ELEMENT_LIMIT", raising=False)
+        get_settings.cache_clear()
+
+
 def test_req_me_027_first_failure_shows_failed_state(
     api: TestClient,
     fixture_file: Callable[[str], Path],

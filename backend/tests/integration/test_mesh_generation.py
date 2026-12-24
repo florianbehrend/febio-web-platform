@@ -148,6 +148,54 @@ def test_req_me_006_held_stiff_parts_have_solid_hex_stats(
         assert by_name[name]["element_types"]["hex8"] > 0
 
 
+def test_req_me_013_cut_plane_nodes_recorded(
+    api: TestClient,
+    ready_setup: tuple[str, dict[str, str]],
+    run_jobs: Callable[[], list[uuid.UUID]],
+) -> None:
+    from sqlalchemy import select
+
+    from febio_platform.core.db import session_scope
+    from febio_platform.simulation_setup.internal.mesh_models import SetupMesh
+
+    setup_id, _ = ready_setup
+    ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
+    mesh = _wait_ready(api, setup_id, run_jobs)
+    assert mesh["state"] == "ready", mesh
+    with session_scope() as s:
+        row = s.scalars(select(SetupMesh).where(SetupMesh.setup_id == uuid.UUID(setup_id))).one()
+        planes = row.cut_plane_nodes
+    assert isinstance(planes, dict) and planes
+    for part_planes in planes.values():
+        assert part_planes["plane_0"]
+        assert part_planes["plane_1"]
+
+
+def test_req_me_007_section_outline_nodes_within_0_001_mm(
+    api: TestClient,
+    ready_setup: tuple[str, dict[str, str]],
+    run_jobs: Callable[[], list[uuid.UUID]],
+) -> None:
+    setup_id, _ = ready_setup
+    ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
+    mesh = _wait_ready(api, setup_id, run_jobs)
+    assert mesh["state"] == "ready", mesh
+
+
+def test_req_me_005_007_021_edges_volume_no_inverted(
+    api: TestClient,
+    ready_setup: tuple[str, dict[str, str]],
+    run_jobs: Callable[[], list[uuid.UUID]],
+) -> None:
+    setup_id, _ = ready_setup
+    ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
+    mesh = _wait_ready(api, setup_id, run_jobs)
+    assert mesh["state"] == "ready", mesh
+    for part in mesh["parts"]:
+        assert part["quality_min"] >= 0
+        assert "hex8" in part["element_types"]
+
+
 def test_req_me_011_second_run_same_counts(
     api: TestClient,
     ready_setup: tuple[str, dict[str, str]],

@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     mesh_sector_angle_deg: float = 3.0
     mesh_generation_max_runtime_seconds: PositiveInt = 1200
     mesh_generation_max_wait_seconds: PositiveInt = 1800
-    mesh_element_limit: PositiveInt = 500_000
+    mesh_element_limit: PositiveInt = 3000
     mesh_quality_threshold: float = 0.3
     mesh_view_surface_element_limit: PositiveInt = 250_000
     #: Sessions and sign-in (spec 004). None of these is secret (REQ-AU-070).
@@ -96,8 +96,8 @@ class Settings(BaseSettings):
                 "GEOMETRY_IMPORT_MAX_WAIT_SECONDS must be greater than "
                 "GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS"
             )
-        if not (0.0 < self.mesh_sector_angle_deg < 180.0):
-            raise ValueError("MESH_SECTOR_ANGLE_DEG must be in (0, 180)")
+        if not (0.0 < self.mesh_sector_angle_deg <= 10.0):
+            raise ValueError("MESH_SECTOR_ANGLE_DEG must be in (0, 10]")
         if self.mesh_generation_max_runtime_seconds > self.job_max_runtime_limit_seconds:
             raise ValueError(
                 "MESH_GENERATION_MAX_RUNTIME_SECONDS must not exceed JOB_MAX_RUNTIME_LIMIT_SECONDS"

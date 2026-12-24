@@ -21,8 +21,8 @@ def build_fingerprint(
     sector_angle_deg: float,
     kind: str,
     axis_name: str | None,
-    movement_dirs: list[tuple[float, float, float]],
-    force_dirs: list[tuple[float, float, float]],
+    loads_along_axis: bool,
+    axis_origin: tuple[float, float, float] | None = None,
 ) -> dict[str, Any]:
     """Inputs of REQ-ME-050 (excludes materials, friction, names, fixations — REQ-ME-052)."""
     return {
@@ -31,8 +31,8 @@ def build_fingerprint(
         "sector_angle_deg": sector_angle_deg,
         "kind": kind,
         "axis_name": axis_name,
-        "movement_dirs": [list(v) for v in movement_dirs],
-        "force_dirs": [list(v) for v in force_dirs],
+        "axis_origin": list(axis_origin) if axis_origin is not None else None,
+        "loads_along_axis": loads_along_axis,
     }
 
 

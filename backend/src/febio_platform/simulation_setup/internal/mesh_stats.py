@@ -6,12 +6,11 @@ import math
 from typing import Any
 
 
-def estimate_elements(volume_mm3: float, max_mesh_size_mm: float) -> int:
-    """Rough element count from volume and size (REQ-ME-012)."""
+def estimate_elements(section_area_mm2: float, max_mesh_size_mm: float) -> int:
+    """Sector element estimate: ceil(1.5 × section area / size²) (REQ-ME-012)."""
     if max_mesh_size_mm <= 0:
         return 10**9
-    cell = max_mesh_size_mm**3
-    return max(1, int(math.ceil(volume_mm3 / cell)))
+    return max(1, int(math.ceil(1.5 * section_area_mm2 / (max_mesh_size_mm**2))))
 
 
 def estimate_total(
@@ -20,9 +19,9 @@ def estimate_total(
 ) -> tuple[int, list[tuple[str, int]]]:
     """Return (total, parts sorted by estimate descending). Raise if over ``limit``.
 
-    Each part is ``(name, volume_mm3, max_mesh_size_mm)``.
+    Each part is ``(name, section_area_mm2, max_mesh_size_mm)``.
     """
-    ranked = [(name, estimate_elements(volume, size)) for name, volume, size in parts]
+    ranked = [(name, estimate_elements(area, size)) for name, area, size in parts]
     ranked.sort(key=lambda item: item[1], reverse=True)
     total = sum(count for _, count in ranked)
     return total, ranked
@@ -50,6 +49,39 @@ def refuse_if_over_limit(
     if total > limit:
         raise ElementLimitExceeded(total, limit, ranked)
     return total
+
+
+def actual_count_over_limit(total: int, limit: int) -> None:
+    """Fail after meshing when the stored mesh would exceed the limit (REQ-ME-012)."""
+    if total > limit:
+        raise ElementLimitExceeded(total, limit, [("mesh", total)])
+
+
+def outline_nodes_within(
+    nodes: list[tuple[float, float]],
+    outline: list[tuple[float, float]],
+    tolerance_mm: float,
+) -> bool:
+    """True when every node lies on the closed outline within ``tolerance_mm`` (REQ-ME-007)."""
+    if len(outline) < 2:
+        return False
+    segments = list(zip(outline, outline[1:] + outline[:1], strict=True))
+    for point in nodes:
+        best = min(_distance_to_segment(point, a, b) for a, b in segments)
+        if best > tolerance_mm + 1e-12:
+            return False
+    return True
+
+
+def _distance_to_segment(
+    point: tuple[float, float], a: tuple[float, float], b: tuple[float, float]
+) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length2 = dx * dx + dy * dy
+    if length2 == 0:
+        return math.dist(point, a)
+    t = max(0.0, min(1.0, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length2))
+    return math.dist(point, (a[0] + t * dx, a[1] + t * dy))
 
 
 def edge_lengths(mesh: dict[str, Any], *, section_plane_only: bool = False) -> list[float]:
@@ -201,17 +233,37 @@ def _element_quality(kind: str, pts: list[list[float]]) -> float:
     if kind == "quad4":
         return max(0.0, min(1.0, _quad_scaled_jacobian_2d(pts)))
     if kind == "hex8":
-        # Mean of face scaled jacobians projected roughly; clamp volume positivity.
-        vol = _element_volume(kind, pts)
-        if vol <= 0:
-            return 0.0
-        return max(0.0, min(1.0, 0.5 + 0.5 * math.tanh(vol)))
+        return max(0.0, min(1.0, _hex_scaled_jacobian(pts)))
     if kind in {"tri3", "tet4", "tet10"}:
         return _radius_ratio(kind, pts)
     if kind == "penta6":
         vol = _element_volume(kind, pts)
         return 0.0 if vol <= 0 else min(1.0, vol)
     return 0.0
+
+
+def _hex_scaled_jacobian(pts: list[list[float]]) -> float:
+    """Minimum scaled Jacobian at the eight hex corners (research R7)."""
+    corners = (
+        (0, 1, 3, 4),
+        (1, 2, 0, 5),
+        (2, 3, 1, 6),
+        (3, 0, 2, 7),
+        (4, 7, 5, 0),
+        (5, 4, 6, 1),
+        (6, 5, 7, 2),
+        (7, 6, 4, 3),
+    )
+    worst = 1.0
+    for i, a, b, c in corners:
+        e1 = _sub(pts[a], pts[i])
+        e2 = _sub(pts[b], pts[i])
+        e3 = _sub(pts[c], pts[i])
+        denom = _norm(e1) * _norm(e2) * _norm(e3)
+        if denom == 0:
+            return 0.0
+        worst = min(worst, _dot(e1, _cross(e2, e3)) / denom)
+    return worst
 
 
 def _quad_scaled_jacobian_2d(pts: list[list[float]]) -> float:

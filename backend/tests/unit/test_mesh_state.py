@@ -58,7 +58,7 @@ def test_req_me_051_out_of_date_when_fingerprint_differs() -> None:
 
 def test_req_me_003_generating_while_job_running_within_wait() -> None:
     started = datetime.now(UTC) - timedelta(seconds=10)
-    mesh = _mesh(job_id=uuid4())
+    mesh = _mesh(pending_job_id=uuid4())
     assert (
         api_state(
             mesh,
@@ -80,7 +80,9 @@ def test_req_me_022_past_wait_without_mesh_is_failed() -> None:
     )
 
     started = datetime.now(UTC) - timedelta(seconds=2000)
-    mesh = _mesh(job_id=uuid4(), generated_at=None, total_elements=None, failure_detail=None)
+    mesh = _mesh(
+        pending_job_id=uuid4(), generated_at=None, total_elements=None, failure_detail=None
+    )
     now = datetime.now(UTC)
     assert (
         api_state(
@@ -136,7 +138,7 @@ def test_req_me_022_past_wait_keeps_previous_mesh_ready() -> None:
 
     started = datetime.now(UTC) - timedelta(seconds=2000)
     mesh = _mesh(
-        job_id=uuid4(),
+        pending_job_id=uuid4(),
         generated_at=datetime.now(UTC) - timedelta(hours=1),
         total_elements=12,
         input_fingerprint={"a": 1},

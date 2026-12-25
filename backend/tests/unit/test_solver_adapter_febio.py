@@ -600,8 +600,11 @@ def test_req_sr_036_threaded_start_falls_back_without_preexec(
         with adapter.started(solver_input):
             assert _fake_ready(model_dir)
             (pid,) = _fake_pids()
-            # Without the child setup the OOM score stays at the default.
-            assert Path(f"/proc/{pid}/oom_score_adj").read_text().strip() == "0"
+            # Without the child setup the solver inherits the test process's OOM score (0
+            # locally, 500 on GitHub runners) instead of getting 1000.
+            inherited = Path("/proc/self/oom_score_adj").read_text().strip()
+            assert inherited != "1000"
+            assert Path(f"/proc/{pid}/oom_score_adj").read_text().strip() == inherited
         assert _fake_pids() == []  # the process group is still stopped
     finally:
         stop.set()

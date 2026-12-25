@@ -54,6 +54,17 @@ services:
     environment: *prod-environment
     logging: *logging
 
+  # The e2-standard-2 VM has 2 vCPU and 8 GB: the solver gets 1.5 CPU and 3 GB, which leaves
+  # at least 0.5 CPU and 2 GB for everything else (REQ-SR-071). Its healthcheck makes
+  # `up --wait`, and so the deployment, fail without a working solver (REQ-SR-064).
+  solver-worker:
+    image: ${IMAGE_REPOSITORY:?set IMAGE_REPOSITORY in .env}/febio-backend:${IMAGE_TAG:-staging}
+    build: !reset null
+    environment: *prod-environment
+    cpus: ${SOLVER_CPUS:-1.5}
+    mem_limit: ${SOLVER_MEMORY_LIMIT:-3g}
+    logging: *logging
+
   frontend:
     image: ${IMAGE_REPOSITORY:?set IMAGE_REPOSITORY in .env}/febio-frontend:${IMAGE_TAG:-staging}
     build: !reset null

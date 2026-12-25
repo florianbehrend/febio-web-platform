@@ -85,10 +85,47 @@ services:
       timeout: 5s
       retries: 30
 
+  # Every job except simulations: it consumes the default queue only (spec 008, REQ-SR-022).
   worker:
     <<: *backend
-    command: ["celery", "-A", "febio_platform.app.worker", "worker", "--loglevel=${LOG_LEVEL:-INFO}"]
+    command:
+      - celery
+      - -A
+      - febio_platform.app.worker
+      - worker
+      - --queues=celery
+      - --hostname=default@%h
+      - --loglevel=${LOG_LEVEL:-INFO}
     stop_grace_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      broker:
+        condition: service_healthy
+
+  # Runs FEBio, one job at a time, from the solver queue only (spec 008, ADR-015). At start it
+  # runs FEBio on a tiny model and exits if that fails, so the container never gets healthy
+  # (REQ-SR-054). init: true reaps the solver's processes; the grace period lets a stopped
+  # worker end its run (REQ-SR-032). CPU and memory limits: REQ-SR-023; 0 CPUs = no limit.
+  solver-worker:
+    <<: *backend
+    command: ["python", "-m", "febio_platform.app.solver_worker"]
+    init: true
+    stop_grace_period: 30s
+    cpus: ${SOLVER_CPUS:-0}
+    mem_limit: ${SOLVER_MEMORY_LIMIT:-4g}
+    healthcheck:
+      # Shell form, so that $$HOSTNAME is expanded inside the container.
+      test:
+        - CMD-SHELL
+        - celery -A febio_platform.app.worker inspect worker_facts -d solver@$$HOSTNAME --timeout 5
+      # Each check imports the worker app (about 2 s CPU and 100 MB inside the solver's limits),
+      # so it runs every 2 minutes; start_interval keeps the first check quick (review of #145).
+      interval: 120s
+      timeout: 15s
+      retries: 3
+      start_period: 90s
+      start_interval: 10s
     depends_on:
       migrate:
         condition: service_completed_successfully

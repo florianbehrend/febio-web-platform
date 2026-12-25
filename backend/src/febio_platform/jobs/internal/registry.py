@@ -11,6 +11,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from febio_platform.core.config import Settings, get_settings
+from febio_platform.jobs.internal.control import DEFAULT_QUEUE, declare_worker_queue
 
 Handler = Callable[[Any], Mapping[str, Any]]
 
@@ -27,6 +28,8 @@ class JobType:
     params_model: type[BaseModel]
     handler: Handler
     max_runtime_seconds: int
+    #: Worker queue its jobs run on (REQ-SR-025).
+    queue: str = DEFAULT_QUEUE
 
 
 _registry: dict[str, JobType] = {}
@@ -38,13 +41,16 @@ def register_job_type(
     handler: Handler,
     max_runtime_seconds: int | None = None,
     *,
+    queue: str = DEFAULT_QUEUE,
     settings: Settings | None = None,
 ) -> JobType:
     """Register a job type. ``handler(params)`` runs in a worker and returns a JSON mapping.
 
     ``settings`` gives the runtime limits; without it the process-wide settings are read from
     the environment. The composition root passes its own, so building the app (for example
-    to export the OpenAPI description) needs no environment.
+    to export the OpenAPI description) needs no environment. ``queue`` names the worker
+    queue its jobs run on; a queue other than the default needs a worker that consumes it
+    (REQ-SR-025, REQ-BF-043).
     """
     if name in _registry:
         raise ValueError(f"job type {name!r} is already registered")
@@ -58,7 +64,8 @@ def register_job_type(
             f"max_runtime_seconds {runtime} exceeds JOB_MAX_RUNTIME_LIMIT_SECONDS "
             f"({settings.job_max_runtime_limit_seconds}); raise the limit if this is intended"
         )
-    job_type = JobType(name, params_model, handler, runtime)
+    declare_worker_queue(queue)  # raises ValueError for an empty name
+    job_type = JobType(name, params_model, handler, runtime, queue)
     _registry[name] = job_type
     return job_type
 

@@ -5,7 +5,7 @@
 #   ./scripts/backup.sh --to DIR    write the files to DIR instead (tests, manual copies)
 #
 # Run in /opt/febio on the VM (or in the repository root with COMPOSE_FILE set). Uploads and
-# imports change the database and the files in separate steps, so api, worker and scheduler
+# imports change the database and the files in separate steps, so api, worker, solver-worker and scheduler
 # are stopped while the dump and the archive are taken; database and broker keep running.
 # They are started again in every case (REQ-DP-041).
 set -euo pipefail
@@ -45,17 +45,17 @@ stopped=false
 finish() {
   status=$?
   if [[ "$stopped" == true ]]; then
-    log "starting api, worker and scheduler"
-    docker compose up --detach --wait --no-deps api worker scheduler || status=1
+    log "starting api, worker, solver-worker and scheduler"
+    docker compose up --detach --wait --no-deps api worker solver-worker scheduler || status=1
   fi
   rm -rf "$work"
   exit "$status"
 }
 trap finish EXIT
 
-log "stopping api, worker and scheduler"
+log "stopping api, worker, solver-worker and scheduler"
 stopped=true
-docker compose stop api worker scheduler
+docker compose stop api worker solver-worker scheduler
 
 log "dumping the database"
 # shellcheck disable=SC2016 # expanded inside the db container
@@ -72,8 +72,8 @@ else
   echo unknown > "$work/DEPLOYED_COMMIT"
 fi
 
-log "starting api, worker and scheduler"
-docker compose up --detach --wait --no-deps api worker scheduler
+log "starting api, worker, solver-worker and scheduler"
+docker compose up --detach --wait --no-deps api worker solver-worker scheduler
 stopped=false
 
 if [[ -n "$target" ]]; then

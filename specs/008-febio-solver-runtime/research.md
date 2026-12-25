@@ -20,6 +20,10 @@ exact strings, only on where they are configured (one module-level constant each
 FEBio's `LICENSE` to `/opt/febio/LICENSE`, writes the pinned version to `/opt/febio/VERSION`
 (from `ARG FEBIO_VERSION=4.13.0`), and sets `PATH` and `LD_LIBRARY_PATH`. The stage is placed before the Python `builder` stage so the
 Actions layer cache keeps it while Python dependencies change.
+`python:3.13-slim` is Debian trixie with GCC 14, which no longer includes `<algorithm>`
+through other headers; FEBio 4.13's `febcode/types.cpp` relies on that, so the stage passes
+`-DCMAKE_CXX_FLAGS=-include algorithm -include cstdint` (found when building; the spike used
+Ubuntu 24.04 with GCC 13).
 
 **Rationale**: ADR-015 O1/L1; same glibc and libgomp as the runtime. The commit check makes
 REQ-SR-002 a build failure. `/opt/febio/VERSION` lets the startup check compare the version
@@ -62,11 +66,17 @@ with a note that operators leave it at `febio4`.
   by the platform, not uploaded; it is parsed with the standard library's
   `xml.etree.ElementTree` (Python 3.13's bundled expat refuses entity expansion attacks). No
   new dependency.
-- **Converged step**: a line matching `converged at time\s*:\s*(<float>)` (**verify**). The
-  latest value is `sim_time`; `fraction = sim_time / total_time`, clamped to 0–1.
+- **Converged step**: a line matching `converged at time\s*:\s*(<float>)` (verified with
+  FEBio 4.13.0: `------- converged at time : 0.2`). The latest value is `sim_time`;
+  `fraction = sim_time / total_time`, clamped to 0–1. A failed step prints
+  `------- failed to converge at time : 1`, which the pattern does not match.
 - **Normal termination**: the line `N O R M A L   T E R M I N A T I O N`; error termination:
   `E R R O R   T E R M I N A T I O N` (spike #21).
-- **Version**: the first match of `version\s+(\d+\.\d+(\.\d+)?)` in the banner (**verify**).
+- **Version**: the first match of `version\s+(\d+\.\d+(\.\d+)?)` in the banner (verified:
+  the banner says `version 4.13.0.32ae206ff`, the match is `4.13.0`). The exit code is 0
+  after normal termination and 1 after error termination.
+- The log fixtures in `backend/tests/fixtures/febio/` (`smoke_ok.log`, `error.log`) are real
+  FEBio 4.13.0 output of the smoke model and of the same cube compressed by 150 %.
 - **Log excerpt** (REQ-SR-014): the last 100 lines of the log, always including the final
   status line or the last error line, read after the process ends.
 - **Output files**: every regular file in the run directory except the input, sorted.
@@ -164,8 +174,12 @@ order:
    worker's limit" (REQ-SR-024);
 5. anything else → a normal end, judged by REQ-SR-013.
 
-Implementation step 1 records the real codes of both cases with the image's `timeout`, and
-the fake solver has one test per case.
+Recorded in the image (GNU coreutils `timeout` 9.7, `--signal=TERM --kill-after=2s`): limit
+fired and child obeyed `SIGTERM` → 124; limit fired and child ignored `SIGTERM` → 137; child
+SIGKILLed from outside before the limit → 137; `timeout` itself sent `SIGTERM` (the adapter's
+own `stop`) → 143 in a shell, −15 through `Popen`; `timeout` itself SIGKILLed → −9. So 137
+really is ambiguous and the elapsed-time rule above decides. The fake solver has one test per
+case.
 
 **The error code travels with the exception.** The adapter does not import `jobs` (the
 layers contract keeps them independent), so its exceptions carry a plain attribute
@@ -255,15 +269,16 @@ the two new values (downgrade maps them to `job_error` first, then restores the 
   `fail_jobs_of_restarted_worker(hostname)`. Without it, a solver job left `running` by a
   stopped `solver-worker` would stay `running` until the visibility timeout (about 6 h), since
   the reconciler's ping finds the same hostname alive again (REQ-SR-032, REQ-BF-044).
-  `remove_orphan_files` (geometry) stays on the default worker only: `worker_ready` runs it
-  when the hostname starts with `default@`. A unit test checks that the solver worker's
+  `remove_orphan_files` (geometry) stays off the solver worker: `worker_ready` skips it when
+  the hostname starts with `solver@` (a worker started without `-n`, `celery@<host>`, still
+  cleans up, so nothing changes for a stack that has not been redeployed yet). A unit test checks that the solver worker's
   `worker_ready` fails jobs left `running` under `solver@<host>`.
 - **`check_solver`** runs FEBio on the smoke model that ships inside the package
   (`solver_adapter/internal/data/smoke.feb`, also used by CI; REQ-SR-063) in a temporary
   directory under `storage_dir`, with a 60 s limit; it requires normal termination and a
-  reported version equal to the content of `/opt/febio/VERSION` when that file exists (it
-  does in the image; a developer's own FEBio without it skips the comparison). Returns the
-  version.
+  reported version equal to the content of `/opt/febio/VERSION`. Without that file the
+  check fails (`SolverNotAvailable`): a solver whose pinned version cannot be checked is not
+  available (REQ-SR-054; review of #145). Returns the version.
 - **Worker facts**: `jobs/internal/control.py` registers a Celery inspect command
   `worker_facts` (`celery.worker.control.inspect_command`) that returns
   `{"queues": [...consumed queue names], "facts": {...}}`. `set_worker_facts` stores the dict
@@ -287,7 +302,10 @@ the two new values (downgrade maps them to `job_error` first, then restores the 
   inside the container (as the `db` healthcheck does; in exec form the destination would be the
   literal `solver@$HOSTNAME` and the container would never be healthy):
   `test: ["CMD-SHELL", "celery -A febio_platform.app.worker inspect worker_facts -d solver@$$HOSTNAME --timeout 5"]`,
-  interval 30 s, start period 90 s (the startup check runs first). A worker whose solver
+  interval 120 s, start interval 10 s, start period 90 s (the startup check runs first).
+  Each check imports the worker app, about 2 s of CPU and 100 MB inside the solver's limits,
+  so it runs every 2 minutes; the start interval (Docker Engine 25 or later) keeps the
+  first healthy state, and so `up --wait`, quick (review of #145). A worker whose solver
   failed never answers (it exited), so it is unhealthy (REQ-SR-053, REQ-SR-054).
 - **Deployment** (REQ-SR-064): `deploy.sh` already runs `docker compose up --detach --wait`,
   which fails when a service's healthcheck does not pass. No script change; a contract test
@@ -358,7 +376,9 @@ changes to 1 if 2 is not faster.
 
 `solver_run_started` (job_id from context, run_id, solver_version, threads, stall_timeout,
 max_runtime) and `solver_run_finished` (run_id, outcome `succeeded|failed|stalled|killed|
-timed_out|aborted`, stop_reason, run_seconds, sim_time, output_bytes) (REQ-SR-072);
+timed_out|aborted|cancelled`, stop_reason, exit_code, run_seconds, sim_time, output_bytes)
+(REQ-SR-072), written exactly once per run, however it ended: from `collect_results`, from
+`stop`, and when `wait` or `started` is left by an exception (review of #145);
 `solver_check_ok` / `solver_check_failed` at worker start; `solver_leftover_killed`. Never the
 model or result contents.
 

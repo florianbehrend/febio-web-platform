@@ -1,28 +1,95 @@
 """Solver adapter: the only module allowed to call a solver (constitution Principle V).
 
-Interface contract: ``specs/001-backend-foundation/contracts/solver-adapter.md``.
-This feature defines the interface and a stub (REQ-BF-054, REQ-BF-055); the FEBio
-implementation is a later feature. Only code in this package may start processes
-(Ruff ``banned-api``, REQ-BF-053). Operations are synchronous and are called from worker job
-handlers, never from HTTP request handlers (REQ-BF-030).
+Interface contract: ``specs/001-backend-foundation/contracts/solver-adapter.md``, amended by
+spec 008 (``specs/008-febio-solver-runtime/contracts/solver-adapter.md``). The configured
+adapter runs FEBio (REQ-SR-016); the stub is only for tests that construct it. Only code in
+this package may start processes (Ruff ``banned-api``, REQ-BF-053). Operations are
+synchronous and are called from worker job handlers, never from HTTP request handlers
+(REQ-BF-030).
+
+A job handler uses :meth:`SolverAdapter.wait`, or :meth:`SolverAdapter.started` around its
+own polling loop; both stop the run when the handler leaves for any reason (REQ-SR-031).
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
+
+from febio_platform.core.config import Settings
 
 
 class SolverError(Exception):
     """Base error for solver failures."""
 
 
+class SolverNotAvailable(SolverError):
+    """The solver binary is missing, cannot be started, or is not the pinned version."""
+
+
+class SolverStalled(SolverError):
+    """No time step converged for the stall timeout; the run was stopped (REQ-SR-034)."""
+
+    job_error_code = "solver_stalled"
+
+    def __init__(self, stalled_seconds: float, sim_time: float | None) -> None:
+        at = "before the first step" if sim_time is None else f"at simulation time {sim_time:g}"
+        super().__init__(
+            f"the solver stopped making progress: no time step converged for "
+            f"{stalled_seconds:g} s ({at}); the run was stopped"
+        )
+        self.stalled_seconds = stalled_seconds
+        self.sim_time = sim_time
+
+
+class SolverKilled(SolverError):
+    """The solver was killed from outside the adapter (REQ-SR-024)."""
+
+    job_error_code = "solver_killed"
+
+    def __init__(self, sim_time: float | None) -> None:
+        super().__init__(
+            "the solver was killed from outside, most likely because the run needed more "
+            "memory than the solver worker's limit"
+        )
+        self.sim_time = sim_time
+
+
+class SolverTimedOut(SolverError):
+    """The run reached its maximum run time (REQ-SR-030)."""
+
+    job_error_code = "timeout"
+
+    def __init__(self, limit_seconds: float, sim_time: float | None) -> None:
+        super().__init__(f"the run exceeded its maximum run time of {limit_seconds:g} s")
+        self.limit_seconds = limit_seconds
+        self.sim_time = sim_time
+
+
+class StopReason(StrEnum):
+    """Why a run was stopped before it ended by itself."""
+
+    TIME_LIMIT = "time_limit"
+    STALL = "stall"
+    KILLED = "killed"
+    CANCELLED = "cancelled"
+    ABORTED = "aborted"
+
+
 @dataclass(frozen=True)
 class SolverInput:
-    """What to solve: a prepared model directory and solver options."""
+    """What to solve: a prepared model directory and solver options.
+
+    ``input_file`` and ``total_time`` are filled by ``prepare``. Options: ``threads``,
+    ``stall_timeout_seconds``, ``max_runtime_seconds``.
+    """
 
     model_dir: Path
     options: Mapping[str, Any] = field(default_factory=dict)
+    input_file: Path | None = None
+    total_time: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -44,11 +111,21 @@ class SolverProgress:
 
 @dataclass(frozen=True)
 class SolverResult:
-    """Outcome of a finished run."""
+    """Outcome of a finished run.
+
+    ``succeeded`` holds only after normal termination with exit code 0 and no stop
+    (REQ-SR-013).
+    """
 
     succeeded: bool
     output_files: Sequence[Path]
     log_excerpt: str
+    sim_time: float | None = None
+    stop_reason: StopReason | None = None
+    solver_version: str | None = None
+
+
+OnPoll = Callable[[SolverProgress], None]
 
 
 @runtime_checkable
@@ -60,11 +137,25 @@ class SolverAdapter(Protocol):
         ...
 
     def run(self, solver_input: SolverInput) -> SolverRun:
-        """Start the run and return a handle."""
+        """Start the run and return at once (REQ-SR-076)."""
         ...
 
     def progress(self, run: SolverRun) -> SolverProgress:
-        """Return the latest progress."""
+        """Return the latest progress; raises ``SolverStalled`` after a stall (REQ-SR-034)."""
+        ...
+
+    def wait(
+        self, run: SolverRun, *, on_poll: OnPoll | None = None, poll_seconds: float = 1.0
+    ) -> SolverResult:
+        """Block until the run ends; stop it if left by an exception (REQ-SR-031)."""
+        ...
+
+    def started(self, solver_input: SolverInput) -> AbstractContextManager[SolverRun]:
+        """Run on entry; stop the run on exit if it is still active (REQ-SR-031)."""
+        ...
+
+    def stop(self, run: SolverRun, reason: StopReason) -> None:
+        """End the run and every process it started; idempotent (REQ-SR-030 to 033)."""
         ...
 
     def collect_results(self, run: SolverRun) -> SolverResult:
@@ -72,21 +163,35 @@ class SolverAdapter(Protocol):
         ...
 
 
+from febio_platform.solver_adapter.internal.febio import (  # noqa: E402
+    FebioSolverAdapter,
+    check_solver,
+    smoke_model_path,
+)
 from febio_platform.solver_adapter.internal.stub import StubSolverAdapter  # noqa: E402
 
 
-def get_solver_adapter() -> SolverAdapter:
-    """Return the configured adapter (the stub in this feature)."""
-    return StubSolverAdapter()
+def get_solver_adapter(settings: Settings) -> SolverAdapter:
+    """Return the configured adapter: FEBio, always (REQ-SR-016)."""
+    return FebioSolverAdapter(settings)
 
 
 __all__ = [
+    "FebioSolverAdapter",
+    "OnPoll",
     "SolverAdapter",
     "SolverError",
     "SolverInput",
+    "SolverKilled",
+    "SolverNotAvailable",
     "SolverProgress",
     "SolverResult",
     "SolverRun",
+    "SolverStalled",
+    "SolverTimedOut",
+    "StopReason",
     "StubSolverAdapter",
+    "check_solver",
     "get_solver_adapter",
+    "smoke_model_path",
 ]

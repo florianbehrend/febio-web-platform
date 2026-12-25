@@ -13,7 +13,7 @@ import pytest
 
 from tests.conftest import DEPLOY_DIR, REPO_ROOT, resolved_compose
 
-BACKEND_SERVICES = ("migrate", "api", "worker", "scheduler")
+BACKEND_SERVICES = ("migrate", "api", "worker", "scheduler", "solver-worker")
 PROD_ENVIRONMENT = {"IMAGE_REPOSITORY": "ghcr.io/example", "SITE_ADDRESS": "staging.example.org"}
 
 

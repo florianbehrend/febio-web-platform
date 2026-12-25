@@ -6,7 +6,7 @@
 #
 # Run in /opt/febio (or the repository root with COMPOSE_FILE set) with the stack running,
 # for example on a fresh VM right after the first deployment. Replaces the database and the
-# uploaded files; api, worker and scheduler are stopped meanwhile and started again.
+# uploaded files; api, worker, solver-worker and scheduler are stopped meanwhile and started again.
 set -euo pipefail
 
 log() { printf '[restore] %s\n' "$*"; }
@@ -31,7 +31,7 @@ stopped=false
 finish() {
   status=$?
   if [[ "$stopped" == true && "$status" -ne 0 ]]; then
-    echo "[restore] FAILED: api, worker and scheduler stay stopped. Fix the cause and run" \
+    echo "[restore] FAILED: api, worker, solver-worker and scheduler stay stopped. Fix the cause and run" \
       "restore.sh again, or start them with: docker compose up -d --wait" >&2
   fi
   rm -rf "$work"
@@ -59,9 +59,9 @@ for name in db.dump filedata.tar.gz; do
   [[ -f "$source_dir/$name" ]] || { echo "[restore] missing $source_dir/$name" >&2; exit 2; }
 done
 
-log "stopping api, worker and scheduler"
+log "stopping api, worker, solver-worker and scheduler"
 stopped=true
-docker compose stop api worker scheduler
+docker compose stop api worker solver-worker scheduler
 
 # Empty the schema first, so the dump alone defines it. `pg_restore --clean` drops only the
 # objects in the dump: tables added by later migrations would stay, and their foreign keys
@@ -86,8 +86,8 @@ docker compose run --rm --no-deps -T --entrypoint sh api \
 log "applying migrations to the restored database"
 docker compose run --rm --no-deps migrate
 
-log "starting api, worker and scheduler"
-docker compose up --detach --wait --no-deps api worker scheduler
+log "starting api, worker, solver-worker and scheduler"
+docker compose up --detach --wait --no-deps api worker solver-worker scheduler
 stopped=false
 
 log "restored backup of commit $(cat "$source_dir/DEPLOYED_COMMIT" 2>/dev/null || echo unknown)"

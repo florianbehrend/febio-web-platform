@@ -11,3 +11,5 @@ class ComponentStatus(BaseModel):
     status: Literal["ok", "unavailable"]
     detail: str | None = None
     workers: int | None = None
+    #: Solver version reported by the solver worker (spec 008, REQ-SR-054).
+    version: str | None = None

@@ -10,6 +10,7 @@ SPEC_001 = REPO_ROOT / "specs/001-backend-foundation/contracts/openapi.yaml"
 #: Simulation input setup (spec 003); its routes are added story by story, so the API offers
 #: a subset of these operations.
 SPEC_003 = REPO_ROOT / "specs/003-simulation-input-setup/contracts/openapi.yaml"
+SPEC_009 = REPO_ROOT / "specs/009-mesh-generation/contracts/openapi.yaml"
 AUTH_OPERATIONS = {"signIn", "getSession", "signOut", "changePassword"}
 
 
@@ -31,5 +32,8 @@ def test_req_au_055_no_operation_creates_accounts() -> None:
     offered = _operation_ids(openapi_schema())
     assert _operation_ids(_design(SPEC_001)) | AUTH_OPERATIONS <= offered
     assert offered <= (
-        _operation_ids(_design(SPEC_001)) | _operation_ids(_design(SPEC_003)) | AUTH_OPERATIONS
+        _operation_ids(_design(SPEC_001))
+        | _operation_ids(_design(SPEC_003))
+        | _operation_ids(_design(SPEC_009))
+        | AUTH_OPERATIONS
     )

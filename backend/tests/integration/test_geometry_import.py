@@ -47,6 +47,7 @@ def _imported(api: TestClient, files: Files, run_jobs: RunJobs, name: str = "ass
     setup_id = create_setup(api)
     assert upload(api, setup_id, files(name)).status_code == 202
     run_jobs()
+    run_jobs()  # geometry_revolution_analysis submitted after take-over (REQ-ME-016)
     return setup_id
 
 

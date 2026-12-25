@@ -324,6 +324,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/setups/{setup_id}/mesh': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mesh state and statistics (REQ-ME-030) */
+    get: operations['getSetupMesh'];
+    put?: never;
+    /** Start mesh generation for a ready setup (REQ-ME-001, REQ-ME-003) */
+    post: operations['startSetupMesh'];
+    /** Delete the setup's mesh (REQ-ME-055) */
+    delete: operations['deleteSetupMesh'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/setups/{setup_id}/mesh/failure': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Dismiss a failed generation note (REQ-ME-024) */
+    delete: operations['dismissSetupMeshFailure'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/setups/{setup_id}/mesh/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Binary glTF of mesh surface edges (REQ-ME-040) */
+    get: operations['getSetupMeshPreview'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/setups/{setup_id}/parts/{part_id}': {
     parameters: {
       query?: never;
@@ -646,6 +699,22 @@ export interface components {
       fy_n: number;
       /** Fz N */
       fz_n: number;
+    };
+    /**
+     * GeometryAnalysis
+     * @description Stored revolution analysis state of the setup geometry (REQ-ME-016).
+     */
+    GeometryAnalysis: {
+      /** Failure Detail */
+      failure_detail?: string | null;
+      /**
+       * State
+       * @example pending
+       * @example ready
+       * @example failed
+       * @enum {string}
+       */
+      state: 'pending' | 'ready' | 'failed';
     };
     /**
      * GeometryFormat
@@ -990,6 +1059,86 @@ export interface components {
        */
       warnings: string[];
     };
+    /**
+     * MeshPartStats
+     * @description Per-part mesh statistics (REQ-ME-030, REQ-ME-031).
+     */
+    MeshPartStats: {
+      /** Element Count */
+      element_count: number;
+      /** Element Types */
+      element_types: {
+        [key: string]: number;
+      };
+      /** Max Mesh Size Mm */
+      max_mesh_size_mm: number;
+      /** Node Count */
+      node_count: number;
+      /**
+       * Part Id
+       * Format: uuid
+       */
+      part_id: string;
+      /**
+       * Part Name
+       * @default
+       */
+      part_name: string;
+      /** Quality Below Threshold */
+      quality_below_threshold: number;
+      /** Quality Mean */
+      quality_mean: number;
+      /** Quality Min */
+      quality_min: number;
+    };
+    /**
+     * MeshView
+     * @description Mesh state and statistics for a setup (spec 009 contracts/openapi.yaml).
+     */
+    MeshView: {
+      /** Duration Ms */
+      duration_ms?: number | null;
+      /** Failure Detail */
+      failure_detail?: string | null;
+      /** Generated At */
+      generated_at?: string | null;
+      geometry_analysis?: components['schemas']['GeometryAnalysis'] | null;
+      /**
+       * Kind
+       * @example sector
+       */
+      kind?: string | null;
+      /**
+       * May Change
+       * @default false
+       */
+      may_change: boolean;
+      /** Out Of Date Reason */
+      out_of_date_reason?: string | null;
+      /** Parts */
+      parts?: components['schemas']['MeshPartStats'][];
+      /**
+       * Preview Available
+       * @default false
+       */
+      preview_available: boolean;
+      /** Sector Angle Deg */
+      sector_angle_deg?: number | null;
+      /** Started At */
+      started_at?: string | null;
+      /**
+       * State
+       * @example ready
+       * @example generating
+       * @example out_of_date
+       * @example failed
+       */
+      state: string;
+      /** Total Elements */
+      total_elements?: number | null;
+      /** Total Nodes */
+      total_nodes?: number | null;
+    };
     /** MooneyRivlinParameters */
     MooneyRivlinParameters: {
       /**
@@ -1153,6 +1302,8 @@ export interface components {
       created_at: string;
       /** @description The geometry the parts belong to; null until a first import succeeds. */
       geometry: components['schemas']['GeometryInfo'] | null;
+      /** @description Revolution analysis state of the current geometry (REQ-ME-016). */
+      geometry_analysis?: components['schemas']['GeometryAnalysis'] | null;
       /** @description The latest upload that has not been taken over (processing or failed); null otherwise. Inputs that refer to parts are offered only while `geometry` is not null (REQ-SI-027). */
       geometry_import: components['schemas']['GeometryImport'] | null;
       /**
@@ -1160,6 +1311,8 @@ export interface components {
        * @description True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.
        */
       may_change: boolean;
+      /** @description Current mesh state and statistics, if any (spec 009). */
+      mesh?: components['schemas']['MeshView'] | null;
       /** Name */
       name: string;
       /**
@@ -2762,6 +2915,338 @@ export interface operations {
         content: {
           'application/json': components['schemas']['ValidationProblem'];
           'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  getSetupMesh: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MeshView'] | null;
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  startSetupMesh: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MeshView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  deleteSetupMesh: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  dismissSetupMeshFailure: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  getSetupMeshPreview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
     };

@@ -10,8 +10,10 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
 - :func:`evaluate_readiness` is the deterministic readiness check; a later feature that
   runs a simulation reads ``get_setup(...).readiness`` before it submits a run (a setup is
   not ready while a replacement geometry is processing, REQ-SI-081);
-- :func:`register_job_types` registers the ``geometry_import`` job; the composition root
-  calls it in the API and in the worker;
+- :func:`register_job_types` registers ``geometry_import``, ``mesh_generation`` and
+  ``geometry_revolution_analysis``; the composition root calls it in the API and in the worker;
+- :func:`submit_missing_revolution_analyses` starts analysis for ready geometries whose
+  stored revolution result is still missing (called when a worker starts);
 - ``router`` serves ``/api/v1/setups…`` (setups, duplicate, readiness, geometry upload,
   parts, materials of parts, loads, contacts); ``UPLOAD_PATH_PATTERN`` and
   :func:`upload_too_large_detail` let the composition root limit the upload's request body.
@@ -24,8 +26,11 @@ Uses ``geometry``, ``materials`` and ``jobs`` through their public surface only.
 Everything in ``internal/`` is private (ADR-006).
 """
 
+from febio_platform.simulation_setup.internal.analysis_job import (
+    submit_missing_revolution_analyses,
+)
 from febio_platform.simulation_setup.internal.errors import SetupNotFound
-from febio_platform.simulation_setup.internal.import_job import register_job_types
+from febio_platform.simulation_setup.internal.mesh_job import register_job_types
 from febio_platform.simulation_setup.internal.readiness import evaluate_readiness
 from febio_platform.simulation_setup.internal.service import get_setup, transfer_setups
 from febio_platform.simulation_setup.router import (
@@ -40,6 +45,7 @@ __all__ = [
     "evaluate_readiness",
     "get_setup",
     "register_job_types",
+    "submit_missing_revolution_analyses",
     "router",
     "transfer_setups",
     "upload_too_large_detail",

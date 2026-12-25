@@ -49,6 +49,13 @@ class Settings(BaseSettings):
     geometry_import_max_runtime_seconds: PositiveInt = 300
     #: Longest time from upload to a finished import, queueing included (REQ-SI-029).
     geometry_import_max_wait_seconds: PositiveInt = 600
+    #: Mesh generation (spec 009, research R10, REQ-ME-067).
+    mesh_sector_angle_deg: float = 3.0
+    mesh_generation_max_runtime_seconds: PositiveInt = 1200
+    mesh_generation_max_wait_seconds: PositiveInt = 1800
+    mesh_element_limit: PositiveInt = 3000
+    mesh_quality_threshold: float = 0.3
+    mesh_view_surface_element_limit: PositiveInt = 250_000
     #: Sessions and sign-in (spec 004). None of these is secret (REQ-AU-070).
     session_idle_timeout_seconds: PositiveInt = 28800
     session_max_lifetime_seconds: PositiveInt = 604800
@@ -89,6 +96,19 @@ class Settings(BaseSettings):
                 "GEOMETRY_IMPORT_MAX_WAIT_SECONDS must be greater than "
                 "GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS"
             )
+        if not (0.0 < self.mesh_sector_angle_deg <= 10.0):
+            raise ValueError("MESH_SECTOR_ANGLE_DEG must be in (0, 10]")
+        if self.mesh_generation_max_runtime_seconds > self.job_max_runtime_limit_seconds:
+            raise ValueError(
+                "MESH_GENERATION_MAX_RUNTIME_SECONDS must not exceed JOB_MAX_RUNTIME_LIMIT_SECONDS"
+            )
+        if self.mesh_generation_max_wait_seconds <= self.mesh_generation_max_runtime_seconds:
+            raise ValueError(
+                "MESH_GENERATION_MAX_WAIT_SECONDS must be greater than "
+                "MESH_GENERATION_MAX_RUNTIME_SECONDS"
+            )
+        if not (0.0 < self.mesh_quality_threshold <= 1.0):
+            raise ValueError("MESH_QUALITY_THRESHOLD must be in (0, 1]")
         if self.session_max_lifetime_seconds < self.session_idle_timeout_seconds:
             raise ValueError(
                 "SESSION_MAX_LIFETIME_SECONDS must not be smaller than SESSION_IDLE_TIMEOUT_SECONDS"

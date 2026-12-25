@@ -28,6 +28,8 @@ pytestmark = pytest.mark.integration
 #: Tables emptied after each test, children first. Tables of later migrations are skipped
 #: until they exist.
 TABLES = (
+    "setup_mesh_part",
+    "setup_mesh",
     "contact",
     "force",
     "prescribed_movement",
@@ -197,10 +199,11 @@ def owned_setup(
 ) -> dict[str, str]:
     """A setup of ``api``'s account with every kind of input (tests/ownership_requests.py).
 
-    Three parts: ``part_id`` has a material and is fixed in x, y and z; ``other_part_id``
-    moves -4 mm in y; ``third_part_id`` has a force; ``contact_id`` joins the first two.
+    Three parts, all with materials (ready for ``startSetupMesh``): ``part_id`` is fixed in
+    x, y and z; ``other_part_id`` moves -4 mm in y; ``third_part_id`` has a force;
+    ``contact_id`` joins the first two.
     """
-    from febio_platform.materials import RUBBER_50_SHORE_A_ID
+    from febio_platform.materials import RUBBER_50_SHORE_A_ID, STEEL_ID
 
     def ok(response: Any, status: int = 200) -> dict[str, Any]:
         assert response.status_code == status, response.text
@@ -217,11 +220,15 @@ def owned_setup(
             202,
         )
     run_jobs()
+    run_jobs()  # revolution analysis after import take-over
     parts = [part["part_id"] for part in ok(api.get(f"/api/v1/setups/{setup_id}"))["parts"]]
     assert len(parts) >= 3, parts
     first, second, third = parts[:3]
     base = f"/api/v1/setups/{setup_id}/parts"
-    ok(api.put(f"{base}/{first}/material", json={"material_id": str(RUBBER_50_SHORE_A_ID)}))
+    # Materials on every part so the setup is ready (startSetupMesh needs ready, REQ-ME-002).
+    ok(api.put(f"{base}/{first}/material", json={"material_id": str(STEEL_ID)}))
+    ok(api.put(f"{base}/{second}/material", json={"material_id": str(STEEL_ID)}))
+    ok(api.put(f"{base}/{third}/material", json={"material_id": str(RUBBER_50_SHORE_A_ID)}))
     ok(api.put(f"{base}/{first}/fixation", json={"x": True, "y": True, "z": True}))
     ok(api.put(f"{base}/{second}/movement", json={"dx_mm": 0, "dy_mm": -4.0, "dz_mm": 0}))
     ok(api.put(f"{base}/{third}/force", json={"fx_n": 0, "fy_n": -1.0, "fz_n": 0}))

@@ -59,11 +59,11 @@ titles: `it('REQ-ME-040: ...')` / `test('REQ-ME-063: ...')`.
 
 **Purpose**: Pin Netgen, settings, import-linter, schema migration, and empty internal modules.
 
-- [ ] T001 Pin `netgen-mesher==6.2.2608` (ADR-013) in `backend/pyproject.toml` / uv lock with
+- [x] T001 Pin `netgen-mesher==6.2.2608` (ADR-013) in `backend/pyproject.toml` / uv lock with
   platform marker `sys_platform != "linux" or platform_machine != "aarch64"`; Dockerfile
   stage: PyPI wheel on Linux x86-64, source build of the same version on Linux arm64
   (`TARGETARCH`); document that emulated amd64 on Apple silicon is unsupported (#99, #128)
-- [ ] T002 [P] Add Mesh settings to `backend/src/febio_platform/core/config.py` with defaults from
+- [x] T002 [P] Add Mesh settings to `backend/src/febio_platform/core/config.py` with defaults from
   research R10: `mesh_sector_angle_deg=3`, `mesh_generation_max_runtime_seconds=1200`,
   `mesh_generation_max_wait_seconds=1800`, `mesh_element_limit=3000`,
   `mesh_quality_threshold=0.3`, `mesh_view_surface_element_limit=250000`; validators (angle in
@@ -71,29 +71,29 @@ titles: `it('REQ-ME-040: ...')` / `test('REQ-ME-063: ...')`.
   `job_max_runtime_limit_seconds`); unit tests in `backend/tests/unit/test_config.py`; rows in
   `.env.example` and `specs/001-backend-foundation/contracts/configuration-and-logs.md` plus
   `specs/009-mesh-generation/contracts/configuration-and-logs.md`
-- [ ] T003 [P] Add import-linter forbidden contract in `backend/pyproject.toml`: `netgen` /
+- [x] T003 [P] Add import-linter forbidden contract in `backend/pyproject.toml`: `netgen` /
   `netgen.*` only allowed from `febio_platform.simulation_setup.internal.mesher` (mirror OCP
   rule); extend `backend/tests/architecture/` if needed so a stray import fails CI
-- [ ] T004 Create migration `backend/migrations/versions/0013_setup_mesh.py`
+- [x] T004 Create migration `backend/migrations/versions/0013_setup_mesh.py`
   (`revision="0013"`, `down_revision="0012"`): tables `setup_mesh` and `setup_mesh_part` per
   [data-model.md](data-model.md) (`setup_id` UNIQUE FK CASCADE; stored mesh fields separate
   from `pending_generation_id` / `pending_job_id` / `pending_fingerprint`; `failure_dismissed`
   default false; `preview_available` default false; part unique (`setup_mesh_id`,
   `setup_part_id`); quality fields double NOT NULL when a stored part row exists;
   `cut_plane_nodes` jsonb per data-model.md (REQ-ME-013)); no data backfill
-- [ ] T004b Create migration `backend/migrations/versions/0014_geometry_revolution.py`
+- [x] T004b Create migration `backend/migrations/versions/0014_geometry_revolution.py`
   (`revision="0014"`, `down_revision="0013"`): stored revolution analysis per geometry body
   (`is_revolution`, `axis_name`, `axis_origin`, `section_area_mm2`,
   `section_touches_axis`) plus geometry-level `analysis_job_id` and
   `analysis_failure_detail`; null analysis means not ready (REQ-ME-016). Store section
   area, axis contact and the analysis job id, not only the axis
-- [ ] T005 Add ORM models matching T004 and T004b so `alembic check` is clean; wire
+- [x] T005 Add ORM models matching T004 and T004b so `alembic check` is clean; wire
   metadata for Alembic
-- [ ] T006 [P] Create empty modules with docstrings naming purpose:
+- [x] T006 [P] Create empty modules with docstrings naming purpose:
   `backend/src/febio_platform/simulation_setup/internal/mesher.py`,
   `sector.py`, `mesh_stats.py`, `mesh_preview.py`, `mesh_storage.py`, `mesh_job.py`,
   `mesh_repository.py`, `mesh_service.py`
-- [ ] T007 [P] Extend `backend/tests/integration/test_migrations.py` with
+- [x] T007 [P] Extend `backend/tests/integration/test_migrations.py` with
   `test_req_me_010_setup_mesh_tables_exist_after_0013` and
   `test_req_me_016_geometry_revolution_columns_exist_after_0014` (upgrade/downgrade round
   trip)
@@ -112,18 +112,18 @@ schemas/router stubs, ownership_requests entries. No full meshing yet.
 
 ### Tests first ⚠️
 
-- [ ] T008 [P] Unit tests in `backend/tests/unit/test_mesh_fingerprint.py`:
+- [x] T008 [P] Unit tests in `backend/tests/unit/test_mesh_fingerprint.py`:
   `test_req_me_050_fingerprint_includes_geometry_parts_sizes_sector_axis_and_loads_along_axis`;
   `test_req_me_052_fingerprint_ignores_friction_material_names_fixation_and_raw_load_directions`;
   `test_req_me_052_fingerprint_treats_load_within_1_degree_as_along_axis`
-- [ ] T009 [P] Unit tests in `backend/tests/unit/test_mesh_state.py`: mapping generating / ready /
+- [x] T009 [P] Unit tests in `backend/tests/unit/test_mesh_state.py`: mapping generating / ready /
   out_of_date / failed / absent per data-model.md (REQ-ME-027, REQ-ME-051)
-- [ ] T010 [P] Unit tests in `backend/tests/unit/test_element_estimate.py`:
+- [x] T010 [P] Unit tests in `backend/tests/unit/test_element_estimate.py`:
   `test_req_me_012_estimate_from_section_area_not_volume`;
   `test_req_me_012_reference_case_estimate_under_default_limit`;
   `test_req_me_012_estimate_refuses_when_over_limit` (names parts with most elements);
   `test_req_me_012_actual_count_over_limit_fails_after_meshing`
-- [ ] T011c [P] Tests: `test_req_me_016_analysis_runs_after_import_takeover`;
+- [x] T011c [P] Tests: `test_req_me_016_analysis_runs_after_import_takeover`;
   `test_req_me_016_older_geometry_filled_by_analysis_job`;
   `test_req_me_016_failed_analysis_is_not_reported_as_not_revolution`;
   `test_req_me_016_failed_analysis_start_resubmits_job`;
@@ -137,14 +137,14 @@ schemas/router stubs, ownership_requests entries. No full meshing yet.
 
 ### Implementation
 
-- [ ] T011 Add public BREP export on `geometry` if missing (e.g.
+- [x] T011 Add public BREP export on `geometry` if missing (e.g.
   `export_body_brep(geometry_id, body_id, dest: Path)`), public
   `analyse_revolution(geometry_id)`, and public read of stored revolution analysis in
   `backend/src/febio_platform/geometry/` +
   `specs/003-simulation-input-setup/contracts/module-interfaces.md`; no Netgen in geometry.
   Revolution analysis uses the CAD kernel and stays inside `geometry`. `geometry` does
   not import `jobs`
-- [ ] T011b `geometry.process_geometry` does not run revolution analysis. After
+- [x] T011b `geometry.process_geometry` does not run revolution analysis. After
   `geometry_import` take-over, `simulation_setup` submits
   `geometry_revolution_analysis` if analysis is missing (REQ-ME-016). The handler calls
   `geometry.analyse_revolution` (0.05 mm CAD surface samples plus 1 % revolved volume)
@@ -160,31 +160,31 @@ schemas/router stubs, ownership_requests entries. No full meshing yet.
   on start, still one job per geometry. The setup response includes
   `geometry_analysis.state` (`pending` / `ready` / `failed`). Mesh start must not parse
   CAD. Make T011c pass
-- [ ] T012 Implement fingerprint + mesh API state helpers in
+- [x] T012 Implement fingerprint + mesh API state helpers in
   `backend/src/febio_platform/simulation_setup/internal/` (pure functions covered by T008–T009)
-- [ ] T013 Implement element-count estimate from stored section area and `max_mesh_size_mm`
+- [x] T013 Implement element-count estimate from stored section area and `max_mesh_size_mm`
   (`ceil(1.5 × area / size²)`) for the start gate; after meshing, fail if the actual
   count exceeds `MESH_ELEMENT_LIMIT`. Make T010 pass. Do not use volume / size³
-- [ ] T014 Add Pydantic `MeshView` / `MeshPartStats` to
+- [x] T014 Add Pydantic `MeshView` / `MeshPartStats` to
   `backend/src/febio_platform/simulation_setup/schemas.py` per
   `contracts/openapi.yaml`; optional `mesh` and `geometry_analysis` on `SetupDetail`
-- [ ] T015 Implement `register_job_types` extension for `mesh_generation` and
+- [x] T015 Implement `register_job_types` extension for `mesh_generation` and
   `geometry_revolution_analysis` in
   `backend/src/febio_platform/simulation_setup/` with
   `max_runtime_seconds=settings.mesh_generation_max_runtime_seconds` for meshing; analysis
   handler calls `geometry.analyse_revolution`; mesh handler may be a stub that raises
   `NotImplementedError` until US1; ensure `app/main.py` and `app/worker.py` still
   call `register_job_types`
-- [ ] T016 Add router stubs in `backend/src/febio_platform/simulation_setup/router.py` for
+- [x] T016 Add router stubs in `backend/src/febio_platform/simulation_setup/router.py` for
   `startSetupMesh`, `getSetupMesh`, `deleteSetupMesh`, `dismissSetupMeshFailure`,
   `getSetupMeshPreview` per `contracts/openapi.yaml` (may return 501 until story impl); map
   ownership later
-- [ ] T017 Add to `backend/tests/ownership_requests.py` owner-only entries:
+- [x] T017 Add to `backend/tests/ownership_requests.py` owner-only entries:
   `startSetupMesh` POST `/api/v1/setups/{setup_id}/mesh`,
   `deleteSetupMesh` DELETE same,
   `dismissSetupMeshFailure` DELETE `.../mesh/failure` (REQ-ME-061); leave GETs uncovered as
   open reads
-- [ ] T018 Regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`; add
+- [x] T018 Regenerate `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`; add
   contract assertions in `backend/tests/contract/` that mesh paths/schemas from
   `specs/009-mesh-generation/contracts/openapi.yaml` appear
 
@@ -205,7 +205,7 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
 
 ### Tests for User Story 1 (write first; must fail) ⚠️
 
-- [ ] T019 [P] [US1] Integration tests in `backend/tests/integration/test_mesh_generation.py`:
+- [x] T019 [P] [US1] Integration tests in `backend/tests/integration/test_mesh_generation.py`:
   `test_req_me_001_003_start_returns_202_generating_within_2s`;
   `test_req_me_002_not_ready_refused`;
   `test_req_me_004_second_start_while_generating_conflict`;
@@ -216,7 +216,7 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
   `test_req_me_016_start_refused_when_analysis_not_ready`;
   `test_req_me_016_start_refused_when_analysis_failed_and_job_resubmitted`;
   `test_req_me_016_start_does_not_queue_second_analysis_job`
-- [ ] T020 [P] [US1] Integration tests in same file (use `run_jobs`):
+- [x] T020 [P] [US1] Integration tests in same file (use `run_jobs`):
   `test_req_me_009_013_014_reference_case_ready_as_3deg_sector`;
   `test_req_me_013_016_reference_case_recognised_as_body_of_revolution`;
   `test_req_me_005_007_021_edges_volume_no_inverted`;
@@ -228,13 +228,13 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
   `test_req_me_008_parts_share_no_nodes`;
   `test_req_me_011_second_run_same_counts`;
   `test_req_me_030_031_032_part_stats_and_quality_fields`
-- [ ] T021 [P] [US1] Unit tests in `backend/tests/unit/test_sector.py`:
+- [x] T021 [P] [US1] Unit tests in `backend/tests/unit/test_sector.py`:
   `test_req_me_013_sector_when_all_solids_of_revolution_and_loads_along_axis`;
   `test_req_me_013_refuse_when_load_is_sideways`;
   `test_req_me_013_load_within_1_degree_is_along_axis`;
   `test_req_me_013_refuse_when_part_is_not_revolution_or_axis_not_global`;
   `test_req_me_015_refuse_when_section_touches_axis`
-- [ ] T022 [P] [US1] Unit tests in `backend/tests/unit/test_mesher_hex.py` (fixture section BREP
+- [x] T022 [P] [US1] Unit tests in `backend/tests/unit/test_mesher_hex.py` (fixture section BREP
   or synthetic): trisplit → all hex8; reject wrong element types; record longest section
   edge after the split against 1.25× size (R2, R5)
 - [ ] T023 [P] [US1] Frontend unit tests in
@@ -242,7 +242,7 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
   `REQ-ME-063: generate only when may_change and ready`;
   `REQ-ME-064: polls while generating or while analysis is pending`;
   `REQ-ME-030: shows totals and per-part stats when ready`
-- [ ] T024 [P] [US1] Logging test in `backend/tests/unit/test_mesh_logging.py` or integration:
+- [x] T024 [P] [US1] Logging test in `backend/tests/unit/test_mesh_logging.py` or integration:
   `test_req_me_066_start_success_events_have_setup_account_counts_no_mesh_payload`
 
 ### Implementation for User Story 1
@@ -258,28 +258,28 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
   O-Ring factor 1.5, longest edge 1.08×, 438 elements; all three parts pass 1.25× at
   factor 1.5 or earlier; volume within 0.3 % with midpoints on the outline. Product
   mesher must confirm.
-- [ ] T025 [US1] Implement `sector.py`: read stored analysis, 1° load-direction check, allow
+- [x] T025 [US1] Implement `sector.py`: read stored analysis, 1° load-direction check, allow
   only `sector`, refuse non-revolution, loads more than 1° off the axis, and
   axis-touching sections; make T021 pass
-- [ ] T026 [US1] Implement `mesher.py`: Netgen section mesh, outline projection, retry
+- [x] T026 [US1] Implement `mesher.py`: Netgen section mesh, outline projection, retry
   sizing, revolve one layer of hex8; no free tetrahedra (R2, R6); pin RNG/seed for counts
   (R12); only file importing netgen
-- [ ] T027 [US1] Implement `mesh_stats.py`: scaled Jacobian quality, thresholds,
+- [x] T027 [US1] Implement `mesh_stats.py`: scaled Jacobian quality, thresholds,
   edge-length, volume, and section-outline 0.001 mm checks (REQ-ME-005, 007, 021, 031);
   store cut-plane node sets (REQ-ME-013)
-- [ ] T028 [US1] Implement `mesh_storage.py` under
+- [x] T028 [US1] Implement `mesh_storage.py` under
   `{STORAGE_DIR}/setups/{setup_id}/mesh/` per data-model.md
-- [ ] T029 [US1] Implement `mesh_repository.py` + `mesh_service.start_mesh_generation` /
+- [x] T029 [US1] Implement `mesh_repository.py` + `mesh_service.start_mesh_generation` /
   read path: readiness gate, stored-analysis gate (REQ-ME-016: if a stored analysis job
   is dead, record a failed analysis; if analysis is null or failed and no analysis job
   is active, submit `geometry_revolution_analysis` and refuse), estimate gate
   (REQ-ME-012), revolution / sideways / axis gates (REQ-ME-013, REQ-ME-015), ownership,
   create row + submit job. Do not parse CAD in the request
-- [ ] T030 [US1] Implement real `mesh_generation` handler in `mesh_job.py`: load BREPs, mesh
+- [x] T030 [US1] Implement real `mesh_generation` handler in `mesh_job.py`: load BREPs, mesh
   each part as solid, validate including actual element count against the limit
   (REQ-ME-012), write files, commit stats; discard if setup gone / geometry
   replaced; log success/failure (REQ-ME-066)
-- [ ] T031 [US1] Wire router endpoints `startSetupMesh` / `getSetupMesh` to service; Problem
+- [x] T031 [US1] Wire router endpoints `startSetupMesh` / `getSetupMesh` to service; Problem
   Details for 403/404/409/422/503; embed `mesh` on `getSetup`; regenerate OpenAPI +
   `schema.d.ts`
 - [ ] T032 [US1] Update Mesh step UI in
@@ -304,11 +304,11 @@ O-Ring; edges visible.
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T034 [P] [US2] Integration:
+- [x] T034 [P] [US2] Integration:
   `test_req_me_040_044_preview_gltf_when_under_limit`;
   `test_req_me_044_preview_404_when_over_view_limit` in
   `backend/tests/integration/test_mesh_preview.py`
-- [ ] T035 [P] [US2] Unit tests for edge extraction in
+- [x] T035 [P] [US2] Unit tests for edge extraction in
   `backend/tests/unit/test_mesh_preview.py`
 - [ ] T036 [P] [US2] Frontend tests:
   `REQ-ME-040: mesh view toggle loads preview`;
@@ -321,7 +321,7 @@ O-Ring; edges visible.
 
 ### Implementation for User Story 2
 
-- [ ] T038 [US2] Implement `mesh_preview.py`: build edge glTF; set `preview_available` from
+- [x] T038 [US2] Implement `mesh_preview.py`: build edge glTF; set `preview_available` from
   `MESH_VIEW_SURFACE_ELEMENT_LIMIT` (R11); `open_mesh_preview` + router GET
 - [ ] T039 [US2] Extend three.js viewer (ADR-008) for mesh edges mode and part visibility /
   highlight; wire Mesh step (contracts/ui-screens.md)
@@ -341,7 +341,7 @@ duplicate has no mesh.
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T041 [P] [US3] Integration in `backend/tests/integration/test_mesh_staleness.py`:
+- [x] T041 [P] [US3] Integration in `backend/tests/integration/test_mesh_staleness.py`:
   `test_req_me_051_mesh_size_change_marks_out_of_date`;
   `test_req_me_052_friction_or_rename_keeps_ready`;
   `test_req_me_050_sideways_load_change_marks_out_of_date`;
@@ -357,10 +357,10 @@ duplicate has no mesh.
 
 ### Implementation for User Story 3
 
-- [ ] T043 [US3] On setup mutations that affect fingerprint, recompute state on read (no
+- [x] T043 [US3] On setup mutations that affect fingerprint, recompute state on read (no
   eager rewrite required); ensure geometry import take-over deletes mesh files/rows
   (REQ-ME-053); setup delete cascades (REQ-ME-054); duplicate skips mesh (REQ-ME-056)
-- [ ] T044 [US3] Implement `delete_mesh` service + router; UI delete; make T041–T042 pass
+- [x] T044 [US3] Implement `delete_mesh` service + router; UI delete; make T041–T042 pass
 
 **Checkpoint**: Mesh stays trustworthy relative to setup inputs.
 
@@ -376,7 +376,7 @@ or note; dismiss clears note.
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T045 [P] [US4] Integration:
+- [x] T045 [P] [US4] Integration:
   `test_req_me_012_element_limit_refused_before_job`;
   `test_req_me_012_actual_element_count_over_limit_fails_generation`;
   `test_req_me_013_015_016_non_revolution_sideways_axis_or_analysis_refused`;
@@ -391,9 +391,9 @@ or note; dismiss clears note.
 
 ### Implementation for User Story 4
 
-- [ ] T047 [US4] Surface readable reasons from mesher (thin part / size); map internal errors
+- [x] T047 [US4] Surface readable reasons from mesher (thin part / size); map internal errors
   (REQ-ME-023); wait-limit reconciliation like geometry import (REQ-ME-022)
-- [ ] T048 [US4] Implement `dismiss_mesh_failure`; UI note + dismiss; make T045–T046 pass
+- [x] T048 [US4] Implement `dismiss_mesh_failure`; UI note + dismiss; make T045–T046 pass
 
 **Checkpoint**: Failures are actionable; prior mesh never silently wiped.
 
@@ -403,10 +403,10 @@ or note; dismiss clears note.
 
 **Purpose**: Packaging risks, docs, staging evidence, full quickstart.
 
-- [ ] T049 [P] Confirm Netgen + `cadquery-ocp` in one Linux x86-64 backend/worker process
+- [x] T049 [P] Confirm Netgen + `cadquery-ocp` in one Linux x86-64 backend/worker process
   (#101, #128); do not add a separate mesh worker image for this clash unless the check
   fails; record result in `specs/009-mesh-generation/research.md` or plan Risks
-- [ ] T050 [P] Document wheel-on-x86-64 plus source-on-arm64 packaging, the platform marker,
+- [x] T050 [P] Document wheel-on-x86-64 plus source-on-arm64 packaging, the platform marker,
   and LGPL notice obligations (#99, #128, ADR-013) in deploy/backend docs; do not claim
   emulated amd64 on Apple silicon
 - [x] T051 Update `AGENTS.md` Decisions with ADR-013 / ADR-014; note Netgen import rule

@@ -97,6 +97,12 @@ class NoDisplayMeshError(KernelError):
         super().__init__("A part of the model could not be prepared for display.")
 
 
+class AnalysisFailed(KernelError):
+    """Revolution analysis could not finish; this is not a finding about the part."""
+
+    reason = "analysis_failed"
+
+
 class DegeneratePartError(KernelError):
     """A solid in the file encloses no volume, so it cannot be a part."""
 

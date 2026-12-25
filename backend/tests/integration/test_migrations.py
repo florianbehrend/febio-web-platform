@@ -21,7 +21,7 @@ BROKEN_REVISION = '''"""broken on purpose"""
 from alembic import op
 
 revision = "9999"
-down_revision = "0012"
+down_revision = "0014"
 branch_labels = None
 depends_on = None
 
@@ -249,3 +249,51 @@ def test_req_si_044_a_yeoh_copy_on_a_part_also_blocks_the_downgrade(
             conn.execute(text("DELETE FROM setup WHERE name = 'yeoh'"))
         command.upgrade(cfg, "head")
         get_engine().dispose()
+
+
+def test_req_me_010_setup_mesh_tables_exist_after_0013(migrated_database: None) -> None:
+    cfg = alembic_config()
+    tables = {"setup_mesh", "setup_mesh_part"}
+    assert tables <= set(inspect(get_engine()).get_table_names())
+    columns = {col["name"] for col in inspect(get_engine()).get_columns("setup_mesh")}
+    assert {
+        "generation_id",
+        "pending_generation_id",
+        "pending_job_id",
+        "pending_fingerprint",
+        "cut_plane_nodes",
+        "input_fingerprint",
+    } <= columns
+    assert "job_id" not in columns
+    command.downgrade(cfg, "0012")
+    get_engine().dispose()
+    assert not tables & set(inspect(get_engine()).get_table_names())
+    command.upgrade(cfg, "head")
+    get_engine().dispose()
+    assert tables <= set(inspect(get_engine()).get_table_names())
+
+
+def test_req_me_016_geometry_revolution_columns_exist_after_0014(
+    migrated_database: None,
+) -> None:
+    cfg = alembic_config()
+    geometry_cols = {col["name"] for col in inspect(get_engine()).get_columns("geometry")}
+    body_cols = {col["name"] for col in inspect(get_engine()).get_columns("geometry_body")}
+    assert {"analysis_job_id", "analysis_failure_detail"} <= geometry_cols
+    assert {
+        "is_revolution",
+        "axis_name",
+        "axis_origin_x",
+        "axis_origin_y",
+        "axis_origin_z",
+        "section_area_mm2",
+        "section_touches_axis",
+    } <= body_cols
+    command.downgrade(cfg, "0013")
+    get_engine().dispose()
+    geometry_cols = {col["name"] for col in inspect(get_engine()).get_columns("geometry")}
+    assert "analysis_job_id" not in geometry_cols
+    command.upgrade(cfg, "head")
+    get_engine().dispose()
+    geometry_cols = {col["name"] for col in inspect(get_engine()).get_columns("geometry")}
+    assert "analysis_job_id" in geometry_cols

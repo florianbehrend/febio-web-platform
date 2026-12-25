@@ -50,3 +50,4 @@ def _on_worker_ready(sender: object = None, **_kwargs: object) -> None:
     if isinstance(hostname, str):
         fail_jobs_of_restarted_worker(hostname)
     remove_orphan_files()
+    simulation_setup.submit_missing_revolution_analyses()

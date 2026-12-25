@@ -1,6 +1,11 @@
 # Local stack (spec 001 research R15; frontend service from ADR-009).
 #   Start:  cp .env.example .env && docker compose up --build
 #   Stop:   docker compose down        Reset all data: docker compose down -v
+#
+# Mesh generation (spec 009 / ADR-013 / #99): Netgen 6.2.2608 installs from the PyPI
+# wheel on Linux x86-64 and is built from source on Linux arm64 (see backend/Dockerfile).
+# An emulated amd64 container on Apple silicon is not supported: import netgen hangs.
+# Confirm Netgen + cadquery-ocp coexist in the built image (#101).
 
 x-backend-environment: &backend-environment
   # Read from .env (true in .env.example); off when unset (REQ-BF-045).

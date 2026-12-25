@@ -126,17 +126,14 @@ at 0.2 mm (the split brings the first back to about 0.1 mm; the tet10 elements s
 
   Proposed for the meshing plan (#44, #101): the wheel on x86-64, and on arm64 a build stage
   in the backend Dockerfile that compiles the same version from source, chosen by
-  `TARGETARCH`; the dependency in `pyproject.toml` gets a platform marker that leaves out
-  Linux arm64 only. Driver 5 ("installs with `uv`") then holds everywhere but on Linux
-  arm64. A mesher worker for x86-64 only is not proposed: it would leave arm64 laptops
-  without meshing.
-
-  **Open, to be decided when this ADR is accepted:** that proposal gives one dependency two
-  ways to install. The version is then pinned in two places that can drift apart, and
-  `uv sync --locked` says nothing about Netgen on Linux arm64. The alternative is the source
-  build on both architectures: one pin, but Netgen is outside `uv` everywhere, driver 5 no
-  longer holds, and a cold build takes about 6.5 minutes in CI (measured) instead of under
-  one. The spike notes compare the two.
+  `TARGETARCH`; the dependency in `pyproject.toml` gets a platform marker
+  `sys_platform != "linux" or platform_machine != "aarch64"` that leaves out Linux arm64
+  only. Driver 5 ("installs with `uv`") then holds everywhere but on Linux arm64. A mesher
+  worker for x86-64 only is not proposed: it would leave arm64 laptops without meshing.
+  The Draft meshing plan (spec 009) chooses that first proposal: wheel on x86-64 and source
+  build on Linux arm64. The ADR stays proposed until a human approves spec 009; the
+  remaining trade-off (two install paths versus a source build everywhere) is recorded
+  here and is not reopened by the plan.
 - Bad: the wheel brings a second copy of OCCT (about 140 MB of libraries plus 29 MB for
   Netgen) next to the one in `cadquery-ocp`.
 - Risk, settled for the pinned versions: **two OCCT versions in one process on Linux.** The
@@ -167,7 +164,10 @@ at 0.2 mm (the split brings the first back to about 0.1 mm; the tet10 elements s
   one internal file, like `OCP` in `cad_kernel.py` (ADR-006, ADR-007).
 - Not decided here: meshing the steel parts. They are rigid surfaces in the wedge model
   (ADR-014), so they need a subdivided outline, not a mesher. If elastic steel parts are
-  ever needed, Netgen's section mesh covers them too.
+  ever needed, Netgen's section mesh covers them too. Spec 009 still has to show that
+  Housing and Seating of the reference case mesh as solids by section-then-revolve; a
+  section that touches the axis would collapse elements at r = 0 and is refused in v1.
+  This ADR stays **proposed** until a human approves spec 009.
 
 ## Pros and Cons of the Other Options
 

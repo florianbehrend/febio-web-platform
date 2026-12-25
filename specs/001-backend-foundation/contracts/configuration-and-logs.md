@@ -35,6 +35,12 @@ The session and sign-in variables from spec 004 are validated too: all integers 
 | `MAX_UPLOAD_BYTES`             | no       | `52428800`     | no     | api                        | Largest accepted geometry file (REQ-SI-013)         |
 | `GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS` | no | `300`         | no     | api, worker                | Maximum run time of a geometry import job           |
 | `GEOMETRY_IMPORT_MAX_WAIT_SECONDS` | no  | `600`          | no     | api, worker                | Upload-to-finished limit of an import (REQ-SI-029)  |
+| `MESH_SECTOR_ANGLE_DEG`            | no  | `3`            | no     | api, worker                | Sector angle when loads are along the axis within 1°; allowed (0, 10] (spec 009, REQ-ME-067) |
+| `MESH_GENERATION_MAX_RUNTIME_SECONDS` | no | `1200`       | no     | api, worker                | Max run time of `mesh_generation` job |
+| `MESH_GENERATION_MAX_WAIT_SECONDS` | no  | `1800`         | no     | api, worker                | Wall time from start until "did not finish" (REQ-ME-022) |
+| `MESH_ELEMENT_LIMIT`               | no  | `3000`         | no     | api, worker                | Refuse start if the sector estimate exceeds this element count, and fail after meshing if the actual count does (REQ-ME-012) |
+| `MESH_QUALITY_THRESHOLD`           | no  | `0.3`          | no     | api, worker                | Count elements below this quality (REQ-ME-031) |
+| `MESH_VIEW_SURFACE_ELEMENT_LIMIT`  | no  | `250000`       | no     | api, worker                | Skip mesh preview glTF above this (REQ-ME-044) |
 | `SOLVER_THREADS`               | no       | `2`            | no     | solver-worker              | OpenMP threads per FEBio run (spec 008, REQ-SR-018); ≥ 1 |
 | `SOLVER_STALL_TIMEOUT_SECONDS` | no       | `600`          | no     | solver-worker              | Stop a run when no time step converged for this long (REQ-SR-034); > 0 |
 | `SOLVER_EXECUTABLE`            | no       | `febio4`       | no     | solver-worker              | Solver binary on `PATH`; operators leave it, tests point it at a fake solver (spec 008 research R2) |
@@ -92,8 +98,9 @@ No solver event contains model or result file contents (REQ-SR-072).
 | `solver_check_ok` | `info` | solver-worker | `solver_version`, `seconds` | REQ-SR-054 |
 | `solver_check_failed` | `error` | solver-worker | `reason` | REQ-SR-054 |
 | `solver_leftover_killed` | `warning` | solver-worker | `pids` | REQ-SR-036 |
+| `solver_start_without_child_setup` | `warning` | solver-worker | `threads` (more than one, so no parent-death signal and OOM score for this run) | REQ-SR-036 |
 | `solver_run_started` | `info` | solver-worker | `job_id` (context), `run_id`, `solver_version`, `threads`, `stall_timeout_seconds`, `max_runtime_seconds` | REQ-SR-072 |
-| `solver_run_finished` | `info` | solver-worker | `job_id` (context), `run_id`, `outcome`, `stop_reason`, `exit_code`, `run_seconds`, `sim_time`, `output_bytes` | REQ-SR-072 |
+| `solver_run_finished` | `info` | solver-worker | once per run, however it ended; `job_id` (context), `run_id`, `outcome` (`succeeded`, `failed`, `stalled`, `killed`, `timed_out`, `aborted`, `cancelled`), `stop_reason`, `exit_code`, `run_seconds`, `sim_time`, `output_bytes` | REQ-SR-072 |
 
 ### Authentication events (spec 004)
 

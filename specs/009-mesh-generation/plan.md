@@ -173,7 +173,7 @@ feature module and no separate mesh-worker image for the OCCT clash (R8).
 | ID | Risk | Mitigation |
 |----|------|------------|
 | #99 | No Linux arm64 wheel for `netgen-mesher`; emulated amd64 hangs at `import netgen` | Wheel on x86-64; source build of 6.2.2608 on arm64; platform marker so `uv sync` still works (#128) |
-| #101 | Two OCCT builds in one Linux process | #128: wheel + CAD kernel in one process on a GitHub x86-64 runner. No separate mesh worker image for this clash. |
+| #101 | Two OCCT builds in one Linux process | T049: the built Linux x86-64 backend image imports `netgen` and `OCP` in one process. No separate mesh worker image. |
 | ADR-013 | Steel mesh sizes unused in *solver* wedge | Out of scope here; this feature meshes steel as solids (R3). UI copy for solver path is #98 |
 | ADR-013 | Finer sizes (e.g. 0.05 mm) unproven | Element estimate + limit (REQ-ME-012); readable failure / time limit |
 | Licence | LGPL notices when distributing images | Follow ADR-013 when image build lands (#99) |

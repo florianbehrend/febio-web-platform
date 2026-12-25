@@ -160,6 +160,15 @@ on Apple silicon is **not** a supported path (`import netgen` hangs). #128 ran t
 wheel next to `cadquery-ocp` in one process on a GitHub-hosted runner; a separate mesh
 worker image is not required for that clash.
 
+**Arm64 image check**: `docker build --platform linux/arm64` of `backend/Dockerfile`
+completed the Netgen `v6.2.2608` source stage. In that image,
+`from OCP.gp import gp_Pnt; import netgen` succeeded (`netgen` loaded from
+`/opt/netgen/lib/python`).
+
+**T049 result**: The Linux x86-64 backend image built from `backend/Dockerfile` imports
+`netgen` and `OCP` in one process (`from OCP.gp import gp_Pnt; import netgen`). The worker
+uses the same image. A separate mesh worker image is not required.
+
 **Rationale**: Constitution / AGENTS.md process rule; spike #99 / PR #128.
 
 ## R9. Job, progress, failure UX

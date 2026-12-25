@@ -403,10 +403,10 @@ or note; dismiss clears note.
 
 **Purpose**: Packaging risks, docs, staging evidence, full quickstart.
 
-- [ ] T049 [P] Confirm Netgen + `cadquery-ocp` in one Linux x86-64 backend/worker process
+- [x] T049 [P] Confirm Netgen + `cadquery-ocp` in one Linux x86-64 backend/worker process
   (#101, #128); do not add a separate mesh worker image for this clash unless the check
   fails; record result in `specs/009-mesh-generation/research.md` or plan Risks
-- [ ] T050 [P] Document wheel-on-x86-64 plus source-on-arm64 packaging, the platform marker,
+- [x] T050 [P] Document wheel-on-x86-64 plus source-on-arm64 packaging, the platform marker,
   and LGPL notice obligations (#99, #128, ADR-013) in deploy/backend docs; do not claim
   emulated amd64 on Apple silicon
 - [x] T051 Update `AGENTS.md` Decisions with ADR-013 / ADR-014; note Netgen import rule

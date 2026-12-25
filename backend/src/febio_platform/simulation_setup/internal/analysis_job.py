@@ -66,9 +66,12 @@ def analysis_job_is_active(
     if status is None:
         return False
     status_value = status.value if hasattr(status, "value") else str(status)
-    if status_value not in {JobStatus.QUEUED.value, JobStatus.RUNNING.value}:
+    if status_value == JobStatus.QUEUED.value:
+        # Queue wait does not count toward the run-time limit (REQ-ME-016).
+        return True
+    if status_value != JobStatus.RUNNING.value:
         return False
-    started = getattr(job, "started_at", None) or getattr(job, "created_at", None)
+    started = getattr(job, "started_at", None)
     if started is None:
         return True
     age = (now - started.astimezone(UTC)).total_seconds()

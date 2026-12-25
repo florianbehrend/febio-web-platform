@@ -20,7 +20,7 @@ from febio_platform.simulation_setup.internal import repository as repo
 from febio_platform.simulation_setup.internal.mesh_models import SetupMeshPart
 from febio_platform.simulation_setup.internal.mesh_preview import write_preview_glb
 from febio_platform.simulation_setup.internal.mesh_stats import (
-    ElementLimitExceeded,
+    ActualElementLimitExceeded,
     actual_count_over_limit,
     element_type_counts,
     has_nonpositive_volume,
@@ -58,6 +58,8 @@ def run_mesh_generation(params: MeshGenerationParams) -> dict[str, Any]:
         except jobs.JobHandlerError:
             raise
         except Exception as exc:
+            if type(exc).__name__ == "SoftTimeLimitExceeded":
+                raise
             log.exception(
                 "mesh_generation_failed",
                 setup_id=str(params.setup_id),
@@ -172,7 +174,7 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
 
     geo = geometry.get_geometry(geometry_id)
     body_by_id = {b.id: b for b in geo.bodies}
-    part_meshes: list[tuple[uuid.UUID, float, dict[str, Any], float]] = []
+    part_meshes: list[tuple[uuid.UUID, str, float, dict[str, Any], float]] = []
     cut_planes: dict[str, dict[str, list[int]]] = {}
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -202,7 +204,8 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
                         _fail(
                             params,
                             f"The mesh of part {part.name} has section-outline nodes farther "
-                            "than 0.001 mm from the part outline.",
+                            "than 0.001 mm from the part outline. "
+                            "Try a smaller maximum mesh size.",
                             part_id=part.id,
                         )
             except (MesherError, geometry.GeometryNotFound, geometry.GeometryError) as exc:
@@ -229,16 +232,20 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
             if expected_volume > 0 and abs(vol - expected_volume) / expected_volume > 0.01:
                 _fail(
                     params,
-                    f"The mesh of part {part.name} does not match the part volume closely enough.",
+                    f"The mesh of part {part.name} does not match the part volume closely enough. "
+                    "Try a smaller maximum mesh size.",
                     part_id=part.id,
                 )
-            part_meshes.append((part.id, part.max_mesh_size_mm, mesh, body.volume_mm3))
+            part_meshes.append((part.id, part.name, part.max_mesh_size_mm, mesh, body.volume_mm3))
             cut_planes[str(part.id)] = _cut_plane_nodes(mesh)
 
-    total_now = sum(sum(element_type_counts(mesh).values()) for _p, _s, mesh, _v in part_meshes)
+    ranked = [
+        (name, sum(element_type_counts(mesh).values()))
+        for _pid, name, _size, mesh, _vol in part_meshes
+    ]
     try:
-        actual_count_over_limit(total_now, settings.mesh_element_limit)
-    except ElementLimitExceeded as exc:
+        actual_count_over_limit(ranked, settings.mesh_element_limit)
+    except ActualElementLimitExceeded as exc:
         _fail(params, str(exc))
 
     duration_ms = int((time.perf_counter() - started) * 1000)
@@ -263,7 +270,7 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
         part_rows: list[SetupMeshPart] = []
         total_elements = 0
         total_nodes = 0
-        for part_id, size, mesh, _vol in part_meshes:
+        for part_id, _name, size, mesh, _vol in part_meshes:
             qmin, qmean, below = quality_summary(mesh, settings.mesh_quality_threshold)
             key = write_part_mesh(params.setup_id, params.pending_generation_id, part_id, mesh)
             counts = element_type_counts(mesh)
@@ -289,7 +296,11 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
         body_by_part = {p.id: p.body_id for p in inputs.parts}
         preview_ok = write_preview_glb(
             params.setup_id,
-            [(body_by_part[pid], mesh) for pid, _s, mesh, _v in part_meshes if pid in body_by_part],
+            [
+                (body_by_part[pid], mesh)
+                for pid, _n, _s, mesh, _v in part_meshes
+                if pid in body_by_part
+            ],
             settings.mesh_view_surface_element_limit,
             params.pending_generation_id,
         )

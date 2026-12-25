@@ -34,6 +34,7 @@ def test_req_me_016_start_refused_when_analysis_not_ready(
     geometry_id = uuid.uuid4()
     submitted: list[uuid.UUID] = []
     monkeypatch.setattr(mesh_service, "session_scope", lambda: _null_scope())
+    monkeypatch.setattr(mesh_service, "reconcile_mesh_generation", lambda _sid: None)
     monkeypatch.setattr(mesh_service.repo, "lock_setup_for_change", lambda *_a, **_k: None)
     monkeypatch.setattr(
         "febio_platform.simulation_setup.internal.service.get_setup",
@@ -62,6 +63,7 @@ def test_req_me_016_start_refused_when_analysis_failed_and_job_resubmitted(
     geometry_id = uuid.uuid4()
     retries: list[bool] = []
     monkeypatch.setattr(mesh_service, "session_scope", lambda: _null_scope())
+    monkeypatch.setattr(mesh_service, "reconcile_mesh_generation", lambda _sid: None)
     monkeypatch.setattr(mesh_service.repo, "lock_setup_for_change", lambda *_a, **_k: None)
     monkeypatch.setattr(
         "febio_platform.simulation_setup.internal.service.get_setup",
@@ -93,6 +95,7 @@ def test_req_me_013_start_refused_when_load_is_sideways(
     setup_id = uuid.uuid4()
     geometry_id = uuid.uuid4()
     monkeypatch.setattr(mesh_service, "session_scope", lambda: _null_scope())
+    monkeypatch.setattr(mesh_service, "reconcile_mesh_generation", lambda _sid: None)
     monkeypatch.setattr(
         mesh_service.repo, "lock_setup_for_change", lambda *_a, **_k: SimpleNamespace()
     )
@@ -127,6 +130,7 @@ def test_req_me_012_element_limit_refused_before_job(monkeypatch: pytest.MonkeyP
     geometry_id = uuid.uuid4()
     detail = _ready_detail(setup_id, geometry_id)
     monkeypatch.setattr(mesh_service, "session_scope", lambda: _null_scope())
+    monkeypatch.setattr(mesh_service, "reconcile_mesh_generation", lambda _sid: None)
     monkeypatch.setattr(
         mesh_service.repo, "lock_setup_for_change", lambda *_a, **_k: SimpleNamespace()
     )

@@ -171,15 +171,85 @@ def test_req_me_013_cut_plane_nodes_recorded(
         assert part_planes["plane_1"]
 
 
+def _stored_meshes(api: TestClient, setup_id: str) -> list[tuple[str, float, dict, float]]:
+    """Load stored part meshes independently of the API statistics (Principle II)."""
+    from sqlalchemy import select
+
+    from febio_platform.core.db import session_scope
+    from febio_platform.geometry import get_geometry
+    from febio_platform.simulation_setup.internal.mesh_models import SetupMesh, SetupMeshPart
+    from febio_platform.simulation_setup.internal.mesh_storage import read_part_mesh
+
+    setup = get_setup(api, setup_id)
+    geometry_id = uuid.UUID(setup["geometry"]["geometry_id"])
+    bodies = {body.id: body for body in get_geometry(geometry_id).bodies}
+    parts = {uuid.UUID(part["part_id"]): part for part in setup["parts"]}
+    with session_scope() as s:
+        mesh_row = s.scalars(
+            select(SetupMesh).where(SetupMesh.setup_id == uuid.UUID(setup_id))
+        ).one()
+        assert mesh_row.generation_id is not None
+        stored: list[tuple[str, float, dict, float]] = []
+        for row in s.scalars(
+            select(SetupMeshPart).where(SetupMeshPart.setup_mesh_id == mesh_row.id)
+        ):
+            part = parts[row.setup_part_id]
+            body = bodies[uuid.UUID(part["body_id"])]
+            stored.append(
+                (
+                    part["name"],
+                    row.max_mesh_size_mm,
+                    read_part_mesh(uuid.UUID(setup_id), mesh_row.generation_id, row.setup_part_id),
+                    body.volume_mm3,
+                )
+            )
+        return stored
+
+
 def test_req_me_007_section_outline_nodes_within_0_001_mm(
     api: TestClient,
     ready_setup: tuple[str, dict[str, str]],
     run_jobs: Callable[[], list[uuid.UUID]],
+    tmp_path: Path,
 ) -> None:
+    from sqlalchemy import select
+
+    from febio_platform.core.db import session_scope
+    from febio_platform.geometry import distances_to_section_outline, export_section_brep
+    from febio_platform.simulation_setup.internal.mesh_job import (
+        OUTLINE_TOLERANCE_MM,
+        _outline_nodes,
+    )
+    from febio_platform.simulation_setup.internal.mesh_models import SetupMesh
+    from febio_platform.simulation_setup.internal.mesh_storage import read_part_mesh
+
     setup_id, _ = ready_setup
     ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
     mesh = _wait_ready(api, setup_id, run_jobs)
     assert mesh["state"] == "ready", mesh
+    setup = get_setup(api, setup_id)
+    geometry_id = uuid.UUID(setup["geometry"]["geometry_id"])
+    with session_scope() as s:
+        mesh_row = s.scalars(
+            select(SetupMesh).where(SetupMesh.setup_id == uuid.UUID(setup_id))
+        ).one()
+        assert mesh_row.generation_id is not None and mesh_row.axis is not None
+        axis_name = str(mesh_row.axis["name"])
+        origin_raw = mesh_row.axis["origin"]
+        origin = (float(origin_raw[0]), float(origin_raw[1]), float(origin_raw[2]))
+        generation_id = mesh_row.generation_id
+        part_bodies = [
+            (uuid.UUID(part["part_id"]), uuid.UUID(part["body_id"])) for part in setup["parts"]
+        ]
+    for part_id, body_id in part_bodies:
+        stored = read_part_mesh(uuid.UUID(setup_id), generation_id, part_id)
+        outline = _outline_nodes(stored)
+        assert outline
+        section = tmp_path / f"{part_id}.brep"
+        export_section_brep(geometry_id, body_id, axis_name, origin, section)
+        distances = distances_to_section_outline(section, outline)
+        assert distances
+        assert max(distances) <= OUTLINE_TOLERANCE_MM
 
 
 def test_req_me_005_007_021_edges_volume_no_inverted(
@@ -187,13 +257,26 @@ def test_req_me_005_007_021_edges_volume_no_inverted(
     ready_setup: tuple[str, dict[str, str]],
     run_jobs: Callable[[], list[uuid.UUID]],
 ) -> None:
+    from febio_platform.simulation_setup.internal.mesh_stats import (
+        element_volumes,
+        max_edge_ok,
+        total_volume,
+    )
+
     setup_id, _ = ready_setup
     ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
     mesh = _wait_ready(api, setup_id, run_jobs)
     assert mesh["state"] == "ready", mesh
-    for part in mesh["parts"]:
-        assert part["quality_min"] >= 0
-        assert "hex8" in part["element_types"]
+    stored = _stored_meshes(api, setup_id)
+    assert stored
+    angle = float(mesh["sector_angle_deg"])
+    for _name, size, part_mesh, body_volume in stored:
+        assert max_edge_ok(part_mesh, size, section_plane_only=True)
+        volumes = element_volumes(part_mesh)
+        assert volumes and all(volume > 0 for volume in volumes)
+        expected = body_volume * (angle / 360.0)
+        assert expected > 0
+        assert abs(total_volume(part_mesh) - expected) / expected <= 0.01
 
 
 def test_req_me_011_second_run_same_counts(

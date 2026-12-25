@@ -12,6 +12,11 @@ from febio_platform.simulation_setup.internal.mesh_models import SetupMesh
 MeshApiState = Literal["generating", "ready", "out_of_date", "failed"]
 
 TIMEOUT_MESSAGE = "Mesh generation did not finish in time. Start it again."
+WORKER_LOST_MESSAGE = "Mesh generation stopped unexpectedly. Start it again."
+INTERNAL_FAILURE_MESSAGE = (
+    "Mesh generation failed because of an internal error. Try again, or use "
+    "a larger maximum mesh size."
+)
 
 
 def build_fingerprint(

@@ -49,10 +49,14 @@ def test_req_me_012_actual_count_over_limit_fails_after_meshing() -> None:
     from febio_platform.simulation_setup.internal.mesh_stats import actual_count_over_limit
 
     with pytest.raises(ElementLimitExceeded) as exc:
-        actual_count_over_limit(3001, limit=3000)
-    assert "3001" in str(exc.value)
-    assert "3000" in str(exc.value)
-    actual_count_over_limit(3000, limit=3000)
+        actual_count_over_limit([("Housing", 2000), ("O-Ring", 1001)], limit=3000)
+    message = str(exc.value)
+    assert "3001" in message
+    assert "3000" in message
+    assert "estimated" not in message.lower()
+    assert "Housing" in message
+    assert "mesh" not in message.lower() or "generated mesh" in message.lower()
+    actual_count_over_limit([("Housing", 2000), ("O-Ring", 1000)], limit=3000)
 
 
 def test_req_me_012_estimate_allows_under_limit() -> None:

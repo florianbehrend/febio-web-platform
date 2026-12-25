@@ -51,10 +51,27 @@ def refuse_if_over_limit(
     return total
 
 
-def actual_count_over_limit(total: int, limit: int) -> None:
-    """Fail after meshing when the stored mesh would exceed the limit (REQ-ME-012)."""
+def actual_count_over_limit(ranked: list[tuple[str, int]], limit: int) -> None:
+    """Fail after meshing when the actual element count exceeds the limit (REQ-ME-012)."""
+    ordered = sorted(ranked, key=lambda item: item[1], reverse=True)
+    total = sum(count for _name, count in ordered)
     if total > limit:
-        raise ElementLimitExceeded(total, limit, [("mesh", total)])
+        raise ActualElementLimitExceeded(total, limit, ordered)
+
+
+class ActualElementLimitExceeded(ElementLimitExceeded):
+    """Actual mesh exceeds MESH_ELEMENT_LIMIT after generation (REQ-ME-012)."""
+
+    def __init__(self, total: int, limit: int, ranked: list[tuple[str, int]]) -> None:
+        self.total = total
+        self.limit = limit
+        self.ranked = ranked
+        top = ", ".join(f"{name} ({count})" for name, count in ranked[:3])
+        Exception.__init__(
+            self,
+            f"The generated mesh has {total} elements, above the limit of {limit}. "
+            f"Parts with the most elements: {top}. Use larger maximum mesh sizes.",
+        )
 
 
 def outline_nodes_within(

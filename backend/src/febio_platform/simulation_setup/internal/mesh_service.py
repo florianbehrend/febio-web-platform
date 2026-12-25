@@ -12,7 +12,7 @@ import structlog
 from febio_platform import geometry, jobs
 from febio_platform.core.config import get_settings
 from febio_platform.core.db import session_scope
-from febio_platform.jobs import JobNotFound, QueueUnavailable
+from febio_platform.jobs import JobErrorCode, JobNotFound, JobStatus, QueueUnavailable
 from febio_platform.simulation_setup.internal import mesh_repository as mesh_repo
 from febio_platform.simulation_setup.internal import repository as repo
 from febio_platform.simulation_setup.internal.analysis_job import (
@@ -21,16 +21,24 @@ from febio_platform.simulation_setup.internal.analysis_job import (
 )
 from febio_platform.simulation_setup.internal.errors import SetupNotFound
 from febio_platform.simulation_setup.internal.mesh_state import (
+    INTERNAL_FAILURE_MESSAGE,
+    TIMEOUT_MESSAGE,
+    WORKER_LOST_MESSAGE,
     api_state,
     build_fingerprint,
     failure_message,
     job_within_wait,
+    timed_out_generation,
 )
 from febio_platform.simulation_setup.internal.mesh_stats import (
     ElementLimitExceeded,
     refuse_if_over_limit,
 )
-from febio_platform.simulation_setup.internal.mesh_storage import delete_mesh_files, preview_path
+from febio_platform.simulation_setup.internal.mesh_storage import (
+    delete_generation_files,
+    delete_mesh_files,
+    preview_path,
+)
 from febio_platform.simulation_setup.internal.models import SetupPart
 from febio_platform.simulation_setup.internal.sector import (
     MeshRefusal,
@@ -243,7 +251,80 @@ def _mesh_view(
     )
 
 
+def _lost_job_message(job: object | None) -> str:
+    if job is None:
+        return WORKER_LOST_MESSAGE
+    error = getattr(job, "error", None)
+    code = getattr(error, "code", None) if error is not None else None
+    code_value = getattr(code, "value", code)
+    if code_value == JobErrorCode.TIMEOUT.value:
+        return TIMEOUT_MESSAGE
+    if code_value == JobErrorCode.WORKER_LOST.value:
+        return WORKER_LOST_MESSAGE
+    return INTERNAL_FAILURE_MESSAGE
+
+
+def reconcile_mesh_generation(setup_id: uuid.UUID) -> None:
+    """Store a readable failure when the pending mesh job is gone, failed or late.
+
+    Mirrors ``reconcile_geometry_analysis`` (REQ-ME-022, REQ-ME-027).
+    """
+    settings = get_settings()
+    pending_generation_id: uuid.UUID | None = None
+    with session_scope() as s:
+        setup = repo.lock_setup(s, setup_id)
+        if setup is None:
+            return
+        mesh = mesh_repo.get_by_setup(s, setup_id, for_update=True)
+        if mesh is None or mesh.pending_job_id is None:
+            return
+        try:
+            job = jobs.get_job(mesh.pending_job_id)
+        except JobNotFound:
+            job = None
+        status = None
+        created_at = None
+        if job is not None:
+            status = job.status.value if hasattr(job.status, "value") else str(job.status)
+            created_at = job.created_at
+        now = datetime.now(UTC)
+        dead = (
+            job is None
+            or status == JobStatus.FAILED.value
+            or timed_out_generation(
+                job_status=status,
+                started_at=created_at,
+                now=now,
+                max_wait_seconds=settings.mesh_generation_max_wait_seconds,
+            )
+        )
+        if not dead:
+            return
+        if timed_out_generation(
+            job_status=status,
+            started_at=created_at,
+            now=now,
+            max_wait_seconds=settings.mesh_generation_max_wait_seconds,
+        ):
+            detail = TIMEOUT_MESSAGE
+        elif job is not None and status == JobStatus.FAILED.value:
+            detail = mesh.failure_detail or _lost_job_message(job)
+        else:
+            detail = WORKER_LOST_MESSAGE
+        pending_generation_id = mesh.pending_generation_id
+        mesh.failure_detail = detail
+        mesh.failure_dismissed = False
+        mesh.pending_job_id = None
+        mesh.pending_generation_id = None
+        mesh.pending_fingerprint = None
+        mesh.updated_at = now
+        repo.touch(setup)
+    if pending_generation_id is not None:
+        delete_generation_files(setup_id, pending_generation_id)
+
+
 def get_mesh(setup_id: uuid.UUID, *, viewer: uuid.UUID) -> MeshView | None:
+    reconcile_mesh_generation(setup_id)
     with session_scope() as s:
         setup = repo.get_setup(s, setup_id)
         if setup is None:
@@ -263,6 +344,7 @@ def start_mesh_generation(setup_id: uuid.UUID, *, actor: uuid.UUID) -> MeshView:
     with session_scope() as s:
         repo.lock_setup_for_change(s, setup_id, actor)
 
+    reconcile_mesh_generation(setup_id)
     detail = get_setup(setup_id, viewer=actor)
     if not detail.readiness.ready or detail.geometry is None:
         raise MeshNotReady("The setup must be ready for simulation before generating a mesh.")
@@ -423,6 +505,7 @@ def choice_areas_touching(stored: dict[str, object]) -> list[tuple[uuid.UUID, fl
 
 def delete_mesh(setup_id: uuid.UUID, *, actor: uuid.UUID) -> None:
     settings = get_settings()
+    reconcile_mesh_generation(setup_id)
     with session_scope() as s:
         setup = repo.lock_setup_for_change(s, setup_id, actor)
         mesh = mesh_repo.get_by_setup(s, setup_id)
@@ -440,6 +523,7 @@ def delete_mesh(setup_id: uuid.UUID, *, actor: uuid.UUID) -> None:
 
 def dismiss_mesh_failure(setup_id: uuid.UUID, *, actor: uuid.UUID) -> None:
     settings = get_settings()
+    reconcile_mesh_generation(setup_id)
     with session_scope() as s:
         setup = repo.lock_setup_for_change(s, setup_id, actor)
         mesh = mesh_repo.get_by_setup(s, setup_id)

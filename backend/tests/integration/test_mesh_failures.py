@@ -62,7 +62,10 @@ def test_req_me_012_actual_element_count_over_limit_fails_generation(
             run_jobs()
         assert mesh is not None
         assert mesh["state"] == "failed", mesh
-        assert "500" in (mesh.get("failure_detail") or "")
+        detail = mesh.get("failure_detail") or ""
+        assert "500" in detail
+        assert "generated mesh" in detail.lower()
+        assert "estimated" not in detail.lower()
         assert mesh.get("total_elements") in (None, 0)
     finally:
         monkeypatch.delenv("MESH_ELEMENT_LIMIT", raising=False)
@@ -133,3 +136,109 @@ def test_req_me_023_internal_failure_generic_message_details_in_log(
     assert mesh and mesh.get("failure_detail")
     assert "secret stack" not in (mesh["failure_detail"] or "")
     assert any(e.get("event") == "mesh_generation_failed" for e in log_capture)
+
+
+def _pending_job_id(setup_id: str) -> uuid.UUID:
+    from sqlalchemy import select
+
+    from febio_platform.core.db import session_scope
+    from febio_platform.simulation_setup.internal.mesh_models import SetupMesh
+
+    with session_scope() as s:
+        row = s.scalars(select(SetupMesh).where(SetupMesh.setup_id == uuid.UUID(setup_id))).one()
+        assert row.pending_job_id is not None
+        return row.pending_job_id
+
+
+def _fail_mesh_job(job_id: uuid.UUID, code: str) -> None:
+    from datetime import UTC, datetime
+
+    from sqlalchemy import update
+
+    from febio_platform.core.db import session_scope
+    from febio_platform.jobs.internal.models import Job
+
+    with session_scope() as s:
+        s.execute(
+            update(Job)
+            .where(Job.id == job_id)
+            .values(
+                status="failed",
+                error_code=code,
+                error_message=code,
+                finished_at=datetime.now(UTC),
+            )
+        )
+
+
+def test_req_me_022_027_lost_job_without_mesh_shows_failed(
+    api: TestClient,
+    fixture_file: Callable[[str], Path],
+    run_jobs: Callable[[], list[uuid.UUID]],
+) -> None:
+    setup_id, _ = enter_reference_case(api, fixture_file, run_jobs)
+    ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
+    _fail_mesh_job(_pending_job_id(setup_id), "worker_lost")
+    mesh = get_setup(api, setup_id).get("mesh")
+    assert mesh is not None
+    assert mesh["state"] == "failed"
+    assert mesh["failure_detail"]
+
+
+def test_req_me_022_027_lost_job_keeps_previous_mesh_ready(
+    api: TestClient,
+    fixture_file: Callable[[str], Path],
+    run_jobs: Callable[[], list[uuid.UUID]],
+) -> None:
+    setup_id, _ = enter_reference_case(api, fixture_file, run_jobs)
+    ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
+    first = None
+    for _ in range(60):
+        first = get_setup(api, setup_id).get("mesh")
+        if first and first["state"] == "ready":
+            break
+        time.sleep(0.05)
+        run_jobs()
+    assert first is not None and first["state"] == "ready"
+    ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
+    _fail_mesh_job(_pending_job_id(setup_id), "worker_lost")
+    mesh = get_setup(api, setup_id).get("mesh")
+    assert mesh is not None
+    assert mesh["state"] == "ready"
+    assert mesh["failure_detail"]
+    assert mesh["total_elements"] == first["total_elements"]
+
+
+def test_req_me_022_024_timed_out_queued_job_can_be_dismissed(
+    api: TestClient,
+    fixture_file: Callable[[str], Path],
+    run_jobs: Callable[[], list[uuid.UUID]],
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import update
+
+    from febio_platform.core.db import session_scope
+    from febio_platform.jobs.internal.models import Job
+
+    setup_id, _ = enter_reference_case(api, fixture_file, run_jobs)
+    ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
+    job_id = _pending_job_id(setup_id)
+    with session_scope() as s:
+        s.execute(
+            update(Job)
+            .where(Job.id == job_id)
+            .values(created_at=datetime.now(UTC) - timedelta(seconds=2000))
+        )
+    mesh = get_setup(api, setup_id).get("mesh")
+    assert mesh is not None
+    assert mesh["state"] == "failed"
+    assert "did not finish in time" in (mesh.get("failure_detail") or "")
+    _fail_mesh_job(job_id, "timeout")
+    mesh = get_setup(api, setup_id).get("mesh")
+    assert mesh is not None
+    assert mesh["state"] == "failed"
+    assert mesh.get("failure_detail")
+    assert api.delete(f"/api/v1/setups/{setup_id}/mesh/failure").status_code == 204
+    mesh = get_setup(api, setup_id).get("mesh")
+    assert mesh is None or mesh.get("failure_detail") is None

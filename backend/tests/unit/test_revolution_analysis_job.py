@@ -136,6 +136,19 @@ def test_req_me_016_succeeded_job_with_missing_analysis_stays_pending(
     assert recorded == []
 
 
+def test_req_me_016_queued_analysis_waiting_past_runtime_stays_active() -> None:
+    from febio_platform.simulation_setup.internal.analysis_job import analysis_job_is_active
+
+    created = datetime.now(UTC) - timedelta(seconds=400)
+    job = SimpleNamespace(
+        status=JobStatus.QUEUED,
+        created_at=created,
+        started_at=None,
+        job_type="geometry_revolution_analysis",
+    )
+    assert analysis_job_is_active(job, now=datetime.now(UTC), max_runtime_seconds=300) is True
+
+
 def test_req_me_016_analysis_job_past_runtime_is_dead() -> None:
     from febio_platform.simulation_setup.internal.analysis_job import analysis_job_is_active
 

@@ -276,9 +276,9 @@ the two new values (downgrade maps them to `job_error` first, then restores the 
 - **`check_solver`** runs FEBio on the smoke model that ships inside the package
   (`solver_adapter/internal/data/smoke.feb`, also used by CI; REQ-SR-063) in a temporary
   directory under `storage_dir`, with a 60 s limit; it requires normal termination and a
-  reported version equal to the content of `/opt/febio/VERSION` when that file exists (it
-  does in the image; a developer's own FEBio without it skips the comparison). Returns the
-  version.
+  reported version equal to the content of `/opt/febio/VERSION`. Without that file the
+  check fails (`SolverNotAvailable`): a solver whose pinned version cannot be checked is not
+  available (REQ-SR-054; review of #145). Returns the version.
 - **Worker facts**: `jobs/internal/control.py` registers a Celery inspect command
   `worker_facts` (`celery.worker.control.inspect_command`) that returns
   `{"queues": [...consumed queue names], "facts": {...}}`. `set_worker_facts` stores the dict
@@ -302,7 +302,10 @@ the two new values (downgrade maps them to `job_error` first, then restores the 
   inside the container (as the `db` healthcheck does; in exec form the destination would be the
   literal `solver@$HOSTNAME` and the container would never be healthy):
   `test: ["CMD-SHELL", "celery -A febio_platform.app.worker inspect worker_facts -d solver@$$HOSTNAME --timeout 5"]`,
-  interval 30 s, start period 90 s (the startup check runs first). A worker whose solver
+  interval 120 s, start interval 10 s, start period 90 s (the startup check runs first).
+  Each check imports the worker app, about 2 s of CPU and 100 MB inside the solver's limits,
+  so it runs every 2 minutes; the start interval (Docker Engine 25 or later) keeps the
+  first healthy state, and so `up --wait`, quick (review of #145). A worker whose solver
   failed never answers (it exited), so it is unhealthy (REQ-SR-053, REQ-SR-054).
 - **Deployment** (REQ-SR-064): `deploy.sh` already runs `docker compose up --detach --wait`,
   which fails when a service's healthcheck does not pass. No script change; a contract test
@@ -373,7 +376,9 @@ changes to 1 if 2 is not faster.
 
 `solver_run_started` (job_id from context, run_id, solver_version, threads, stall_timeout,
 max_runtime) and `solver_run_finished` (run_id, outcome `succeeded|failed|stalled|killed|
-timed_out|aborted`, stop_reason, run_seconds, sim_time, output_bytes) (REQ-SR-072);
+timed_out|aborted|cancelled`, stop_reason, exit_code, run_seconds, sim_time, output_bytes)
+(REQ-SR-072), written exactly once per run, however it ended: from `collect_results`, from
+`stop`, and when `wait` or `started` is left by an exception (review of #145);
 `solver_check_ok` / `solver_check_failed` at worker start; `solver_leftover_killed`. Never the
 model or result contents.
 

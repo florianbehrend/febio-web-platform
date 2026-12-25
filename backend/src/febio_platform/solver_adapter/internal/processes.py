@@ -24,6 +24,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Mapping
 from pathlib import Path
@@ -93,6 +94,13 @@ def start(
         "-i",
         input_name,
     ]
+    # preexec_fn is only safe in a single-threaded process (the Celery pool process is). If a
+    # future change adds threads, start without it: the process group and the left-over
+    # sweep still apply, but not the parent-death signal and the OOM score (plan Risks).
+    threads = threading.active_count()
+    child_setup = _prepare_child if threads == 1 else None
+    if child_setup is None:
+        log.warning("solver_start_without_child_setup", threads=threads)
     try:
         return subprocess.Popen(  # noqa: S603  (fixed argument list, no shell)
             args,
@@ -102,7 +110,7 @@ def start(
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
-            preexec_fn=_prepare_child,  # noqa: PLW1509  (single-threaded pool process, R5)
+            preexec_fn=child_setup,  # noqa: PLW1509  (only when single-threaded, see above)
         )
     except OSError as exc:
         raise StartError(f"{executable} could not be started: {exc}") from exc

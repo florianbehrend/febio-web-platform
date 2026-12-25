@@ -41,6 +41,15 @@ log = structlog.get_logger(__name__)
 #: Written by the image build from ``ARG FEBIO_VERSION`` (research R1).
 VERSION_FILE = Path("/opt/febio/VERSION")
 
+#: ``outcome`` of ``solver_run_finished`` for a run that was stopped (research R13).
+_OUTCOMES = {
+    StopReason.STALL: "stalled",
+    StopReason.KILLED: "killed",
+    StopReason.TIME_LIMIT: "timed_out",
+    StopReason.ABORTED: "aborted",
+    StopReason.CANCELLED: "cancelled",
+}
+
 _OPTIONS = frozenset({"threads", "stall_timeout_seconds", "max_runtime_seconds"})
 
 #: Limits of the startup check on the smoke model.
@@ -245,7 +254,9 @@ class FebioSolverAdapter:
                     pass
             result = self.collect_results(run)
         except BaseException:
-            if not r.ended:
+            if r.ended:
+                self._log_finished(r)
+            else:
                 self.stop(run, StopReason.ABORTED)
             raise
         if result.stop_reason is StopReason.STALL:
@@ -263,7 +274,10 @@ class FebioSolverAdapter:
         try:
             yield run
         finally:
-            if not self._get(run).ended:
+            r = self._get(run)
+            if r.ended:
+                self._log_finished(r)
+            else:
                 self.stop(run, StopReason.ABORTED)
 
     # -- stop ----------------------------------------------------------------------------
@@ -278,6 +292,7 @@ class FebioSolverAdapter:
                 r.stop_reason = reason
             processes.stop_group(r.process, processes.STOP_GRACE_SECONDS)
             r.ended_at = time.monotonic()
+        self._log_finished(r)
 
     # -- results -------------------------------------------------------------------------
 
@@ -295,6 +310,39 @@ class FebioSolverAdapter:
             return StopReason.KILLED
         return None
 
+    @staticmethod
+    def _outputs(r: _Run) -> list[Path]:
+        input_file = r.solver_input.input_file
+        return sorted(p for p in r.run.work_dir.iterdir() if p.is_file() and p != input_file)
+
+    def _log_finished(self, r: _Run) -> None:
+        """Log ``solver_run_finished`` once per run, however it ended (REQ-SR-072, R13)."""
+        if r.finished_logged or r.ended_at is None:
+            return
+        r.finished_logged = True
+        r.reader.finish()
+        state = r.reader.state
+        stop_reason = self._classify(r)
+        if stop_reason is None:
+            ok = r.process.returncode == 0 and state.normal_termination
+            outcome = "succeeded" if ok else "failed"
+        else:
+            outcome = _OUTCOMES[stop_reason]
+        try:
+            output_bytes = sum(p.stat().st_size for p in self._outputs(r))
+        except OSError:
+            output_bytes = None
+        log.info(
+            "solver_run_finished",
+            run_id=r.run.run_id,
+            outcome=outcome,
+            stop_reason=None if stop_reason is None else stop_reason.value,
+            exit_code=r.process.returncode,
+            run_seconds=round(r.ended_at - r.started_at, 3),
+            sim_time=state.sim_time,
+            output_bytes=output_bytes,
+        )
+
     def collect_results(self, run: SolverRun) -> SolverResult:
         """Outcome, output files and a log excerpt (REQ-SR-013 to REQ-SR-015)."""
         r = self._get(run)
@@ -304,8 +352,7 @@ class FebioSolverAdapter:
         state = r.reader.state
         stop_reason = self._classify(r)
         succeeded = stop_reason is None and r.process.returncode == 0 and state.normal_termination
-        input_file = r.solver_input.input_file
-        outputs = sorted(p for p in r.run.work_dir.iterdir() if p.is_file() and p != input_file)
+        outputs = self._outputs(r)
         result = SolverResult(
             succeeded=succeeded,
             output_files=tuple(outputs),
@@ -314,19 +361,7 @@ class FebioSolverAdapter:
             stop_reason=stop_reason,
             solver_version=state.version,
         )
-        if not r.finished_logged:
-            r.finished_logged = True
-            assert r.ended_at is not None  # noqa: S101
-            log.info(
-                "solver_run_finished",
-                run_id=run.run_id,
-                outcome="succeeded" if succeeded else "failed",
-                stop_reason=None if stop_reason is None else stop_reason.value,
-                exit_code=r.process.returncode,
-                run_seconds=round(r.ended_at - r.started_at, 3),
-                sim_time=state.sim_time,
-                output_bytes=sum(p.stat().st_size for p in outputs),
-            )
+        self._log_finished(r)
         return result
 
 

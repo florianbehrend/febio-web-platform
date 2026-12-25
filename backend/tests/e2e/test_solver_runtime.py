@@ -161,7 +161,13 @@ def test_req_sr_036_killed_pool_process_leaves_no_solver(e2e_client: httpx.Clien
     solver_job = submit_long_run(max_runtime=60)
     wait_job(e2e_client, solver_job, {"running"}, 30)
     until(lambda: bool(solver_pids()), 20, "FEBio did not start")
-    # The pool process is the parent of the timeout wrapper, whose child is FEBio.
+    # The pool process is the parent of the timeout wrapper, whose child is FEBio. It must be
+    # single-threaded, or preexec_fn would be unsafe (plan Risks; review of #145).
+    threads = in_solver_worker(
+        'for p in /proc/[0-9]*; do if [ "$(cat $p/comm 2>/dev/null)" = timeout ]; then '
+        "ls /proc/$(awk '{print $4}' $p/stat)/task | wc -l; fi; done"
+    )
+    assert threads.split() == ["1"]
     in_solver_worker(
         'for p in /proc/[0-9]*; do if [ "$(cat $p/comm 2>/dev/null)" = timeout ]; then '
         "kill -9 $(awk '{print $4}' $p/stat); fi; done; true"

@@ -74,3 +74,10 @@ def test_req_sr_064_prod_solver_worker_has_healthcheck(prod: dict[str, Any]) -> 
     solver = prod["solver-worker"]
     assert solver["healthcheck"]["test"][0] == "CMD-SHELL"
     assert solver["environment"]["DUMMY_JOBS_ENABLED"] == "false"
+
+
+def test_req_sr_053_healthcheck_is_cheap_but_starts_quickly(base: dict[str, Any]) -> None:
+    """Each check imports the worker app; review of #145 asked for a longer interval."""
+    check = base["solver-worker"]["healthcheck"]
+    assert check["interval"] == "2m0s"
+    assert check["start_interval"] == "10s"

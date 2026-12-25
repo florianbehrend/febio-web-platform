@@ -36,7 +36,7 @@ regenerated (REQ-SR-075).
 | Service | Change |
 | --- | --- |
 | `worker` | command gets `--queues=celery --hostname=default@%h` |
-| `solver-worker` (new) | backend image; `python -m febio_platform.app.solver_worker`; `init: true`; `stop_grace_period: 30s`; `cpus: ${SOLVER_CPUS}`; `mem_limit: ${SOLVER_MEMORY_LIMIT}`; healthcheck `["CMD-SHELL", "celery -A febio_platform.app.worker inspect worker_facts -d solver@$$HOSTNAME --timeout 5"]` (shell form, so `$$HOSTNAME` expands; interval 30 s, start period 90 s) |
+| `solver-worker` (new) | backend image; `python -m febio_platform.app.solver_worker`; `init: true`; `stop_grace_period: 30s`; `cpus: ${SOLVER_CPUS}`; `mem_limit: ${SOLVER_MEMORY_LIMIT}`; healthcheck `["CMD-SHELL", "celery -A febio_platform.app.worker inspect worker_facts -d solver@$$HOSTNAME --timeout 5"]` (shell form, so `$$HOSTNAME` expands; interval 120 s, start interval 10 s, start period 90 s) |
 | `deploy/compose.prod.yaml` | `solver-worker`: GHCR image, prod environment, logging, `cpus` default 1.5, `mem_limit` default 3g (REQ-SR-071) |
 | `.github/ci/compose.cache*.yaml` | `solver-worker` reads and writes the backend layer cache |
 
@@ -65,8 +65,9 @@ the startup check reads that file (research R1).
 | `solver_check_ok` | info | `solver_version`, `seconds` |
 | `solver_check_failed` | error | `reason` |
 | `solver_leftover_killed` | warning | `pids` |
+| `solver_start_without_child_setup` | warning | `threads` |
 | `solver_run_started` | info | `job_id` (context), `run_id`, `solver_version`, `threads`, `stall_timeout_seconds`, `max_runtime_seconds` |
-| `solver_run_finished` | info | `run_id`, `outcome`, `stop_reason`, `exit_code`, `run_seconds`, `sim_time`, `output_bytes` |
+| `solver_run_finished` | info | once per run, however it ended: `run_id`, `outcome` (`succeeded`, `failed`, `stalled`, `killed`, `timed_out`, `aborted`, `cancelled`), `stop_reason`, `exit_code`, `run_seconds`, `sim_time`, `output_bytes` |
 
 No event contains model or result file contents (REQ-SR-072).
 

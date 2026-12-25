@@ -122,7 +122,8 @@ everything else, so a geometry import never waits behind a simulation (spec 008)
   only if the reaction force is within 0.5 % of 0.02481 N. CI runs the same check.
 - **Licences**: FEBio's licence (MIT) is in the image at `/opt/febio/LICENSE`; libgomp's and
   zlib's at `/usr/share/doc/libgomp1/copyright` and `/usr/share/doc/zlib1g/copyright`.
-- **Staging**: every merge to `main` redeploys staging and so ends a running simulation.
+- **Staging**: every merge to `main` redeploys staging and so ends a running simulation; the
+  nightly backup and a restore stop the solver worker too, and end a running simulation.
 
 ## Staging instance
 

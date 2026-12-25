@@ -460,3 +460,151 @@ def test_req_sr_036_leftover_swept_before_run(
     result = adapter.wait(adapter.run(adapter.prepare(model_dir, {})), poll_seconds=0.05)
     assert leftover.wait(timeout=5) == -signal.SIGKILL
     assert result.succeeded
+
+
+# -- REQ-SR-072: one end event however the run ends (review of #145) ----------------------
+
+
+def _finished(log_capture: list[dict[str, object]]) -> list[dict[str, object]]:
+    return [e for e in log_capture if e["event"] == "solver_run_finished"]
+
+
+@needs_linux
+def test_req_sr_072_finished_logged_after_stall_in_wait(
+    adapter: FebioSolverAdapter,
+    model_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    log_capture: list[dict[str, object]],
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+    run = adapter.run(adapter.prepare(model_dir, {"stall_timeout_seconds": 0.5}))
+    with pytest.raises(SolverStalled):
+        adapter.wait(run, poll_seconds=0.05)
+    (event,) = _finished(log_capture)
+    assert (event["outcome"], event["stop_reason"]) == ("stalled", "stall")
+    assert event["sim_time"] == pytest.approx(0.2)
+
+
+@needs_linux
+def test_req_sr_072_finished_logged_after_stall_in_own_loop(
+    adapter: FebioSolverAdapter,
+    model_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    log_capture: list[dict[str, object]],
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+    solver_input = adapter.prepare(model_dir, {"stall_timeout_seconds": 0.5})
+    with adapter.started(solver_input) as run, pytest.raises(SolverStalled):
+        while True:
+            adapter.progress(run)
+            time.sleep(0.05)
+    (event,) = _finished(log_capture)
+    assert event["outcome"] == "stalled"
+
+
+@needs_linux
+def test_req_sr_072_finished_logged_after_soft_time_limit(
+    adapter: FebioSolverAdapter,
+    model_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fast_stop: None,
+    log_capture: list[dict[str, object]],
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+    run = adapter.run(adapter.prepare(model_dir, {"stall_timeout_seconds": 60}))
+
+    def soft_limit(_progress: SolverProgress) -> None:
+        raise SoftTimeLimitExceeded()
+
+    with pytest.raises(SoftTimeLimitExceeded):
+        adapter.wait(run, on_poll=soft_limit, poll_seconds=0.05)
+    (event,) = _finished(log_capture)
+    assert (event["outcome"], event["stop_reason"]) == ("aborted", "aborted")
+
+
+@needs_linux
+@pytest.mark.parametrize(
+    ("mode", "options", "outcome"),
+    [
+        ("stall", {"max_runtime_seconds": 1, "stall_timeout_seconds": 60}, "timed_out"),
+        ("error", {}, "failed"),
+    ],
+)
+def test_req_sr_072_finished_outcomes(
+    adapter: FebioSolverAdapter,
+    model_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fast_stop: None,
+    log_capture: list[dict[str, object]],
+    mode: str,
+    options: dict[str, object],
+    outcome: str,
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_MODE", mode)
+    run = adapter.run(adapter.prepare(model_dir, options))
+    try:
+        adapter.wait(run, poll_seconds=0.05)
+    except SolverTimedOut:
+        pass
+    adapter.collect_results(run)  # a second look logs nothing new
+    (event,) = _finished(log_capture)
+    assert event["outcome"] == outcome
+
+
+@needs_linux
+def test_req_sr_072_finished_logged_once_after_cancel(
+    adapter: FebioSolverAdapter,
+    model_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    log_capture: list[dict[str, object]],
+) -> None:
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+    run = adapter.run(adapter.prepare(model_dir, {"stall_timeout_seconds": 60}))
+    assert _fake_ready(model_dir)
+    adapter.stop(run, StopReason.CANCELLED)
+    adapter.stop(run, StopReason.ABORTED)
+    adapter.collect_results(run)
+    (event,) = _finished(log_capture)
+    assert (event["outcome"], event["stop_reason"]) == ("cancelled", "cancelled")
+
+
+# -- plan Risks: preexec_fn only in a single-threaded process (review of #145) ------------
+
+
+@needs_linux
+def test_req_sr_036_single_threaded_start_uses_child_setup(
+    adapter: FebioSolverAdapter, model_dir: Path, log_capture: list[dict[str, object]]
+) -> None:
+    import threading
+
+    assert threading.active_count() == 1
+    assert adapter.wait(adapter.run(adapter.prepare(model_dir, {})), poll_seconds=0.05).succeeded
+    assert not [e for e in log_capture if e["event"] == "solver_start_without_child_setup"]
+
+
+@needs_linux
+def test_req_sr_036_threaded_start_falls_back_without_preexec(
+    adapter: FebioSolverAdapter,
+    model_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    log_capture: list[dict[str, object]],
+) -> None:
+    import threading
+
+    stop = threading.Event()
+    helper = threading.Thread(target=stop.wait, daemon=True)
+    helper.start()
+    try:
+        monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+        solver_input = adapter.prepare(model_dir, {"stall_timeout_seconds": 60})
+        with adapter.started(solver_input):
+            assert _fake_ready(model_dir)
+            (pid,) = _fake_pids()
+            # Without the child setup the OOM score stays at the default.
+            assert Path(f"/proc/{pid}/oom_score_adj").read_text().strip() == "0"
+        assert _fake_pids() == []  # the process group is still stopped
+    finally:
+        stop.set()
+        helper.join()
+    warnings = [e for e in log_capture if e["event"] == "solver_start_without_child_setup"]
+    assert warnings and warnings[0]["threads"] == 2

@@ -119,10 +119,13 @@ services:
       test:
         - CMD-SHELL
         - celery -A febio_platform.app.worker inspect worker_facts -d solver@$$HOSTNAME --timeout 5
-      interval: 30s
+      # Each check imports the worker app (about 2 s CPU and 100 MB inside the solver's limits),
+      # so it runs every 2 minutes; start_interval keeps the first check quick (review of #145).
+      interval: 120s
       timeout: 15s
       retries: 3
       start_period: 90s
+      start_interval: 10s
     depends_on:
       migrate:
         condition: service_completed_successfully

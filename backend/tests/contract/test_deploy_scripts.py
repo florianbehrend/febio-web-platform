@@ -35,7 +35,7 @@ def test_req_dp_034_deploy_backup_and_restore_exclude_each_other() -> None:
 def test_req_dp_044_restore_migrates_before_starting_the_application() -> None:
     script = _text("restore.sh")
     migrate = script.index("run --rm --no-deps migrate")
-    start = script.index("up --detach --wait --no-deps api worker scheduler")
+    start = script.index("up --detach --wait --no-deps api worker solver-worker scheduler")
     assert migrate < start
 
 
@@ -73,3 +73,11 @@ def test_req_dp_044_restore_empties_the_schema_before_restoring() -> None:
     restore = commands.index("pg_restore")
     assert empty < restore
     assert "--clean" not in commands
+
+
+def test_req_dp_041_044_backup_and_restore_stop_the_solver_worker() -> None:
+    """Spec 008 review of #145: restore empties /data, so no worker may write there."""
+    for name in ("backup.sh", "restore.sh"):
+        script = _text(name)
+        assert "stop api worker solver-worker scheduler" in script, name
+        assert "--no-deps api worker solver-worker scheduler" in script, name

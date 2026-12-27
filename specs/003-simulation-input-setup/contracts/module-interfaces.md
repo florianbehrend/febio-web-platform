@@ -61,9 +61,11 @@ discriminated check), so the same rules apply to the API and to internal callers
 | `remove_orphan_files` | `() -> int` | Removes storage folders that have no row and are older than `GEOMETRY_IMPORT_MAX_WAIT_SECONDS`. Called when a worker starts. |
 | `export_body_brep` | `(geometry_id: UUID, body_id: UUID, dest: Path) -> None` | Writes one ready solid as BREP for meshing (spec 009). Raises `GeometryNotFound` or `GeometryError`. |
 | `export_section_brep` | `(geometry_id, body_id, axis_name, origin, dest) -> None` | Half-plane section BREP of one body (spec 009 sector path). |
+| `export_section_breps` | `(geometry_id, cuts, axis_name, origin) -> None` | Section BREPs for several bodies, reading the CAD file once. |
 | `analyse_revolution` | `(geometry_id: UUID) -> None` | Worker: CAD surface samples (0.05 mm) and 1 % revolved volume; stores per-solid analysis or `analysis_failure_detail`. Does not fail the import. `geometry` does not import `jobs`. |
 | `get_revolution_analysis` | `(geometry_id: UUID) -> dict` | Stored analysis only (`state` `pending` / `ready` / `failed`, bodies, job id). Never opens the CAD file. |
-| `set_analysis_job_id` | `(geometry_id: UUID, job_id: UUID) -> None` | Records the one active or last analysis job and clears the failure reason when a retry starts. |
+| `set_analysis_job_id` | `(geometry_id: UUID, job_id: UUID) -> None` | Records the one active or last analysis job. Does not clear a stored failure reason. |
+| `begin_revolution_analysis` | `(geometry_id, *, job_is_active, submit_job) -> UUID \| None` | Locks the geometry row, reuses an active job, otherwise submits one job and stores its id. |
 | `record_analysis_failure` | `(geometry_id: UUID, detail: str) -> None` | Stores a readable analysis-failure reason without failing the import. |
 | `list_ready_geometries_missing_analysis` | `() -> list[UUID]` | Ready geometries whose analysis is still missing. |
 | `project_section_points` | `(section_brep: Path, points) -> list` | Projects points onto a stored section outline (REQ-ME-007). |
@@ -89,6 +91,7 @@ Internal structure (not importable from outside):
 |------|-----------|-----------|
 | `register_job_types` | `(settings: Settings \| None = None) -> None` | Registers `geometry_import`, `mesh_generation` and `geometry_revolution_analysis`. Called by `app/main.py` and `app/worker.py`; safe to call twice. |
 | `submit_missing_revolution_analyses` | `() -> int` | Worker start: submit analysis for ready geometries whose stored result is still missing (REQ-ME-016). |
+| `reconcile_pending_mesh_generations` | `() -> int` | Worker start: record a readable failure for pending mesh jobs that died (REQ-ME-022). |
 | `get_setup` | `(setup_id: UUID) -> SetupDetail` | Full view with parts, contacts, import state (derived as in data-model.md, "State transitions"), readiness, mesh and `geometry_analysis`. Raises `SetupNotFound`. |
 | `evaluate_readiness` | `(setup: SetupDetail) -> ReadinessReport` | Pure and deterministic (REQ-SI-085). The simulation feature calls `get_setup(...).readiness` before submitting a run. |
 | `router` | `APIRouter` | `/api/v1/setups…` |

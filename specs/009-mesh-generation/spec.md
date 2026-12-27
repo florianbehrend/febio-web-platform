@@ -357,15 +357,21 @@ referenced by commits, tests and pull requests (Principle I).
   the plan. The import itself shall not run this analysis. If analysis fails, the import
   shall stay successful and the system shall store a readable analysis-failure reason. An
   empty half-plane section cut is a failed analysis, not a finding that the part is not a
-  body of revolution. The system shall store the analysis job id and shall keep at most
-  one active analysis job per geometry. If that job is gone, failed, or past its time
-  limit while analysis is still missing, the system shall treat the analysis as failed
-  and store a readable reason. Until analysis is stored, mesh start shall refuse with a
+  body of revolution. A solid that already fails the rotation check is stored as not a
+  body of revolution; the section is cut only for solids that pass that check. The
+  half-plane shall be large enough to cut every solid of the model. The system shall
+  store the analysis job id and shall keep at most one active analysis job per geometry.
+  A queued analysis job that waits longer than the geometry import wait limit is treated
+  as failed. If that job is gone, failed, or past its time limit while analysis is still
+  missing, the system shall treat the analysis as failed and store a readable reason. Until analysis is stored, mesh start shall refuse with a
   readable reason that the geometry analysis is not ready. If a stored analysis-failure
   reason is present, mesh start shall show that reason and shall submit
   `geometry_revolution_analysis` again if no analysis job is already active. The setup
-  response shall include the analysis state (`pending`, `ready`, or `failed`). The system
-  shall not report a missing or failed analysis as "not a body of revolution".
+  response shall include the analysis state (`pending`, `ready`, or `failed`). Reading a
+  setup shall return the stored mesh and analysis state without locking or writing.
+  Recording a dead mesh or analysis job as failed happens on mesh endpoints and when a
+  worker starts. The system shall not report a missing or failed analysis as "not a body
+  of revolution".
 - **REQ-ME-006**: When a mesh is generated, the system shall mesh each part that is "held
   stiff" (REQ-SI-057) as a solid, in the same way as every other part.
 - **REQ-ME-007**: The mesh of each part shall have a total element volume within 1 % of the

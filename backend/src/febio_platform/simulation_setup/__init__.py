@@ -14,6 +14,7 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
   ``geometry_revolution_analysis``; the composition root calls it in the API and in the worker;
 - :func:`submit_missing_revolution_analyses` starts analysis for ready geometries whose
   stored revolution result is still missing (called when a worker starts);
+- :func:`reconcile_pending_mesh_generations` records failed pending mesh jobs (worker start);
 - ``router`` serves ``/api/v1/setups…`` (setups, duplicate, readiness, geometry upload,
   parts, materials of parts, loads, contacts); ``UPLOAD_PATH_PATTERN`` and
   :func:`upload_too_large_detail` let the composition root limit the upload's request body.
@@ -31,6 +32,9 @@ from febio_platform.simulation_setup.internal.analysis_job import (
 )
 from febio_platform.simulation_setup.internal.errors import SetupNotFound
 from febio_platform.simulation_setup.internal.mesh_job import register_job_types
+from febio_platform.simulation_setup.internal.mesh_service import (
+    reconcile_pending_mesh_generations,
+)
 from febio_platform.simulation_setup.internal.readiness import evaluate_readiness
 from febio_platform.simulation_setup.internal.service import get_setup, transfer_setups
 from febio_platform.simulation_setup.router import (
@@ -45,6 +49,7 @@ __all__ = [
     "evaluate_readiness",
     "get_setup",
     "register_job_types",
+    "reconcile_pending_mesh_generations",
     "submit_missing_revolution_analyses",
     "router",
     "transfer_setups",

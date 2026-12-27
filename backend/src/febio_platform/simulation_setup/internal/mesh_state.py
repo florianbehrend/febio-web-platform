@@ -102,11 +102,15 @@ def api_state(
         now=now,
         max_wait_seconds=max_wait_seconds,
     )
+    pending_dead = mesh.pending_job_id is not None and job_status in {
+        None,
+        JobStatus.FAILED.value,
+    }
     if has_mesh_files:
         if current_fingerprint is not None and current_fingerprint != mesh.input_fingerprint:
             return "out_of_date"
         return "ready"
-    if timed_out or (mesh.failure_detail and not mesh.failure_dismissed):
+    if timed_out or pending_dead or (mesh.failure_detail and not mesh.failure_dismissed):
         return "failed"
     return None
 
@@ -129,4 +133,6 @@ def failure_message(
         return TIMEOUT_MESSAGE
     if mesh.failure_detail and not mesh.failure_dismissed:
         return mesh.failure_detail
+    if mesh.pending_job_id is not None and job_status in {None, JobStatus.FAILED.value}:
+        return WORKER_LOST_MESSAGE
     return None

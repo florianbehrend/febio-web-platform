@@ -105,6 +105,10 @@ def _run(params: GeometryImportParams) -> dict[str, Any]:
             setup.geometry_id = params.geometry_id
             setup.pending_geometry_id = None
             repo.touch(setup)
+            from febio_platform.simulation_setup.internal import mesh_repository as mesh_repo
+
+            # New geometry ready: drop any previous mesh in this take-over (REQ-ME-053).
+            mesh_repo.delete_mesh(s, setup.id)
 
     if discard_reason is not None:
         delete_geometry_if_unused(params.geometry_id)
@@ -112,11 +116,10 @@ def _run(params: GeometryImportParams) -> dict[str, Any]:
     from febio_platform.simulation_setup.internal.analysis_job import (
         submit_revolution_analysis_if_needed,
     )
-    from febio_platform.simulation_setup.internal.mesh_service import delete_mesh_for_setup
+    from febio_platform.simulation_setup.internal.mesh_storage import delete_mesh_files
 
     if took_over:
-        # New geometry ready: drop any previous mesh (REQ-ME-053).
-        delete_mesh_for_setup(params.setup_id)
+        delete_mesh_files(params.setup_id)
         delete_geometry_if_unused(replaced)
     # After take-over, analyse revolution if the stored result is missing (REQ-ME-016).
     submit_revolution_analysis_if_needed(params.geometry_id)

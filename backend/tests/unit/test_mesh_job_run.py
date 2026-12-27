@@ -53,6 +53,7 @@ def test_req_me_020_fail_records_reason_and_keeps_pending_cleared(
         updated_at=None,
     )
     monkeypatch.setattr(mesh_job, "session_scope", _scope())
+    monkeypatch.setattr(mesh_job.repo, "lock_setup", lambda _s, _id: SimpleNamespace())
     monkeypatch.setattr(mesh_job.mesh_repo, "get_by_setup", lambda *_a, **_k: mesh_row)
     monkeypatch.setattr(mesh_job, "delete_generation_files", lambda *_a, **_k: None)
     with pytest.raises(JobHandlerError, match="too thin"):
@@ -81,6 +82,7 @@ def test_req_me_010_stale_fail_does_not_overwrite_newer_generation(
     )
     deleted: list[uuid.UUID] = []
     monkeypatch.setattr(mesh_job, "session_scope", _scope())
+    monkeypatch.setattr(mesh_job.repo, "lock_setup", lambda _s, _id: SimpleNamespace())
     monkeypatch.setattr(mesh_job.mesh_repo, "get_by_setup", lambda *_a, **_k: mesh_row)
     monkeypatch.setattr(mesh_job, "delete_generation_files", lambda _sid, gid: deleted.append(gid))
     with pytest.raises(JobHandlerError, match="too thin"):
@@ -161,7 +163,7 @@ def test_req_me_020_part_mesh_failure_records_readable_reason(
         "get_geometry",
         lambda _gid: SimpleNamespace(bodies=[SimpleNamespace(id=body_id, volume_mm3=100.0)]),
     )
-    monkeypatch.setattr(mesh_job.geometry, "export_section_brep", lambda *_a, **_k: None)
+    monkeypatch.setattr(mesh_job.geometry, "export_section_breps", lambda *_a, **_k: None)
     monkeypatch.setattr(
         mesh_job,
         "mesh_section_to_hex8",
@@ -253,7 +255,7 @@ def test_req_me_010_success_writes_pending_generation_then_swaps(
             bodies=[SimpleNamespace(id=body_id, volume_mm3=expected_volume)]
         ),
     )
-    monkeypatch.setattr(mesh_job.geometry, "export_section_brep", lambda *_a, **_k: None)
+    monkeypatch.setattr(mesh_job.geometry, "export_section_breps", lambda *_a, **_k: None)
     monkeypatch.setattr(mesh_job.geometry, "distances_to_section_outline", lambda *_a, **_k: [0.0])
     monkeypatch.setattr(mesh_job, "mesh_section_to_hex8", lambda *_a, **_k: mesh)
     monkeypatch.setattr(

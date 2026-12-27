@@ -91,12 +91,18 @@ def _active_generation(
     )
 
 
-def geometry_analysis_view(geometry_id: uuid.UUID | None) -> GeometryAnalysis | None:
+def geometry_analysis_view(
+    geometry_id: uuid.UUID | None, *, reconcile: bool = True
+) -> GeometryAnalysis | None:
     """Computed analysis state for the setup response (REQ-ME-016)."""
     if geometry_id is None:
         return None
     try:
-        stored = reconcile_geometry_analysis(geometry_id)
+        stored = (
+            reconcile_geometry_analysis(geometry_id)
+            if reconcile
+            else geometry.get_revolution_analysis(geometry_id)
+        )
     except geometry.GeometryNotFound:
         return GeometryAnalysis(state="pending", failure_detail=None)
     raw_state = str(stored.get("state") or "pending")
@@ -110,7 +116,7 @@ def geometry_analysis_view(geometry_id: uuid.UUID | None) -> GeometryAnalysis | 
 
 
 def _current_fingerprint_and_choice(
-    setup_id: uuid.UUID, geometry_id: uuid.UUID
+    setup_id: uuid.UUID, geometry_id: uuid.UUID, *, reconcile: bool = False
 ) -> tuple[dict[str, object], object, list[SetupPart]]:
     settings = get_settings()
     from febio_platform.simulation_setup.internal.service import _read_inputs
@@ -122,7 +128,11 @@ def _current_fingerprint_and_choice(
         force_dirs = [(f.fx_n, f.fy_n, f.fz_n) for f in inputs.forces.values()]
         part_sizes = [(p.id, p.max_mesh_size_mm) for p in parts]
 
-    stored = reconcile_geometry_analysis(geometry_id)
+    stored = (
+        reconcile_geometry_analysis(geometry_id)
+        if reconcile
+        else geometry.get_revolution_analysis(geometry_id)
+    )
     axis_name = None
     axis_origin = None
     along = False
@@ -233,7 +243,7 @@ def _mesh_view(
         failure_detail=failure,
         started_at=started_at,
         may_change=owner_id is not None and owner_id == viewer,
-        geometry_analysis=geometry_analysis_view(geometry_id),
+        geometry_analysis=geometry_analysis_view(geometry_id, reconcile=False),
         parts=[
             MeshPartStats(
                 part_id=row.setup_part_id,
@@ -325,6 +335,19 @@ def reconcile_mesh_generation(setup_id: uuid.UUID) -> None:
 
 def get_mesh(setup_id: uuid.UUID, *, viewer: uuid.UUID) -> MeshView | None:
     reconcile_mesh_generation(setup_id)
+    with session_scope() as s:
+        setup = repo.get_setup(s, setup_id)
+        geometry_id = None if setup is None else setup.geometry_id
+    if geometry_id is not None:
+        try:
+            reconcile_geometry_analysis(geometry_id)
+        except geometry.GeometryNotFound:
+            pass
+    return read_mesh(setup_id, viewer=viewer)
+
+
+def read_mesh(setup_id: uuid.UUID, *, viewer: uuid.UUID) -> MeshView | None:
+    """Mesh view without locking or writing (GET setup)."""
     with session_scope() as s:
         setup = repo.get_setup(s, setup_id)
         if setup is None:
@@ -553,5 +576,15 @@ def open_mesh_preview(setup_id: uuid.UUID) -> Path:
 def delete_mesh_for_setup(setup_id: uuid.UUID) -> None:
     """Called when geometry is replaced or setup deleted (REQ-ME-053, REQ-ME-054)."""
     with session_scope() as s:
+        repo.lock_setup(s, setup_id)
         mesh_repo.delete_mesh(s, setup_id)
     delete_mesh_files(setup_id)
+
+
+def reconcile_pending_mesh_generations() -> int:
+    """Worker: persist failures for pending mesh jobs that died (REQ-ME-022)."""
+    with session_scope() as s:
+        setup_ids = mesh_repo.list_pending_setup_ids(s)
+    for setup_id in setup_ids:
+        reconcile_mesh_generation(setup_id)
+    return len(setup_ids)

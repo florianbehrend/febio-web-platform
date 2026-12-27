@@ -78,6 +78,7 @@ def run_mesh_generation(params: MeshGenerationParams) -> dict[str, Any]:
 
 def _fail(params: MeshGenerationParams, detail: str, *, part_id: uuid.UUID | None = None) -> None:
     with session_scope() as s:
+        repo.lock_setup(s, params.setup_id)
         mesh = mesh_repo.get_by_setup(s, params.setup_id, for_update=True)
         if mesh is None:
             delete_generation_files(params.setup_id, params.pending_generation_id)
@@ -148,6 +149,7 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
         inputs = _read_inputs(s, params.setup_id)
         mesh_row = mesh_repo.get_by_setup(s, params.setup_id, for_update=True)
         if mesh_row is None:
+            delete_generation_files(params.setup_id, params.pending_generation_id)
             return {"discarded": "mesh_row_missing"}
         if mesh_row.pending_generation_id != params.pending_generation_id:
             log.info(
@@ -179,16 +181,20 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
+        cuts: list[tuple[uuid.UUID, Path]] = []
         for part in inputs.parts:
             body = body_by_id.get(part.body_id)
             if body is None:
                 _fail(params, f"Part {part.name} has no geometry body.", part_id=part.id)
                 return {"discarded": "missing_body"}
+            cuts.append((part.body_id, tmp_path / f"{part.id}_section.brep"))
+        try:
+            geometry.export_section_breps(geometry_id, cuts, choice.axis_name, choice.origin)
+        except (geometry.GeometryNotFound, geometry.GeometryError) as exc:
+            _fail(params, f"Could not cut part sections: {exc}. Try a smaller maximum mesh size.")
+        for part, (_body_id, section) in zip(inputs.parts, cuts, strict=True):
+            body = body_by_id[part.body_id]
             try:
-                section = tmp_path / f"{part.id}_section.brep"
-                geometry.export_section_brep(
-                    geometry_id, part.body_id, choice.axis_name, choice.origin, section
-                )
                 mesh = mesh_section_to_hex8(
                     section,
                     part.max_mesh_size_mm,

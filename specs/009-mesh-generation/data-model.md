@@ -63,9 +63,11 @@ Computed when reading a setup (same idea as geometry import state):
 If a generation fails but a previous mesh remains, state stays `ready` or `out of date`
 and `failure_detail` is shown as a note (REQ-ME-027).
 
-Reading a setup, starting a generation, deleting a mesh, or dismissing a failure first
+Reading a setup computes the mesh and analysis state without locking or writing. Starting
+a generation, deleting a mesh, dismissing a failure, reading `GET …/mesh`, or the worker
 records a gone, failed, or timed-out `pending_job_id` as a readable failure and clears the
-pending fields (REQ-ME-022, REQ-ME-027). A previous mesh stays stored.
+pending fields (REQ-ME-022, REQ-ME-027). A previous mesh stays stored. Listing setups
+does not load mesh or analysis.
 
 ### input_fingerprint (REQ-ME-050)
 

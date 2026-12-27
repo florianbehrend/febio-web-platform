@@ -21,6 +21,12 @@ def get_by_setup(
     return session.scalars(query).first()
 
 
+def list_pending_setup_ids(session: Session) -> list[uuid.UUID]:
+    return list(
+        session.scalars(select(SetupMesh.setup_id).where(SetupMesh.pending_job_id.is_not(None)))
+    )
+
+
 def list_parts(session: Session, setup_mesh_id: uuid.UUID) -> list[SetupMeshPart]:
     return list(
         session.scalars(select(SetupMeshPart).where(SetupMeshPart.setup_mesh_id == setup_mesh_id))

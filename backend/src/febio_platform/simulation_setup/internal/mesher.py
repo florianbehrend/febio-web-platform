@@ -112,16 +112,35 @@ def _split_triangles_to_quads(
             key = (min(a, b), max(a, b))
             count[key] = count.get(key, 0) + 1
     mids: dict[tuple[int, int], int] = {}
+    boundary: list[tuple[tuple[int, int], tuple[float, float, float]]] = []
+    seen: set[tuple[int, int]] = set()
+    for tri in tris:
+        for a, b in zip(tri, tri[1:] + tri[:1], strict=True):
+            key = (min(a, b), max(a, b))
+            if key in seen or count[key] != 1:
+                continue
+            seen.add(key)
+            point = (
+                (nodes[a][0] + nodes[b][0]) / 2,
+                (nodes[a][1] + nodes[b][1]) / 2,
+                (nodes[a][2] + nodes[b][2]) / 2,
+            )
+            boundary.append((key, point))
+    projected_by_key: dict[tuple[int, int], tuple[float, float, float]] = {}
+    if section_brep is not None and boundary:
+        projected = geometry.project_section_points(
+            section_brep, [point for _key, point in boundary]
+        )
+        projected_by_key = {key: projected[i] for i, (key, _point) in enumerate(boundary)}
 
     def mid(a: int, b: int) -> int:
         key = (min(a, b), max(a, b))
         if key not in mids:
-            point = [(nodes[a][k] + nodes[b][k]) / 2 for k in range(3)]
-            if section_brep is not None and count[key] == 1:
-                projected = geometry.project_section_points(
-                    section_brep, [(point[0], point[1], point[2])]
-                )[0]
-                point = [projected[0], projected[1], projected[2]]
+            if key in projected_by_key:
+                point_t = projected_by_key[key]
+                point = [point_t[0], point_t[1], point_t[2]]
+            else:
+                point = [(nodes[a][k] + nodes[b][k]) / 2 for k in range(3)]
             mids[key] = len(nodes)
             nodes.append(point)
         return mids[key]

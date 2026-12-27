@@ -16,7 +16,6 @@ dependencies = [
     "structlog>=24.4",
     "cadquery-ocp>=8.0",
     "python-multipart>=0.0.18",
-    "numpy>=2",
     "netgen-mesher==6.2.2608 ; sys_platform != 'linux' or platform_machine != 'aarch64'",
 ]
 
@@ -305,34 +304,8 @@ forbidden_modules = ["OCP"]
 name = "netgen is used only by simulation_setup.internal.mesher"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = [
-    "febio_platform.jobs",
-    "febio_platform.solver_adapter",
-    "febio_platform.projects",
-    "febio_platform.geometry",
-    "febio_platform.results",
-    "febio_platform.materials",
-    "febio_platform.identity",
-    "febio_platform.core",
-    "febio_platform.app",
-    "febio_platform.simulation_setup.schemas",
-    "febio_platform.simulation_setup.router",
-    "febio_platform.simulation_setup.internal.errors",
-    "febio_platform.simulation_setup.internal.models",
-    "febio_platform.simulation_setup.internal.mesh_models",
-    "febio_platform.simulation_setup.internal.repository",
-    "febio_platform.simulation_setup.internal.service",
-    "febio_platform.simulation_setup.internal.import_job",
-    "febio_platform.simulation_setup.internal.analysis_job",
-    "febio_platform.simulation_setup.internal.mesh_job",
-    "febio_platform.simulation_setup.internal.mesh_service",
-    "febio_platform.simulation_setup.internal.mesh_repository",
-    "febio_platform.simulation_setup.internal.mesh_stats",
-    "febio_platform.simulation_setup.internal.mesh_preview",
-    "febio_platform.simulation_setup.internal.mesh_storage",
-    "febio_platform.simulation_setup.internal.sector",
-    "febio_platform.simulation_setup.internal.readiness",
-    "febio_platform.simulation_setup.internal.naming",
-    "febio_platform.simulation_setup.internal.mesh_defaults",
-]
+source_modules = ["febio_platform"]
 forbidden_modules = ["netgen"]
+ignore_imports = [
+    "febio_platform.simulation_setup.internal.mesher -> netgen",
+]

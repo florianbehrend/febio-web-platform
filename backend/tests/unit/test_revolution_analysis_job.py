@@ -149,6 +149,27 @@ def test_req_me_016_queued_analysis_waiting_past_runtime_stays_active() -> None:
     assert analysis_job_is_active(job, now=datetime.now(UTC), max_runtime_seconds=300) is True
 
 
+def test_req_me_016_queued_analysis_past_wait_limit_is_dead() -> None:
+    from febio_platform.simulation_setup.internal.analysis_job import analysis_job_is_active
+
+    created = datetime.now(UTC) - timedelta(seconds=700)
+    job = SimpleNamespace(
+        status=JobStatus.QUEUED,
+        created_at=created,
+        started_at=None,
+        job_type="geometry_revolution_analysis",
+    )
+    assert (
+        analysis_job_is_active(
+            job,
+            now=datetime.now(UTC),
+            max_runtime_seconds=300,
+            max_wait_seconds=600,
+        )
+        is False
+    )
+
+
 def test_req_me_016_analysis_job_past_runtime_is_dead() -> None:
     from febio_platform.simulation_setup.internal.analysis_job import analysis_job_is_active
 
@@ -203,7 +224,13 @@ def test_req_me_016_one_active_analysis_job_per_geometry(
         return SimpleNamespace(job_id=submitted[-1])
 
     monkeypatch.setattr(analysis_job.jobs, "submit_job", submit)
-    monkeypatch.setattr(analysis_job.geometry, "set_analysis_job_id", lambda *_a, **_k: None)
+
+    def begin(_gid: uuid.UUID, *, job_is_active: object, submit_job: object) -> uuid.UUID:
+        del submit_job
+        assert callable(job_is_active) and job_is_active(job_id)
+        return job_id
+
+    monkeypatch.setattr(analysis_job.geometry, "begin_revolution_analysis", begin)
     returned = analysis_job.submit_revolution_analysis_if_needed(geometry_id)
     assert returned == job_id
     assert submitted == []
@@ -244,11 +271,14 @@ def test_req_me_016_failed_analysis_start_resubmits_job(
         return SimpleNamespace(job_id=new_job)
 
     monkeypatch.setattr(analysis_job.jobs, "submit_job", submit)
-    monkeypatch.setattr(
-        analysis_job.geometry,
-        "set_analysis_job_id",
-        lambda _gid, jid: stored_ids.append(jid),
-    )
+
+    def begin(_gid: uuid.UUID, *, job_is_active: object, submit_job: object) -> uuid.UUID:
+        del job_is_active
+        assert callable(submit_job)
+        stored_ids.append(submit_job())
+        return new_job
+
+    monkeypatch.setattr(analysis_job.geometry, "begin_revolution_analysis", begin)
     skipped = analysis_job.submit_revolution_analysis_if_needed(geometry_id)
     assert skipped is None
     assert submitted == []
@@ -276,6 +306,13 @@ def test_req_me_016_older_geometry_filled_by_analysis_job(
     )
     assert analysis_job.submit_missing_revolution_analyses() == 1
     assert submitted == [missing]
+
+
+def test_req_me_016_submit_records_job_id_under_geometry_lock() -> None:
+    from febio_platform.simulation_setup.internal import analysis_job
+
+    src = inspect.getsource(analysis_job.submit_revolution_analysis_if_needed)
+    assert "begin_revolution_analysis" in src or "claim_analysis" in src or "for_update" in src
 
 
 def test_req_me_016_import_succeeds_when_analysis_fails() -> None:

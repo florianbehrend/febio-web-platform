@@ -393,7 +393,36 @@ def set_analysis_job_id(geometry_id: uuid.UUID, job_id: uuid.UUID) -> None:
         if row is None:
             return
         row.analysis_job_id = job_id
+
+
+def begin_revolution_analysis(
+    geometry_id: uuid.UUID,
+    *,
+    job_is_active: object,
+    submit_job: object,
+) -> uuid.UUID | None:
+    """Lock the geometry, submit at most one analysis job, and store its id (REQ-ME-016)."""
+    from collections.abc import Callable
+
+    if not callable(job_is_active) or not callable(submit_job):
+        raise TypeError("job_is_active and submit_job must be callables")
+    active_fn: Callable[[uuid.UUID], bool] = job_is_active
+    submit_fn: Callable[[], uuid.UUID] = submit_job
+    with session_scope() as s:
+        row = repo.get(s, geometry_id, for_update=True)
+        if row is None:
+            return None
+        bodies = repo.list_bodies(s, geometry_id)
+        ready = bool(bodies) and all(body.is_revolution is not None for body in bodies)
+        if ready and row.analysis_failure_detail is None:
+            return row.analysis_job_id
+        current = row.analysis_job_id
+        if current is not None and active_fn(current):
+            return current
         row.analysis_failure_detail = None
+        new_id = submit_fn()
+        row.analysis_job_id = new_id
+        return new_id
 
 
 def record_analysis_failure(geometry_id: uuid.UUID, detail: str) -> None:
@@ -459,6 +488,31 @@ def export_section_brep(
     try:
         cad_kernel.write_section_brep(
             storage.source_path(geometry_id), fmt, index, axis_name, origin, dest
+        )
+    except KernelError as exc:
+        raise GeometryError(str(exc)) from exc
+
+
+def export_section_breps(
+    geometry_id: uuid.UUID,
+    cuts: list[tuple[uuid.UUID, Path]],
+    axis_name: str,
+    origin: tuple[float, float, float],
+) -> None:
+    """Section BREPs for several bodies, reading the CAD file once."""
+    from febio_platform.geometry.internal import cad_kernel
+
+    indexed: list[tuple[int, Path]] = []
+    fmt: GeometryFormat | None = None
+    for body_id, dest in cuts:
+        body_fmt, index = _ready_body_index(geometry_id, body_id)
+        fmt = body_fmt
+        indexed.append((index, dest))
+    if fmt is None:
+        return
+    try:
+        cad_kernel.write_section_breps(
+            storage.source_path(geometry_id), fmt, indexed, axis_name, origin
         )
     except KernelError as exc:
         raise GeometryError(str(exc)) from exc

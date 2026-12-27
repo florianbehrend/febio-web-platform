@@ -7,7 +7,8 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
 - :func:`get_geometry`, :func:`open_preview`, :func:`attach_job`, :func:`delete_geometry`,
   :func:`remove_orphan_files`;
 - :func:`export_body_brep`, :func:`analyse_revolution`, :func:`get_revolution_analysis`,
-  :func:`export_section_brep`, :func:`set_analysis_job_id`, :func:`record_analysis_failure`,
+  :func:`export_section_brep`, :func:`export_section_breps`, :func:`set_analysis_job_id`,
+  :func:`begin_revolution_analysis`, :func:`record_analysis_failure`,
   :func:`list_ready_geometries_missing_analysis`, :func:`project_section_points`,
   :func:`distances_to_section_outline` for mesh generation (spec 009);
 - ``GENERIC_IMPORT_ERROR``, the sentence shown when an import fails for an internal reason;
@@ -32,10 +33,12 @@ from febio_platform.geometry.internal.service import (
     GENERIC_IMPORT_ERROR,
     analyse_revolution,
     attach_job,
+    begin_revolution_analysis,
     delete_geometry,
     distances_to_section_outline,
     export_body_brep,
     export_section_brep,
+    export_section_breps,
     get_geometry,
     get_revolution_analysis,
     list_ready_geometries_missing_analysis,
@@ -66,6 +69,7 @@ __all__ = [
     "UnsupportedFormat",
     "analyse_revolution",
     "attach_job",
+    "begin_revolution_analysis",
     "distances_to_section_outline",
     "get_revolution_analysis",
     "list_ready_geometries_missing_analysis",
@@ -75,6 +79,7 @@ __all__ = [
     "delete_geometry",
     "export_body_brep",
     "export_section_brep",
+    "export_section_breps",
     "get_geometry",
     "open_preview",
     "process_geometry",

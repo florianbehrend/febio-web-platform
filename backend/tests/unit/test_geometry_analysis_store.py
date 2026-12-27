@@ -151,7 +151,7 @@ def test_req_me_016_set_analysis_job_id_and_record_failure(
     job_id = uuid.uuid4()
     service.set_analysis_job_id(uuid.uuid4(), job_id)
     assert row.analysis_job_id == job_id
-    assert row.analysis_failure_detail is None
+    assert row.analysis_failure_detail == "old"
     service.record_analysis_failure(uuid.uuid4(), "The geometry analysis did not finish.")
     assert row.analysis_failure_detail == "The geometry analysis did not finish."
     assert body.is_revolution is None

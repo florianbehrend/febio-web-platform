@@ -61,14 +61,20 @@ def analysis_job_is_active(
     *,
     now: datetime,
     max_runtime_seconds: int,
+    max_wait_seconds: int = 600,
 ) -> bool:
     status = getattr(job, "status", None)
     if status is None:
         return False
     status_value = status.value if hasattr(status, "value") else str(status)
     if status_value == JobStatus.QUEUED.value:
-        # Queue wait does not count toward the run-time limit (REQ-ME-016).
-        return True
+        # Queue wait does not count toward the run-time limit, but a lost broker
+        # message must not stay active forever (REQ-ME-016).
+        created = getattr(job, "created_at", None)
+        if created is None:
+            return True
+        age = (now - created.astimezone(UTC)).total_seconds()
+        return bool(age <= max_wait_seconds)
     if status_value != JobStatus.RUNNING.value:
         return False
     started = getattr(job, "started_at", None)
@@ -83,6 +89,7 @@ def analysis_job_is_dead(
     *,
     now: datetime,
     max_runtime_seconds: int,
+    max_wait_seconds: int = 600,
 ) -> bool:
     """True when the stored job is gone, failed, or past its time limit (REQ-ME-016)."""
     if job is None:
@@ -98,7 +105,12 @@ def analysis_job_is_dead(
         return False
     if status_value == JobStatus.FAILED.value:
         return True
-    return not analysis_job_is_active(job, now=now, max_runtime_seconds=max_runtime_seconds)
+    return not analysis_job_is_active(
+        job,
+        now=now,
+        max_runtime_seconds=max_runtime_seconds,
+        max_wait_seconds=max_wait_seconds,
+    )
 
 
 def reconcile_geometry_analysis(geometry_id: uuid.UUID) -> dict[str, object]:
@@ -117,6 +129,7 @@ def reconcile_geometry_analysis(geometry_id: uuid.UUID) -> dict[str, object]:
             job,
             now=datetime.now(UTC),
             max_runtime_seconds=settings.geometry_import_max_runtime_seconds,
+            max_wait_seconds=settings.geometry_import_max_wait_seconds,
         ):
             if stored.get("state") != "failed":
                 geometry.record_analysis_failure(geometry_id, ANALYSIS_DID_NOT_FINISH)
@@ -138,20 +151,28 @@ def submit_revolution_analysis_if_needed(
         return job_id if isinstance(job_id, uuid.UUID) else None
     if stored.get("state") == "failed" and not retry_if_failed:
         return None
-    job_id = stored.get("analysis_job_id")
-    if isinstance(job_id, uuid.UUID):
+    settings = get_settings()
+
+    def job_is_active(job_id: uuid.UUID) -> bool:
         try:
             job = jobs.get_job(job_id)
         except JobNotFound:
-            job = None
-        if job is not None and analysis_job_is_active(
+            return False
+        return analysis_job_is_active(
             job,
             now=datetime.now(UTC),
-            max_runtime_seconds=get_settings().geometry_import_max_runtime_seconds,
-        ):
-            return job_id
-    try:
+            max_runtime_seconds=settings.geometry_import_max_runtime_seconds,
+            max_wait_seconds=settings.geometry_import_max_wait_seconds,
+        )
+
+    def submit() -> uuid.UUID:
         job = jobs.submit_job(ANALYSIS_JOB_TYPE, RevolutionAnalysisParams(geometry_id=geometry_id))
+        return job.job_id
+
+    try:
+        return geometry.begin_revolution_analysis(
+            geometry_id, job_is_active=job_is_active, submit_job=submit
+        )
     except QueueUnavailable:
         log.info(
             "geometry_revolution_analysis_failed",
@@ -159,8 +180,6 @@ def submit_revolution_analysis_if_needed(
             reason="queue_unavailable",
         )
         return None
-    geometry.set_analysis_job_id(geometry_id, job.job_id)
-    return job.job_id
 
 
 def submit_missing_revolution_analyses() -> int:

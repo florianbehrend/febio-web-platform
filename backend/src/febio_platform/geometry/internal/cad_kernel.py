@@ -51,6 +51,8 @@ REVOLUTION_TOLERANCE_MM = 0.05
 REVOLVED_VOLUME_TOLERANCE = 0.01
 #: A section point this close to the axis counts as touching it (REQ-ME-015).
 AXIS_CONTACT_MM = 0.05
+#: Cap CAD surface samples so the revolution check stays inside the job time limit.
+MAX_REVOLUTION_SAMPLES = 400
 
 Vector = tuple[float, float, float]
 #: A kernel shape. The bindings have no type stubs (ADR-007), so shapes are untyped here.
@@ -321,34 +323,47 @@ def analyse_solids_of_revolution(
         points = _cad_surface_points(solid)
         best_name: str | None = None
         best_worst = float("inf")
+        extrema = BRepExtrema_DistShapeShape()
+        extrema.LoadS2(shell)
         for name, direction in axes.items():
             ax = gp_Ax1(gp_Pnt(*origin), gp_Dir(*direction))
             worst = 0.0
             for theta in (0.65, 1.57, 3.5):
                 for point in points:
                     rotated = gp_Pnt(*point).Rotated(ax, theta)
-                    dist = BRepExtrema_DistShapeShape(
-                        BRepBuilderAPI_MakeVertex(rotated).Vertex(), shell
-                    ).Value()
+                    extrema.LoadS1(BRepBuilderAPI_MakeVertex(rotated).Vertex())
+                    extrema.Perform()
+                    dist = extrema.Value()
                     worst = max(worst, dist)
-                if worst > 1.0:
+                    if worst > REVOLUTION_TOLERANCE_MM:
+                        break
+                if worst > REVOLUTION_TOLERANCE_MM:
                     break
             if worst < best_worst:
                 best_worst = worst
                 best_name = name
-        section = _section_face(solid, best_name or "y", origin)
+        if best_name is None or not (best_worst <= REVOLUTION_TOLERANCE_MM):
+            results.append(
+                BodyRevolutionResult(
+                    is_revolution=False,
+                    axis_name=None,
+                    axis_origin=None,
+                    section_area_mm2=None,
+                    section_touches_axis=None,
+                    worst_mm=best_worst,
+                )
+            )
+            continue
+        section = _section_face(
+            solid, best_name, origin, model_low=model_low, model_high=model_high
+        )
         area, centroid = _face_area_and_centroid(section)
-        touches = _section_touches_axis(section, best_name or "y", origin)
-        radius = _radial_distance(centroid, best_name or "y", origin)
+        touches = _section_touches_axis(section, best_name, origin)
+        radius = _radial_distance(centroid, best_name, origin)
         revolved = 2.0 * math.pi * radius * area
         volume = _volume(solid)
         volume_ok = volume > 0 and abs(revolved - volume) / volume <= REVOLVED_VOLUME_TOLERANCE
-        is_rev = (
-            best_name is not None
-            and best_worst <= REVOLUTION_TOLERANCE_MM
-            and volume_ok
-            and area > 0
-        )
+        is_rev = volume_ok and area > 0
         results.append(
             BodyRevolutionResult(
                 is_revolution=is_rev,
@@ -417,8 +432,7 @@ def write_section_brep(
     }
     if axis_name not in axes:
         raise KernelError("Unknown revolution axis.")
-    low, high = _bounding_box(solid)
-    size = max(math.dist(low, high) * 2, 1.0)
+    size = _section_plane_size(solid, origin)
     u0, _w0 = radial[axis_name]
     a = axes[axis_name]
     pts = []
@@ -436,6 +450,55 @@ def write_section_brep(
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not BRepTools.Write_s(faces[0], str(dest)):
         raise KernelError("Could not write the section shape for meshing.")
+
+
+def write_section_breps(
+    path: Path,
+    fmt: GeometryFormat,
+    cuts: list[tuple[int, Path]],
+    axis_name: str,
+    origin: tuple[float, float, float],
+) -> None:
+    """Write one section BREP per body, reading the CAD file once."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+    from OCP.BRepTools import BRepTools
+    from OCP.gp import gp_Pnt
+    from OCP.TopAbs import TopAbs_FACE
+
+    solids = _raw_solids(path, fmt)
+    model_low, model_high = _bounding_box_of_shapes(solids)
+    axes = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
+    radial = {
+        "x": ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+        "y": ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
+        "z": ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+    }
+    if axis_name not in axes:
+        raise KernelError("Unknown revolution axis.")
+    u0, _w0 = radial[axis_name]
+    axis = axes[axis_name]
+    for body_index, dest in cuts:
+        if body_index < 0 or body_index >= len(solids):
+            raise KernelError("Unknown part shape for meshing.")
+        solid = solids[body_index]
+        size = _section_plane_size(solid, origin, model_low=model_low, model_high=model_high)
+        pts = [
+            gp_Pnt(*(origin[k] + r * u0[k] + y * axis[k] for k in range(3)))
+            for r, y in ((0.0, -size), (size, -size), (size, size), (0.0, size))
+        ]
+        plane = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakePolygon(*pts, True).Wire()).Face()
+        section = BRepAlgoAPI_Common(plane, solid).Shape()
+        faces = _sub_shapes(section, TopAbs_FACE)
+        if not faces:
+            raise KernelError("Could not cut a section of this part for meshing.")
+        if len(faces) > 1:
+            raise KernelError(
+                f"Section cut produced {len(faces)} faces; expected a single planar face."
+            )
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if not BRepTools.Write_s(faces[0], str(dest)):
+            raise KernelError("Could not write the section shape for meshing.")
 
 
 def _raw_solids(path: Path, fmt: GeometryFormat) -> list[Shape]:
@@ -514,10 +577,39 @@ def _cad_surface_points(solid: Shape, samples_per_face: int = 10) -> list[Vector
                 points.append((point.X(), point.Y(), point.Z()))
     if not points:
         raise AnalysisFailed("The geometry analysis did not finish.")
+    if len(points) > MAX_REVOLUTION_SAMPLES:
+        step = len(points) / MAX_REVOLUTION_SAMPLES
+        points = [points[int(i * step)] for i in range(MAX_REVOLUTION_SAMPLES)]
     return points
 
 
-def _section_face(solid: Shape, axis_name: str, origin: Vector) -> Shape:
+def _section_plane_size(
+    solid: Shape,
+    origin: Vector,
+    *,
+    model_low: Vector | None = None,
+    model_high: Vector | None = None,
+) -> float:
+    """Half-plane extent that still reaches a body far from the model centre."""
+    low, high = _bounding_box(solid)
+    corners = [
+        (x, y, z) for x in (low[0], high[0]) for y in (low[1], high[1]) for z in (low[2], high[2])
+    ]
+    reach = max(math.dist(origin, corner) for corner in corners)
+    size = max(reach + math.dist(low, high), math.dist(low, high) * 2.0, 1.0)
+    if model_low is not None and model_high is not None:
+        size = max(size, math.dist(model_low, model_high))
+    return size
+
+
+def _section_face(
+    solid: Shape,
+    axis_name: str,
+    origin: Vector,
+    *,
+    model_low: Vector | None = None,
+    model_high: Vector | None = None,
+) -> Shape:
     """Half-plane section at 0°. An empty cut is a failed analysis (REQ-ME-016)."""
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
@@ -531,8 +623,7 @@ def _section_face(solid: Shape, axis_name: str, origin: Vector) -> Shape:
     }
     if axis_name not in axes:
         raise AnalysisFailed("The geometry analysis did not finish.")
-    low, high = _bounding_box(solid)
-    size = max(math.dist(low, high) * 2, 1.0)
+    size = _section_plane_size(solid, origin, model_low=model_low, model_high=model_high)
     u0, _w0 = radial[axis_name]
     axis = axes[axis_name]
     pts = [
@@ -545,7 +636,7 @@ def _section_face(solid: Shape, axis_name: str, origin: Vector) -> Shape:
     if not faces:
         raise AnalysisFailed("The geometry analysis failed: a section cut returned no face.")
     if len(faces) > 1:
-        raise AnalysisFailed("The geometry analysis failed: a section cut returned no face.")
+        raise AnalysisFailed("The geometry analysis failed: a section cut returned several faces.")
     return faces[0]
 
 

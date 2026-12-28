@@ -55,7 +55,7 @@ def test_req_me_051_mesh_size_change_marks_out_of_date(
     )
     mesh = get_setup(api, setup_id)["mesh"]
     assert mesh["state"] == "out_of_date"
-    assert mesh["out_of_date_reason"]
+    assert "maximum mesh size of O-Ring (0.1 mm to 0.2 mm)" in mesh["out_of_date_reason"]
 
 
 def test_req_me_052_friction_or_rename_keeps_ready(
@@ -92,6 +92,7 @@ def test_req_me_050_sideways_load_change_marks_out_of_date(
     )
     mesh = get_setup(api, setup_id)["mesh"]
     assert mesh["state"] == "out_of_date"
+    assert "direction of a movement or force" in mesh["out_of_date_reason"]
 
 
 def test_req_me_052_load_direction_within_1_degree_keeps_ready(
@@ -191,6 +192,27 @@ def test_req_me_057_input_change_during_generate_finishes_out_of_date(
     assert regenerated["state"] == "ready"
     assert _oring_mesh_part(regenerated, oring_id)["max_mesh_size_mm"] == 0.1
     assert _oring_mesh_part(regenerated, oring_id)["element_count"] == started_elements
+
+
+def test_req_me_057_sideways_load_during_generate_finishes_out_of_date(
+    api: TestClient,
+    fixture_file: Callable[[str], Path],
+    run_jobs: Callable[[], list[uuid.UUID]],
+) -> None:
+    """The job uses the loads accepted at the start; it does not refuse the later ones."""
+    setup_id, parts = enter_reference_case(api, fixture_file, run_jobs)
+    ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
+    ok(
+        api.put(
+            f"/api/v1/setups/{setup_id}/parts/{parts['Housing']}/movement",
+            json={"dx_mm": 4.0, "dy_mm": 0.0, "dz_mm": 0.0},
+        )
+    )
+    mesh = _wait_mesh_finished(api, setup_id, run_jobs)
+    assert mesh["state"] == "out_of_date", mesh
+    assert mesh["failure_detail"] is None
+    assert mesh["total_elements"]
+    assert "direction of a movement or force" in mesh["out_of_date_reason"]
 
 
 def test_req_me_025_delete_while_generating_conflict(

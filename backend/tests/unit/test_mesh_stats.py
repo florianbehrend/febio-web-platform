@@ -106,3 +106,13 @@ def test_req_me_021_nonpositive_volume_detected() -> None:
     mesh = {"dim": 3, "nodes": inverted, "elements": {"hex8": [[0, 1, 2, 3, 4, 5, 6, 7]]}}
     assert has_nonpositive_volume(mesh) is True
     assert total_volume(mesh) == -1.0
+
+
+def test_req_me_021_inverted_corner_with_positive_volume_detected() -> None:
+    """A hex8 can have a positive total volume and still be inverted at a corner."""
+    pts = [list(p) for p in _unit_cube_hex8()]
+    for index in (2, 6):  # pull one edge of the cube past the opposite diagonal
+        pts[index][0], pts[index][1] = 0.4, 0.4
+    mesh = {"dim": 3, "nodes": pts, "elements": {"hex8": [[0, 1, 2, 3, 4, 5, 6, 7]]}}
+    assert total_volume(mesh) > 0
+    assert has_nonpositive_volume(mesh) is True

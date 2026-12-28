@@ -27,7 +27,7 @@ Never log mesh coordinates, full BREP, or secrets.
 |-------|-------|-------|--------|-----|
 | `mesh_generation_started` | api | info | `setup_id`, `account_id`, `job_id`, `kind` | REQ-ME-066 |
 | `mesh_generation_succeeded` | worker | info | `setup_id`, `account_id`, `job_id`, `duration_ms`, `total_elements`, `total_nodes`, `kind` | REQ-ME-066 |
-| `mesh_generation_failed` | worker | warning | `setup_id`, `account_id`, `job_id`, `reason` (short code), `part_id?` | REQ-ME-066, REQ-ME-023 |
+| `mesh_generation_failed` | worker; api or worker for a job that was lost or timed out | warning | `setup_id`, `account_id`, `job_id`, `reason` (`part_failed`, `internal`, `timeout`, `worker_lost`), `part_id?` | REQ-ME-066, REQ-ME-023 |
 | `mesh_generation_refused` | api | info | `setup_id`, `account_id`, `reason` (`not_ready`, `already_generating`, `element_limit`, `not_revolution`, `sideways_load`, `axis_touch`, `analysis_not_ready`, `analysis_failed`, …) | REQ-ME-066 |
 | `geometry_revolution_analysis_started` | worker | info | `geometry_id`, `job_id` | REQ-ME-016 |
 | `geometry_revolution_analysis_failed` | worker | warning | `geometry_id`, `job_id`, `reason` | REQ-ME-016 |

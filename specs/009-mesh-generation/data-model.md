@@ -63,6 +63,12 @@ Computed when reading a setup (same idea as geometry import state):
 If a generation fails but a previous mesh remains, state stays `ready` or `out of date`
 and `failure_detail` is shown as a note (REQ-ME-027).
 
+Reading a setup computes the mesh and analysis state without locking or writing. Starting
+a generation, deleting a mesh, dismissing a failure, reading `GET …/mesh`, or the worker
+records a gone, failed, or timed-out `pending_job_id` as a readable failure and clears the
+pending fields (REQ-ME-022, REQ-ME-027). A previous mesh stays stored. Listing setups
+does not load mesh or analysis.
+
 ### input_fingerprint (REQ-ME-050)
 
 JSON object of the **choice and sizes**, not of raw load vectors:
@@ -88,8 +94,9 @@ Material ids, friction, fixation flags, the **size** of a movement or force, and
 **names** are excluded (REQ-ME-052).
 
 While a generation is running, compare against the **stored** fingerprint, not
-`pending_fingerprint`. `pending_fingerprint` is applied to the stored mesh only when the
-run succeeds (REQ-ME-057).
+`pending_fingerprint`. The worker meshes with the part sizes in `pending_fingerprint` and
+does not check the loads again. `pending_fingerprint` is applied to the stored mesh only
+when the run succeeds (REQ-ME-057).
 
 ## Geometry revolution analysis (REQ-ME-016)
 
@@ -132,7 +139,7 @@ to a readable reason. Until analysis is stored, mesh start is refused as
 analysis-not-ready. If analysis fails, the geometry stays ready, and mesh start shows
 that reason and submits the analysis job again if none is active. An empty section cut
 sets `analysis_failure_detail`. The setup response includes analysis state `pending`,
-`ready`, or `failed`. Migration `0014` must store section area, axis contact, and
+`ready`, or `failed`. Migration `0015` must store section area, axis contact, and
 `analysis_job_id`, not only the axis.
 
 ## setup_mesh_part

@@ -14,6 +14,7 @@ import febio_platform.geometry.internal.models  # noqa: F401  (geometry, geometr
 import febio_platform.identity.internal.models  # noqa: F401  (registers the identity tables)
 import febio_platform.jobs.internal.models  # noqa: F401  (registers the job table)
 import febio_platform.materials.internal.models  # noqa: F401  (material)
+import febio_platform.simulation_setup.internal.mesh_models  # noqa: F401  (setup_mesh)
 import febio_platform.simulation_setup.internal.models  # noqa: F401  (setup, setup_part)
 from febio_platform.core.config import load_settings_or_exit
 from febio_platform.core.db import Base

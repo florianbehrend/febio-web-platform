@@ -66,3 +66,18 @@ def existing_ids(session: Session, ids: Collection[uuid.UUID]) -> set[uuid.UUID]
     if not ids:
         return set()
     return set(session.scalars(select(Geometry.id).where(Geometry.id.in_(ids))))
+
+
+def list_ready_missing_analysis(session: Session) -> list[uuid.UUID]:
+    """Ready geometries with at least one body whose analysis columns are still null."""
+    pending = (
+        select(GeometryBody.geometry_id).where(GeometryBody.is_revolution.is_(None)).distinct()
+    )
+    rows = session.scalars(
+        select(Geometry.id).where(
+            Geometry.status == "ready",
+            Geometry.analysis_failure_detail.is_(None),
+            Geometry.id.in_(pending),
+        )
+    )
+    return list(rows)

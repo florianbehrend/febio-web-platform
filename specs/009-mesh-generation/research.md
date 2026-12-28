@@ -79,9 +79,13 @@ check from ADR-014 / #100: each solid's volume must match `2π ×` section-centr
 varied with angle. The revolved-volume check uses the cut at 0°. If a half-plane cut
 returns no face, that is a **failed analysis**, not "not a body of revolution": on one
 reference part the cut works at 0° and returned no face at 0.65 and 1.57 rad in the
-review of a3ef505. Store per solid: revolution flag, axis, section area, whether the
-section touches the axis, the analysis job id, and any analysis-failure reason
-(REQ-ME-016). A 3° sector is used only if **all** parts pass and **every** prescribed
+review of a3ef505. The section is cut only for a solid whose rotation check already
+passed; a solid that fails that check is stored as not a body of revolution. The
+half-plane is sized from the model bounding box and the distance from the origin to the
+solid, so a short body far along the axis is still cut. Surface samples are capped and
+an axis is rejected as soon as one sample exceeds 0.05 mm. Store per solid: revolution
+flag, axis, section area, whether the section touches the axis, the analysis job id, and
+any analysis-failure reason (REQ-ME-016). A 3° sector is used only if **all** parts pass and **every** prescribed
 movement and force is along that axis within **1°** (angle between the load direction and
 the axis or its opposite). `(0.001, 1, 0)` on a y-axis setup is along the axis.
 Fixations do not affect the choice. A load more than 1° off the axis is **refused** in
@@ -100,9 +104,9 @@ submits `geometry_revolution_analysis` if analysis is missing. The handler calls
 most one active analysis job. If a ready geometry has null analysis and no active job,
 mesh start submits the job and refuses as analysis-not-ready. If an analysis job is
 already queued or running, start does not submit another. If `analysis_job_id` names a
-job that is gone, failed, or past its time limit while analysis is still missing, the
-system stores a readable analysis-failure reason such as "The geometry analysis did not
-finish." If `analysis_failure_detail` is set, mesh start shows that reason, submits the
+job that is gone, failed, queued past the geometry import wait limit, or running past
+its time limit while analysis is still missing, the system stores a readable
+analysis-failure reason such as "The geometry analysis did not finish." If `analysis_failure_detail` is set, mesh start shows that reason, submits the
 job again if none is active, and does not say "not a body of revolution". The worker,
 through `simulation_setup`, also submits the job for ready geometries with null analysis
 when it starts, still one job per geometry. The setup response includes
@@ -146,7 +150,8 @@ of reach for staging.
 
 **Rationale**: Same metric as spike tables; threshold below spike worst hex (~0.65) so
 normal Netgen trisplit meshes do not warn spuriously, but inverted/near-flat still fail via
-REQ-ME-021.
+REQ-ME-021. A hex8 also fails there when its scaled Jacobian is zero or negative at a single
+corner, because its total volume can still be positive.
 
 ## R8. Process / packaging (Netgen + OCP)
 
@@ -159,6 +164,15 @@ uses a platform marker `sys_platform != "linux" or platform_machine != "aarch64"
 on Apple silicon is **not** a supported path (`import netgen` hangs). #128 ran the x86-64
 wheel next to `cadquery-ocp` in one process on a GitHub-hosted runner; a separate mesh
 worker image is not required for that clash.
+
+**Arm64 image check**: `docker build --platform linux/arm64` of `backend/Dockerfile`
+completed the Netgen `v6.2.2608` source stage. In that image,
+`from OCP.gp import gp_Pnt; import netgen` succeeded (`netgen` loaded from
+`/opt/netgen/lib/python`).
+
+**T049 result**: The Linux x86-64 backend image built from `backend/Dockerfile` imports
+`netgen` and `OCP` in one process (`from OCP.gp import gp_Pnt; import netgen`). The worker
+uses the same image. A separate mesh worker image is not required.
 
 **Rationale**: Constitution / AGENTS.md process rule; spike #99 / PR #128.
 

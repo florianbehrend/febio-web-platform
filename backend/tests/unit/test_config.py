@@ -128,3 +128,39 @@ def test_req_si_029_import_wait_must_exceed_the_import_runtime(
     with pytest.raises(SystemExit):
         load_settings_or_exit()
     assert "GEOMETRY_IMPORT_MAX_WAIT_SECONDS" in capsys.readouterr().err
+
+
+def test_req_me_067_mesh_defaults() -> None:
+    settings = Settings()  # type: ignore[call-arg]
+    assert settings.mesh_sector_angle_deg == 3.0
+    assert settings.mesh_generation_max_runtime_seconds == 1200
+    assert settings.mesh_generation_max_wait_seconds == 1800
+    assert settings.mesh_element_limit == 3000
+    assert settings.mesh_quality_threshold == 0.3
+    assert settings.mesh_view_surface_element_limit == 250_000
+
+
+@pytest.mark.parametrize("angle", ["0", "10.1", "180", "-1"])
+def test_req_me_067_sector_angle_must_be_in_open_zero_to_ten(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], angle: str
+) -> None:
+    monkeypatch.setenv("MESH_SECTOR_ANGLE_DEG", angle)
+    with pytest.raises(SystemExit):
+        load_settings_or_exit()
+    assert "MESH_SECTOR_ANGLE_DEG" in capsys.readouterr().err
+
+
+def test_req_me_067_sector_angle_ten_is_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MESH_SECTOR_ANGLE_DEG", "10")
+    settings = Settings()  # type: ignore[call-arg]
+    assert settings.mesh_sector_angle_deg == 10.0
+
+
+def test_req_me_067_mesh_wait_must_exceed_runtime(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("MESH_GENERATION_MAX_RUNTIME_SECONDS", "100")
+    monkeypatch.setenv("MESH_GENERATION_MAX_WAIT_SECONDS", "100")
+    with pytest.raises(SystemExit):
+        load_settings_or_exit()
+    assert "MESH_GENERATION_MAX_WAIT_SECONDS" in capsys.readouterr().err

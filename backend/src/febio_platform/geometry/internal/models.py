@@ -38,6 +38,9 @@ class Geometry(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: One active or last revolution-analysis job (spec 009, REQ-ME-016).
+    analysis_job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    analysis_failure_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     __table_args__ = (
         CheckConstraint("format IN ('step','iges')", name="ck_geometry_format"),
@@ -66,8 +69,19 @@ class GeometryBody(Base):
     bbox_max_y: Mapped[float] = mapped_column(Float, nullable=False)
     bbox_max_z: Mapped[float] = mapped_column(Float, nullable=False)
     volume_mm3: Mapped[float] = mapped_column(Float, nullable=False)
+    is_revolution: Mapped[bool | None] = mapped_column(nullable=True)
+    axis_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    axis_origin_x: Mapped[float | None] = mapped_column(Float, nullable=True)
+    axis_origin_y: Mapped[float | None] = mapped_column(Float, nullable=True)
+    axis_origin_z: Mapped[float | None] = mapped_column(Float, nullable=True)
+    section_area_mm2: Mapped[float | None] = mapped_column(Float, nullable=True)
+    section_touches_axis: Mapped[bool | None] = mapped_column(nullable=True)
 
     __table_args__ = (
         UniqueConstraint("geometry_id", "index", name="uq_geometry_body_index"),
         CheckConstraint("volume_mm3 > 0", name="ck_geometry_body_volume_positive"),
+        CheckConstraint(
+            "axis_name IS NULL OR axis_name IN ('x', 'y', 'z')",
+            name="ck_geometry_body_axis_name",
+        ),
     )

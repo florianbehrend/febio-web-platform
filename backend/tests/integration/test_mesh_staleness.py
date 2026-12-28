@@ -5,13 +5,18 @@ from __future__ import annotations
 import time
 import uuid
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from febio_platform import identity
+from febio_platform.simulation_setup.internal import mesh_service
+from tests.integration.conftest import TEST_SIGN_IN_NAME
 from tests.integration.geometry_helpers import get_setup, upload
 from tests.integration.reference_helpers import enter_reference_case, ok
+from tests.integration.test_concurrent_changes import at_the_same_moment
 
 pytestmark = pytest.mark.integration
 
@@ -224,3 +229,59 @@ def test_req_me_025_delete_while_generating_conflict(
     ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
     response = api.delete(f"/api/v1/setups/{setup_id}/mesh")
     assert response.status_code == 409, response.text
+
+
+def test_req_me_054_setup_deleted_after_meshing_leaves_no_mesh(
+    api: TestClient, meshed: tuple[str, dict[str, str]], storage_dir: Path
+) -> None:
+    setup_id, _ = meshed
+    assert list(storage_dir.rglob("*.mesh.json"))
+    assert api.delete(f"/api/v1/setups/{setup_id}").status_code == 204
+    assert api.get(f"/api/v1/setups/{setup_id}/mesh").status_code == 404
+    assert not [path for path in (storage_dir / "setups").rglob("*") if path.is_file()]
+
+
+def test_req_me_054_setup_deleted_during_generation_keeps_no_part_of_the_mesh(
+    api: TestClient,
+    fixture_file: Callable[[str], Path],
+    run_jobs: Callable[[], list[uuid.UUID]],
+    storage_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The setup is deleted while its parts are being meshed, before the result is stored."""
+    from febio_platform.simulation_setup.internal import mesh_job
+
+    setup_id, _ = enter_reference_case(api, fixture_file, run_jobs)
+    ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
+    real = mesh_job.mesh_section_to_hex8
+    deleted: list[int] = []
+
+    def delete_then_mesh(*args: object) -> object:
+        if not deleted:
+            deleted.append(api.delete(f"/api/v1/setups/{setup_id}").status_code)
+        return real(*args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(mesh_job, "mesh_section_to_hex8", delete_then_mesh)
+    run_jobs()
+    assert deleted == [204]
+    assert not [path for path in (storage_dir / "setups").rglob("*") if path.is_file()]
+
+
+def test_req_me_058_simultaneous_starts_create_one_generation(
+    api: TestClient,
+    fixture_file: Callable[[str], Path],
+    run_jobs: Callable[[], list[uuid.UUID]],
+) -> None:
+    """The second of two simultaneous starts waits for the first and is refused (REQ-ME-026)."""
+    setup_id, _ = enter_reference_case(api, fixture_file, run_jobs)
+    actor = identity.find_account(TEST_SIGN_IN_NAME).account_id
+    start = partial(mesh_service.start_mesh_generation, uuid.UUID(setup_id), actor=actor)
+    results = at_the_same_moment(start, start)
+    refused = [r for r in results if isinstance(r, Exception)]
+    assert len(refused) == 1, results
+    response = api.post(f"/api/v1/setups/{setup_id}/mesh")
+    assert response.status_code == 409
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert response.json()["detail"]
+    assert len(run_jobs()) == 1
+    assert get_setup(api, setup_id)["mesh"]["state"] == "ready"

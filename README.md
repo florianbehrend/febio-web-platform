@@ -30,7 +30,7 @@ Meshing and running a simulation are not part of the platform yet.
 
 ```bash
 cp .env.example .env          # local-only placeholder values
-docker compose up --build     # db, broker, migrate, api, worker, scheduler, frontend
+docker compose up --build     # db, broker, migrate, api, worker, solver-worker, scheduler, frontend
 ```
 
 | What                    | Where                                    |
@@ -96,6 +96,34 @@ curl -s -b cookies.txt -X POST http://localhost:8000/api/v1/jobs/dummy \
   -H 'Content-Type: application/json' -d '{"duration_seconds": 3}'
 curl -s -b cookies.txt http://localhost:8000/api/v1/jobs/<job_id>
 ```
+
+## Solver worker
+
+FEBio 4.13 is built into the backend image (ADR-015) and runs only in the `solver-worker`
+service, one simulation at a time, from its own `solver` queue. The `worker` service runs
+everything else, so a geometry import never waits behind a simulation (spec 008).
+
+- **At start** the solver worker runs FEBio on a one-element model. If FEBio is missing, does
+  not end normally or is not the pinned version, the worker exits and its container stays
+  unhealthy. `/api/v1/health` shows it as `solver_worker`, with the FEBio version; like
+  `worker`, it is information only.
+- **Limits**: `SOLVER_CPUS` and `SOLVER_MEMORY_LIMIT` limit the container (locally no CPU
+  limit and 4 GB; on staging 1.5 CPUs and 3 GB), `SOLVER_THREADS` sets FEBio's threads (2),
+  and `SOLVER_STALL_TIMEOUT_SECONDS` (600) stops a run whose time steps stop converging. A
+  run also stops at its job's maximum run time. No FEBio process outlives its job, its pool
+  process or its worker.
+- **Check FEBio by hand** (needs `DUMMY_JOBS_ENABLED=true`, as in `.env.example`):
+
+  ```bash
+  docker compose exec api python -m febio_platform.app.solver_smoke
+  ```
+
+  It runs the smoke model through the solver queue, prints the job as JSON and exits with 0
+  only if the reaction force is within 0.5 % of 0.02481 N. CI runs the same check.
+- **Licences**: FEBio's licence (MIT) is in the image at `/opt/febio/LICENSE`; libgomp's and
+  zlib's at `/usr/share/doc/libgomp1/copyright` and `/usr/share/doc/zlib1g/copyright`.
+- **Staging**: every merge to `main` redeploys staging and so ends a running simulation; the
+  nightly backup and a restore stop the solver worker too, and end a running simulation.
 
 ## Staging instance
 

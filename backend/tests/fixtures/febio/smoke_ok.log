@@ -1,0 +1,457 @@
+===========================================================================
+         ________    _________   _______       __     _________            
+        |        |\ |        |\ |       \\    |  |\  /         \\          
+        |    ____|| |    ____|| |    __  ||   |__|| |    ___    ||         
+        |   |\___\| |   |\___\| |   |\_| ||    \_\| |   //  \   ||         
+        |   ||__    |   ||__    |   ||_| ||   |  |\ |  ||    |  ||         
+        |       |\  |       |\  |         \\  |  || |  ||    |  ||         
+        |    ___||  |    ___||  |    ___   || |  || |  ||    |  ||         
+        |   |\__\|  |   |\__\|  |   |\__|  || |  || |  ||    |  ||         
+        |   ||      |   ||___   |   ||__|  || |  || |   \\__/   ||         
+        |   ||      |        |\ |          || |  || |           ||         
+        |___||      |________|| |_________//  |__||  \_________//          
+                                                                           
+      F I N I T E   E L E M E N T S   F O R   B I O M E C H A N I C S      
+                                                                           
+  version 4.13.0.32ae206ff
+  FEBio is a registered trademark.                                         
+  copyright (c) 2006-2026 - All rights reserved                            
+                                                                           
+===========================================================================
+
+
+
+
+
+ FILES USED
+===========================================================================
+	Input file : smoke.feb
+	Plot file  : smoke.xplt
+	Log file   : smoke.log
+
+
+ MESH INFO
+===========================================================================
+	Number of materials ............................ : 1
+	Number of domains .............................. : 1
+	Number of nodes ................................ : 8
+	Number of solid elements ....................... : 1
+
+
+ MODULE
+===========================================================================
+	Module type ....................................... : solid
+
+
+ CONTROL DATA
+===========================================================================
+	analysis .......................................... : STATIC (0)
+	time_steps ........................................ : 5
+	step_size ......................................... : 0.2
+	plot_zero_state ................................... : no (0)
+	plot_range ........................................ : 0,-1
+	plot_level ........................................ : PLOT_MAJOR_ITRS (1)
+	output_level ...................................... : OUTPUT_MAJOR_ITRS (1)
+	plot_stride ....................................... : 1
+	output_stride ..................................... : 1
+	adaptor_re_solve .................................. : yes (1)
+	Auto time stepper activated ....................... : no
+ SOLVER PARAMETERS
+===========================================================================
+	symmetric_stiffness ............................... : symmetric (1)
+	equation_scheme ................................... : staggered (0)
+	equation_order .................................... : default (0)
+	optimize_bw ....................................... : no (0)
+	lstol ............................................. : 0.9
+	lsmin ............................................. : 0.01
+	lsiter ............................................ : 5
+	ls_check_jacobians ................................ : no (0)
+	max_refs .......................................... : 15
+	check_zero_diagonal ............................... : no (0)
+	zero_diagonal_tol ................................. : 0
+	force_partition ................................... : 0
+	reform_each_time_step ............................. : yes (1)
+	reform_augment .................................... : no (0)
+	diverge_reform .................................... : yes (1)
+	min_residual ...................................... : 1e-20
+	max_residual ...................................... : 0
+	dtol .............................................. : 0.001
+	etol .............................................. : 0.01
+	rtol .............................................. : 0
+	rhoi .............................................. : -2
+	alpha ............................................. : 1
+	beta .............................................. : 0.25
+	gamma ............................................. : 0.5
+	logSolve .......................................... : no (0)
+	arc_length ........................................ : 0
+	arc_length_scale .................................. : 0
+
+
+
+
+
+
+ MATERIAL DATA
+===========================================================================
+  1 - rubber (type: neo-Hookean)
+	density ........................................... : 1
+	E ................................................. : 2.456
+	v ................................................. : 0.495
+
+
+ BOUNDARY CONDITION DATA
+===========================================================================
+  1 -  Type: zero displacement
+	x_dof ............................................. : no (0)
+	y_dof ............................................. : no (0)
+	z_dof ............................................. : yes (1)
+---------------------------------------------------------------------------
+  2 -  Type: zero displacement
+	x_dof ............................................. : yes (1)
+	y_dof ............................................. : no (0)
+	z_dof ............................................. : no (0)
+---------------------------------------------------------------------------
+  3 -  Type: zero displacement
+	x_dof ............................................. : no (0)
+	y_dof ............................................. : yes (1)
+	z_dof ............................................. : no (0)
+---------------------------------------------------------------------------
+  4 -  Type: prescribed displacement
+	dof ............................................... : 2
+	value ............................................. : -0.01
+	relative .......................................... : no (0)
+
+
+ LOAD CONTROLLER DATA
+===========================================================================
+load controller   1 - LC1 (type: loadcurve)
+	interpolate ....................................... : LINEAR (0)
+	extend ............................................ : CONSTANT (0)
+	points ............................................ : (can't display value)
+
+
+ OUTPUT DATA
+===========================================================================
+ LINEAR SOLVER DATA
+===========================================================================
+	Default linear solver ............................. : skyline
+
+
+Data Record #1
+===========================================================================
+Step = 0
+Time = 0
+Data = Rz
+File = cube_rz.txt
+
+ *************************************************************************
+ * Selecting linear solver skyline                                       *
+ *************************************************************************
+
+===== beginning time step 1 : 0.2 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 12
+	Nr of nonzeroes in stiffness matrix ....... : 78
+ 1
+ Nonlinear solution status: time= 0.2
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.322558e-02    2.915133e-08    0.000000e+00 
+	   energy              3.220235e-04    4.780897e-07    3.220235e-06 
+	   displacement        7.840800e-06    7.840800e-06    7.840800e-12 
+ 2
+ Nonlinear solution status: time= 0.2
+	stiffness updates             = 1
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.322558e-02    6.551620e-15    0.000000e+00 
+	   energy              3.220235e-04    3.369936e-13    3.220235e-06 
+	   displacement        7.840800e-06    1.733383e-11    7.864134e-12 
+ 3
+ Nonlinear solution status: time= 0.2
+	stiffness updates             = 2
+	right hand side evaluations   = 4
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.322558e-02    3.018320e-26    0.000000e+00 
+	   energy              3.220235e-04    3.429894e-22    3.220235e-06 
+	   displacement        7.840800e-06    3.899390e-18    7.864145e-12 
+
+convergence summary
+    number of iterations   : 3
+    number of reformations : 1
+
+------- converged at time : 0.2
+
+
+Data Record #1
+===========================================================================
+Step = 1
+Time = 0.2
+Data = Rz
+File = cube_rz.txt
+
+===== beginning time step 2 : 0.4 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+ 1
+ Nonlinear solution status: time= 0.4
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.325235e-02    2.932635e-08    0.000000e+00 
+	   energy              3.233090e-04    4.809505e-07    3.233090e-06 
+	   displacement        7.887563e-06    7.887563e-06    7.887563e-12 
+ 2
+ Nonlinear solution status: time= 0.4
+	stiffness updates             = 1
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.325235e-02    6.615975e-15    0.000000e+00 
+	   energy              3.233090e-04    3.403278e-13    3.233090e-06 
+	   displacement        7.887563e-06    1.750657e-11    7.911082e-12 
+ 3
+ Nonlinear solution status: time= 0.4
+	stiffness updates             = 2
+	right hand side evaluations   = 4
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.325235e-02    2.952296e-26    0.000000e+00 
+	   energy              3.233090e-04    3.415112e-22    3.233090e-06 
+	   displacement        7.887563e-06    3.953206e-18    7.911093e-12 
+
+convergence summary
+    number of iterations   : 3
+    number of reformations : 1
+
+------- converged at time : 0.4
+
+
+Data Record #1
+===========================================================================
+Step = 2
+Time = 0.4
+Data = Rz
+File = cube_rz.txt
+
+===== beginning time step 3 : 0.6 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+ 1
+ Nonlinear solution status: time= 0.6
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.327923e-02    2.950277e-08    0.000000e+00 
+	   energy              3.246023e-04    4.838342e-07    3.246023e-06 
+	   displacement        7.934698e-06    7.934698e-06    7.934698e-12 
+ 2
+ Nonlinear solution status: time= 0.6
+	stiffness updates             = 1
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.327923e-02    6.681095e-15    0.000000e+00 
+	   energy              3.246023e-04    3.437018e-13    3.246023e-06 
+	   displacement        7.934698e-06    1.768137e-11    7.958405e-12 
+ 3
+ Nonlinear solution status: time= 0.6
+	stiffness updates             = 2
+	right hand side evaluations   = 4
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.327923e-02    3.292054e-26    0.000000e+00 
+	   energy              3.246023e-04    3.630613e-22    3.246023e-06 
+	   displacement        7.934698e-06    4.007876e-18    7.958416e-12 
+
+convergence summary
+    number of iterations   : 3
+    number of reformations : 1
+
+------- converged at time : 0.6
+
+
+Data Record #1
+===========================================================================
+Step = 3
+Time = 0.6
+Data = Rz
+File = cube_rz.txt
+
+===== beginning time step 4 : 0.8 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+ 1
+ Nonlinear solution status: time= 0.8
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.330622e-02    2.968061e-08    0.000000e+00 
+	   energy              3.259034e-04    4.867410e-07    3.259034e-06 
+	   displacement        7.982209e-06    7.982209e-06    7.982209e-12 
+ 2
+ Nonlinear solution status: time= 0.8
+	stiffness updates             = 1
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.330622e-02    6.746983e-15    0.000000e+00 
+	   energy              3.259034e-04    3.471160e-13    3.259034e-06 
+	   displacement        7.982209e-06    1.785828e-11    8.006106e-12 
+ 3
+ Nonlinear solution status: time= 0.8
+	stiffness updates             = 2
+	right hand side evaluations   = 4
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.330622e-02    3.122690e-26    0.000000e+00 
+	   energy              3.259034e-04    3.561930e-22    3.259034e-06 
+	   displacement        7.982209e-06    4.063410e-18    8.006117e-12 
+
+convergence summary
+    number of iterations   : 3
+    number of reformations : 1
+
+------- converged at time : 0.8
+
+
+Data Record #1
+===========================================================================
+Step = 4
+Time = 0.8
+Data = Rz
+File = cube_rz.txt
+
+===== beginning time step 5 : 1 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+ 1
+ Nonlinear solution status: time= 1
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.333331e-02    2.985988e-08    0.000000e+00 
+	   energy              3.272122e-04    4.896712e-07    3.272122e-06 
+	   displacement        8.030101e-06    8.030101e-06    8.030101e-12 
+ 2
+ Nonlinear solution status: time= 1
+	stiffness updates             = 1
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.333331e-02    6.813655e-15    0.000000e+00 
+	   energy              3.272122e-04    3.505710e-13    3.272122e-06 
+	   displacement        8.030101e-06    1.803731e-11    8.054189e-12 
+ 3
+ Nonlinear solution status: time= 1
+	stiffness updates             = 2
+	right hand side evaluations   = 4
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.333331e-02    3.429277e-26    0.000000e+00 
+	   energy              3.272122e-04    3.757653e-22    3.272122e-06 
+	   displacement        8.030101e-06    4.119826e-18    8.054200e-12 
+
+convergence summary
+    number of iterations   : 3
+    number of reformations : 1
+
+------- converged at time : 1
+
+
+Data Record #1
+===========================================================================
+Step = 5
+Time = 1
+Data = Rz
+File = cube_rz.txt
+
+
+ N O N L I N E A R   I T E R A T I O N   I N F O R M A T I O N
+
+	Number of time steps completed .................... : 5
+
+	Total number of equilibrium iterations ............ : 15
+
+	Average number of equilibrium iterations .......... : 3
+
+	Total number of right hand evaluations ............ : 20
+
+	Total number of stiffness reformations ............ : 5
+
+
+ L I N E A R   S O L V E R   S T A T S
+
+	Total calls to linear solver ........ : 0
+
+	Avg iterations per solve ............ : 0
+
+	Time in linear solver: 0:00:00
+
+
+ Elapsed time : 0:00:00
+
+ T I M I N G   I N F O R M A T I O N
+
+	Input time ...................... : 0:00:00 (0.00236946 sec)
+
+	Initialization time ............. : 0:00:00 (0.00091725 sec)
+
+	Solve time ...................... : 0:00:00 (0.0473712 sec)
+
+	   IO-time (plot, dmp, data) .... : 0:00:00 (0.00810291 sec)
+
+	   serialization ................ : 0:00:00 (0 sec)
+
+	   reforming stiffness .......... : 0:00:00 (0.000194708 sec)
+
+	   evaluating stiffness ......... : 0:00:00 (0.000774207 sec)
+
+	   evaluating residual .......... : 0:00:00 (0.00749779 sec)
+
+	   model update ................. : 0:00:00 (0.0305318 sec)
+
+	   QN updates ................... : 0:00:00 (2.584e-06 sec)
+
+	   time in linear solver ........ : 0:00:00 (1.3876e-05 sec)
+
+	Total elapsed time .............. : 0:00:00 (0.0509426 sec)
+
+
+ N O R M A L   T E R M I N A T I O N
+

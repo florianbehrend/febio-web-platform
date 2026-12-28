@@ -1,63 +1,69 @@
 # Contract: Solver Adapter Interface
 
-**Module**: `febio_platform.solver_adapter` | **Requirements**: REQ-BF-053, REQ-BF-054, REQ-BF-055
+**Module**: `febio_platform.solver_adapter` | **Requirements**: REQ-BF-053 to REQ-BF-055;
+spec 008: REQ-SR-010 to REQ-SR-019, REQ-SR-024, REQ-SR-026, REQ-SR-027, REQ-SR-030 to
+REQ-SR-036, REQ-SR-043, REQ-SR-054, REQ-SR-076
 
-The solver adapter is the only module allowed to call a solver (constitution Principle V).
-This feature defines the interface and a stub. The FEBio implementation is a later feature.
+Amended by spec 008 (FEBio solver runtime): the FEBio implementation, `wait`, `started`,
+`stop`, `StopReason` and the solver exceptions. The solver adapter is the only module allowed
+to call a solver (constitution Principle V).
 
 ## Public surface
 
-Importable from `febio_platform.solver_adapter` (anything under
-`febio_platform.solver_adapter.internal` is private):
-
-| Name                 | Kind      | Purpose                                                 |
-| -------------------- | --------- | ------------------------------------------------------- |
-| `SolverAdapter`      | Protocol  | The interface every solver implementation satisfies.    |
-| `SolverInput`        | dataclass | What to solve.                                          |
-| `SolverRun`          | dataclass | Handle for a started run.                               |
-| `SolverProgress`     | dataclass | Progress snapshot.                                      |
-| `SolverResult`       | dataclass | Outcome of a finished run.                              |
-| `SolverError`        | exception | Base error for solver failures.                         |
-| `StubSolverAdapter`  | class     | Fixed-result implementation for tests (REQ-BF-055).     |
-| `get_solver_adapter` | function  | Returns the configured adapter (`stub` in this feature).|
+| Name | Kind | Purpose |
+| --- | --- | --- |
+| `SolverAdapter` | Protocol | Interface every solver implementation satisfies. |
+| `SolverInput`, `SolverRun`, `SolverProgress`, `SolverResult` | dataclasses | See [spec 008 data-model.md](../../008-febio-solver-runtime/data-model.md). |
+| `StopReason` | StrEnum | `time_limit`, `stall`, `killed`, `cancelled`, `aborted`. |
+| `SolverError` | exception | Base error. |
+| `SolverNotAvailable`, `SolverStalled`, `SolverKilled`, `SolverTimedOut` | exceptions | Subclasses of `SolverError`. The last three carry `job_error_code` (`solver_stalled`, `solver_killed`, `timeout`), which the jobs module records when a handler lets them propagate. |
+| `StubSolverAdapter` | class | Fixed-result implementation, **only for tests that construct it** (REQ-SR-016). |
+| `get_solver_adapter(settings)` | function | Returns the FEBio adapter, always. |
+| `check_solver(settings) -> str` | function | Runs the packaged smoke model; returns the solver version or raises `SolverNotAvailable` (REQ-SR-054). |
+| `smoke_model_path() -> Path` | function | Path of the packaged smoke model (REQ-SR-063). |
 
 ## Operations
 
-All operations are synchronous. They are called from worker job handlers, never from HTTP
-request handlers (REQ-BF-030).
+All synchronous; called from worker job handlers, never from HTTP request handlers.
 
-| Operation                                             | Behaviour                                                                                                  |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `prepare(model_dir: Path, options: Mapping[str, Any]) -> SolverInput` | Validates the model directory and options and returns a solver-ready input. Raises `SolverError` if invalid. |
-| `run(solver_input: SolverInput) -> SolverRun`        | Starts the run in a working directory and returns a handle. May block until completion in the first implementation. |
-| `progress(run: SolverRun) -> SolverProgress`          | Returns the latest progress. Callable while running or after completion.                                   |
-| `collect_results(run: SolverRun) -> SolverResult`     | Returns output file paths and outcome. Raises `SolverError` if the run is not finished.                    |
+| Operation | Behaviour |
+| --- | --- |
+| `prepare(model_dir, options) -> SolverInput` | Validates the directory (exactly one `.feb`) and the options, reads the total simulation time. Raises `SolverError` naming the problem; starts nothing (REQ-SR-010, 043). |
+| `run(solver_input) -> SolverRun` | Ends left-over solver processes, then starts the solver in its own process group with the configured threads and returns **at once** (REQ-SR-011, 018, 076). Raises `SolverNotAvailable` if the binary is missing or not executable (REQ-SR-017). |
+| `progress(run) -> SolverProgress` | Simulation time reached, fraction of total time, latest log message (REQ-SR-012). Callable while running and after. Applies the stall timeout: raises `SolverStalled` (run already stopped) for callers with their own loop (REQ-SR-034). |
+| `wait(run, *, on_poll=None, poll_seconds=1.0) -> SolverResult` | Blocks until the run ends, calling `on_poll(progress)` on every poll; `on_poll` may call `stop(run, CANCELLED)`. Applies the stall timeout (REQ-SR-034). If left by any exception, stops the run before re-raising (REQ-SR-031). Raises `SolverStalled`, `SolverKilled`, `SolverTimedOut`; otherwise returns the result, successful or not. Never stops a run because of projected progress (REQ-SR-035). |
+| `started(solver_input)` | Context manager: `run` on entry; on exit by any path, stops the run if still active (REQ-SR-031). For callers that poll `progress` themselves. |
+| `stop(run, reason) -> None` | `SIGTERM` to the process group, `SIGKILL` after 10 s; idempotent (REQ-SR-030 to 033). |
+| `collect_results(run) -> SolverResult` | Outcome, output files, log excerpt of at most 100 lines (REQ-SR-013, 014). Raises `SolverError` if the run has not ended (REQ-SR-015). |
 
-## Data shapes
+## Process guarantees (FEBio adapter)
 
-| Type             | Fields                                                                                         |
-| ---------------- | ---------------------------------------------------------------------------------------------- |
-| `SolverInput`    | `model_dir: Path`, `options: Mapping[str, Any]`                                                |
-| `SolverRun`      | `run_id: str`, `work_dir: Path`                                                                |
-| `SolverProgress` | `fraction: float` (0–1), `sim_time: float \| None`, `message: str`                            |
-| `SolverResult`   | `succeeded: bool`, `output_files: Sequence[Path]`, `log_excerpt: str`                          |
+- Started under `timeout --signal=TERM --kill-after=30s <max_runtime + 15>s`, with
+  `start_new_session=True`, parent-death signal `SIGTERM`, `oom_score_adj` 1000,
+  `OMP_NUM_THREADS=<threads>`, `OMP_WAIT_POLICY=passive` (research R5).
+- Runs as the image's non-root user (REQ-SR-027).
+- After `wait` or `stop` returns, no process of the run remains (REQ-SR-033).
+- Logs `solver_run_started` and `solver_run_finished` (REQ-SR-072,
+  [spec 008 operations.md](../../008-febio-solver-runtime/contracts/operations.md)).
 
-All dataclasses are frozen. Paths are inside a working directory owned by the job.
+## Use from a job handler
+
+Use `wait`, or `started` around your own polling loop. A bare `run` is for tests only: without
+`wait` or `started`, nothing stops the solver when the handler is interrupted.
+
+Spec 010 adds `write_model(model, model_dir)` and `SolverResult.max_penetration_mm` in its
+first pull request; they do not change the operations above.
 
 ## Stub behaviour
 
-`StubSolverAdapter`:
-
-- `prepare` accepts any existing directory and returns a `SolverInput`.
-- `run` returns immediately with `run_id = "stub-<uuid>"`.
-- `progress` always returns `fraction = 1.0`, `message = "stub complete"`.
-- `collect_results` returns `succeeded = True`, no output files,
-  `log_excerpt = "stub solver: no computation performed"`.
+As in spec 001 (`prepare` checks the directory exists; `run` returns `stub-<uuid>`;
+`progress` returns fraction 1.0 and "stub complete"; `collect_results` returns success with no
+output files), plus: `wait` returns the same result as `collect_results`; `stop`
+does nothing; `check_solver` is not provided by the stub.
 
 ## Rules enforced in CI
 
-- No module outside `febio_platform.solver_adapter` imports
-  `febio_platform.solver_adapter.internal` (import-linter, REQ-BF-052).
-- No module outside `febio_platform.solver_adapter` uses `subprocess`, `os.system`,
-  `os.exec*` or `os.spawn*` (Ruff `banned-api`, REQ-BF-053).
-- A type-check test asserts `StubSolverAdapter` satisfies `SolverAdapter`.
+- Only `febio_platform.solver_adapter` may start processes (Ruff `banned-api`, REQ-BF-053).
+- No module outside it imports `febio_platform.solver_adapter.internal` (import-linter).
+- `solver_adapter` and `jobs` stay independent of each other (layers contract); job handlers
+  that use both live in `app/` or in a higher feature module (`simulation`, spec 010 / #45).

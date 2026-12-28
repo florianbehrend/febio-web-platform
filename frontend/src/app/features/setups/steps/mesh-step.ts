@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import type { MeshViewDto } from '../../../core/api/api-client';
-import { Part, SetupDetail, SetupStore } from '../setup.store';
+import { Part, SetupStore } from '../setup.store';
 import { parseNumber } from './vector-input';
 
 /** The smallest maximum mesh size in mm that the API accepts (REQ-SI-072). */
@@ -48,10 +48,7 @@ export class MeshStep {
 
   protected readonly minimum = MIN_MESH_SIZE_MM;
 
-  protected readonly mesh = computed((): MeshViewDto | null => {
-    const setup = this.store.setup() as (SetupDetail & { mesh?: MeshViewDto | null }) | null;
-    return setup?.mesh ?? null;
-  });
+  protected readonly mesh = computed((): MeshViewDto | null => this.store.setup()?.mesh ?? null);
 
   protected canGenerate(): boolean {
     const setup = this.store.setup();

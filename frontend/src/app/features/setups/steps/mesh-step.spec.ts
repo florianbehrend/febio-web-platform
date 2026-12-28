@@ -364,7 +364,7 @@ describe('MeshStep', () => {
           preview_available: false,
           may_change: true,
           parts: [],
-        } as never,
+        },
       }),
     );
 
@@ -382,7 +382,7 @@ describe('MeshStep', () => {
           preview_available: true,
           may_change: true,
           parts: [],
-        } as never,
+        },
       }),
     );
     fixture!.detectChanges();
@@ -414,7 +414,7 @@ describe('MeshStep', () => {
               quality_below_threshold: 0,
             },
           ],
-        } as never,
+        },
       }),
     );
     fixture = TestBed.createComponent(MeshStep);
@@ -436,7 +436,7 @@ describe('MeshStep', () => {
           may_change: true,
           out_of_date_reason: 'An input of the mesh has changed.',
           parts: [],
-        } as never,
+        },
       }),
     );
     fixture = TestBed.createComponent(MeshStep);
@@ -456,7 +456,7 @@ describe('MeshStep', () => {
           may_change: true,
           total_elements: 10,
           parts: [],
-        } as never,
+        },
       }),
     );
     fixture = TestBed.createComponent(MeshStep);
@@ -476,7 +476,7 @@ describe('MeshStep', () => {
           may_change: true,
           failure_detail: 'Could not mesh part O-Ring.',
           parts: [],
-        } as never,
+        },
       }),
     );
     fixture = TestBed.createComponent(MeshStep);
@@ -496,7 +496,7 @@ describe('MeshStep', () => {
           may_change: true,
           failure_detail: 'Too thin.',
           parts: [],
-        } as never,
+        },
       }),
     );
     fixture = TestBed.createComponent(MeshStep);

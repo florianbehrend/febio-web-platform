@@ -339,8 +339,7 @@ export class SetupStore {
       this.selectedContact.set(null);
     }
     this.stopPolling();
-    const meshState = (setup as SetupDetail & { mesh?: { state?: string } | null }).mesh?.state;
-    if (setup.geometry_import?.status === 'processing' || meshState === 'generating') {
+    if (setup.geometry_import?.status === 'processing' || setup.mesh?.state === 'generating') {
       this.schedulePoll();
     }
   }

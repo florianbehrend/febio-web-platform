@@ -133,7 +133,7 @@ describe('SetupWorkspace', () => {
           preview_available: true,
           may_change: true,
           parts: [],
-        } as never,
+        },
       }),
     );
     const viewer = harness.fixture.debugElement.query(

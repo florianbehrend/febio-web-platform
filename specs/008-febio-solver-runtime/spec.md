@@ -272,7 +272,8 @@ container status shows the solver worker as not running or unhealthy.
   library path and its thread settings), and never with the backend's database or broker
   address or its secrets. *(Added after the review of #145.)*
 - **REQ-SR-078**: When a run has ended, the solver adapter shall report the solver's exit code
-  and the last lines, at most 20, of its error output; if the startup check (REQ-SR-054)
+  and the last lines, at most 20, of its error output, also when it reports the run as
+  stalled, timed out or killed (REQ-SR-024, REQ-SR-030, REQ-SR-034); if the startup check (REQ-SR-054)
   fails because the solver did not end the smoke model normally, then the reason it reports
   shall include both. *(Added after the review of #145.)*
 

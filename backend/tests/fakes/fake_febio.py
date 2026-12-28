@@ -8,7 +8,8 @@ Environment:
 
 - ``FAKE_FEBIO_MODE``: ``ok`` (default), ``error`` (error termination, exit 1),
   ``exit1`` (normal termination but exit 1), ``no_status`` (exit 0, no termination line),
-  ``stall`` (one step, then nothing), ``ignore_term`` (ignores SIGTERM, runs forever),
+  ``stall`` (one step, a line on stderr, then nothing),
+  ``ignore_term`` (ignores SIGTERM, runs forever),
   ``spawn_child`` (starts a child that runs forever, then runs forever itself),
   ``no_start`` (writes a loader error to stderr and exits 127 before creating its log).
 - ``FAKE_FEBIO_STEPS`` (default 5), ``FAKE_FEBIO_STEP_SECONDS`` (default 0.01).
@@ -79,6 +80,8 @@ def main() -> int:
         log.write(f"===== beginning time step {step} : {t:g} =====\n")
         log.write(f"------- converged at time : {t:g}\n\n")
         if mode == "stall":
+            sys.stderr.write("fake: stuck after step 1\n")
+            sys.stderr.flush()
             _forever()
     rz = float(os.environ.get("FAKE_FEBIO_RZ", "0.02481"))
     with Path("cube_rz.txt").open("w") as data:

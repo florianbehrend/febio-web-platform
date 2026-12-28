@@ -220,11 +220,17 @@ class FebioSolverAdapter:
         r = self._get(run)
         if r.reader.poll():
             r.last_step_at = time.monotonic()
-        if r.stop_reason is StopReason.STALL:
-            raise SolverStalled(r.stall_timeout, r.reader.state.sim_time)
-        if not r.ended and time.monotonic() - r.last_step_at >= r.stall_timeout:
+        if r.stop_reason is not StopReason.STALL and (
+            not r.ended and time.monotonic() - r.last_step_at >= r.stall_timeout
+        ):
             self.stop(run, StopReason.STALL)
-            raise SolverStalled(r.stall_timeout, r.reader.state.sim_time)
+        if r.stop_reason is StopReason.STALL:
+            raise SolverStalled(
+                r.stall_timeout,
+                r.reader.state.sim_time,
+                exit_code=r.process.returncode,
+                error_output=self._error_output(r),
+            )
         return self._snapshot(r)
 
     def _snapshot(self, r: _Run) -> SolverProgress:
@@ -266,12 +272,17 @@ class FebioSolverAdapter:
             else:
                 self.stop(run, StopReason.ABORTED)
             raise
+        code, output = result.exit_code, result.error_output
         if result.stop_reason is StopReason.STALL:
-            raise SolverStalled(r.stall_timeout, result.sim_time)
+            raise SolverStalled(
+                r.stall_timeout, result.sim_time, exit_code=code, error_output=output
+            )
         if result.stop_reason is StopReason.TIME_LIMIT:
-            raise SolverTimedOut(r.max_runtime, result.sim_time)
+            raise SolverTimedOut(
+                r.max_runtime, result.sim_time, exit_code=code, error_output=output
+            )
         if result.stop_reason is StopReason.KILLED:
-            raise SolverKilled(result.sim_time)
+            raise SolverKilled(result.sim_time, exit_code=code, error_output=output)
         return result
 
     @contextmanager
@@ -316,6 +327,11 @@ class FebioSolverAdapter:
                 return StopReason.TIME_LIMIT
             return StopReason.KILLED
         return None
+
+    @staticmethod
+    def _error_output(r: _Run) -> str:
+        """The last lines of the run's stderr (REQ-SR-078)."""
+        return febio_log.excerpt(r.run.work_dir / STDERR_FILE, ERROR_OUTPUT_LINES)
 
     @staticmethod
     def _outputs(r: _Run) -> list[Path]:
@@ -368,7 +384,7 @@ class FebioSolverAdapter:
             stop_reason=stop_reason,
             solver_version=state.version,
             exit_code=r.process.returncode,
-            error_output=febio_log.excerpt(r.run.work_dir / STDERR_FILE, ERROR_OUTPUT_LINES),
+            error_output=self._error_output(r),
         )
         self._log_finished(r)
         return result

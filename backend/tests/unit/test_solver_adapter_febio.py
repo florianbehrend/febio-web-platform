@@ -345,9 +345,12 @@ def test_req_sr_030_wrapper_kill_after_limit_is_time_limit(
     run = adapter.run(
         adapter.prepare(model_dir, {"max_runtime_seconds": 1, "stall_timeout_seconds": 60})
     )
-    with pytest.raises(SolverTimedOut, match="maximum run time of 1 s"):
+    with pytest.raises(SolverTimedOut, match="maximum run time of 1 s") as caught:
         adapter.wait(run, poll_seconds=0.05)
     assert _fake_pids() == []
+    assert caught.value.exit_code in {processes.RC_TIME_LIMIT, *processes.RC_KILLED}  # SR-078
+    if mode == "stall":
+        assert caught.value.error_output == "fake: stuck after step 1"
 
 
 @needs_linux
@@ -366,6 +369,9 @@ def test_req_sr_024_external_sigkill_raises_solver_killed(
         adapter.wait(run, on_poll=oom_kill, poll_seconds=0.05)
     assert caught.value.job_error_code == "solver_killed"
     assert caught.value.sim_time == pytest.approx(0.2)
+    # REQ-SR-078: the exception keeps what a killed run left (review of #146).
+    assert caught.value.exit_code in processes.RC_KILLED
+    assert caught.value.error_output == "fake: stuck after step 1"
 
 
 @needs_linux
@@ -421,9 +427,12 @@ def test_req_sr_034_stall_stops_run_with_message(
     with pytest.raises(SolverStalled, match=r"no time step converged for 0.5 s") as caught:
         adapter.wait(run, poll_seconds=0.05)
     assert caught.value.job_error_code == "solver_stalled"
+    assert caught.value.error_output == "fake: stuck after step 1"  # REQ-SR-078
+    assert caught.value.exit_code is not None
     assert _fake_pids() == []
-    with pytest.raises(SolverStalled):
+    with pytest.raises(SolverStalled) as again:
         adapter.progress(run)  # own polling loops see the stall too
+    assert again.value.error_output == "fake: stuck after step 1"
 
 
 @needs_linux

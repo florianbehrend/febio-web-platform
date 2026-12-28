@@ -15,7 +15,7 @@ contract (REQ-SR-076) and adds a line "Amended by spec 008".
 | `SolverInput`, `SolverRun`, `SolverProgress`, `SolverResult` | dataclasses | See [data-model.md](../data-model.md). |
 | `StopReason` | StrEnum | `time_limit`, `stall`, `killed`, `cancelled`, `aborted`. |
 | `SolverError` | exception | Base error. |
-| `SolverNotAvailable`, `SolverStalled`, `SolverKilled`, `SolverTimedOut` | exceptions | Subclasses of `SolverError`. The last three carry `job_error_code` (`solver_stalled`, `solver_killed`, `timeout`), which the jobs module records when a handler lets them propagate. |
+| `SolverNotAvailable`, `SolverStalled`, `SolverKilled`, `SolverTimedOut` | exceptions | Subclasses of `SolverError`. The last three carry `job_error_code` (`solver_stalled`, `solver_killed`, `timeout`), which the jobs module records when a handler lets them propagate, and the run's `exit_code` and `error_output` (REQ-SR-078). |
 | `StubSolverAdapter` | class | Fixed-result implementation, **only for tests that construct it** (REQ-SR-016). |
 | `get_solver_adapter(settings)` | function | Returns the FEBio adapter, always. |
 | `check_solver(settings) -> str` | function | Runs the packaged smoke model; returns the solver version or raises `SolverNotAvailable` (REQ-SR-054). |

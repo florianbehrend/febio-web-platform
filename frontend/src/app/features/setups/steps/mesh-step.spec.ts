@@ -343,7 +343,7 @@ describe('MeshStep', () => {
     ).toBe(true);
   });
 
-  it('REQ-ME-064: polls while generating', async () => {
+  it('REQ-ME-064: polls while generating or while analysis is pending', async () => {
     await open();
     vi.useFakeTimers();
 
@@ -386,6 +386,55 @@ describe('MeshStep', () => {
       }),
     );
     fixture!.detectChanges();
+  });
+
+  it('REQ-ME-064: polls while geometry analysis is pending and says so', async () => {
+    vi.useFakeTimers();
+    store.load(SETUP_ID);
+    http
+      .expectOne(URL)
+      .flush(
+        readySetup({ parts: ALL, geometry_analysis: { state: 'pending', failure_detail: null } }),
+      );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    expect(text(el.querySelector('.generation .analysis'))).toContain(
+      'The geometry analysis is not ready yet.',
+    );
+
+    http.expectNone(URL);
+    vi.advanceTimersByTime(POLL_INTERVAL_MS);
+    http
+      .expectOne(URL)
+      .flush(
+        readySetup({ parts: ALL, geometry_analysis: { state: 'ready', failure_detail: null } }),
+      );
+    fixture!.detectChanges();
+    expect(el.querySelector('.generation .analysis')).toBeNull();
+    vi.advanceTimersByTime(POLL_INTERVAL_MS);
+    http.expectNone(URL);
+  });
+
+  it('REQ-ME-016: a failed geometry analysis shows its reason, and a start retries it', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        geometry_analysis: { state: 'failed', failure_detail: 'The analysis did not finish.' },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation .analysis'))).toContain(
+      'The analysis did not finish.',
+    );
+    const generate = el.querySelector('.generation .actions button') as HTMLButtonElement;
+    expect(generate.disabled).toBe(false);
+    expect(text(el.querySelector('.generation .analysis'))).toContain(
+      'Generate mesh starts the analysis again.',
+    );
   });
 
   it('REQ-ME-030: shows totals and per-part stats when ready', async () => {

@@ -339,12 +339,19 @@ export class SetupStore {
       this.selectedContact.set(null);
     }
     this.stopPolling();
-    if (setup.geometry_import?.status === 'processing' || setup.mesh?.state === 'generating') {
+    if (
+      setup.geometry_import?.status === 'processing' ||
+      setup.mesh?.state === 'generating' ||
+      setup.geometry_analysis?.state === 'pending'
+    ) {
       this.schedulePoll();
     }
   }
 
-  /** Start mesh generation (REQ-ME-001); polls while generating (REQ-ME-064). */
+  /**
+   * Start mesh generation (REQ-ME-001); polls while generating or while geometry analysis
+   * is pending (REQ-ME-064).
+   */
   startMesh(): Promise<FormErrors | null> {
     return this.change(this.api.startSetupMesh(this.id()), () => this.refresh());
   }

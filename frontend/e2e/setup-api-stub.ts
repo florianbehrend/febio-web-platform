@@ -369,6 +369,8 @@ function detail(state: State) {
     parts: state.hasGeometry ? state.parts.map((part) => partView(state, part)) : [],
     contacts: state.hasGeometry ? state.contacts.map(contactView) : [],
     readiness: readiness(state),
+    // Revolution analysis of the geometry (REQ-ME-016); the stubbed geometry is analysed.
+    geometry_analysis: state.hasGeometry ? { state: 'ready', failure_detail: null } : null,
     mesh: state.mesh,
     created_at: '2026-12-03T10:00:00Z',
     updated_at: now,

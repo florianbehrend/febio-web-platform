@@ -50,6 +50,9 @@ export class MeshStep {
 
   protected readonly mesh = computed((): MeshViewDto | null => this.store.setup()?.mesh ?? null);
 
+  /** Revolution analysis of the geometry; a start needs it ready (REQ-ME-016). */
+  protected readonly analysis = computed(() => this.store.setup()?.geometry_analysis ?? null);
+
   protected canGenerate(): boolean {
     const setup = this.store.setup();
     if (!setup || this.store.readOnly()) {

@@ -45,6 +45,20 @@
 
   <section class="generation" aria-label="Mesh generation">
     <h3>Finite-element mesh</h3>
+    @if (analysis(); as a) {
+      @if (a.state === 'pending') {
+        <p class="analysis note" role="status">
+          The geometry analysis is not ready yet. This page updates when it has finished.
+        </p>
+      } @else if (a.state === 'failed') {
+        <p class="analysis error" role="alert">
+          {{ a.failure_detail || 'The geometry analysis failed.' }}
+          @if (!store.readOnly()) {
+            Generate mesh starts the analysis again.
+          }
+        </p>
+      }
+    }
     @if (mesh(); as m) {
       <p class="status" role="status">
         State: {{ m.state }}

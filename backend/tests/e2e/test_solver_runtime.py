@@ -19,7 +19,9 @@ from tests.e2e.test_stack_smoke import wait_for
 
 pytestmark = pytest.mark.e2e
 
-LONG_STEPS = "100000"
+# Must run clearly longer than the solver worker's stop_grace_period (30 s), or the job succeeds
+# before the worker is killed (REQ-SR-032). 100,000 steps took only 12 s on a CI runner.
+LONG_STEPS = "1000000"
 
 
 def compose(

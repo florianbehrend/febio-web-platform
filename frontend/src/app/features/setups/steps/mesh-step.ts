@@ -7,6 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import type { MeshViewDto } from '../../../core/api/api-client';
@@ -56,7 +57,7 @@ const MESH_STATES: Record<string, string> = {
  */
 @Component({
   selector: 'app-mesh-step',
-  imports: [MatFormFieldModule, MatInputModule, DecimalPipe],
+  imports: [MatCheckboxModule, MatFormFieldModule, MatInputModule, DecimalPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mesh-step.html',
   styleUrl: './mesh-step.scss',

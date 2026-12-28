@@ -122,14 +122,11 @@
       <ul class="visibility" aria-label="Part visibility in mesh view">
         @for (part of store.parts(); track part.part_id) {
           <li>
-            <label>
-              <input
-                type="checkbox"
-                [checked]="!store.hiddenBodyIds().includes(part.body_id)"
-                (change)="store.togglePartVisibility(part.body_id)"
-              />
-              Show {{ part.name }}
-            </label>
+            <mat-checkbox
+              [checked]="!store.hiddenBodyIds().includes(part.body_id)"
+              (change)="store.togglePartVisibility(part.body_id)"
+              >Show {{ part.name }}</mat-checkbox
+            >
           </li>
         }
       </ul>

@@ -553,6 +553,28 @@ describe('MeshStep', () => {
     expect(text(el.querySelector('.generation'))).toContain('sector');
   });
 
+  it('REQ-ME-042: a part can be hidden and shown again in the mesh view', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: { state: 'ready', preview_available: true, may_change: true, parts: [] },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    const boxes = [...el.querySelectorAll<HTMLInputElement>('.visibility mat-checkbox input')];
+    expect(boxes.map((box) => box.checked)).toEqual([true, true, true]);
+    boxes[2].click();
+    await settle();
+    expect(store.hiddenBodyIds()).toEqual([RING.body_id]);
+    expect(boxes[2].checked).toBe(false);
+    boxes[2].click();
+    await settle();
+    expect(store.hiddenBodyIds()).toEqual([]);
+  });
+
   it('REQ-ME-051: shows out_of_date reason', async () => {
     store.load(SETUP_ID);
     (await sent(URL)).flush(

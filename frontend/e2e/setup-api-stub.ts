@@ -149,7 +149,7 @@ function contactView(contact: Contact) {
 }
 
 /** Mesh view stub (spec 009). */
-export type MeshStub = {
+export interface MeshStub {
   state: string;
   kind?: string | null;
   sector_angle_deg?: number | null;
@@ -160,7 +160,7 @@ export type MeshStub = {
   out_of_date_reason?: string | null;
   failure_detail?: string | null;
   parts: unknown[];
-};
+}
 
 interface State {
   setupId: string;

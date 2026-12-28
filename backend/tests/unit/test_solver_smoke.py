@@ -64,6 +64,22 @@ def test_req_sr_054_check_solver_needs_normal_termination(
         check_solver(fake_solver_settings, version_file=version_file)
 
 
+@needs_linux
+def test_req_sr_078_check_solver_reports_exit_code_and_error_output(
+    fake_solver_settings: Settings,
+    version_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    log_capture: list[dict[str, object]],
+) -> None:
+    """Review of #145: a solver that cannot start must say why in the check's reason."""
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "no_start")
+    with pytest.raises(SolverNotAvailable, match=r"exit code 127.*libfecore\.so"):
+        check_solver(fake_solver_settings, version_file=version_file)
+    [event] = [e for e in log_capture if e["event"] == "solver_check_failed"]
+    assert "exit code 127" in str(event["reason"])
+    assert str(event["error_output"]).endswith("libfecore.so")
+
+
 def test_req_sr_054_check_solver_without_binary(
     fake_solver_settings: Settings, version_file: Path
 ) -> None:
@@ -107,6 +123,16 @@ def test_req_sr_061_handler_fails_when_solver_ends_abnormally(
     monkeypatch.setattr(solver_smoke, "get_settings", lambda: fake_solver_settings)
     monkeypatch.setenv("FAKE_FEBIO_MODE", "error")
     with pytest.raises(JobHandlerError, match="did not end normally"):
+        solver_smoke.run_solver_smoke(solver_smoke.SolverSmokeParams())
+
+
+@needs_linux
+def test_req_sr_078_handler_names_exit_code_and_stderr(
+    fake_solver_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(solver_smoke, "get_settings", lambda: fake_solver_settings)
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "no_start")
+    with pytest.raises(JobHandlerError, match=r"exit code 127.*libfecore\.so"):
         solver_smoke.run_solver_smoke(solver_smoke.SolverSmokeParams())
 
 

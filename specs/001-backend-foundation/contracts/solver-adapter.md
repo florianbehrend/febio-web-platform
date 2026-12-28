@@ -29,12 +29,12 @@ All synchronous; called from worker job handlers, never from HTTP request handle
 | Operation | Behaviour |
 | --- | --- |
 | `prepare(model_dir, options) -> SolverInput` | Validates the directory (exactly one `.feb`) and the options, reads the total simulation time. Raises `SolverError` naming the problem; starts nothing (REQ-SR-010, 043). |
-| `run(solver_input) -> SolverRun` | Ends left-over solver processes, then starts the solver in its own process group with the configured threads and returns **at once** (REQ-SR-011, 018, 076). Raises `SolverNotAvailable` if the binary is missing or not executable (REQ-SR-017). |
+| `run(solver_input) -> SolverRun` | Ends left-over solver processes, then starts the solver in its own process group with the configured threads and returns **at once** (REQ-SR-011, 018, 076). The solver gets only `PATH`, `HOME`, `LANG`, `LC_ALL`, `TZ`, `TMPDIR`, `LD_LIBRARY_PATH` (`<executable>/../lib` if it exists) and the OpenMP variables (REQ-SR-077). Raises `SolverNotAvailable` if the binary is missing or not executable (REQ-SR-017). |
 | `progress(run) -> SolverProgress` | Simulation time reached, fraction of total time, latest log message (REQ-SR-012). Callable while running and after. Applies the stall timeout: raises `SolverStalled` (run already stopped) for callers with their own loop (REQ-SR-034). |
 | `wait(run, *, on_poll=None, poll_seconds=1.0) -> SolverResult` | Blocks until the run ends, calling `on_poll(progress)` on every poll; `on_poll` may call `stop(run, CANCELLED)`. Applies the stall timeout (REQ-SR-034). If left by any exception, stops the run before re-raising (REQ-SR-031). Raises `SolverStalled`, `SolverKilled`, `SolverTimedOut`; otherwise returns the result, successful or not. Never stops a run because of projected progress (REQ-SR-035). |
 | `started(solver_input)` | Context manager: `run` on entry; on exit by any path, stops the run if still active (REQ-SR-031). For callers that poll `progress` themselves. |
 | `stop(run, reason) -> None` | `SIGTERM` to the process group, `SIGKILL` after 10 s; idempotent (REQ-SR-030 to 033). |
-| `collect_results(run) -> SolverResult` | Outcome, output files, log excerpt of at most 100 lines (REQ-SR-013, 014). Raises `SolverError` if the run has not ended (REQ-SR-015). |
+| `collect_results(run) -> SolverResult` | Outcome, output files, log excerpt of at most 100 lines (REQ-SR-013, 014), exit code and the last ≤ 20 lines of the solver's stderr, which goes to `solver-stderr.txt` in the run directory and is not an output file (REQ-SR-078). Raises `SolverError` if the run has not ended (REQ-SR-015). |
 
 ## Process guarantees (FEBio adapter)
 

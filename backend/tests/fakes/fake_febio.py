@@ -9,7 +9,8 @@ Environment:
 - ``FAKE_FEBIO_MODE``: ``ok`` (default), ``error`` (error termination, exit 1),
   ``exit1`` (normal termination but exit 1), ``no_status`` (exit 0, no termination line),
   ``stall`` (one step, then nothing), ``ignore_term`` (ignores SIGTERM, runs forever),
-  ``spawn_child`` (starts a child that runs forever, then runs forever itself).
+  ``spawn_child`` (starts a child that runs forever, then runs forever itself),
+  ``no_start`` (writes a loader error to stderr and exits 127 before creating its log).
 - ``FAKE_FEBIO_STEPS`` (default 5), ``FAKE_FEBIO_STEP_SECONDS`` (default 0.01).
 - ``FAKE_FEBIO_RZ``: total reaction force written to ``cube_rz.txt`` (default 0.02481).
 - ``FAKE_FEBIO_VERSION`` (default 4.13.0).
@@ -45,8 +46,15 @@ def main() -> int:
     Path("env.txt").write_text(
         f"OMP_NUM_THREADS={os.environ.get('OMP_NUM_THREADS')}\n"
         f"OMP_WAIT_POLICY={os.environ.get('OMP_WAIT_POLICY')}\n"
+        f"LD_LIBRARY_PATH={os.environ.get('LD_LIBRARY_PATH')}\n"
+        f"names={','.join(sorted(os.environ))}\n"
         f"cwd={Path.cwd()}\n"
     )
+    if mode == "no_start":
+        for i in range(30):
+            sys.stderr.write(f"loader line {i}\n")
+        sys.stderr.write("febio4: error while loading shared libraries: libfecore.so\n")
+        return 127
     log = model.with_suffix(".log").open("w", buffering=1)
     log.write("=" * 75 + "\n")
     log.write("      F I N I T E   E L E M E N T S   F O R   B I O M E C H A N I C S\n")

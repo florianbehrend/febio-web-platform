@@ -29,7 +29,7 @@ No new column for the queue: the queue is a property of the job type, not of the
 | `SolverInput` | `model_dir: Path`, `options: Mapping[str, Any]`, **new** `input_file: Path`, **new** `total_time: float` | filled by `prepare`; options: `threads`, `stall_timeout_seconds`, `max_runtime_seconds` |
 | `SolverRun` | `run_id: str`, `work_dir: Path` | unchanged; the adapter keeps process state in an internal table keyed by `run_id` |
 | `SolverProgress` | `fraction: float`, `sim_time: float \| None`, `message: str` | unchanged |
-| `SolverResult` | `succeeded`, `output_files`, `log_excerpt`, **new** `sim_time: float \| None`, **new** `stop_reason: StopReason \| None`, **new** `solver_version: str \| None` | `succeeded` ⇔ normal termination ∧ exit 0 ∧ no stop reason |
+| `SolverResult` | `succeeded`, `output_files`, `log_excerpt`, **new** `sim_time: float \| None`, **new** `stop_reason: StopReason \| None`, **new** `solver_version: str \| None`, **new** `exit_code: int \| None`, **new** `error_output: str` (last ≤ 20 non-blank lines of the solver's stderr, REQ-SR-078) | `succeeded` ⇔ normal termination ∧ exit 0 ∧ no stop reason |
 | `StopReason` | `time_limit`, `stall`, `killed`, `cancelled`, `aborted` | `StrEnum` |
 | `SolverError` | base exception | unchanged |
 | `SolverNotAvailable` | `SolverError` | binary missing, not executable, or wrong version (REQ-SR-017, 054) |
@@ -115,5 +115,6 @@ own.
 └── LICENSE                  # FEBio, MIT (REQ-SR-003)
 /usr/share/doc/libgomp1/copyright, /usr/share/doc/zlib1g/copyright
 /opt/febio/VERSION          # pinned version, read by the startup check (REQ-SR-054)
-PATH+=/opt/febio/bin, LD_LIBRARY_PATH=/opt/febio/lib
+PATH+=/opt/febio/bin; LD_LIBRARY_PATH=/opt/febio/lib only in the solver's own environment
+(set by the adapter from <executable>/../lib, REQ-SR-077), not for the image's other services
 ```

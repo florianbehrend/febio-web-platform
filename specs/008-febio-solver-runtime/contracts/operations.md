@@ -63,7 +63,7 @@ the startup check reads that file (research R1).
 | Event | Level | Fields |
 | --- | --- | --- |
 | `solver_check_ok` | info | `solver_version`, `seconds` |
-| `solver_check_failed` | error | `reason` |
+| `solver_check_failed` | error | `reason` (with the exit code and the last stderr line when the smoke model did not end normally), `error_output` (last ≤ 20 stderr lines, or null; REQ-SR-078) |
 | `solver_leftover_killed` | warning | `pids` |
 | `solver_start_without_child_setup` | warning | `threads` |
 | `solver_run_started` | info | `job_id` (context), `run_id`, `solver_version`, `threads`, `stall_timeout_seconds`, `max_runtime_seconds` |

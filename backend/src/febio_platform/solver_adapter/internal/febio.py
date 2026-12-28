@@ -50,6 +50,15 @@ _OUTCOMES = {
     StopReason.CANCELLED: "cancelled",
 }
 
+#: Variables of the worker's environment that reach the solver (REQ-SR-077). Everything else,
+#: such as ``DATABASE_URL``, ``BROKER_URL`` and the session secrets, stays behind.
+#: ``LD_LIBRARY_PATH`` and the OpenMP variables are set by the adapter itself.
+SOLVER_ENVIRONMENT: tuple[str, ...] = ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR")
+#: The solver's stderr, in the run directory; not an output file (REQ-SR-078).
+STDERR_FILE = "solver-stderr.txt"
+#: Lines of stderr kept in the result.
+ERROR_OUTPUT_LINES = 20
+
 _OPTIONS = frozenset({"threads", "stall_timeout_seconds", "max_runtime_seconds"})
 
 #: Limits of the startup check on the smoke model.
@@ -160,11 +169,8 @@ class FebioSolverAdapter:
         max_runtime = int(options["max_runtime_seconds"])
         executable = self._settings.solver_executable
         processes.sweep_leftovers(executable)
-        env = {
-            **os.environ,
-            "OMP_NUM_THREADS": str(threads),
-            "OMP_WAIT_POLICY": "passive",
-        }
+        env = {name: os.environ[name] for name in SOLVER_ENVIRONMENT if name in os.environ}
+        env |= {"OMP_NUM_THREADS": str(threads), "OMP_WAIT_POLICY": "passive"}
         wrapper_limit = max_runtime + processes.WRAPPER_EXTRA_SECONDS
         try:
             process = processes.start(
@@ -173,6 +179,7 @@ class FebioSolverAdapter:
                 solver_input.model_dir,
                 limit_seconds=wrapper_limit,
                 env=env,
+                stderr_file=solver_input.model_dir / STDERR_FILE,
             )
         except processes.StartError as exc:
             raise SolverNotAvailable(str(exc)) from exc
@@ -312,8 +319,8 @@ class FebioSolverAdapter:
 
     @staticmethod
     def _outputs(r: _Run) -> list[Path]:
-        input_file = r.solver_input.input_file
-        return sorted(p for p in r.run.work_dir.iterdir() if p.is_file() and p != input_file)
+        own = {r.solver_input.input_file, r.run.work_dir / STDERR_FILE}
+        return sorted(p for p in r.run.work_dir.iterdir() if p.is_file() and p not in own)
 
     def _log_finished(self, r: _Run) -> None:
         """Log ``solver_run_finished`` once per run, however it ended (REQ-SR-072, R13)."""
@@ -360,6 +367,8 @@ class FebioSolverAdapter:
             sim_time=state.sim_time,
             stop_reason=stop_reason,
             solver_version=state.version,
+            exit_code=r.process.returncode,
+            error_output=febio_log.excerpt(r.run.work_dir / STDERR_FILE, ERROR_OUTPUT_LINES),
         )
         self._log_finished(r)
         return result
@@ -372,6 +381,7 @@ def check_solver(settings: Settings, *, version_file: Path = VERSION_FILE) -> st
     reports another version than the one pinned in the image.
     """
     started = time.monotonic()
+    error_output: str | None = None
     check_dir = settings.storage_dir / "runs" / f"check-{uuid.uuid4().hex}"
     try:
         check_dir.mkdir(parents=True)
@@ -387,7 +397,13 @@ def check_solver(settings: Settings, *, version_file: Path = VERSION_FILE) -> st
         )
         result = adapter.wait(adapter.run(solver_input), poll_seconds=0.2)
         if not result.succeeded:
-            raise SolverNotAvailable("the solver did not end the smoke model normally")
+            error_output = result.error_output or None
+            reason = (
+                f"the solver did not end the smoke model normally (exit code {result.exit_code})"
+            )
+            if error_output:
+                reason += f": {error_output.splitlines()[-1].strip()}"
+            raise SolverNotAvailable(reason)
         pinned = pinned_version(version_file)
         if pinned is None:
             raise SolverNotAvailable(f"the pinned solver version is missing ({version_file})")
@@ -397,12 +413,12 @@ def check_solver(settings: Settings, *, version_file: Path = VERSION_FILE) -> st
             )
     except SolverError as exc:
         reason = str(exc)
-        log.error("solver_check_failed", reason=reason)
+        log.error("solver_check_failed", reason=reason, error_output=error_output)
         if isinstance(exc, SolverNotAvailable):
             raise
         raise SolverNotAvailable(reason) from exc
     except OSError as exc:
-        log.error("solver_check_failed", reason=type(exc).__name__)
+        log.error("solver_check_failed", reason=type(exc).__name__, error_output=None)
         raise SolverNotAvailable(f"the solver check could not run: {exc}") from exc
     finally:
         shutil.rmtree(check_dir, ignore_errors=True)

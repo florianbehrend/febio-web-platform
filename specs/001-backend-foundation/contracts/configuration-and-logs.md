@@ -96,7 +96,7 @@ No solver event contains model or result file contents (REQ-SR-072).
 | Event | Level | Written by | Extra fields | Requirement |
 |---|---|---|---|---|
 | `solver_check_ok` | `info` | solver-worker | `solver_version`, `seconds` | REQ-SR-054 |
-| `solver_check_failed` | `error` | solver-worker | `reason` | REQ-SR-054 |
+| `solver_check_failed` | `error` | solver-worker | `reason`, `error_output` (last ≤ 20 lines of the solver's stderr, or null) | REQ-SR-054, REQ-SR-078 |
 | `solver_leftover_killed` | `warning` | solver-worker | `pids` | REQ-SR-036 |
 | `solver_start_without_child_setup` | `warning` | solver-worker | `threads` (more than one, so no parent-death signal and OOM score for this run) | REQ-SR-036 |
 | `solver_run_started` | `info` | solver-worker | `job_id` (context), `run_id`, `solver_version`, `threads`, `stall_timeout_seconds`, `max_runtime_seconds` | REQ-SR-072 |

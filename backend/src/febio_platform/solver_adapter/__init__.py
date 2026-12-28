@@ -114,7 +114,8 @@ class SolverResult:
     """Outcome of a finished run.
 
     ``succeeded`` holds only after normal termination with exit code 0 and no stop
-    (REQ-SR-013).
+    (REQ-SR-013). ``exit_code`` and ``error_output`` (the last lines of the solver's
+    stderr) explain a run that ended before it wrote a log (REQ-SR-078).
     """
 
     succeeded: bool
@@ -123,6 +124,8 @@ class SolverResult:
     sim_time: float | None = None
     stop_reason: StopReason | None = None
     solver_version: str | None = None
+    exit_code: int | None = None
+    error_output: str = ""
 
 
 OnPoll = Callable[[SolverProgress], None]

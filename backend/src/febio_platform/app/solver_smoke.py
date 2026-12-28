@@ -81,8 +81,10 @@ def run_solver_smoke(params: SolverSmokeParams) -> Mapping[str, Any]:
         solver_input = adapter.prepare(run_dir, solver_options(settings))
         result = adapter.wait(adapter.run(solver_input))
         if not result.succeeded:
-            last = result.log_excerpt.splitlines()[-1:] or ["no log"]
-            raise JobHandlerError(f"the solver did not end normally: {last[0].strip()}")
+            last = (result.log_excerpt or result.error_output).splitlines()[-1:] or ["no log"]
+            raise JobHandlerError(
+                f"the solver did not end normally (exit code {result.exit_code}): {last[0].strip()}"
+            )
         force = read_reaction_force(run_dir / "cube_rz.txt")
     finally:
         shutil.rmtree(run_dir, ignore_errors=True)

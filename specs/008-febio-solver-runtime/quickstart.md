@@ -86,7 +86,8 @@ Run by a team member with VM access (spec 005 quickstart, OS Login):
    run FEBio there directly, once with each thread count, under the service's `cpus: 1.5`:
 
    ```bash
-   docker compose exec -w /data/runs/measure -e OMP_NUM_THREADS=1 -e OMP_WAIT_POLICY=passive \
+   docker compose exec -w /data/runs/measure -e LD_LIBRARY_PATH=/opt/febio/lib \
+     -e OMP_NUM_THREADS=1 -e OMP_WAIT_POLICY=passive \
      solver-worker febio4 -i oring.feb      # then OMP_NUM_THREADS=2
    docker stats --no-stream solver-worker   # peak memory, in a second terminal
    ```

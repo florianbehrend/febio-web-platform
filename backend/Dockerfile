@@ -53,8 +53,9 @@ COPY --from=builder --chown=app:app /app/.venv /app/.venv
 COPY --chown=app:app src ./src
 COPY --chown=app:app migrations ./migrations
 COPY --chown=app:app alembic.ini ./
-ENV PATH="/app/.venv/bin:/opt/febio/bin:$PATH" PYTHONUNBUFFERED=1 \
-    LD_LIBRARY_PATH="/opt/febio/lib"
+# No LD_LIBRARY_PATH here: the solver adapter sets it to /opt/febio/lib for FEBio alone, so
+# the API and the CAD kernel never load FEBio's libraries (REQ-SR-077).
+ENV PATH="/app/.venv/bin:/opt/febio/bin:$PATH" PYTHONUNBUFFERED=1
 USER app
 EXPOSE 8000
 CMD ["uvicorn", "febio_platform.app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--proxy-headers"]

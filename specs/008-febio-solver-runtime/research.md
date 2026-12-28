@@ -18,7 +18,7 @@ exact strings, only on where they are configured (one module-level constant each
 -DCMAKE_SHARED_LINKER_FLAGS=-fopenmp`). The runtime stage adds `libgomp1` to its apt line
 (`zlib1g` is already in the slim base), copies `bin/` and `lib/` to `/opt/febio`, copies
 FEBio's `LICENSE` to `/opt/febio/LICENSE`, writes the pinned version to `/opt/febio/VERSION`
-(from `ARG FEBIO_VERSION=4.13.0`), and sets `PATH` and `LD_LIBRARY_PATH`. The stage is placed before the Python `builder` stage so the
+(from `ARG FEBIO_VERSION=4.13.0`), and puts `/opt/febio/bin` on `PATH`. `LD_LIBRARY_PATH` is not set in the image: the adapter sets it to `<executable>/../lib` in the solver's own environment only, so the API and the CAD kernel do not load FEBio's libraries (REQ-SR-077, review of #145). The stage is placed before the Python `builder` stage so the
 Actions layer cache keeps it while Python dependencies change.
 `python:3.13-slim` is Debian trixie with GCC 14, which no longer includes `<algorithm>`
 through other headers; FEBio 4.13's `febcode/types.cpp` relies on that, so the stage passes

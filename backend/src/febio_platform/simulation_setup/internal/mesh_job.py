@@ -160,9 +160,15 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
             delete_generation_files(params.setup_id, params.pending_generation_id)
             return {"discarded": "setup_deleted"}
         geometry_id = setup.geometry_id
-        if geometry_id is None:
-            _fail(params, "The setup has no geometry to mesh.")
-            return {"discarded": "no_geometry"}
+    if geometry_id is None:
+        # Outside the session above: _fail locks the setup row itself.
+        _fail(params, "The setup has no geometry to mesh.")
+        return {"discarded": "no_geometry"}
+
+    with session_scope() as s:
+        if repo.lock_setup(s, params.setup_id) is None:
+            delete_generation_files(params.setup_id, params.pending_generation_id)
+            return {"discarded": "setup_deleted"}
         inputs = _read_inputs(s, params.setup_id)
         mesh_row = mesh_repo.get_by_setup(s, params.setup_id, for_update=True)
         if mesh_row is None:
@@ -183,13 +189,13 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
         if not isinstance(sector_angle, int | float):
             sector_angle = settings.mesh_sector_angle_deg
 
-    mov_dirs = [(m.dx_mm, m.dy_mm, m.dz_mm) for m in inputs.movements.values()]
-    force_dirs = [(f.fx_n, f.fy_n, f.fz_n) for f in inputs.forces.values()]
+    # The start accepted only loads along the axis. A load changed since then must not stop
+    # this generation; it makes the finished mesh out of date (REQ-ME-057).
     try:
         choice = choose_mesh_kind(
             geometry_id,
-            movements=mov_dirs,
-            forces=force_dirs,
+            movements=[],
+            forces=[],
             sector_angle_deg=float(sector_angle),
         )
     except MeshRefusal as exc:

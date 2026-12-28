@@ -2,8 +2,9 @@
 
 Both workers set up logging the same way and fail the jobs a previous instance of the same
 worker left ``running`` (REQ-BF-044, REQ-SR-032). Only the default worker removes geometry
-files that belong to no geometry any more (REQ-SI-009) and starts missing revolution
-analysis or mesh reconcile; the solver worker has no business with geometry files.
+files that belong to no geometry any more (REQ-SI-009), starts missing revolution analyses
+(REQ-ME-016) and records dead mesh jobs (REQ-ME-022); the solver worker has no business with
+geometry or meshes.
 """
 
 from celery.signals import celeryd_init, setup_logging, worker_ready

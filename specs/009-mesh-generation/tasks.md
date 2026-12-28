@@ -247,17 +247,18 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
 
 ### Implementation for User Story 1
 
-- [ ] T057 [US1] Before T026: mesh Housing and Seating of the reference case with the
+- [x] T057 [US1] Before T026: mesh Housing and Seating of the reference case with the
   section-revolve path and record counts and longest edge. Spike 042 sections already show
-  that neither touches the axis. Planning numbers from the review of 67d9fd0 (spike
-  mesher; product mesher must confirm): Housing factor 1.5, longest edge 1.07×, 486
-  elements; Seating factor 1.5, 1.06×, 1,083 elements. Do not treat REQ-ME-006 as met
-  until this is recorded.
-- [ ] T058 [US1] Before T026: confirm the R2 retry and outline projection on the three
-  reference sections so REQ-ME-005 and REQ-ME-007 can be promised. Planning numbers:
-  O-Ring factor 1.5, longest edge 1.08×, 438 elements; all three parts pass 1.25× at
-  factor 1.5 or earlier; volume within 0.3 % with midpoints on the outline. Product
-  mesher must confirm.
+  that neither touches the axis. Measured with the product mesher (2026-12-28, macOS arm64,
+  Netgen 6.2.2608, sector 3°): at 0.4 mm the two steel parts give 900 and 141 hex8, longest
+  edge 1.18× and 1.24×, volume within 0.29 % and 0.36 %; at 1.0 mm they give 681 and 30
+  hex8, longest edge 1.01× and 1.12×, same volume error. Neither touches the axis.
+- [x] T058 [US1] Before T026: confirm the R2 retry and outline projection on the three
+  reference sections so REQ-ME-005 and REQ-ME-007 can be promised. Measured as in T057:
+  the O-Ring gives 174 hex8 at 0.15 mm (longest edge 1.17×, volume within 0.43 %) and 504
+  hex8 at 0.1 mm (1.07×, 0.18 %). All three parts stay within 1.25× and 1 % at these sizes,
+  outline nodes are on the outline (below 0.00001 mm). At 0.4 mm and more the O-Ring volume
+  is off by 1.16 %, so the generation fails with the reason to use a smaller size.
 - [x] T025 [US1] Implement `sector.py`: read stored analysis, 1° load-direction check, allow
   only `sector`, refuse non-revolution, loads more than 1° off the axis, and
   axis-touching sections; make T021 pass

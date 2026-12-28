@@ -11,9 +11,6 @@ import math
 from pathlib import Path
 from typing import Any
 
-# RNG seed for deterministic element/node counts where Netgen supports it (REQ-ME-011, R12).
-NETGEN_SEED = 42
-
 # Sector triangles start at twice the requested size (R2). If Netgen produces a section
 # whose split/revolved edges overshoot the 1.25× acceptance limit (R5), retry more finely.
 SECTOR_TRIANGLE_SIZE_FACTORS = (2.0, 1.5, 1.25, 1.0, 0.75, 0.5)

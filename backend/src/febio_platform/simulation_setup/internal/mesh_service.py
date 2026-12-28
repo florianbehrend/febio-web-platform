@@ -12,7 +12,7 @@ import structlog
 from febio_platform import geometry, jobs
 from febio_platform.core.config import get_settings
 from febio_platform.core.db import session_scope
-from febio_platform.jobs import JobErrorCode, JobNotFound, JobStatus, QueueUnavailable
+from febio_platform.jobs import JobNotFound, JobStatus, QueueUnavailable
 from febio_platform.simulation_setup.internal import mesh_repository as mesh_repo
 from febio_platform.simulation_setup.internal import repository as repo
 from febio_platform.simulation_setup.internal.analysis_job import (
@@ -21,13 +21,14 @@ from febio_platform.simulation_setup.internal.analysis_job import (
 )
 from febio_platform.simulation_setup.internal.errors import SetupNotFound
 from febio_platform.simulation_setup.internal.mesh_state import (
-    INTERNAL_FAILURE_MESSAGE,
     TIMEOUT_MESSAGE,
     WORKER_LOST_MESSAGE,
     api_state,
     build_fingerprint,
+    failed_job_message,
     failure_message,
     job_within_wait,
+    out_of_date_message,
     timed_out_generation,
 )
 from febio_platform.simulation_setup.internal.mesh_stats import (
@@ -188,11 +189,13 @@ def _mesh_view(
         parts_rows = mesh_repo.list_parts(s, mesh.id)
         part_names = {p.id: p.name for p in repo.list_parts(s, setup_id)}
         job_status = None
+        job_error_code = None
         started_at = None
         if mesh.pending_job_id is not None:
             try:
                 job = jobs.get_job(mesh.pending_job_id)
                 job_status = job.status.value
+                job_error_code = job.error.code if job.error else None
                 started_at = job.created_at
             except JobNotFound:
                 job_status = None
@@ -219,12 +222,13 @@ def _mesh_view(
         return None
 
     out_of_date_reason = None
-    if state == "out_of_date":
-        out_of_date_reason = "An input of the mesh has changed. Generate the mesh again."
+    if state == "out_of_date" and current_fp is not None:
+        out_of_date_reason = out_of_date_message(mesh.input_fingerprint, current_fp, part_names)
 
     failure = failure_message(
         mesh,
         job_status=job_status,
+        job_error_code=job_error_code,
         started_at=started_at,
         now=now,
         max_wait_seconds=max_wait,
@@ -261,17 +265,11 @@ def _mesh_view(
     )
 
 
-def _lost_job_message(job: object | None) -> str:
-    if job is None:
-        return WORKER_LOST_MESSAGE
-    error = getattr(job, "error", None)
-    code = getattr(error, "code", None) if error is not None else None
-    code_value = getattr(code, "value", code)
-    if code_value == JobErrorCode.TIMEOUT.value:
-        return TIMEOUT_MESSAGE
-    if code_value == JobErrorCode.WORKER_LOST.value:
-        return WORKER_LOST_MESSAGE
-    return INTERNAL_FAILURE_MESSAGE
+#: Short code of ``mesh_generation_failed`` for a failure found by reconciling (REQ-ME-066).
+_FAILURE_REASONS = {
+    TIMEOUT_MESSAGE: "timeout",
+    WORKER_LOST_MESSAGE: "worker_lost",
+}
 
 
 def reconcile_mesh_generation(setup_id: uuid.UUID) -> None:
@@ -318,9 +316,13 @@ def reconcile_mesh_generation(setup_id: uuid.UUID) -> None:
         ):
             detail = TIMEOUT_MESSAGE
         elif job is not None and status == JobStatus.FAILED.value:
-            detail = mesh.failure_detail or _lost_job_message(job)
+            detail = mesh.failure_detail or failed_job_message(
+                job.error.code if job.error else None
+            )
         else:
             detail = WORKER_LOST_MESSAGE
+        job_id = mesh.pending_job_id
+        account_id = job.params.get("account_id") if job is not None else None
         pending_generation_id = mesh.pending_generation_id
         mesh.failure_detail = detail
         mesh.failure_dismissed = False
@@ -331,6 +333,13 @@ def reconcile_mesh_generation(setup_id: uuid.UUID) -> None:
         repo.touch(setup)
     if pending_generation_id is not None:
         delete_generation_files(setup_id, pending_generation_id)
+    log.warning(
+        "mesh_generation_failed",
+        setup_id=str(setup_id),
+        account_id=account_id,
+        job_id=str(job_id),
+        reason=_FAILURE_REASONS.get(detail, "internal"),
+    )
 
 
 def get_mesh(setup_id: uuid.UUID, *, viewer: uuid.UUID) -> MeshView | None:

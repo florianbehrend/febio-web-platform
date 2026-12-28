@@ -150,7 +150,8 @@ of reach for staging.
 
 **Rationale**: Same metric as spike tables; threshold below spike worst hex (~0.65) so
 normal Netgen trisplit meshes do not warn spuriously, but inverted/near-flat still fail via
-REQ-ME-021.
+REQ-ME-021. A hex8 also fails there when its scaled Jacobian is zero or negative at a single
+corner, because its total volume can still be positive.
 
 ## R8. Process / packaging (Netgen + OCP)
 

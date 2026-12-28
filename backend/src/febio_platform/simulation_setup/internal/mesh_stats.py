@@ -148,8 +148,14 @@ def total_volume(mesh: dict[str, Any]) -> float:
 
 
 def has_nonpositive_volume(mesh: dict[str, Any]) -> bool:
-    """REQ-ME-021."""
-    return any(v <= 0 for v in element_volumes(mesh))
+    """REQ-ME-021: no element is flat or inverted, not even at a single corner of a hex8."""
+    if any(v <= 0 for v in element_volumes(mesh)):
+        return True
+    nodes = mesh["nodes"]
+    return any(
+        _hex_scaled_jacobian([nodes[i] for i in element]) <= 0
+        for element in mesh["elements"].get("hex8") or []
+    )
 
 
 def quality_summary(

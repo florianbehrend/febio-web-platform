@@ -379,3 +379,35 @@ def test_req_me_010_success_writes_pending_generation_then_swaps(
     assert written == [pending]
     assert previous in deleted_prev
     del tmp_path
+
+
+def test_req_me_020_missing_geometry_fails_after_the_setup_lock_is_released(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``_fail`` locks the setup row again, so it must not run inside the locking session."""
+    from contextlib import contextmanager
+
+    open_sessions: list[int] = []
+
+    @contextmanager
+    def scope() -> Any:
+        open_sessions.append(1)
+        try:
+            yield SimpleNamespace()
+        finally:
+            open_sessions.pop()
+
+    def fail(_params: object, detail: str, **_k: object) -> None:
+        assert not open_sessions, "the setup row is still locked"
+        raise JobHandlerError(detail)
+
+    pending = uuid.uuid4()
+    monkeypatch.setattr(mesh_job, "session_scope", scope)
+    monkeypatch.setattr(
+        mesh_job.repo, "lock_setup", lambda _s, _id: SimpleNamespace(geometry_id=None)
+    )
+    monkeypatch.setattr(mesh_job, "_fail", fail)
+    with pytest.raises(JobHandlerError, match="no geometry"):
+        mesh_job._run(
+            mesh_job.MeshGenerationParams(setup_id=uuid.uuid4(), pending_generation_id=pending)
+        )

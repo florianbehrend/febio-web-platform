@@ -94,9 +94,9 @@ Material ids, friction, fixation flags, the **size** of a movement or force, and
 **names** are excluded (REQ-ME-052).
 
 While a generation is running, compare against the **stored** fingerprint, not
-`pending_fingerprint`. The worker meshes with the part sizes in `pending_fingerprint`.
-`pending_fingerprint` is applied to the stored mesh only when the run succeeds
-(REQ-ME-057).
+`pending_fingerprint`. The worker meshes with the part sizes in `pending_fingerprint` and
+does not check the loads again. `pending_fingerprint` is applied to the stored mesh only
+when the run succeeds (REQ-ME-057).
 
 ## Geometry revolution analysis (REQ-ME-016)
 

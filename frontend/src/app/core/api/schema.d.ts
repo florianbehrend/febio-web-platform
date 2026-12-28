@@ -79,7 +79,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Report reachability of backend, database, job queue and workers */
+    /** Report reachability of backend, database, job queue, workers and solver worker */
     get: operations['getHealth'];
     put?: never;
     post?: never;
@@ -552,6 +552,8 @@ export interface components {
        * @enum {string}
        */
       status: 'ok' | 'unavailable';
+      /** Version */
+      version?: string | null;
       /** Workers */
       workers?: number | null;
     };
@@ -810,6 +812,7 @@ export interface components {
       backend: components['schemas']['ComponentStatus'];
       database: components['schemas']['ComponentStatus'];
       queue: components['schemas']['ComponentStatus'];
+      solver_worker: components['schemas']['ComponentStatus'];
       worker: components['schemas']['ComponentStatus'];
     };
     /**
@@ -849,10 +852,10 @@ export interface components {
     };
     /**
      * JobErrorCode
-     * @description Why a job failed.
+     * @description Why a job failed. The solver codes come from spec 008 (REQ-SR-037).
      * @enum {string}
      */
-    JobErrorCode: 'job_error' | 'timeout' | 'worker_lost';
+    JobErrorCode: 'job_error' | 'timeout' | 'worker_lost' | 'solver_stalled' | 'solver_killed';
     /**
      * JobStatus
      * @description Job lifecycle states; status only moves forward (REQ-BF-042).

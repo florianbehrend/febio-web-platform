@@ -21,7 +21,9 @@ def _job(
     error_code: JobErrorCode | None = None,
 ) -> SimpleNamespace:
     error = SimpleNamespace(code=error_code, message="x") if error_code is not None else None
-    return SimpleNamespace(status=status, created_at=created_at, started_at=created_at, error=error)
+    return SimpleNamespace(
+        status=status, created_at=created_at, started_at=created_at, error=error, params={}
+    )
 
 
 def test_req_me_022_failed_job_without_previous_mesh_is_failed_with_reason(
@@ -209,6 +211,61 @@ def test_req_me_024_timeout_can_be_dismissed_after_reconcile(
     mesh_service.dismiss_mesh_failure(setup_id, actor=actor)
     assert mesh.failure_dismissed is True
     assert mesh.failure_detail is None
+
+
+@pytest.mark.parametrize(
+    ("status", "error_code", "age_seconds", "reason"),
+    [
+        (JobStatus.FAILED, JobErrorCode.WORKER_LOST, 60, "worker_lost"),
+        (JobStatus.FAILED, JobErrorCode.TIMEOUT, 60, "timeout"),
+        (JobStatus.FAILED, JobErrorCode.JOB_ERROR, 60, "internal"),
+        (JobStatus.QUEUED, None, 2000, "timeout"),
+        (None, None, 60, "worker_lost"),
+    ],
+)
+def test_req_me_066_dead_job_writes_one_failure_event(
+    monkeypatch: pytest.MonkeyPatch,
+    log_capture: list[dict[str, object]],
+    status: JobStatus | None,
+    error_code: JobErrorCode | None,
+    age_seconds: int,
+    reason: str,
+) -> None:
+    from febio_platform.simulation_setup.internal import mesh_service
+
+    setup_id, job_id, account_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    mesh = SimpleNamespace(
+        pending_job_id=job_id,
+        pending_generation_id=uuid.uuid4(),
+        pending_fingerprint={"kind": "sector"},
+        failure_detail=None,
+        failure_dismissed=False,
+        updated_at=None,
+    )
+
+    def get_job(_jid: uuid.UUID) -> SimpleNamespace:
+        if status is None:
+            raise mesh_service.JobNotFound(str(job_id))
+        created = datetime.now(UTC) - timedelta(seconds=age_seconds)
+        job = _job(status=status, created_at=created, error_code=error_code)
+        job.params = {"account_id": str(account_id)}
+        return job
+
+    monkeypatch.setattr(mesh_service, "session_scope", lambda: _scope())
+    monkeypatch.setattr(mesh_service.repo, "lock_setup", lambda _s, _id: SimpleNamespace())
+    monkeypatch.setattr(mesh_service.mesh_repo, "get_by_setup", lambda *_a, **_k: mesh)
+    monkeypatch.setattr(mesh_service.jobs, "get_job", get_job)
+    monkeypatch.setattr(mesh_service, "delete_generation_files", lambda *_a, **_k: None)
+
+    mesh_service.reconcile_mesh_generation(setup_id)
+    mesh_service.reconcile_mesh_generation(setup_id)  # nothing pending any more
+
+    (event,) = [e for e in log_capture if e["event"] == "mesh_generation_failed"]
+    assert event["log_level"] == "warning"
+    assert event["setup_id"] == str(setup_id)
+    assert event["job_id"] == str(job_id)
+    assert event["account_id"] == (None if status is None else str(account_id))
+    assert event["reason"] == reason
 
 
 def _scope() -> Any:

@@ -427,6 +427,59 @@ def test_req_si_062_friction_above_one_is_a_warning_naming_both_parts() -> None:
     assert report.findings == []
 
 
+def tiny(name: str, largest_mm: float) -> PartView:
+    """A part whose largest dimension is ``largest_mm``, with the default mesh size it keeps."""
+    return part(name, STEEL).model_copy(
+        update={
+            "dimensions_mm": Dimensions(x=largest_mm / 2, y=largest_mm, z=largest_mm / 4),
+            "max_mesh_size_mm": 0.01,
+        }
+    )
+
+
+def test_req_si_073_a_part_smaller_than_the_smallest_mesh_size_is_a_warning() -> None:
+    case = reference_case()
+    chip = tiny("Chip", 0.004)
+    contacts = [*case.contacts, contact(chip, case.parts[0])]
+    report = evaluate_readiness(
+        case.model_copy(update={"parts": [*case.parts, chip], "contacts": contacts})
+    )
+    # A warning only: the setup stays ready (issue 129).
+    assert report.ready is True
+    [finding] = report.findings
+    assert (finding.code, finding.severity, finding.step) == (
+        "part_below_min_mesh_size",
+        "warning",
+        "mesh",
+    )
+    assert (finding.part_id, finding.contact_id) == (chip.part_id, None)
+    assert "Chip" in finding.message and "0.01 mm" in finding.message
+
+
+@pytest.mark.parametrize("largest_mm", [0.01, 0.0101, 5.0])
+def test_req_si_073_a_part_of_at_least_the_smallest_mesh_size_is_not_warned(
+    largest_mm: float,
+) -> None:
+    """At exactly 0.01 mm the one allowed size fits the part (REQ-SI-072)."""
+    case = reference_case()
+    speck = tiny("Speck", largest_mm)
+    contacts = [*case.contacts, contact(speck, case.parts[0])]
+    report = evaluate_readiness(
+        case.model_copy(update={"parts": [*case.parts, speck], "contacts": contacts})
+    )
+    assert only(report, "part_below_min_mesh_size") == []
+
+
+def test_req_si_073_one_warning_for_each_part_that_is_too_small_in_part_order() -> None:
+    case = reference_case()
+    first, second = tiny("Chip A", 0.002), tiny("Chip B", 0.009)
+    report = evaluate_readiness(case.model_copy(update={"parts": [first, *case.parts, second]}))
+    found = only(report, "part_below_min_mesh_size")
+    assert [f.part_id for f in found] == [first.part_id, second.part_id]
+    # After every other warning (data-model.md, "Readiness report").
+    assert codes(report)[-2:] == ["part_below_min_mesh_size"] * 2
+
+
 def test_req_si_080_every_finding_has_code_severity_message_and_step() -> None:
     report = evaluate_readiness(setup([part("Housing", None), part("O-Ring", None)]))
     assert report.findings

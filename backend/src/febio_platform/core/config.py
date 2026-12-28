@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     mesh_sector_angle_deg: float = 3.0
     mesh_generation_max_runtime_seconds: PositiveInt = 1200
     mesh_generation_max_wait_seconds: PositiveInt = 1800
-    mesh_element_limit: PositiveInt = 500_000
+    mesh_element_limit: PositiveInt = 3000
     mesh_quality_threshold: float = 0.3
     mesh_view_surface_element_limit: PositiveInt = 250_000
     #: Sessions and sign-in (spec 004). None of these is secret (REQ-AU-070).
@@ -64,6 +64,12 @@ class Settings(BaseSettings):
     sign_in_max_failures_per_name: PositiveInt = 5
     sign_in_max_failures_per_address: PositiveInt = 20
     sign_in_failure_window_seconds: PositiveInt = 900
+    #: Solver runs (spec 008). OpenMP threads per run (REQ-SR-018).
+    solver_threads: PositiveInt = 2
+    #: Stop a run when no time step has converged for this long (REQ-SR-034).
+    solver_stall_timeout_seconds: PositiveFloat = 600
+    #: The solver binary on PATH; tests point it at a fake solver (spec 008 research R2).
+    solver_executable: str = "febio4"
 
     @field_validator("database_url")
     @classmethod
@@ -96,8 +102,8 @@ class Settings(BaseSettings):
                 "GEOMETRY_IMPORT_MAX_WAIT_SECONDS must be greater than "
                 "GEOMETRY_IMPORT_MAX_RUNTIME_SECONDS"
             )
-        if not (0.0 < self.mesh_sector_angle_deg < 180.0):
-            raise ValueError("MESH_SECTOR_ANGLE_DEG must be in (0, 180)")
+        if not (0.0 < self.mesh_sector_angle_deg <= 10.0):
+            raise ValueError("MESH_SECTOR_ANGLE_DEG must be in (0, 10]")
         if self.mesh_generation_max_runtime_seconds > self.job_max_runtime_limit_seconds:
             raise ValueError(
                 "MESH_GENERATION_MAX_RUNTIME_SECONDS must not exceed JOB_MAX_RUNTIME_LIMIT_SECONDS"

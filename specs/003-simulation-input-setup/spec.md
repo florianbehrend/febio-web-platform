@@ -81,6 +81,15 @@ models (`Models v1`: `circular_model`; `Models v2`: `oring_assembly`).
   R14). It refuses sizes that can only be a mistake; it does not promise that a run at
   0.01 mm finishes in a useful time, which is for the mesh generation feature to judge
   (REQ-SI-072).
+- Q: A part can be smaller than 0.01 mm in every direction. It keeps the default of 0.01 mm,
+  which is larger than the part itself, and the Mesh step says so. Should the readiness
+  check say it too, and does it stop a run (issue 129)? → A: The readiness report contains
+  a warning that names the part and leads to the Mesh step. It does not make the setup "not
+  ready": such a part is most likely a leftover in the file, and whether it can be meshed is
+  for the mesh generation feature to decide (REQ-SI-073). The warning looks only at the
+  largest dimension: a part that is thinner than 0.01 mm in one direction only, such as a
+  sheet of 10 × 10 × 0.005 mm, gets no warning and is left to the mesh generation feature
+  (issue 44).
 
 ### Session 2026-12-16 (issue 116)
 
@@ -601,6 +610,10 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-072**: If a user enters a maximum mesh size that is not a number, smaller than
   0.01 mm or larger than the largest dimension of the part, then the system shall not save
   it and shall state the reason, including the limit that was not met.
+- **REQ-SI-073**: If the largest dimension of a part is smaller than 0.01 mm, then the
+  readiness report shall contain a warning that names that part, says that it is smaller
+  than the smallest mesh size and leads to the Mesh step (REQ-SI-087); the warning shall
+  not stop the setup from being "ready".
 
 **Readiness check**
 
@@ -810,7 +823,10 @@ the project partner's reference results belongs to the simulation and results fe
   measurements is out of scope.
 - **Out of scope**: generating the mesh, running the simulation, generating solver input,
   solver integration, result visualisation and reports, AI assistance, in-app CAD modelling,
-  automatic or manual use of symmetries, importing or exporting materials or setups. (Spec
-  009 meshes axisymmetric setups as a sector; nothing in this feature changes.)
+  automatic or manual use of symmetries, importing or exporting materials or setups.
+  *Amended by spec 010 (REQ-RN-064):* the mesh (spec 009) and the simulation (spec 010) use
+  a sector model with symmetry planes for setups whose parts are bodies of revolution about
+  one common axis. A tilted assembly, a face or axial seal and a half model stay out of
+  scope.
 - **Dependencies**: the job queue, error structure, API description and module layout of
   spec 001, and the app shell, theme and accessibility baseline of spec 002.

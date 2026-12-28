@@ -1,8 +1,8 @@
 """Netgen meshing: the only module that may import ``netgen`` (ADR-013, spec 009 research R2).
 
-Sector path: triangles at twice the requested size, split into quads, revolved to hex8.
-Full-3D path: volume mesh of a BREP solid. Held-stiff parts are meshed as solids like every
-other part (REQ-ME-006); ADR-014 rigid outlines are out of scope here.
+Sector path: triangles at twice the requested size, split into quads, boundary midpoints
+projected onto the outline, revolved to one layer of hex8. No free tetrahedra.
+Held-stiff parts are meshed as solids like every other part (REQ-ME-006).
 """
 
 from __future__ import annotations
@@ -10,9 +10,6 @@ from __future__ import annotations
 import math
 from pathlib import Path
 from typing import Any
-
-# RNG seed for deterministic element/node counts where Netgen supports it (REQ-ME-011, R12).
-NETGEN_SEED = 42
 
 # Sector triangles start at twice the requested size (R2). If Netgen produces a section
 # whose split/revolved edges overshoot the 1.25× acceptance limit (R5), retry more finely.
@@ -42,7 +39,7 @@ def mesh_section_to_hex8(
                 "The section mesh did not contain triangles; check Netgen parameters "
                 "(use quad_dominated, not quad_dominant)."
             )
-        quads = _split_triangles_to_quads(section)
+        quads = _split_triangles_to_quads(section, section_brep)
         if set(quads["elements"]) != {"quad4"} or not quads["elements"]["quad4"]:
             raise MesherError("Section mesh is not all-quadrilateral after triangle split.")
         sector_mesh = _revolve_quads_to_hex8(quads, sector_angle_deg, axis, origin)
@@ -52,19 +49,6 @@ def mesh_section_to_hex8(
         "The sector mesh could not meet the 1.25-times maximum mesh-size edge limit "
         "after progressively finer remeshing."
     )
-
-
-def mesh_solid_volume(solid_brep: Path, max_mesh_size_mm: float) -> dict[str, Any]:
-    """Mesh a solid BREP in full 3D (REQ-ME-013 full3d path, research R6)."""
-    from netgen.meshing import MeshingParameters
-    from netgen.occ import OCCGeometry
-
-    geo = OCCGeometry(str(solid_brep))
-    mesh = geo.GenerateMesh(MeshingParameters(maxh=max_mesh_size_mm))
-    result = _netgen_to_dict(mesh, dim=3)
-    if not result["elements"]:
-        raise MesherError("Volume meshing produced no elements.")
-    return result
 
 
 class MesherError(Exception):
@@ -108,17 +92,54 @@ def _quad_scaled_jacobian(points: list[list[float]]) -> float:
     return worst
 
 
-def _split_triangles_to_quads(mesh: dict[str, Any]) -> dict[str, Any]:
-    """Every triangle → three quads via edge midpoints and centroid (ADR-013)."""
+def _split_triangles_to_quads(
+    mesh: dict[str, Any], section_brep: Path | None = None
+) -> dict[str, Any]:
+    """Every triangle → three quads via edge midpoints and centroid (ADR-013).
+
+    Midpoints of boundary edges are projected onto the section outline (research R6).
+    """
+    from febio_platform import geometry
+
     nodes = [list(p) for p in mesh["nodes"]]
     tris = mesh["elements"]["tri3"]
+    count: dict[tuple[int, int], int] = {}
+    for tri in tris:
+        for a, b in zip(tri, tri[1:] + tri[:1], strict=True):
+            key = (min(a, b), max(a, b))
+            count[key] = count.get(key, 0) + 1
     mids: dict[tuple[int, int], int] = {}
+    boundary: list[tuple[tuple[int, int], tuple[float, float, float]]] = []
+    seen: set[tuple[int, int]] = set()
+    for tri in tris:
+        for a, b in zip(tri, tri[1:] + tri[:1], strict=True):
+            key = (min(a, b), max(a, b))
+            if key in seen or count[key] != 1:
+                continue
+            seen.add(key)
+            point = (
+                (nodes[a][0] + nodes[b][0]) / 2,
+                (nodes[a][1] + nodes[b][1]) / 2,
+                (nodes[a][2] + nodes[b][2]) / 2,
+            )
+            boundary.append((key, point))
+    projected_by_key: dict[tuple[int, int], tuple[float, float, float]] = {}
+    if section_brep is not None and boundary:
+        projected = geometry.project_section_points(
+            section_brep, [point for _key, point in boundary]
+        )
+        projected_by_key = {key: projected[i] for i, (key, _point) in enumerate(boundary)}
 
     def mid(a: int, b: int) -> int:
         key = (min(a, b), max(a, b))
         if key not in mids:
+            if key in projected_by_key:
+                point_t = projected_by_key[key]
+                point = [point_t[0], point_t[1], point_t[2]]
+            else:
+                point = [(nodes[a][k] + nodes[b][k]) / 2 for k in range(3)]
             mids[key] = len(nodes)
-            nodes.append([(nodes[a][k] + nodes[b][k]) / 2 for k in range(3)])
+            nodes.append(point)
         return mids[key]
 
     quads: list[list[int]] = []

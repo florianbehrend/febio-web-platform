@@ -70,6 +70,26 @@ def test_req_me_013_rodrigues_rotation_about_y() -> None:
     assert rotated[2] == pytest.approx(-1.0, abs=1e-9)
 
 
+def test_req_me_013_generated_section_meshes_to_hex8(geometry_fixtures, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    pytest.importorskip("netgen")
+    from febio_platform.geometry.internal import cad_kernel
+    from febio_platform.geometry.schemas import GeometryFormat
+
+    dest = tmp_path / "oring-section.brep"
+    cad_kernel.write_section_brep(
+        geometry_fixtures / "assembly.step",
+        GeometryFormat.STEP,
+        2,
+        "y",
+        (0.0, 0.0, 0.0),
+        dest,
+    )
+    mesh = mesher.mesh_section_to_hex8(dest, 0.4, 3.0, (0.0, 1.0, 0.0), (0.0, 0.0, 0.0))
+    assert set(mesh["elements"]) == {"hex8"}
+    assert mesh["elements"]["hex8"]
+    assert all(v > 0 for v in element_volumes(mesh))
+
+
 def test_req_me_013_sector_hex8_positive_for_x_y_z_axes() -> None:
     """Revolve a unit-area quad about each axis; all hex8 volumes > 0 and within 1% of expected."""
     angle_deg = 3.0

@@ -186,7 +186,12 @@ def _owner_names(setups: list[Setup]) -> dict[uuid.UUID, str]:
 
 
 def _detail(
-    setup: Setup, inputs: _Inputs, *, viewer: uuid.UUID, owner_names: dict[uuid.UUID, str]
+    setup: Setup,
+    inputs: _Inputs,
+    *,
+    viewer: uuid.UUID,
+    owner_names: dict[uuid.UUID, str],
+    include_mesh: bool = True,
 ) -> SetupDetail:
     """The full view of a setup as ``viewer`` sees it (REQ-OW-013, REQ-OW-014)."""
     parts = inputs.parts
@@ -239,10 +244,18 @@ def _detail(
     from febio_platform.simulation_setup.internal import mesh_service as mesh_svc
 
     mesh_view = None
-    try:
-        mesh_view = mesh_svc.get_mesh(setup.id, viewer=viewer)
-    except SetupNotFound:
-        mesh_view = None
+    analysis_view = None
+    if include_mesh and setup.geometry_id is not None:
+        try:
+            mesh_view = mesh_svc.read_mesh(setup.id, viewer=viewer)
+        except SetupNotFound:
+            mesh_view = None
+        if info is not None:
+            analysis_view = (
+                mesh_view.geometry_analysis
+                if mesh_view is not None
+                else mesh_svc.geometry_analysis_view(info.geometry_id, reconcile=False)
+            )
     detail = SetupDetail(
         setup_id=setup.id,
         name=setup.name,
@@ -251,6 +264,7 @@ def _detail(
         parts=part_views,
         contacts=contact_views,
         mesh=mesh_view,
+        geometry_analysis=analysis_view,
         readiness=ReadinessReport(ready=False, findings=[]),
         created_at=setup.created_at,
         updated_at=setup.updated_at,
@@ -287,7 +301,7 @@ def list_setups(*, viewer: uuid.UUID) -> list[SetupSummary]:
     names = _owner_names([setup for setup, _ in rows])
     summaries = []
     for setup, inputs in rows:
-        detail = _detail(setup, inputs, viewer=viewer, owner_names=names)
+        detail = _detail(setup, inputs, viewer=viewer, owner_names=names, include_mesh=False)
         summaries.append(
             SetupSummary(
                 setup_id=detail.setup_id,

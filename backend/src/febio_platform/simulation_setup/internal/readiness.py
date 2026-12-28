@@ -1,4 +1,4 @@
-"""Deterministic readiness check (REQ-SI-080 to REQ-SI-089, research R15).
+"""Deterministic readiness check (REQ-SI-080 to REQ-SI-089, REQ-SI-073, research R15).
 
 One small rule per finding code of data-model.md, "Readiness report". The rules read only
 the setup they are given, so the same setup always gives the same report (REQ-SI-085).
@@ -10,6 +10,7 @@ from uuid import UUID
 from febio_platform.materials import material_warnings
 from febio_platform.materials.schemas import MaterialModel
 from febio_platform.simulation_setup.internal.loads import friction_is_high
+from febio_platform.simulation_setup.internal.mesh_defaults import MIN_MESH_SIZE_MM
 from febio_platform.simulation_setup.schemas import (
     ContactView,
     Finding,
@@ -173,6 +174,21 @@ def _material_warning(setup: SetupDetail) -> Iterator[Finding]:
             )
 
 
+def _part_below_min_mesh_size(setup: SetupDetail) -> Iterator[Finding]:
+    """No mesh size fits such a part: it keeps 0.01 mm, more than its own size (REQ-SI-073)."""
+    for part in setup.parts:
+        size = part.dimensions_mm
+        if max(size.x, size.y, size.z) < MIN_MESH_SIZE_MM:
+            yield _finding(
+                FindingCode.PART_BELOW_MIN_MESH_SIZE,
+                Severity.WARNING,
+                f"{part.name} is smaller than {MIN_MESH_SIZE_MM:g} mm, the smallest mesh size, "
+                "so its mesh size is larger than the part. Check that it belongs to the model.",
+                Step.MESH,
+                part,
+            )
+
+
 #: In the order of the report: blocking rules first, then warnings (REQ-SI-080).
 _RULES: tuple[Callable[[SetupDetail], Iterator[Finding]], ...] = (
     _geometry_processing,
@@ -185,6 +201,7 @@ _RULES: tuple[Callable[[SetupDetail], Iterator[Finding]], ...] = (
     _rubber_held_stiff,
     _friction_high,
     _material_warning,
+    _part_below_min_mesh_size,
 )
 
 

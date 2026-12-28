@@ -22,7 +22,7 @@ Create the Angular 22 frontend in `frontend/` with Angular Material as the singl
 
 **Testing**: Vitest (unit/component, jsdom, 70 % thresholds); Playwright + axe (e2e, contrast, deep links)
 
-**Target Platform**: current desktop browsers (latest two versions of Chrome, Edge, Firefox, Safari); served from an nginx container
+**Target Platform**: current desktop browsers (latest two versions of Chrome, Edge, Firefox, Safari; REQ-FE-019); served from an nginx container
 
 **Project Type**: web application, frontend only for now (`frontend/`; a backend will follow in `backend/`)
 

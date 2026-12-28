@@ -28,6 +28,8 @@ pytestmark = pytest.mark.integration
 #: Tables emptied after each test, children first. Tables of later migrations are skipped
 #: until they exist.
 TABLES = (
+    "setup_mesh_part",
+    "setup_mesh",
     "contact",
     "force",
     "prescribed_movement",
@@ -218,6 +220,7 @@ def owned_setup(
             202,
         )
     run_jobs()
+    run_jobs()  # revolution analysis after import take-over
     parts = [part["part_id"] for part in ok(api.get(f"/api/v1/setups/{setup_id}"))["parts"]]
     assert len(parts) >= 3, parts
     first, second, third = parts[:3]

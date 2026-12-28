@@ -55,7 +55,11 @@ def test_req_me_062_generated_includes_mesh_paths_and_schemas(
     schemas = generated["components"]["schemas"]
     assert "MeshView" in schemas
     assert "MeshPartStats" in schemas
+    assert "GeometryAnalysis" in schemas
     assert "mesh" in schemas["SetupDetail"]["properties"]
+    assert "geometry_analysis" in schemas["SetupDetail"]["properties"]
+    kind = schemas["MeshView"]["properties"]["kind"]
+    assert "full3d" not in str(kind)
 
     ops = {
         op.get("operationId")

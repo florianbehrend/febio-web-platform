@@ -79,7 +79,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Report reachability of backend, database, job queue and workers */
+    /** Report reachability of backend, database, job queue, workers and solver worker */
     get: operations['getHealth'];
     put?: never;
     post?: never;
@@ -552,6 +552,8 @@ export interface components {
        * @enum {string}
        */
       status: 'ok' | 'unavailable';
+      /** Version */
+      version?: string | null;
       /** Workers */
       workers?: number | null;
     };
@@ -674,7 +676,8 @@ export interface components {
       | 'part_unused'
       | 'rubber_held_stiff'
       | 'friction_high'
-      | 'material_warning';
+      | 'material_warning'
+      | 'part_below_min_mesh_size';
     /**
      * Fixation
      * @description Directions in which a part cannot move; at least one (REQ-SI-050).
@@ -698,6 +701,22 @@ export interface components {
       fy_n: number;
       /** Fz N */
       fz_n: number;
+    };
+    /**
+     * GeometryAnalysis
+     * @description Stored revolution analysis state of the setup geometry (REQ-ME-016).
+     */
+    GeometryAnalysis: {
+      /** Failure Detail */
+      failure_detail?: string | null;
+      /**
+       * State
+       * @example pending
+       * @example ready
+       * @example failed
+       * @enum {string}
+       */
+      state: 'pending' | 'ready' | 'failed';
     };
     /**
      * GeometryFormat
@@ -793,6 +812,7 @@ export interface components {
       backend: components['schemas']['ComponentStatus'];
       database: components['schemas']['ComponentStatus'];
       queue: components['schemas']['ComponentStatus'];
+      solver_worker: components['schemas']['ComponentStatus'];
       worker: components['schemas']['ComponentStatus'];
     };
     /**
@@ -832,10 +852,10 @@ export interface components {
     };
     /**
      * JobErrorCode
-     * @description Why a job failed.
+     * @description Why a job failed. The solver codes come from spec 008 (REQ-SR-037).
      * @enum {string}
      */
-    JobErrorCode: 'job_error' | 'timeout' | 'worker_lost';
+    JobErrorCode: 'job_error' | 'timeout' | 'worker_lost' | 'solver_stalled' | 'solver_killed';
     /**
      * JobStatus
      * @description Job lifecycle states; status only moves forward (REQ-BF-042).
@@ -1085,10 +1105,10 @@ export interface components {
       failure_detail?: string | null;
       /** Generated At */
       generated_at?: string | null;
+      geometry_analysis?: components['schemas']['GeometryAnalysis'] | null;
       /**
        * Kind
        * @example sector
-       * @example full3d
        */
       kind?: string | null;
       /**
@@ -1285,6 +1305,8 @@ export interface components {
       created_at: string;
       /** @description The geometry the parts belong to; null until a first import succeeds. */
       geometry: components['schemas']['GeometryInfo'] | null;
+      /** @description Revolution analysis state of the current geometry (REQ-ME-016). */
+      geometry_analysis?: components['schemas']['GeometryAnalysis'] | null;
       /** @description The latest upload that has not been taken over (processing or failed); null otherwise. Inputs that refer to parts are offered only while `geometry` is not null (REQ-SI-027). */
       geometry_import: components['schemas']['GeometryImport'] | null;
       /**

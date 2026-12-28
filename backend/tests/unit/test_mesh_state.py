@@ -5,9 +5,15 @@ from uuid import uuid4
 
 import pytest
 
-from febio_platform.jobs import JobStatus
+from febio_platform.jobs import JobErrorCode, JobStatus
 from febio_platform.simulation_setup.internal.mesh_models import SetupMesh
-from febio_platform.simulation_setup.internal.mesh_state import api_state
+from febio_platform.simulation_setup.internal.mesh_state import (
+    INTERNAL_FAILURE_MESSAGE,
+    TIMEOUT_MESSAGE,
+    WORKER_LOST_MESSAGE,
+    api_state,
+    failure_message,
+)
 
 
 def _mesh(**kwargs: object) -> SetupMesh:
@@ -58,7 +64,7 @@ def test_req_me_051_out_of_date_when_fingerprint_differs() -> None:
 
 def test_req_me_003_generating_while_job_running_within_wait() -> None:
     started = datetime.now(UTC) - timedelta(seconds=10)
-    mesh = _mesh(job_id=uuid4())
+    mesh = _mesh(pending_job_id=uuid4())
     assert (
         api_state(
             mesh,
@@ -74,13 +80,10 @@ def test_req_me_003_generating_while_job_running_within_wait() -> None:
 
 def test_req_me_022_past_wait_without_mesh_is_failed() -> None:
     """A stuck job past the wait limit fails with 'did not finish in time' (REQ-ME-022)."""
-    from febio_platform.simulation_setup.internal.mesh_state import (
-        TIMEOUT_MESSAGE,
-        failure_message,
-    )
-
     started = datetime.now(UTC) - timedelta(seconds=2000)
-    mesh = _mesh(job_id=uuid4(), generated_at=None, total_elements=None, failure_detail=None)
+    mesh = _mesh(
+        pending_job_id=uuid4(), generated_at=None, total_elements=None, failure_detail=None
+    )
     now = datetime.now(UTC)
     assert (
         api_state(
@@ -129,14 +132,9 @@ def test_req_me_022_timed_out_job_does_not_block_restart(
 
 def test_req_me_022_past_wait_keeps_previous_mesh_ready() -> None:
     """Previous mesh stays visible; timeout is shown as a note (REQ-ME-022, REQ-ME-027)."""
-    from febio_platform.simulation_setup.internal.mesh_state import (
-        TIMEOUT_MESSAGE,
-        failure_message,
-    )
-
     started = datetime.now(UTC) - timedelta(seconds=2000)
     mesh = _mesh(
-        job_id=uuid4(),
+        pending_job_id=uuid4(),
         generated_at=datetime.now(UTC) - timedelta(hours=1),
         total_elements=12,
         input_fingerprint={"a": 1},
@@ -164,3 +162,27 @@ def test_req_me_022_past_wait_keeps_previous_mesh_ready() -> None:
         )
         == TIMEOUT_MESSAGE
     )
+
+
+@pytest.mark.parametrize(
+    ("error_code", "message"),
+    [
+        (JobErrorCode.TIMEOUT, TIMEOUT_MESSAGE),
+        (JobErrorCode.WORKER_LOST, WORKER_LOST_MESSAGE),
+        (JobErrorCode.JOB_ERROR, INTERNAL_FAILURE_MESSAGE),
+    ],
+)
+def test_req_me_022_setup_response_shows_the_reason_that_is_stored_later(
+    error_code: JobErrorCode, message: str
+) -> None:
+    """The setup response and the mesh response give the same reason for a dead job."""
+    now = datetime.now(UTC)
+    shown = failure_message(
+        _mesh(pending_job_id=uuid4(), failure_detail=None),
+        job_status=JobStatus.FAILED.value,
+        job_error_code=error_code,
+        started_at=now,
+        now=now,
+        max_wait_seconds=1800,
+    )
+    assert shown == message

@@ -1,16 +1,22 @@
-"""Fixed-result solver for tests (REQ-BF-055). Performs no computation."""
+"""Fixed-result solver for tests that construct it (REQ-BF-055, REQ-SR-016).
+
+Performs no computation.
+"""
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from febio_platform.solver_adapter import (
+    OnPoll,
     SolverError,
     SolverInput,
     SolverProgress,
     SolverResult,
     SolverRun,
+    StopReason,
 )
 
 
@@ -27,6 +33,20 @@ class StubSolverAdapter:
 
     def progress(self, run: SolverRun) -> SolverProgress:
         return SolverProgress(fraction=1.0, sim_time=None, message="stub complete")
+
+    def wait(
+        self, run: SolverRun, *, on_poll: OnPoll | None = None, poll_seconds: float = 1.0
+    ) -> SolverResult:
+        if on_poll is not None:
+            on_poll(self.progress(run))
+        return self.collect_results(run)
+
+    @contextmanager
+    def started(self, solver_input: SolverInput) -> Iterator[SolverRun]:
+        yield self.run(solver_input)
+
+    def stop(self, run: SolverRun, reason: StopReason) -> None:
+        return None
 
     def collect_results(self, run: SolverRun) -> SolverResult:
         return SolverResult(

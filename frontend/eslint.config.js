@@ -79,7 +79,25 @@ module.exports = defineConfig([
   {
     files: ['**/*.html'],
     extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
-    rules: {},
+    rules: {
+      // REQ-FE-020, rule 1 of the design-tokens contract: no control of which the browser draws
+      // a part outside the theme. Also applies to inline templates. A type bound with [type]
+      // is not checked.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Element[name=/^(select|datalist|progress|meter)$/i]',
+          message:
+            'The browser draws this control outside the theme. Use the Angular Material component, e.g. mat-select (REQ-FE-020).',
+        },
+        {
+          selector:
+            'Element[name=/^input$/i] > TextAttribute[name=/^type$/i][value=/^(checkbox|radio|range|color|date|datetime-local|month|time|week)$/i]',
+          message:
+            'The browser draws this input outside the theme. Use the Angular Material component, e.g. mat-checkbox (REQ-FE-020).',
+        },
+      ],
+    },
   },
   prettier,
 ]);

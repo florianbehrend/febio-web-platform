@@ -317,6 +317,7 @@ Computed by `evaluate_readiness` on every read (research R15).
 | `rubber_held_stiff` | warning | Held-stiff part with a `neo_hooke`, `mooney_rivlin` or `yeoh` material | `loads` | REQ-SI-088 |
 | `friction_high` | warning | Contact with friction above 1 | `interactions` | REQ-SI-062 |
 | `material_warning` | warning | One per warning (REQ-SI-108) of the material a part holds | `materials` | REQ-SI-089 |
+| `part_below_min_mesh_size` | warning | One per part whose largest dimension is below 0.01 mm | `mesh` | REQ-SI-073 |
 
 Without a current geometry the report contains only `geometry_missing` (REQ-SI-082): there
 are no parts yet, and the steps of the other findings are not offered (REQ-SI-027). That

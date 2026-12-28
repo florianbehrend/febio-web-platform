@@ -91,6 +91,17 @@
             "title": "Status",
             "type": "string"
           },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
           "workers": {
             "anyOf": [
               {
@@ -309,7 +320,8 @@
           "part_unused",
           "rubber_held_stiff",
           "friction_high",
-          "material_warning"
+          "material_warning",
+          "part_below_min_mesh_size"
         ],
         "title": "FindingCode",
         "type": "string"
@@ -362,6 +374,41 @@
           "fz_n"
         ],
         "title": "Force",
+        "type": "object"
+      },
+      "GeometryAnalysis": {
+        "description": "Stored revolution analysis state of the setup geometry (REQ-ME-016).",
+        "properties": {
+          "failure_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Detail"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "examples": [
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "GeometryAnalysis",
         "type": "object"
       },
       "GeometryFormat": {
@@ -547,6 +594,9 @@
           "queue": {
             "$ref": "#/components/schemas/ComponentStatus"
           },
+          "solver_worker": {
+            "$ref": "#/components/schemas/ComponentStatus"
+          },
           "worker": {
             "$ref": "#/components/schemas/ComponentStatus"
           }
@@ -555,7 +605,8 @@
           "backend",
           "database",
           "queue",
-          "worker"
+          "worker",
+          "solver_worker"
         ],
         "title": "HealthComponents",
         "type": "object"
@@ -619,11 +670,13 @@
         "type": "object"
       },
       "JobErrorCode": {
-        "description": "Why a job failed.",
+        "description": "Why a job failed. The solver codes come from spec 008 (REQ-SR-037).",
         "enum": [
           "job_error",
           "timeout",
-          "worker_lost"
+          "worker_lost",
+          "solver_stalled",
+          "solver_killed"
         ],
         "title": "JobErrorCode",
         "type": "string"
@@ -1137,6 +1190,16 @@
             ],
             "title": "Generated At"
           },
+          "geometry_analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeometryAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "kind": {
             "anyOf": [
               {
@@ -1147,8 +1210,7 @@
               }
             ],
             "examples": [
-              "sector",
-              "full3d"
+              "sector"
             ],
             "title": "Kind"
           },
@@ -1590,6 +1652,17 @@
               }
             ],
             "description": "The geometry the parts belong to; null until a first import succeeds."
+          },
+          "geometry_analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeometryAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Revolution analysis state of the current geometry (REQ-ME-016)."
           },
           "geometry_import": {
             "anyOf": [
@@ -2418,7 +2491,7 @@
             "description": "Database or job queue unreachable"
           }
         },
-        "summary": "Report reachability of backend, database, job queue and workers",
+        "summary": "Report reachability of backend, database, job queue, workers and solver worker",
         "tags": [
           "health"
         ]

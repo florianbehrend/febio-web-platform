@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!--
+  Smoke model of the solver runtime (spec 008, REQ-SR-062, REQ-SR-063). Made by the team;
+  nothing in it comes from the project partner.
+
+  One 1 mm x 1 mm x 1 mm hex8 element, neo-Hookean rubber (E = 2.456 MPa, v = 0.495),
+  compressed 1 % in z, with roller supports on the bottom and the two symmetry faces, so the
+  stress state is uniaxial. Expected reaction force on the top face: the sum of Rz over the
+  top nodes, |Rz| = 0.02481 N (exact large-deformation value; the small-strain estimate
+  E * A * eps is 0.0246 N). The check accepts 0.5 % deviation.
+
+  The solver_smoke job rewrites time_steps and step_size to make the same model run longer.
+-->
+<febio_spec version="4.0">
+	<Module type="solid"/>
+	<Control>
+		<analysis>STATIC</analysis>
+		<time_steps>5</time_steps>
+		<step_size>0.2</step_size>
+		<solver type="solid"/>
+	</Control>
+	<Material>
+		<material id="1" name="rubber" type="neo-Hookean">
+			<density>1</density>
+			<E>2.456</E>
+			<v>0.495</v>
+		</material>
+	</Material>
+	<Mesh>
+		<Nodes name="all">
+			<node id="1">0,0,0</node>
+			<node id="2">1,0,0</node>
+			<node id="3">1,1,0</node>
+			<node id="4">0,1,0</node>
+			<node id="5">0,0,1</node>
+			<node id="6">1,0,1</node>
+			<node id="7">1,1,1</node>
+			<node id="8">0,1,1</node>
+		</Nodes>
+		<Elements type="hex8" name="cube">
+			<elem id="1">1,2,3,4,5,6,7,8</elem>
+		</Elements>
+		<NodeSet name="bottom">1,2,3,4</NodeSet>
+		<NodeSet name="top">5,6,7,8</NodeSet>
+		<NodeSet name="x0">1,4,5,8</NodeSet>
+		<NodeSet name="y0">1,2,5,6</NodeSet>
+	</Mesh>
+	<MeshDomains>
+		<SolidDomain name="cube" mat="rubber"/>
+	</MeshDomains>
+	<Boundary>
+		<bc name="roller_bottom" node_set="bottom" type="zero displacement">
+			<x_dof>0</x_dof>
+			<y_dof>0</y_dof>
+			<z_dof>1</z_dof>
+		</bc>
+		<bc name="sym_x" node_set="x0" type="zero displacement">
+			<x_dof>1</x_dof>
+			<y_dof>0</y_dof>
+			<z_dof>0</z_dof>
+		</bc>
+		<bc name="sym_y" node_set="y0" type="zero displacement">
+			<x_dof>0</x_dof>
+			<y_dof>1</y_dof>
+			<z_dof>0</z_dof>
+		</bc>
+		<bc name="press_top" node_set="top" type="prescribed displacement">
+			<dof>z</dof>
+			<value lc="1">-0.01</value>
+			<relative>0</relative>
+		</bc>
+	</Boundary>
+	<LoadData>
+		<load_controller id="1" name="LC1" type="loadcurve">
+			<interpolate>LINEAR</interpolate>
+			<points>
+				<pt>0,0</pt>
+				<pt>1,1</pt>
+			</points>
+		</load_controller>
+	</LoadData>
+	<Output>
+		<plotfile type="febio">
+			<var type="displacement"/>
+			<var type="stress"/>
+		</plotfile>
+		<logfile>
+			<node_data data="Rz" node_set="top" file="cube_rz.txt" delim=","/>
+		</logfile>
+	</Output>
+</febio_spec>

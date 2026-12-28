@@ -1,13 +1,19 @@
 # Backend packaging notes (mesh generation)
 
-## Architecture (amd64) — issue #99
+## Architecture — issue #99
 
 `netgen-mesher==6.2.2608` (ADR-013) provides wheels for **Linux x86-64**, Windows amd64 and
-macOS arm64. There is **no Linux arm64 wheel**. Backend and worker images used for mesh
-generation must target `linux/amd64` until #99 is resolved (separate mesher image, Debian
-`python3-netgen`, or another packaging path).
+macOS arm64. There is **no Linux arm64 wheel**.
 
-Do not claim arm64 support for the mesh feature in docs or release notes.
+- **Linux x86-64** (CI, staging): install the PyPI wheel via `uv sync`.
+- **Linux arm64** (Apple-silicon laptops, native containers): the dependency uses the
+  platform marker `sys_platform != "linux" or platform_machine != "aarch64"`, so `uv sync`
+  does not look for a missing wheel. The backend Dockerfile then builds the same Netgen
+  version from source in a stage chosen by `TARGETARCH`.
+- **Emulated amd64 on Apple silicon is not supported.** The #99 spike found that
+  `import netgen` hangs in that setup.
+
+Do not recommend building or running the backend as emulated `linux/amd64` on Apple silicon.
 
 ## Licence (LGPL-2.1)
 
@@ -17,7 +23,8 @@ runtime is separate and is not pulled in by the mesher.
 
 ## Dual OCCT — issue #101
 
-`cadquery-ocp` (geometry) and `netgen-occt` (mesher) both ship Open CASCADE builds. Before
-merging mesh generation to production images, confirm both import in the same Linux amd64
-container. If they clash, follow research R8: a mesh worker image with Netgen that reads
-BREP files already written under `STORAGE_DIR`, without importing OCP in that process.
+`cadquery-ocp` (geometry) and `netgen-occt` (mesher) both ship Open CASCADE builds. The
+#99 / #128 spikes ran both in one process on Linux x86-64 (wheel) and Linux arm64 (source
+build). Confirm the pair again in the built backend image. If they ever clash, research R8
+allows a mesh worker image with Netgen that reads BREP files already written under
+`STORAGE_DIR`, without importing OCP in that process.

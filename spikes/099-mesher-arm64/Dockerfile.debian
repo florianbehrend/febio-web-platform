@@ -1,0 +1,15 @@
+# Variant C of the spike for #99: Netgen from Debian 13 (python3-netgen 6.2.2501) instead of
+# PyPI. The base image is Debian 13 and its own Python is 3.13, like Debian's, so the
+# package's modules load from Debian's dist-packages through PYTHONPATH.
+#   docker build --platform linux/arm64 -f Dockerfile.debian ...
+FROM python:3.13-slim
+COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /usr/local/bin/uv
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 \
+    && rm -rf /var/lib/apt/lists/*
+RUN uv pip install --system --no-cache "cadquery-ocp>=8.0"
+RUN apt-get update && apt-get install -y --no-install-recommends python3-netgen \
+    && rm -rf /var/lib/apt/lists/*
+ENV PYTHONPATH=/usr/lib/python3/dist-packages
+COPY check_mesher.py /check_mesher.py
+# Not "python -I": isolated mode ignores PYTHONPATH.
+CMD ["python", "/check_mesher.py"]

@@ -14,6 +14,8 @@ from fastapi import FastAPI
 
 from febio_platform import __version__, geometry, identity, jobs, materials, simulation_setup
 from febio_platform.app import health
+from febio_platform.app.solver_jobs import SOLVER_QUEUE
+from febio_platform.app.solver_smoke import register_solver_smoke
 from febio_platform.core.body_limit import BodyLimit, BodyLimitMiddleware
 from febio_platform.core.config import Settings, load_settings_or_exit
 from febio_platform.core.db import wait_for_database
@@ -93,8 +95,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     include_protected(app, simulation_setup.router)
     include_protected(app, geometry.router)
     include_protected(app, materials.router)
+    # /health reports the solver worker even before a solver job type exists (spec 008).
+    jobs.declare_worker_queue(SOLVER_QUEUE)
     if settings.dummy_jobs_enabled:
         jobs.register_dummy_job_type(settings)
+        register_solver_smoke(settings)
         include_protected(app, jobs.dummy_router)
     assert_all_routes_protected(app)
     return app

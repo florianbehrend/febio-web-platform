@@ -1,0 +1,66 @@
+# Contract: Solver Adapter (amends spec 001 `contracts/solver-adapter.md`)
+
+**Module**: `febio_platform.solver_adapter` | **Requirements**: REQ-SR-010 to REQ-SR-019,
+REQ-SR-024, REQ-SR-026, REQ-SR-027, REQ-SR-030 to REQ-SR-036, REQ-SR-043, REQ-SR-054,
+REQ-SR-076; REQ-BF-053 to REQ-BF-055
+
+This file is the target state. The implementation pull request copies it over spec 001's
+contract (REQ-SR-076) and adds a line "Amended by spec 008".
+
+## Public surface
+
+| Name | Kind | Purpose |
+| --- | --- | --- |
+| `SolverAdapter` | Protocol | Interface every solver implementation satisfies. |
+| `SolverInput`, `SolverRun`, `SolverProgress`, `SolverResult` | dataclasses | See [data-model.md](../data-model.md). |
+| `StopReason` | StrEnum | `time_limit`, `stall`, `killed`, `cancelled`, `aborted`. |
+| `SolverError` | exception | Base error. |
+| `SolverNotAvailable`, `SolverStalled`, `SolverKilled`, `SolverTimedOut` | exceptions | Subclasses of `SolverError`. The last three carry `job_error_code` (`solver_stalled`, `solver_killed`, `timeout`), which the jobs module records when a handler lets them propagate. |
+| `StubSolverAdapter` | class | Fixed-result implementation, **only for tests that construct it** (REQ-SR-016). |
+| `get_solver_adapter(settings)` | function | Returns the FEBio adapter, always. |
+| `check_solver(settings) -> str` | function | Runs the packaged smoke model; returns the solver version or raises `SolverNotAvailable` (REQ-SR-054). |
+| `smoke_model_path() -> Path` | function | Path of the packaged smoke model (REQ-SR-063). |
+
+## Operations
+
+All synchronous; called from worker job handlers, never from HTTP request handlers.
+
+| Operation | Behaviour |
+| --- | --- |
+| `prepare(model_dir, options) -> SolverInput` | Validates the directory (exactly one `.feb`) and the options, reads the total simulation time. Raises `SolverError` naming the problem; starts nothing (REQ-SR-010, 043). |
+| `run(solver_input) -> SolverRun` | Ends left-over solver processes, then starts the solver in its own process group with the configured threads and returns **at once** (REQ-SR-011, 018, 076). Raises `SolverNotAvailable` if the binary is missing or not executable (REQ-SR-017). |
+| `progress(run) -> SolverProgress` | Simulation time reached, fraction of total time, latest log message (REQ-SR-012). Callable while running and after. Applies the stall timeout: raises `SolverStalled` (run already stopped) for callers with their own loop (REQ-SR-034). |
+| `wait(run, *, on_poll=None, poll_seconds=1.0) -> SolverResult` | Blocks until the run ends, calling `on_poll(progress)` on every poll; `on_poll` may call `stop(run, CANCELLED)`. Applies the stall timeout (REQ-SR-034). If left by any exception, stops the run before re-raising (REQ-SR-031). Raises `SolverStalled`, `SolverKilled`, `SolverTimedOut`; otherwise returns the result, successful or not. Never stops a run because of projected progress (REQ-SR-035). |
+| `started(solver_input)` | Context manager: `run` on entry; on exit by any path, stops the run if still active (REQ-SR-031). For callers that poll `progress` themselves. |
+| `stop(run, reason) -> None` | `SIGTERM` to the process group, `SIGKILL` after 10 s; idempotent (REQ-SR-030 to 033). |
+| `collect_results(run) -> SolverResult` | Outcome, output files, log excerpt of at most 100 lines (REQ-SR-013, 014). Raises `SolverError` if the run has not ended (REQ-SR-015). |
+
+## Process guarantees (FEBio adapter)
+
+- Started under `timeout --signal=TERM --kill-after=30s <max_runtime + 15>s`, with
+  `start_new_session=True`, parent-death signal `SIGTERM`, `oom_score_adj` 1000,
+  `OMP_NUM_THREADS=<threads>`, `OMP_WAIT_POLICY=passive` (research R5).
+- Runs as the image's non-root user (REQ-SR-027).
+- After `wait` or `stop` returns, no process of the run remains (REQ-SR-033).
+- Logs `solver_run_started` and `solver_run_finished` (REQ-SR-072,
+  [operations.md](operations.md)).
+
+## Use from a job handler
+
+Use `wait`, or `started` around your own polling loop. A bare `run` is for tests only: without
+`wait` or `started`, nothing stops the solver when the handler is interrupted.
+
+Spec 010 adds `write_model(model, model_dir)` and `SolverResult.max_penetration_mm` in its
+first pull request; they do not change the operations above.
+
+## Stub behaviour
+
+Unchanged from spec 001, plus: `wait` returns the same result as `collect_results`; `stop`
+does nothing; `check_solver` is not provided by the stub.
+
+## Rules enforced in CI
+
+- Only `febio_platform.solver_adapter` may start processes (Ruff `banned-api`, REQ-BF-053).
+- No module outside it imports `febio_platform.solver_adapter.internal` (import-linter).
+- `solver_adapter` and `jobs` stay independent of each other (layers contract); job handlers
+  that use both live in `app/` or in a higher feature module (`simulation`, spec 010 / #45).

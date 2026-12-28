@@ -34,15 +34,19 @@ class SetupMesh(Base):
         ForeignKey("setup.id", ondelete="CASCADE", name="fk_setup_mesh_setup"),
         nullable=False,
     )
-    job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    generation_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     kind: Mapped[str | None] = mapped_column(Text, nullable=True)
     sector_angle_deg: Mapped[float | None] = mapped_column(Float, nullable=True)
     axis: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    cut_plane_nodes: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     total_elements: Mapped[int | None] = mapped_column(Integer, nullable=True)
     total_nodes: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    input_fingerprint: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    input_fingerprint: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    pending_generation_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    pending_job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    pending_fingerprint: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     failure_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     failure_dismissed: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false"), default=False
@@ -60,7 +64,7 @@ class SetupMesh(Base):
     __table_args__ = (
         UniqueConstraint("setup_id", name="uq_setup_mesh_setup"),
         CheckConstraint(
-            "kind IS NULL OR kind IN ('sector', 'full3d')",
+            "kind IS NULL OR kind IN ('sector')",
             name="ck_setup_mesh_kind",
         ),
     )

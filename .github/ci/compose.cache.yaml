@@ -19,6 +19,8 @@ services:
     build: *backend-cache
   scheduler:
     build: *backend-cache
+  solver-worker:
+    build: *backend-cache
   api:
     build: *backend-cache
   frontend:

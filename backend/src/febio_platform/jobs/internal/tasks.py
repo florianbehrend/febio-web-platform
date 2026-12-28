@@ -6,6 +6,7 @@ tested without a worker. The Celery tasks are thin wrappers.
 
 import uuid
 from collections.abc import Callable, Mapping
+from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -16,12 +17,39 @@ from celery.exceptions import SoftTimeLimitExceeded
 from febio_platform.core.db import session_scope
 from febio_platform.jobs.internal import repository as repo
 from febio_platform.jobs.internal.celery_app import celery_app
+from febio_platform.jobs.internal.errors import JobHandlerError
 from febio_platform.jobs.internal.registry import JobType, get_job_type
+from febio_platform.jobs.schemas import JobErrorCode
 
 log = structlog.get_logger(__name__)
 
 #: Extra time after max_runtime before the reconciler declares a running job overdue.
 OVERDUE_GRACE_SECONDS = 60
+
+_current_max_runtime: ContextVar[int | None] = ContextVar("current_max_runtime", default=None)
+
+#: Codes a handler may set; ``worker_lost`` belongs to the jobs module (REQ-SR-037).
+_HANDLER_CODES = frozenset(JobErrorCode) - {JobErrorCode.WORKER_LOST}
+
+
+def current_job_max_runtime() -> int | None:
+    """Inside a running handler: the job's maximum run time in seconds; elsewhere ``None``."""
+    return _current_max_runtime.get()
+
+
+def error_code_of(exc: BaseException) -> str:
+    """The code a failed handler's exception records (research R9).
+
+    :class:`JobHandlerError` carries ``code``; other exceptions may carry a
+    ``job_error_code`` attribute (the solver adapter's do). Anything undocumented, and
+    ``worker_lost``, becomes ``job_error``.
+    """
+    if isinstance(exc, JobHandlerError):
+        return exc.code.value
+    code = getattr(exc, "job_error_code", None)
+    if isinstance(code, str) and code in _HANDLER_CODES:
+        return code
+    return JobErrorCode.JOB_ERROR.value
 
 
 def execute_handler(job_type: JobType, params: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -57,6 +85,7 @@ def _run_job(job_id: str, worker_id: str) -> None:
             log.info("job_already_finished", job_id=job_id, status=job.status)
         return
 
+    token = _current_max_runtime.set(job.max_runtime_seconds)
     try:
         result = execute_handler(get_job_type(job.job_type), job.params)
     except SoftTimeLimitExceeded:
@@ -66,10 +95,12 @@ def _run_job(job_id: str, worker_id: str) -> None:
     except Exception as exc:
         log.exception("job_handler_failed", job_id=job_id)
         with session_scope() as s:
-            repo.mark_failed(s, jid, "job_error", str(exc) or type(exc).__name__)
+            repo.mark_failed(s, jid, error_code_of(exc), str(exc) or type(exc).__name__)
     else:
         with session_scope() as s:
             repo.mark_succeeded(s, jid, result)
+    finally:
+        _current_max_runtime.reset(token)
 
 
 def reconcile_jobs(alive_workers: set[str] | None) -> None:

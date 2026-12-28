@@ -30,7 +30,7 @@ REQ-BF-043 note below (REQ-SR-074).
 
 | Service | Command | Consumes |
 | --- | --- | --- |
-| `worker` | `celery -A febio_platform.app.worker worker -Q celery -n default@%h` | default queue (geometry import, dummy, all types without `queue`) |
+| `worker` | `celery -A febio_platform.app.worker worker --queues=celery --hostname=default@%h` | default queue (geometry import, dummy, all types without `queue`) |
 | `solver-worker` | `python -m febio_platform.app.solver_worker` → Celery `-Q solver --concurrency 1 -n solver@%h` | `solver` queue only (REQ-SR-020, 021) |
 
 ## Note for spec 001 (amendment to REQ-BF-043)

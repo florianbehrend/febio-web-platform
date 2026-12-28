@@ -42,13 +42,31 @@ def _current_request_id() -> str | None:
     return value if isinstance(value, str) else None
 
 
-def submit_job(job_type: str, params: Mapping[str, Any] | BaseModel) -> JobView:
-    """Create a queued job and publish it; never runs it (REQ-BF-030, REQ-BF-031).
+def submit_job(
+    job_type: str,
+    params: Mapping[str, Any] | BaseModel,
+    *,
+    max_runtime_seconds: int | None = None,
+) -> JobView:
+    """Create a queued job and publish it to its type's queue; never runs it.
+
+    REQ-BF-030, REQ-BF-031, REQ-SR-025. ``max_runtime_seconds`` replaces the job type's
+    ceiling for this job everywhere it is enforced (REQ-SR-040); it must lie between 1 and the
+    ceiling, else :class:`ValueError` is raised before any row is written (REQ-SR-041).
+    Without it, the ceiling applies (REQ-SR-042).
 
     The row is committed before publishing so a fast worker always finds it. If publishing
     fails, the row is deleted and :class:`QueueUnavailable` is raised (REQ-BF-037).
     """
     jt = get_job_type(job_type)
+    runtime = jt.max_runtime_seconds
+    if max_runtime_seconds is not None:
+        if not 1 <= max_runtime_seconds <= jt.max_runtime_seconds:
+            raise ValueError(
+                f"max_runtime_seconds must be 1 to {jt.max_runtime_seconds} for job type "
+                f"{jt.name!r}, got {max_runtime_seconds}"
+            )
+        runtime = max_runtime_seconds
     validated = jt.params_model.model_validate(
         params.model_dump() if isinstance(params, BaseModel) else params
     )
@@ -57,14 +75,15 @@ def submit_job(job_type: str, params: Mapping[str, Any] | BaseModel) -> JobView:
             s,
             jt.name,
             validated.model_dump(mode="json"),
-            jt.max_runtime_seconds,
+            runtime,
             request_id=_current_request_id(),
         )
     try:
         run.apply_async(
             args=[str(job.id)],
-            soft_time_limit=jt.max_runtime_seconds,
-            time_limit=jt.max_runtime_seconds + HARD_LIMIT_EXTRA_SECONDS,
+            queue=jt.queue,
+            soft_time_limit=runtime,
+            time_limit=runtime + HARD_LIMIT_EXTRA_SECONDS,
             retry=False,
         )
     except Exception as exc:
@@ -92,19 +111,3 @@ def check_queue(timeout_s: float) -> ComponentStatus:
         return ComponentStatus(status="ok")
     except Exception as exc:
         return ComponentStatus(status="unavailable", detail=type(exc).__name__)
-
-
-def check_workers(timeout_s: float) -> ComponentStatus:
-    """Health probe: is at least one worker answering a ping (REQ-BF-014, informational).
-
-    Celery's ping waits its whole timeout for replies unless ``limit`` is reached, so it
-    stops at the first reply and uses most, not all, of the health timeout. ``workers`` is
-    therefore 0 or 1, not the total number of workers.
-    """
-    try:
-        replies = celery_app.control.ping(timeout=timeout_s * 0.8, limit=1) or []
-    except Exception as exc:
-        return ComponentStatus(status="unavailable", detail=type(exc).__name__, workers=0)
-    if replies:
-        return ComponentStatus(status="ok", workers=len(replies))
-    return ComponentStatus(status="unavailable", detail="no worker answered", workers=0)

@@ -91,6 +91,17 @@
             "title": "Status",
             "type": "string"
           },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
           "workers": {
             "anyOf": [
               {
@@ -583,6 +594,9 @@
           "queue": {
             "$ref": "#/components/schemas/ComponentStatus"
           },
+          "solver_worker": {
+            "$ref": "#/components/schemas/ComponentStatus"
+          },
           "worker": {
             "$ref": "#/components/schemas/ComponentStatus"
           }
@@ -591,7 +605,8 @@
           "backend",
           "database",
           "queue",
-          "worker"
+          "worker",
+          "solver_worker"
         ],
         "title": "HealthComponents",
         "type": "object"
@@ -655,11 +670,13 @@
         "type": "object"
       },
       "JobErrorCode": {
-        "description": "Why a job failed.",
+        "description": "Why a job failed. The solver codes come from spec 008 (REQ-SR-037).",
         "enum": [
           "job_error",
           "timeout",
-          "worker_lost"
+          "worker_lost",
+          "solver_stalled",
+          "solver_killed"
         ],
         "title": "JobErrorCode",
         "type": "string"
@@ -2474,7 +2491,7 @@
             "description": "Database or job queue unreachable"
           }
         },
-        "summary": "Report reachability of backend, database, job queue and workers",
+        "summary": "Report reachability of backend, database, job queue, workers and solver worker",
         "tags": [
           "health"
         ]

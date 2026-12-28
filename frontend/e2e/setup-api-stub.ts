@@ -182,6 +182,8 @@ interface State {
   mine: boolean;
   /** Current mesh, if any (spec 009). */
   mesh: MeshStub | null;
+  /** When set, a mesh start is refused with this reason (REQ-ME-013). */
+  meshRefusal: string | null;
 }
 
 function newParts(): Part[] {
@@ -481,6 +483,7 @@ export async function stubSetupApi(
     owner: viewer,
     mine: true,
     mesh: null,
+    meshRefusal: null,
     ...initial,
   };
 
@@ -970,6 +973,9 @@ export async function stubSetupApi(
     if (method === 'POST') {
       if (!readiness(setup).ready) {
         return route.fulfill(problem(409, 'Conflict', 'The setup must be ready.'));
+      }
+      if (setup.meshRefusal) {
+        return route.fulfill(problem(422, 'Unprocessable Entity', setup.meshRefusal));
       }
       setup.mesh = {
         state: 'ready',

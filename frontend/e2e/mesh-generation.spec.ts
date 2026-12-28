@@ -18,6 +18,17 @@ test.describe('Mesh generation (stubbed)', () => {
     await expect(page.getByText(/1200/)).toBeVisible();
   });
 
+  test('REQ-ME-013: a refused start says why and starts nothing', async ({ page }) => {
+    const reason =
+      'A prescribed movement or force is not along the revolution axis. This version meshes only a sector.';
+    await stubSignedIn(page);
+    await stubSetupApi(page, { ...referenceCase(), meshRefusal: reason });
+    await page.goto(`/setups/${SETUP_ID}/mesh`);
+    await page.getByRole('button', { name: 'Generate mesh' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: reason })).toBeVisible();
+    await expect(page.getByText('No mesh yet.')).toBeVisible();
+  });
+
   test('REQ-ME-065: mesh view mode toggle is keyboard reachable when preview exists', async ({
     page,
   }) => {

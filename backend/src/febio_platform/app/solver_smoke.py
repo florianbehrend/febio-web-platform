@@ -44,7 +44,7 @@ class SolverSmokeParams(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    time_steps: int = Field(default=5, ge=1, le=100_000)
+    time_steps: int = Field(default=5, ge=1, le=1_000_000)
 
 
 def write_smoke_model(path: Path, *, time_steps: int) -> None:

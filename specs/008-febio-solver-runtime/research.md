@@ -323,7 +323,7 @@ table for a value the worker can report itself).
 **Decision**:
 
 - `app/solver_smoke.py` registers the test-only job type `solver_smoke` on the `solver` queue
-  (params: `time_steps`, default 5, at most 100,000; larger values make the same cube run for
+  (params: `time_steps`, default 5, at most 1,000,000; larger values make the same cube run for
   minutes, for the stopping tests). Its handler copies the packaged smoke model into a fresh run directory under
   `storage_dir/runs/`, runs it with `wait` (R4), reads the reaction force from the
   model's `logfile` output (`cube_rz.txt`, last time block, sum of `Rz` over the top nodes),

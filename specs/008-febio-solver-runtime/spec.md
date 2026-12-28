@@ -113,10 +113,10 @@ during a run.
    converged for the configured stall timeout, **Then** the run is stopped and the job is
    `failed` with the error code for a stalled solver and a message that says the simulation
    time it reached (REQ-SR-034, REQ-SR-037).
-3. **Given** a running model, **When** the solver worker is stopped (for example by a
-   deployment), **Then** the solver process ends with it, and the job is `failed` as "worker
-   lost" (REQ-BF-044). Every deployment to staging does this to a running simulation; see
-   Assumptions.
+3. **Given** a running model that needs longer than the worker's stop grace period, **When**
+   the solver worker is stopped (for example by a deployment), **Then** the solver process
+   ends with it, and the job is `failed` as "worker lost" (REQ-BF-044). Every deployment to
+   staging does this to a running simulation; see Assumptions.
 4. **Given** a job type with a ceiling of one hour, **When** a feature developer submits a
    job of that type with a per-run limit of two hours, or of zero, **Then** the submission is
    rejected with an error, and no job record is left behind.
@@ -307,8 +307,9 @@ container status shows the solver worker as not running or unhealthy.
   stall), then the solver adapter shall end the solver process and every
   process it started before the handler returns.
 - **REQ-SR-032**: When the solver worker is stopped while a run is active, the solver process
-  shall end no later than the worker itself, and the job shall be `failed` as "worker lost"
-  (REQ-BF-044).
+  shall end no later than the worker itself. If the run does not end within the worker's stop
+  grace period, then the job shall be `failed` as "worker lost" (REQ-BF-044); a run that ends
+  within it keeps its normal result.
 - **REQ-SR-033**: After any of the cases in REQ-SR-030 to REQ-SR-032 and REQ-SR-036, no
   process started for that run shall remain in the solver worker.
 - **REQ-SR-034**: If no time step of a run has converged for the configured stall timeout,
@@ -462,9 +463,10 @@ container status shows the solver worker as not running or unhealthy.
   holds the solver worker until its time limit.
 - **Accepted limit: every deployment to staging ends a running simulation.** Each merge to
   `main` deploys a new image, which recreates every backend container, also for changes to
-  documents only. A running simulation then fails as "worker lost" (REQ-SR-032) and has to be
-  started again; #45 tells the designer so. Waiting for running simulations during a
-  deployment is left out until users run simulations often enough for this to matter.
+  documents only. A running simulation that does not end within the worker's stop grace period
+  then fails as "worker lost" (REQ-SR-032) and has to be started again; #45 tells the designer
+  so. Waiting longer for running simulations during a deployment is left out until users run
+  simulations often enough for this to matter.
 - Removing the run directories of finished, failed and stopped runs belongs to #45 or the
   results feature, which decide what is kept; this feature only keeps each run inside its own
   directory.

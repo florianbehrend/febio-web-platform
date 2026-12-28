@@ -352,8 +352,13 @@ export class SetupStore {
    * Start mesh generation (REQ-ME-001); polls while generating or while geometry analysis
    * is pending (REQ-ME-064).
    */
-  startMesh(): Promise<FormErrors | null> {
-    return this.change(this.api.startSetupMesh(this.id()), () => this.refresh());
+  async startMesh(): Promise<FormErrors | null> {
+    const refused = await this.change(this.api.startSetupMesh(this.id()), () => this.refresh());
+    if (refused && !refused.forbidden) {
+      // A refused start may have submitted the geometry analysis again (REQ-ME-016).
+      this.refresh();
+    }
+    return refused;
   }
 
   deleteMesh(): Promise<FormErrors | null> {

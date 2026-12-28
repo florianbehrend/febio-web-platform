@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { POLL_INTERVAL_MS, SetupStore } from '../setup.store';
 import { PARTS, SETUP_ID, othersSetup, readySetup } from '../testing/setup-fixtures';
-import { MeshStep, formatLimit } from './mesh-step';
+import { MeshStep, formatElapsed, formatLimit } from './mesh-step';
 
 const URL = `/api/v1/setups/${SETUP_ID}`;
 type Part = ApiSchemas['PartView'];
@@ -44,6 +44,15 @@ describe('formatLimit', () => {
       expect(formatLimit(extent)).toBe(shown);
       expect(Number(formatLimit(extent))).toBeLessThanOrEqual(extent);
     }
+  });
+});
+
+describe('formatElapsed', () => {
+  it('REQ-ME-064: the time since the start is shown in seconds, then minutes', () => {
+    expect(formatElapsed(-500)).toBe('0 s');
+    expect(formatElapsed(42_400)).toBe('42 s');
+    expect(formatElapsed(60_000)).toBe('1 min 0 s');
+    expect(formatElapsed(185_000)).toBe('3 min 5 s');
   });
 });
 
@@ -386,6 +395,76 @@ describe('MeshStep', () => {
       }),
     );
     fixture!.detectChanges();
+  });
+
+  it('REQ-ME-013: a refused start shows the reason and reads the setup again', async () => {
+    await open();
+    (el.querySelector('.generation .actions button') as HTMLButtonElement).click();
+    (await sent(`${URL}/mesh`)).flush(
+      {
+        status: 422,
+        title: 'Unprocessable Entity',
+        detail: 'Part O-Ring is not a solid of revolution about a common axis.',
+      },
+      { status: 422, statusText: 'Unprocessable Content' },
+    );
+    // The start may have submitted the geometry analysis again (REQ-ME-016).
+    (await sent(URL)).flush(readySetup({ parts: ALL }));
+    await settle();
+    expect(text(el.querySelector('.generation .refusal'))).toBe(
+      'Part O-Ring is not a solid of revolution about a common axis.',
+    );
+  });
+
+  it('REQ-ME-014: shows that the mesh is a sector and its angle', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'ready',
+          kind: 'sector',
+          sector_angle_deg: 3,
+          total_elements: 1200,
+          total_nodes: 900,
+          preview_available: true,
+          may_change: true,
+          parts: [],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation .status'))).toBe(
+      'Ready: 3° sector, 1200 elements, 900 nodes',
+    );
+  });
+
+  it('REQ-ME-064: shows the time since the generation was started', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-18T12:01:05Z'));
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'generating',
+          started_at: '2026-12-18T12:00:00Z',
+          preview_available: false,
+          may_change: true,
+          parts: [],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    expect(text(el.querySelector('.generation .status'))).toBe('Generating for 1 min 5 s');
+    vi.advanceTimersByTime(1000);
+    http.expectOne(URL).flush(store.setup());
+    fixture.detectChanges();
+    expect(text(el.querySelector('.generation .status'))).toBe('Generating for 1 min 6 s');
   });
 
   it('REQ-ME-064: polls while geometry analysis is pending and says so', async () => {

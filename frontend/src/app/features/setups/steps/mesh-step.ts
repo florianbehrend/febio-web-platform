@@ -1,8 +1,16 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import type { MeshViewDto } from '../../../core/api/api-client';
+import type { FormErrors } from '../../../core/api/problem';
 import { Part, SetupStore } from '../setup.store';
 import { parseNumber } from './vector-input';
 
@@ -27,6 +35,19 @@ export function formatLimit(limit: number): string {
   }
   return String(shown > 0 && shown <= limit ? shown : limit);
 }
+
+/** The time since a generation was started, in whole seconds (REQ-ME-064). */
+export function formatElapsed(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+}
+
+const MESH_STATES: Record<string, string> = {
+  generating: 'Generating',
+  ready: 'Ready',
+  out_of_date: 'Out of date',
+  failed: 'Failed',
+};
 
 /**
  * Step 5 of a setup: the maximum mesh size of each part (contracts/ui-screens.md;
@@ -53,6 +74,56 @@ export class MeshStep {
   /** Revolution analysis of the geometry; a start needs it ready (REQ-ME-016). */
   protected readonly analysis = computed(() => this.store.setup()?.geometry_analysis ?? null);
 
+  /**
+   * Why the last start, delete or dismiss was refused. A start refused while the analysis was
+   * not ready is about the analysis, so it goes once the analysis is ready (REQ-ME-016).
+   */
+  private readonly refused = signal<{ message: string; untilAnalysisReady: boolean } | null>(null);
+
+  protected readonly refusal = computed(() => {
+    const refused = this.refused();
+    if (!refused || (refused.untilAnalysisReady && this.analysis()?.state === 'ready')) {
+      return null;
+    }
+    return refused.message;
+  });
+
+  /** The current time, ticking each second while a mesh is generated (REQ-ME-064). */
+  private readonly now = signal(Date.now());
+
+  /** State, sector angle and totals of the mesh in one line (REQ-ME-014, REQ-ME-064). */
+  protected readonly status = computed(() => {
+    const mesh = this.mesh();
+    if (!mesh) {
+      return '';
+    }
+    const label = MESH_STATES[mesh.state] ?? mesh.state;
+    if (mesh.state === 'generating') {
+      return mesh.started_at
+        ? `${label} for ${formatElapsed(this.now() - Date.parse(mesh.started_at))}`
+        : label;
+    }
+    const details = [
+      mesh.kind === 'sector' && mesh.sector_angle_deg != null
+        ? `${mesh.sector_angle_deg}° sector`
+        : null,
+      mesh.total_elements != null ? `${mesh.total_elements} elements` : null,
+      mesh.total_nodes != null ? `${mesh.total_nodes} nodes` : null,
+    ].filter(Boolean);
+    return details.length > 0 ? `${label}: ${details.join(', ')}` : label;
+  });
+
+  constructor() {
+    effect((onCleanup) => {
+      if (this.mesh()?.state !== 'generating') {
+        return;
+      }
+      this.now.set(Date.now());
+      const timer = setInterval(() => this.now.set(Date.now()), 1000);
+      onCleanup(() => clearInterval(timer));
+    });
+  }
+
   protected canGenerate(): boolean {
     const setup = this.store.setup();
     if (!setup || this.store.readOnly()) {
@@ -64,16 +135,28 @@ export class MeshStep {
     return setup.readiness.ready === true;
   }
 
+  /** A refused start says why: e.g. not a body of revolution or over the element limit. */
   protected async generate(): Promise<void> {
-    await this.store.startMesh();
+    const untilAnalysisReady = this.analysis()?.state !== 'ready';
+    this.refused.set(null);
+    this.showRefusal(await this.store.startMesh(), untilAnalysisReady);
   }
 
   protected async removeMesh(): Promise<void> {
-    await this.store.deleteMesh();
+    this.refused.set(null);
+    this.showRefusal(await this.store.deleteMesh(), false);
   }
 
   protected async dismissFailure(): Promise<void> {
-    await this.store.dismissMeshFailure();
+    this.refused.set(null);
+    this.showRefusal(await this.store.dismissMeshFailure(), false);
+  }
+
+  private showRefusal(refused: FormErrors | null, untilAnalysisReady: boolean): void {
+    const message = refused
+      ? [refused.formError, ...Object.values(refused.fieldErrors)].filter(Boolean).join(' ')
+      : '';
+    this.refused.set(message ? { message, untilAnalysisReady } : null);
   }
 
   /**

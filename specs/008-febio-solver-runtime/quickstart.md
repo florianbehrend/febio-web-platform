@@ -36,7 +36,7 @@ Expected: exit code 0 and JSON with `reaction_force_n` ≈ 0.0248, `deviation` b
 ## L3. A run past its limit leaves nothing behind (US3 scenario 1, SC-002)
 
 ```bash
-docker compose exec api python -m febio_platform.app.solver_smoke --time-steps 100000 --max-runtime 10
+docker compose exec api python -m febio_platform.app.solver_smoke --time-steps 1000000 --max-runtime 10
 docker compose top solver-worker | grep -c febio4      # expect 0
 ```
 
@@ -44,7 +44,7 @@ Expected: the CLI reports the job `failed` with code `timeout`; no `febio4` proc
 
 ## L4. The pool process dies mid-run (REQ-SR-036)
 
-Start a long run (`--time-steps 100000`, no `--max-runtime`) in one terminal. In another:
+Start a long run (`--time-steps 1000000`, no `--max-runtime`) in one terminal. In another:
 
 ```bash
 docker compose exec solver-worker pkill -9 -f ForkPoolWorker

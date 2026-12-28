@@ -114,7 +114,12 @@ def test_req_sr_062_params_bounded() -> None:
     with pytest.raises(ValueError):
         solver_smoke.SolverSmokeParams(time_steps=0)
     with pytest.raises(ValueError):
-        solver_smoke.SolverSmokeParams(time_steps=100_001)
+        solver_smoke.SolverSmokeParams(time_steps=1_000_001)
+
+
+def test_req_sr_032_smoke_allows_a_run_longer_than_the_stop_grace_period() -> None:
+    """100,000 steps took only 12 s on a CI runner, less than the 30 s grace period."""
+    assert solver_smoke.SolverSmokeParams(time_steps=1_000_000).time_steps == 1_000_000
 
 
 # -- CLI verdict (REQ-SR-061) --------------------------------------------------------------

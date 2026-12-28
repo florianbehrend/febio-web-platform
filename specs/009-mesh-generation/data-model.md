@@ -139,7 +139,7 @@ to a readable reason. Until analysis is stored, mesh start is refused as
 analysis-not-ready. If analysis fails, the geometry stays ready, and mesh start shows
 that reason and submits the analysis job again if none is active. An empty section cut
 sets `analysis_failure_detail`. The setup response includes analysis state `pending`,
-`ready`, or `failed`. Migration `0014` must store section area, axis contact, and
+`ready`, or `failed`. Migration `0015` must store section area, axis contact, and
 `analysis_job_id`, not only the axis.
 
 ## setup_mesh_part

@@ -18,11 +18,13 @@ class JobStatus(StrEnum):
 
 
 class JobErrorCode(StrEnum):
-    """Why a job failed."""
+    """Why a job failed. The solver codes come from spec 008 (REQ-SR-037)."""
 
     JOB_ERROR = "job_error"
     TIMEOUT = "timeout"
     WORKER_LOST = "worker_lost"
+    SOLVER_STALLED = "solver_stalled"
+    SOLVER_KILLED = "solver_killed"
 
 
 class JobError(BaseModel):

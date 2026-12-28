@@ -1,7 +1,9 @@
-"""``GET /api/v1/health`` (REQ-BF-010 to REQ-BF-015, research R9).
+"""``GET /api/v1/health`` (REQ-BF-010 to REQ-BF-015, research R9; spec 008 REQ-SR-050 to 054).
 
 Checks run concurrently with a per-check timeout, so the answer arrives within about one
-timeout even if components hang. The worker check is informational only.
+timeout even if components hang. The worker checks are informational only: ``worker`` for
+the default queue, ``solver_worker`` for the solver queue, with the FEBio version the solver
+worker found at its start. The endpoint never starts the solver.
 """
 
 import asyncio
@@ -27,6 +29,7 @@ class HealthComponents(BaseModel):
     database: ComponentStatus
     queue: ComponentStatus
     worker: ComponentStatus
+    solver_worker: ComponentStatus
 
 
 class HealthReport(BaseModel):
@@ -37,18 +40,36 @@ class HealthReport(BaseModel):
     checked_at: datetime
 
 
+WORKER_COMPONENTS = ("worker", "solver_worker")
+
+
+def _down(detail: str) -> ComponentStatus:
+    return ComponentStatus(status="unavailable", detail=detail)
+
+
+def _workers_down(detail: str) -> dict[str, ComponentStatus]:
+    return {name: _down(detail) for name in WORKER_COMPONENTS}
+
+
 async def _run_probe(
     probe: Callable[[float], ComponentStatus], timeout_s: float
 ) -> ComponentStatus:
+    """Run a blocking probe in a daemon thread and stop waiting after ``timeout_s``."""
+    return await _run_in_thread(probe, timeout_s, _down)
+
+
+async def _run_in_thread[T](
+    probe: Callable[[float], T], timeout_s: float, fallback: Callable[[str], T]
+) -> T:
     """Run a blocking probe in a daemon thread and stop waiting after ``timeout_s``.
 
     A daemon thread (not the shared executor) is used so that a hanging probe can neither
     exhaust the thread pool nor delay shutdown.
     """
     loop = asyncio.get_running_loop()
-    future: asyncio.Future[ComponentStatus] = loop.create_future()
+    future: asyncio.Future[T] = loop.create_future()
 
-    def deliver(result: ComponentStatus) -> None:
+    def deliver(result: T) -> None:
         if not future.done():
             future.set_result(result)
 
@@ -56,7 +77,7 @@ async def _run_probe(
         try:
             result = probe(timeout_s)
         except Exception as exc:  # probes should not raise, but never crash the endpoint
-            result = ComponentStatus(status="unavailable", detail=type(exc).__name__)
+            result = fallback(type(exc).__name__)
         try:
             loop.call_soon_threadsafe(deliver, result)
         except RuntimeError:  # loop already closed: nobody is waiting any more
@@ -66,26 +87,31 @@ async def _run_probe(
     try:
         return await asyncio.wait_for(future, timeout_s)
     except TimeoutError:
-        return ComponentStatus(status="unavailable", detail=f"timeout after {timeout_s:g}s")
+        return fallback(f"timeout after {timeout_s:g}s")
 
 
 @router.get(
     "/health",
     operation_id="getHealth",
-    summary="Report reachability of backend, database, job queue and workers",
+    summary="Report reachability of backend, database, job queue, workers and solver worker",
     response_model=HealthReport,
     responses={503: {"model": HealthReport, "description": "Database or job queue unreachable"}},
 )
 async def get_health(request: Request) -> JSONResponse:
     settings: Settings = request.app.state.settings
     timeout_s = settings.health_check_timeout_seconds
-    database, queue, worker = await asyncio.gather(
+    database, queue, workers = await asyncio.gather(
         _run_probe(check_database, timeout_s),
         _run_probe(check_queue, timeout_s),
-        _run_probe(check_workers, timeout_s),
+        _run_in_thread(check_workers, timeout_s, _workers_down),
     )
+    missing = _down("no worker answered")
     components = HealthComponents(
-        backend=ComponentStatus(status="ok"), database=database, queue=queue, worker=worker
+        backend=ComponentStatus(status="ok"),
+        database=database,
+        queue=queue,
+        worker=workers.get("worker", missing),
+        solver_worker=workers.get("solver_worker", missing),
     )
     required = (components.backend, components.database, components.queue)
     healthy = all(c.status == "ok" for c in required)

@@ -257,8 +257,8 @@ queue and discards the queued writes with the banner.
 
 **Decision**: Three migrations, `NNNN_item_version.py` (PR 1), `NNNN_groups_and_setup_share.py`
 (PR 2) and `NNNN_material_share.py` (PR 3). Each takes the next free number on `main` when its PR
-is opened. Mesh generation (spec 009, pull request 138) already uses `0013_setup_mesh` and
-`0014_geometry_revolution`, so fixed numbers here would collide.
+is opened. Mesh generation (spec 009, pull request 138) already uses `0014_setup_mesh` and
+`0015_geometry_revolution`, so fixed numbers here would collide.
 
 ## R17 Delivery
 

@@ -28,7 +28,7 @@ this file; if the two ever disagree, the constitution wins and this file must be
 ## Repository layout
 
 ```text
-compose.yaml                 Local stack: db, broker, migrate, api, worker, scheduler
+compose.yaml                 Local stack: db, broker, migrate, api, worker, solver-worker, scheduler
 deploy/                      Staging VM: compose.prod.yaml override, Caddyfile, deploy/backup/restore
                              scripts, compose.ci.yaml for CI (spec 005, ADR-012)
 backend/

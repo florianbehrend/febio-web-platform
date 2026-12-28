@@ -136,8 +136,8 @@ spikes/042-mesher-idealisation/          # reference scripts; not product code
 
 backend/
 ├── pyproject.toml                       # + netgen-mesher pin; import-linter for netgen
-├── migrations/versions/0013_setup_mesh.py
-├── migrations/versions/0014_geometry_revolution.py
+├── migrations/versions/0014_setup_mesh.py
+├── migrations/versions/0015_geometry_revolution.py
 ├── openapi.json                         # regenerated
 └── src/febio_platform/
     ├── core/config.py                   # MESH_* settings (REQ-ME-067)

@@ -74,15 +74,15 @@ titles: `it('REQ-ME-040: ...')` / `test('REQ-ME-063: ...')`.
 - [x] T003 [P] Add import-linter forbidden contract in `backend/pyproject.toml`: `netgen` /
   `netgen.*` only allowed from `febio_platform.simulation_setup.internal.mesher` (mirror OCP
   rule); extend `backend/tests/architecture/` if needed so a stray import fails CI
-- [x] T004 Create migration `backend/migrations/versions/0013_setup_mesh.py`
-  (`revision="0013"`, `down_revision="0012"`): tables `setup_mesh` and `setup_mesh_part` per
+- [x] T004 Create migration `backend/migrations/versions/0014_setup_mesh.py`
+  (`revision="0014"`, `down_revision="0013"`): tables `setup_mesh` and `setup_mesh_part` per
   [data-model.md](data-model.md) (`setup_id` UNIQUE FK CASCADE; stored mesh fields separate
   from `pending_generation_id` / `pending_job_id` / `pending_fingerprint`; `failure_dismissed`
   default false; `preview_available` default false; part unique (`setup_mesh_id`,
   `setup_part_id`); quality fields double NOT NULL when a stored part row exists;
   `cut_plane_nodes` jsonb per data-model.md (REQ-ME-013)); no data backfill
-- [x] T004b Create migration `backend/migrations/versions/0014_geometry_revolution.py`
-  (`revision="0014"`, `down_revision="0013"`): stored revolution analysis per geometry body
+- [x] T004b Create migration `backend/migrations/versions/0015_geometry_revolution.py`
+  (`revision="0015"`, `down_revision="0014"`): stored revolution analysis per geometry body
   (`is_revolution`, `axis_name`, `axis_origin`, `section_area_mm2`,
   `section_touches_axis`) plus geometry-level `analysis_job_id` and
   `analysis_failure_detail`; null analysis means not ready (REQ-ME-016). Store section
@@ -94,8 +94,8 @@ titles: `it('REQ-ME-040: ...')` / `test('REQ-ME-063: ...')`.
   `sector.py`, `mesh_stats.py`, `mesh_preview.py`, `mesh_storage.py`, `mesh_job.py`,
   `mesh_repository.py`, `mesh_service.py`
 - [x] T007 [P] Extend `backend/tests/integration/test_migrations.py` with
-  `test_req_me_010_setup_mesh_tables_exist_after_0013` and
-  `test_req_me_016_geometry_revolution_columns_exist_after_0014` (upgrade/downgrade round
+  `test_req_me_010_setup_mesh_tables_exist_after_0014` and
+  `test_req_me_016_geometry_revolution_columns_exist_after_0015` (upgrade/downgrade round
   trip)
 
 **Checkpoint**: `uv sync` on x86-64 (and on native arm64 once T001 is in); `alembic upgrade

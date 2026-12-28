@@ -474,8 +474,9 @@ referenced by commits, tests and pull requests (Principle I).
 - **REQ-ME-056**: When a setup is duplicated (REQ-SI-006), the system shall not copy its mesh;
   the copy starts without a mesh.
 - **REQ-ME-057**: If an input of REQ-ME-050 changes while a mesh is being generated, then the
-  system shall record the inputs as they were when the generation started, so that the
-  finished mesh is shown as "out of date" at once.
+  system shall generate the mesh from the inputs recorded when the generation started, and
+  shall record those start inputs, so that the finished mesh is shown as "out of date" at
+  once.
 - **REQ-ME-058**: If two requests of this feature for the same setup, or such a request and a
   change of the setup, arrive at the same time, then the system shall apply them one after the
   other, as in REQ-SI-096.

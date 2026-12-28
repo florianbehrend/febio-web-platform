@@ -129,7 +129,10 @@ def test_req_me_020_part_mesh_failure_records_readable_reason(
     setup = SimpleNamespace(geometry_id=geometry_id)
     mesh_row = SimpleNamespace(
         pending_generation_id=pending,
-        pending_fingerprint={"kind": "sector"},
+        pending_fingerprint={
+            "kind": "sector",
+            "parts": [{"part_id": str(part_id), "max_mesh_size_mm": 0.4}],
+        },
         input_fingerprint=None,
         generation_id=None,
         failure_detail=None,
@@ -182,6 +185,100 @@ def test_req_me_020_part_mesh_failure_records_readable_reason(
     assert failed and "Housing" in failed[0]
 
 
+def test_req_me_057_meshes_with_sizes_recorded_at_start(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    setup_id = uuid.uuid4()
+    pending = uuid.uuid4()
+    geometry_id = uuid.uuid4()
+    part_id = uuid.uuid4()
+    body_id = uuid.uuid4()
+    setup = SimpleNamespace(geometry_id=geometry_id)
+    mesh_row = SimpleNamespace(
+        id=uuid.uuid4(),
+        pending_generation_id=pending,
+        pending_fingerprint={
+            "kind": "sector",
+            "parts": [{"part_id": str(part_id), "max_mesh_size_mm": 0.1}],
+        },
+        input_fingerprint=None,
+        generation_id=None,
+        kind=None,
+        sector_angle_deg=None,
+        axis=None,
+        cut_plane_nodes=None,
+        generated_at=None,
+        duration_ms=None,
+        total_elements=None,
+        total_nodes=None,
+        preview_available=False,
+        failure_detail=None,
+        failure_dismissed=False,
+        pending_job_id=uuid.uuid4(),
+    )
+    part = SimpleNamespace(id=part_id, body_id=body_id, name="O-Ring", max_mesh_size_mm=0.06)
+    inputs = SimpleNamespace(parts=[part], movements={}, forces={})
+    used_sizes: list[float] = []
+    stored_sizes: list[float] = []
+    mesh = _hex_mesh()
+    volume = mesh_job.total_volume(mesh)
+
+    monkeypatch.setattr(mesh_job, "session_scope", _scope())
+    monkeypatch.setattr(mesh_job.repo, "lock_setup", lambda _s, _id: setup)
+    monkeypatch.setattr(mesh_job.repo, "touch", lambda _setup: None)
+    monkeypatch.setattr(mesh_job, "_read_inputs", lambda _s, _id: inputs)
+    monkeypatch.setattr(mesh_job.mesh_repo, "get_by_setup", lambda *_a, **_k: mesh_row)
+
+    def replace_parts(_s: object, _mesh: object, rows: list[object]) -> None:
+        stored_sizes.extend(row.max_mesh_size_mm for row in rows)  # type: ignore[attr-defined]
+
+    monkeypatch.setattr(mesh_job.mesh_repo, "replace_parts", replace_parts)
+    monkeypatch.setattr(
+        mesh_job,
+        "choose_mesh_kind",
+        lambda *_a, **_k: MeshKindChoice(
+            kind="sector",
+            axis_name="y",
+            origin=(0.0, 0.0, 0.0),
+            axis_vector=(0.0, 1.0, 0.0),
+            sector_angle_deg=3.0,
+            loads_along_axis=True,
+            section_areas={body_id: 2.0},
+        ),
+    )
+    expected_volume = volume / (3.0 / 360.0)
+    monkeypatch.setattr(
+        mesh_job.geometry,
+        "get_geometry",
+        lambda _gid: SimpleNamespace(
+            bodies=[SimpleNamespace(id=body_id, volume_mm3=expected_volume)]
+        ),
+    )
+    monkeypatch.setattr(mesh_job.geometry, "export_section_breps", lambda *_a, **_k: None)
+    monkeypatch.setattr(mesh_job.geometry, "distances_to_section_outline", lambda *_a, **_k: [0.0])
+    monkeypatch.setattr(mesh_job, "max_edge_ok", lambda *_a, **_k: True)
+
+    def mesh_with_size(_section: object, size: float, *_a: object, **_k: object) -> dict[str, Any]:
+        used_sizes.append(size)
+        return mesh
+
+    monkeypatch.setattr(mesh_job, "mesh_section_to_hex8", mesh_with_size)
+    monkeypatch.setattr(
+        mesh_job,
+        "write_part_mesh",
+        lambda _s, gid, _p, _m: f"{gid}/parts/{part_id}.mesh.json",
+    )
+    monkeypatch.setattr(mesh_job, "write_preview_glb", lambda *_a, **_k: True)
+    monkeypatch.setattr(mesh_job, "delete_generation_files", lambda *_a, **_k: None)
+    mesh_job._run(mesh_job.MeshGenerationParams(setup_id=setup_id, pending_generation_id=pending))
+    assert used_sizes == [0.1]
+    assert stored_sizes == [0.1]
+    assert mesh_row.input_fingerprint["parts"] == [
+        {"part_id": str(part_id), "max_mesh_size_mm": 0.1}
+    ]
+    del tmp_path
+
+
 def test_req_me_066_run_mesh_generation_wraps_handler(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -205,7 +302,10 @@ def test_req_me_010_success_writes_pending_generation_then_swaps(
     mesh_row = SimpleNamespace(
         id=uuid.uuid4(),
         pending_generation_id=pending,
-        pending_fingerprint={"kind": "sector"},
+        pending_fingerprint={
+            "kind": "sector",
+            "parts": [{"part_id": str(part_id), "max_mesh_size_mm": 0.4}],
+        },
         input_fingerprint=None,
         generation_id=previous,
         kind=None,

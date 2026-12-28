@@ -136,6 +136,63 @@ def test_req_me_056_duplicate_has_no_mesh(
     assert get_setup(api, copy["setup_id"]).get("mesh") is None
 
 
+def _wait_mesh_finished(
+    api: TestClient, setup_id: str, run_jobs: Callable[[], list[uuid.UUID]]
+) -> dict:
+    run_jobs()
+    for _ in range(80):
+        mesh = get_setup(api, setup_id).get("mesh")
+        if mesh and mesh["state"] in {"ready", "out_of_date", "failed"}:
+            return mesh
+        time.sleep(0.05)
+        run_jobs()
+    mesh = get_setup(api, setup_id).get("mesh")
+    assert mesh and mesh["state"] in {"ready", "out_of_date", "failed"}, mesh
+    return mesh
+
+
+def _oring_mesh_part(mesh: dict, oring_id: str) -> dict:
+    [part] = [row for row in mesh["parts"] if row["part_id"] == oring_id]
+    return part
+
+
+def test_req_me_057_input_change_during_generate_finishes_out_of_date(
+    api: TestClient,
+    fixture_file: Callable[[str], Path],
+    run_jobs: Callable[[], list[uuid.UUID]],
+) -> None:
+    setup_id, parts = enter_reference_case(api, fixture_file, run_jobs)
+    oring_id = parts["O-Ring"]
+    ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
+    ok(
+        api.patch(
+            f"/api/v1/setups/{setup_id}/parts/{oring_id}",
+            json={"max_mesh_size_mm": 0.06},
+        )
+    )
+    mesh = _wait_mesh_finished(api, setup_id, run_jobs)
+    assert mesh["state"] == "out_of_date"
+    started = _oring_mesh_part(mesh, oring_id)
+    assert started["max_mesh_size_mm"] == 0.1
+    started_elements = started["element_count"]
+
+    ok(
+        api.patch(
+            f"/api/v1/setups/{setup_id}/parts/{oring_id}",
+            json={"max_mesh_size_mm": 0.1},
+        )
+    )
+    restored = get_setup(api, setup_id)["mesh"]
+    assert restored["state"] == "ready"
+    assert _oring_mesh_part(restored, oring_id)["element_count"] == started_elements
+
+    ok(api.post(f"/api/v1/setups/{setup_id}/mesh"), 202)
+    regenerated = _wait_mesh_finished(api, setup_id, run_jobs)
+    assert regenerated["state"] == "ready"
+    assert _oring_mesh_part(regenerated, oring_id)["max_mesh_size_mm"] == 0.1
+    assert _oring_mesh_part(regenerated, oring_id)["element_count"] == started_elements
+
+
 def test_req_me_025_delete_while_generating_conflict(
     api: TestClient,
     fixture_file: Callable[[str], Path],

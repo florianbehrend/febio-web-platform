@@ -104,6 +104,23 @@ def _fail(params: MeshGenerationParams, detail: str, *, part_id: uuid.UUID | Non
     raise jobs.JobHandlerError(detail)
 
 
+def _start_part_sizes(fingerprint: dict[str, Any]) -> dict[uuid.UUID, float]:
+    """Part mesh sizes recorded when generation started (REQ-ME-057)."""
+    sizes: dict[uuid.UUID, float] = {}
+    raw = fingerprint.get("parts")
+    if not isinstance(raw, list):
+        return sizes
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        part_id = item.get("part_id")
+        size = item.get("max_mesh_size_mm")
+        if part_id is None or not isinstance(size, int | float):
+            continue
+        sizes[uuid.UUID(str(part_id))] = float(size)
+    return sizes
+
+
 def _outline_nodes(mesh: dict[str, Any]) -> list[tuple[float, float, float]]:
     """Nodes of the section outline: vertices on boundary edges of the first cut plane."""
     nodes = mesh["nodes"]
@@ -161,6 +178,10 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
             return {"discarded": "stale_generation"}
         fingerprint = dict(mesh_row.pending_fingerprint or mesh_row.input_fingerprint or {})
         previous_generation_id = mesh_row.generation_id
+        start_sizes = _start_part_sizes(fingerprint)
+        sector_angle = fingerprint.get("sector_angle_deg")
+        if not isinstance(sector_angle, int | float):
+            sector_angle = settings.mesh_sector_angle_deg
 
     mov_dirs = [(m.dx_mm, m.dy_mm, m.dz_mm) for m in inputs.movements.values()]
     force_dirs = [(f.fx_n, f.fy_n, f.fz_n) for f in inputs.forces.values()]
@@ -169,7 +190,7 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
             geometry_id,
             movements=mov_dirs,
             forces=force_dirs,
-            sector_angle_deg=settings.mesh_sector_angle_deg,
+            sector_angle_deg=float(sector_angle),
         )
     except MeshRefusal as exc:
         _fail(params, str(exc))
@@ -194,15 +215,23 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
             _fail(params, f"Could not cut part sections: {exc}. Try a smaller maximum mesh size.")
         for part, (_body_id, section) in zip(inputs.parts, cuts, strict=True):
             body = body_by_id[part.body_id]
+            size = start_sizes.get(part.id)
+            if size is None:
+                _fail(
+                    params,
+                    f"Part {part.name} has no mesh size recorded at the start of generation.",
+                    part_id=part.id,
+                )
+                return {"discarded": "missing_start_size"}
             try:
                 mesh = mesh_section_to_hex8(
                     section,
-                    part.max_mesh_size_mm,
-                    settings.mesh_sector_angle_deg,
+                    size,
+                    float(sector_angle),
                     choice.axis_vector,
                     choice.origin,
                 )
-                expected_volume = body.volume_mm3 * (settings.mesh_sector_angle_deg / 360.0)
+                expected_volume = body.volume_mm3 * (float(sector_angle) / 360.0)
                 outline = _outline_nodes(mesh)
                 if outline:
                     distances = geometry.distances_to_section_outline(section, outline)
@@ -227,7 +256,7 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
                     "Try a smaller maximum mesh size.",
                     part_id=part.id,
                 )
-            if not max_edge_ok(mesh, part.max_mesh_size_mm, section_plane_only=True):
+            if not max_edge_ok(mesh, size, section_plane_only=True):
                 _fail(
                     params,
                     f"The mesh of part {part.name} has edges longer than allowed for its "
@@ -242,7 +271,7 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
                     "Try a smaller maximum mesh size.",
                     part_id=part.id,
                 )
-            part_meshes.append((part.id, part.name, part.max_mesh_size_mm, mesh, body.volume_mm3))
+            part_meshes.append((part.id, part.name, size, mesh, body.volume_mm3))
             cut_planes[str(part.id)] = _cut_plane_nodes(mesh)
 
     ranked = [
@@ -313,7 +342,7 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
         mesh_repo.replace_parts(s, mesh_row, part_rows)
         mesh_row.generation_id = params.pending_generation_id
         mesh_row.kind = "sector"
-        mesh_row.sector_angle_deg = settings.mesh_sector_angle_deg
+        mesh_row.sector_angle_deg = float(sector_angle)
         mesh_row.axis = {
             "name": choice.axis_name,
             "origin": list(choice.origin),

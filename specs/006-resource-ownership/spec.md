@@ -408,7 +408,9 @@ contacts, and any input added to setups by later features.
   so nobody needs write access to a colleague's item.
 - **One kind of user** (spec 004). There are no roles, teams or sharing with named people.
   Nobody but the owner can change an item, including the administrator inside the app. The
-  administrator acts only through the command on the server.
+  administrator acts only through the command on the server. *Amended by spec 013: an
+  administrator can also transfer ownership in the app (REQ-AD-030), and still cannot change
+  the contents of other users' items (REQ-AD-050).*
 - **The administrator finds a single item's identifier** in the address of the setup's page
   or in the item as the API returns it. No search by name is offered.
 - **Users cannot hand over their own items.** Only the administrator transfers ownership.

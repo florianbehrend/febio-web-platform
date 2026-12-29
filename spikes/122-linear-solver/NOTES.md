@@ -105,15 +105,17 @@ elements around the axis instead of one. This is **not** the half or full 3D mod
 ADR-014: it has the element count, but a sixth of the half ring's angle, and the layers are
 0.5° thick. With one layer the generator's output is unchanged (byte for byte).
 
-| Run | Elements | Equations | Steps | Factorisations | Linear solver | Wall time | Per factorisation | Peak memory |
+| Run | Elements | Equations | Steps | Factorisations | Linear solver | Wall time | Linear time per factorisation | Peak memory |
 |-----|----------|-----------|-------|----------------|---------------|-----------|-------------------|-------------|
-| 6 layers, stopped after 15:00 at 3.14 mm | 1,512 hex8 | 6,005 | 144 | 1,304 | — | 15:00 | about 0.7 s | 434 MB |
+| 6 layers, stopped after 15:00 at 3.14 mm | 1,512 hex8 | 6,005 | 144 | 1,304 | — | 15:00 | — | 434 MB |
 | 60 layers, step 1 | 15,120 hex8 | 54,443 | 42 | 173 | 2,689 s | 45:44 | 15.5 s | 2,258 MB |
 
-SuperLU_MT with 2 threads, one run each.
+SuperLU_MT with 2 threads, one run each. The stopped run has no linear solver time in its
+log; its wall time gives about 0.7 s per factorisation, which includes everything else.
 
 - The 6-layer run reached its peak before it was stopped: 3.910 N at 2.49 mm for the full
-  ring, against 3.898 N with the one-layer model l. Layers around the axis do not change the
+  ring, +0.4 % against the reference 3.893 N; the one-layer model s, which has the same
+  cross-section mesh, gave 3.898 N. Layers around the axis do not change the
   result of this axisymmetric case; they only cost time.
 - One factorisation costs 15.5 s with 54,443 equations, against 0.58 s with 22,047 in the
   one-layer model l: 27 times the time for 2.5 times the equations. A 3D matrix has a much

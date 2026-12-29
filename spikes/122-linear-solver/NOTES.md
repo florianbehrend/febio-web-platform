@@ -97,6 +97,38 @@ What it means: a full run of the large model (about 2,000 factorisations) would 
 1.5 GB on this estimate. That fits a worker, but it has to be known when the worker's memory
 limit is set (#94).
 
+## A model of 15,000 elements (ADR-014, step 3)
+
+ADR-014 asks what a model of 15,000 to 30,000 elements costs. The generator got an option
+`--layers` for this: the same cross-section mesh as model s, as a 30° sector with 60 layers of
+elements around the axis instead of one. This is **not** the half or full 3D model of
+ADR-014: it has the element count, but a sixth of the half ring's angle, and the layers are
+0.5° thick. With one layer the generator's output is unchanged (byte for byte).
+
+| Run | Elements | Equations | Steps | Factorisations | Linear solver | Wall time | Per factorisation | Peak memory |
+|-----|----------|-----------|-------|----------------|---------------|-----------|-------------------|-------------|
+| 6 layers, stopped after 15:00 at 3.14 mm | 1,512 hex8 | 6,005 | 144 | 1,304 | — | 15:00 | about 0.7 s | 434 MB |
+| 60 layers, step 1 | 15,120 hex8 | 54,443 | 42 | 173 | 2,689 s | 45:44 | 15.5 s | 2,258 MB |
+
+SuperLU_MT with 2 threads, one run each.
+
+- The 6-layer run reached its peak before it was stopped: 3.910 N at 2.49 mm for the full
+  ring, against 3.898 N with the one-layer model l. Layers around the axis do not change the
+  result of this axisymmetric case; they only cost time.
+- One factorisation costs 15.5 s with 54,443 equations, against 0.58 s with 22,047 in the
+  one-layer model l: 27 times the time for 2.5 times the equations. A 3D matrix has a much
+  wider band than a one-layer sector, so the one-layer numbers above cannot be scaled up by
+  the number of equations.
+- A full run was not made. The medium model needed 12 times as many factorisations for the
+  full run as for step 1; with the same ratio this model would need about 2,000
+  factorisations, roughly 9 hours. This is an estimate from one ratio, not a measurement.
+- Memory: 2.3 GB after 173 factorisations. How it grows over a full run (see "Memory") was
+  not measured at this size.
+
+What it means for ADR-014: a full 3D run of this size is possible with SuperLU_MT but takes
+hours, not minutes, and needs a worker with several GB. Skyline was not tried at this size;
+it did not finish step 1 of the 22,047-equation model in 40 minutes.
+
 ## Build
 
 `docker/Dockerfile` builds SuperLU_MT 4.1.0 (pinned commit, OpenMP, its own BLAS, shared
@@ -112,6 +144,8 @@ commercial use. The licence file is copied into the image.
 - The memory growth was measured, its cause not proven, and no fix was tried.
 - Full runs of the large model and of the medium model with Skyline were not made (too slow
   with Skyline; the large model only for step 1).
+- The 15,120-element model was run for step 1 only, as a 30° sector; a half or full 3D model
+  was not built.
 - One machine, one run per case: times are indications, not benchmarks.
 
 ## Follow-up

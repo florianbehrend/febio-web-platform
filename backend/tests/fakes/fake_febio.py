@@ -15,6 +15,7 @@ Environment:
 - ``FAKE_FEBIO_STEPS`` (default 5), ``FAKE_FEBIO_STEP_SECONDS`` (default 0.01).
 - ``FAKE_FEBIO_RZ``: total reaction force written to ``cube_rz.txt`` (default 0.02481).
 - ``FAKE_FEBIO_VERSION`` (default 4.13.0).
+- ``FAKE_FEBIO_GAP``: if set, the largest contact gap written to ``gap_seal.txt`` (spec 010).
 - ``FAKE_FEBIO_EXTRA_LINES``: lines of filler before the status, to test the excerpt.
 """
 
@@ -88,6 +89,10 @@ def main() -> int:
         data.write("*Step  = 5\n*Time  = 1\n*Data  = Rz\n")
         for node in (5, 6, 7, 8):
             data.write(f"{node},{rz / 4!r}\n")
+    if "FAKE_FEBIO_GAP" in os.environ:
+        with Path("gap_seal.txt").open("w") as gap:
+            gap.write("*Step  = 5\n*Time  = 1\n*Data  = contact gap\n")
+            gap.write(f"1,{os.environ['FAKE_FEBIO_GAP']}\n2,-0.01\n")
     for i in range(int(os.environ.get("FAKE_FEBIO_EXTRA_LINES", "0"))):
         log.write(f"filler line {i}\n")
     if mode == "error":

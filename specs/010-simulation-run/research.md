@@ -139,7 +139,10 @@ sharp-corner study (#117).
 
 - **Decision**: The adapter writes the contact gap of the deformable parts' contact surfaces
   to its output (the spike's logged `contact gap`), and `collect_results()` returns the
-  largest negative gap as `max_penetration_mm` in a new optional field of `SolverResult`.
+  largest gap as `max_penetration_mm` in a new optional field of `SolverResult`. FEBio's
+  sliding-elastic contact gap is positive where a surface penetrates its partner (checked
+  with FEBio 4.13 in PR 2, `tests/fixtures/febio/contact/`; spike 2's `curve.py` read it the
+  same way); the first version of this entry and REQ-RN-066 had the sign the wrong way round.
 - **Rationale**: REQ-RN-063 and ADR-014 ask for it; reading it needs FEBio's output format,
   which only the adapter may know.
 

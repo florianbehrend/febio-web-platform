@@ -27,6 +27,7 @@ from febio_platform.simulation.internal.model_builder import (
     GeometryMeasurements,
     build_model,
 )
+from febio_platform.simulation.internal.progress import Progress, progress_at
 from febio_platform.simulation.internal.roles import (
     ModelRefused,
     Roles,
@@ -47,6 +48,7 @@ __all__ = [
     "DEFAULT_SETTINGS",
     "GeometryMeasurements",
     "ModelRefused",
+    "Progress",
     "Roles",
     "SHARP_CORNER_SETTINGS",
     "USER_LIMITS",
@@ -58,6 +60,7 @@ __all__ = [
     "assign_roles",
     "build_model",
     "measure_geometry",
+    "progress_at",
     "travel_direction",
     "user_settings",
 ]

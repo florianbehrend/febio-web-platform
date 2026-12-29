@@ -29,6 +29,8 @@ from febio_platform.solver_adapter.schemas import (
 
 #: The input file in the model directory; ``prepare`` expects exactly one ``.feb`` file.
 INPUT_FILE = "model.feb"
+#: Log files of the contact gap start with this; ``collect_results`` reads them (research R9).
+GAP_FILE_PREFIX = "gap_"
 #: Order of the top-level sections (FEBio reads a section after the ones it refers to).
 SECTION_ORDER = (
     "Module",
@@ -646,7 +648,7 @@ class _Writer:
                 logfile,
                 "face_data",
                 data="contact gap",
-                file=f"gap_{self.safe(surface)}.txt",
+                file=f"{GAP_FILE_PREFIX}{self.safe(surface)}.txt",
                 delim=",",
                 surface=self.safe(surface),
             )

@@ -69,6 +69,6 @@ def test_req_rn_066_output_requests_default() -> None:
     assert outputs.rigid_reaction_forces == ("seat", "mover")
 
 
-def test_model_description_rejects_unknown_element_type() -> None:
+def test_req_rn_003_model_description_rejects_unknown_element_type() -> None:
     with pytest.raises(ValueError, match="element type"):
         ElementBlock("hex27", ((0,),))  # type: ignore[arg-type]

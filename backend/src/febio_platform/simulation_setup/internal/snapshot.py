@@ -120,60 +120,73 @@ def _mesh_state(setup_id: uuid.UUID) -> str:
 
 def copy_mesh(setup_id: uuid.UUID, dest: Path) -> MeshInfo:
     """Copy the setup's ready mesh into ``dest``; raise ``MeshNotReady`` otherwise."""
+    with session_scope() as s:
+        return _copy_mesh_locked(s, setup_id, dest)
+
+
+def snapshot_and_copy_mesh(setup_id: uuid.UUID, dest: Path) -> tuple[SetupSnapshot, MeshInfo]:
+    """The snapshot and the mesh copy under one setup lock, so they belong together
+    (REQ-RN-030, research R6)."""
+    with session_scope() as s:
+        info = _copy_mesh_locked(s, setup_id, dest)
+        return _snapshot(s, setup_id), info
+
+
+def _copy_mesh_locked(s: Session, setup_id: uuid.UUID, dest: Path) -> MeshInfo:
+    # Lock first: a change of the setup then waits until the copy is done, so the state
+    # derived below still holds while the files are copied.
+    if repo.lock_setup(s, setup_id) is None:
+        raise SetupNotFound(str(setup_id))
     state = _mesh_state(setup_id)
     if state != "ready":
         raise MeshNotReady(state)
     dest.mkdir(parents=True, exist_ok=True)
-    with session_scope() as s:
-        if repo.lock_setup(s, setup_id) is None:
-            raise SetupNotFound(str(setup_id))
-        mesh = mesh_repo.get_by_setup(s, setup_id)
-        if (
-            mesh is None
-            or mesh.generation_id is None
-            or mesh.kind is None
-            or mesh.axis is None
-            or mesh.pending_generation_id is not None
-        ):
-            # replaced or restarted since the state above was derived
-            raise MeshNotReady("generating" if mesh is not None else "missing")
-        rows = sorted(mesh_repo.list_parts(s, mesh.id), key=lambda r: str(r.setup_part_id))
-        root = mesh_root(setup_id)
-        digest = hashlib.sha256()
-        parts = []
-        for row in rows:
-            name = f"{row.setup_part_id}{MESH_FILE_SUFFIX}"
-            shutil.copyfile(root / row.storage_key, dest / name)
-            digest.update(name.encode())
-            digest.update(hashlib.sha256((dest / name).read_bytes()).digest())
-            parts.append(
-                MeshPartInfo(
-                    part_id=row.setup_part_id,
-                    file=name,
-                    element_types=dict(row.element_types),
-                    node_count=row.node_count,
-                    element_count=row.element_count,
-                )
+    mesh = mesh_repo.get_by_setup(s, setup_id)
+    if (
+        mesh is None
+        or mesh.generation_id is None
+        or mesh.kind is None
+        or mesh.axis is None
+        or mesh.pending_generation_id is not None
+    ):
+        raise MeshNotReady("generating" if mesh is not None else "missing")
+    rows = sorted(mesh_repo.list_parts(s, mesh.id), key=lambda r: str(r.setup_part_id))
+    root = mesh_root(setup_id)
+    digest = hashlib.sha256()
+    parts = []
+    for row in rows:
+        name = f"{row.setup_part_id}{MESH_FILE_SUFFIX}"
+        shutil.copyfile(root / row.storage_key, dest / name)
+        digest.update(name.encode())
+        digest.update(hashlib.sha256((dest / name).read_bytes()).digest())
+        parts.append(
+            MeshPartInfo(
+                part_id=row.setup_part_id,
+                file=name,
+                element_types=dict(row.element_types),
+                node_count=row.node_count,
+                element_count=row.element_count,
             )
-        axis = Axis(name=mesh.axis["name"], origin=tuple(mesh.axis["origin"]))
-        cut_planes = {
-            part_id: {plane: tuple(ids) for plane, ids in planes.items()}
-            for part_id, planes in (mesh.cut_plane_nodes or {}).items()
-        }
-        head = {
-            "kind": mesh.kind,
-            "sector_angle_deg": mesh.sector_angle_deg,
-            "axis": axis.model_dump(mode="json"),
-        }
-        digest.update(json.dumps(head, sort_keys=True).encode())
-        return MeshInfo(
-            kind=mesh.kind,
-            sector_angle_deg=mesh.sector_angle_deg,
-            axis=axis,
-            parts=tuple(parts),
-            cut_plane_nodes=cut_planes,
-            fingerprint=digest.hexdigest(),
         )
+    axis = Axis(name=mesh.axis["name"], origin=tuple(mesh.axis["origin"]))
+    cut_planes = {
+        part_id: {plane: tuple(ids) for plane, ids in planes.items()}
+        for part_id, planes in (mesh.cut_plane_nodes or {}).items()
+    }
+    head = {
+        "kind": mesh.kind,
+        "sector_angle_deg": mesh.sector_angle_deg,
+        "axis": axis.model_dump(mode="json"),
+    }
+    digest.update(json.dumps(head, sort_keys=True).encode())
+    return MeshInfo(
+        kind=mesh.kind,
+        sector_angle_deg=mesh.sector_angle_deg,
+        axis=axis,
+        parts=tuple(parts),
+        cut_plane_nodes=cut_planes,
+        fingerprint=digest.hexdigest(),
+    )
 
 
 def load_mesh_part(path: Path) -> MeshPart:

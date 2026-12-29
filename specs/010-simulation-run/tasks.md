@@ -126,8 +126,8 @@ changing behaviour:
 1. Spec 009 stores a part mesh as `{part_id}.mesh.json` (not `.meshbin`); `copy_mesh` copies
    these files and `load_mesh_part` reads them.
 2. T013: `snapshot_setup` and `copy_mesh` need the database, so their tests are in
-   `tests/integration/test_simulation_snapshot.py`; `test_load_mesh_part_round_trip` stays a
-   unit test.
+   `tests/integration/test_simulation_snapshot.py`; `test_req_rn_030_load_mesh_part_round_trip`
+   stays a unit test.
 3. T012, T020: spec 003's generated `assembly.step` matches only the bounding boxes, and its
    O-ring overlaps nothing. `tests/fixtures/geometry/generate.py` adds `groove_assembly.step`:
    overall sizes of the provided assembly, an O-ring that overlaps its seating by 0.120 mm, a

@@ -18,6 +18,7 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
 - :func:`snapshot_setup`, :func:`copy_mesh` and :func:`load_mesh_part` give a run what it
   copies at its start (spec 010, REQ-RN-030): the setup's inputs with material values, and
   the mesh files with :class:`MeshInfo`; ``copy_mesh`` raises :class:`MeshNotReady`;
+  :func:`snapshot_and_copy_mesh` takes both under one setup lock;
 - ``router`` serves ``/api/v1/setups…`` (setups, duplicate, readiness, geometry upload,
   parts, materials of parts, loads, contacts); ``UPLOAD_PATH_PATTERN`` and
   :func:`upload_too_large_detail` let the composition root limit the upload's request body.
@@ -44,6 +45,7 @@ from febio_platform.simulation_setup.internal.snapshot import (
     MeshNotReady,
     copy_mesh,
     load_mesh_part,
+    snapshot_and_copy_mesh,
     snapshot_setup,
 )
 from febio_platform.simulation_setup.router import (
@@ -74,6 +76,7 @@ __all__ = [
     "SetupSnapshot",
     "copy_mesh",
     "load_mesh_part",
+    "snapshot_and_copy_mesh",
     "snapshot_setup",
     "evaluate_readiness",
     "get_setup",

@@ -296,7 +296,7 @@ def test_req_rn_004_build_refuses_without_deformable_part() -> None:
         _build(snapshot=snapshot.model_copy(update={"parts": (seal, *snapshot.parts[1:])}))
 
 
-def test_build_writes_in_febio() -> None:
+def test_req_rn_001_build_writes_in_febio() -> None:
     """The built description is accepted by the FEBio writer."""
     from febio_platform.solver_adapter.internal.febio import writer
 

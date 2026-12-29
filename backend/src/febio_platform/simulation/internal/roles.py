@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from uuid import UUID
 
+from febio_platform.geometry import Axis
 from febio_platform.simulation.schemas import Mark
 from febio_platform.simulation_setup import ContactSnapshot, PartSnapshot, SetupSnapshot
 
@@ -79,3 +80,17 @@ def assign_roles(
         skipped_contacts=tuple(skipped),
         marks=tuple(marks),
     )
+
+
+def travel_direction(movers: tuple[PartSnapshot, ...], axis: Axis) -> int:
+    """Sign (+1 or -1) of the movements along the axis: the direction moving parts push a
+    seal in (REQ-RN-009). Movements across the axis are ignored; +1 without any."""
+    for part in movers:
+        m = part.movement
+        if m is None:
+            continue
+        a = axis.vector
+        along = m.dx_mm * a[0] + m.dy_mm * a[1] + m.dz_mm * a[2]
+        if abs(along) > 1e-9:
+            return -1 if along < 0 else 1
+    return 1

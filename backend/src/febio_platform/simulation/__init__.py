@@ -27,7 +27,12 @@ from febio_platform.simulation.internal.model_builder import (
     GeometryMeasurements,
     build_model,
 )
-from febio_platform.simulation.internal.roles import ModelRefused, Roles, assign_roles
+from febio_platform.simulation.internal.roles import (
+    ModelRefused,
+    Roles,
+    assign_roles,
+    travel_direction,
+)
 from febio_platform.simulation.internal.settings import (
     DEFAULT_SETTINGS,
     SHARP_CORNER_SETTINGS,
@@ -53,5 +58,6 @@ __all__ = [
     "assign_roles",
     "build_model",
     "measure_geometry",
+    "travel_direction",
     "user_settings",
 ]

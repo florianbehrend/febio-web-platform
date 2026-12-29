@@ -206,3 +206,6 @@ def test_req_rn_059_run_time_limits_capped_by_the_job_limit(
     assert settings.simulation_runtime_limit(full3d=False) == 3600
     monkeypatch.setenv("SIMULATION_SECTOR_MAX_RUNTIME_SECONDS", "1800")
     assert Settings().simulation_runtime_limit(full3d=False) == 1800  # type: ignore[call-arg]
+    assert settings.simulation_check_runtime_limit == 120
+    monkeypatch.setenv("SIMULATION_CHECK_MAX_RUNTIME_SECONDS", "5000")
+    assert Settings().simulation_check_runtime_limit == 3600  # type: ignore[call-arg]

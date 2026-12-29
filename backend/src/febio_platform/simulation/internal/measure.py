@@ -11,7 +11,7 @@ from febio_platform.simulation.internal.model_builder import (
     FLANK_OVERCLOSURE_MM,
     GeometryMeasurements,
 )
-from febio_platform.simulation.internal.roles import ModelRefused, assign_roles
+from febio_platform.simulation.internal.roles import ModelRefused, assign_roles, travel_direction
 from febio_platform.simulation_setup import MeshInfo, SetupSnapshot
 
 
@@ -42,14 +42,7 @@ def measure_geometry(snapshot: SetupSnapshot, mesh_info: MeshInfo) -> GeometryMe
     }
 
     roles = assign_roles(snapshot, interferences if mesh_info.kind == "sector" else {})
-    movement_along = [
-        p.movement.dx_mm * axis.vector[0]
-        + p.movement.dy_mm * axis.vector[1]
-        + p.movement.dz_mm * axis.vector[2]
-        for p in roles.movers
-        if p.movement is not None
-    ]
-    direction = -1 if movement_along and movement_along[0] < 0 else 1
+    direction = travel_direction(roles.movers, axis)
 
     plays: dict[tuple[UUID, UUID], float | None] = {}
     for seal, seat in roles.seats:

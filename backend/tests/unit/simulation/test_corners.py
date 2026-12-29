@@ -107,14 +107,14 @@ def test_req_rn_041_subdivide() -> None:
     assert (1.0, 0.0) in out
 
 
-def test_subdivide_closed_outline() -> None:
+def test_req_rn_041_subdivide_closed_outline() -> None:
     out = subdivide(list(cases.SEAT_OUTLINE.points), 0.05, closed=True)
     assert out[0] == cases.SEAT_OUTLINE.points[0]
     assert out[-1] != out[0]  # still closed implicitly
     assert max(math.dist(a, b) for a, b in zip(out, out[1:] + out[:1], strict=True)) <= 0.05 + 1e-12
 
 
-def test_near_runs() -> None:
+def test_req_rn_003_near_runs() -> None:
     """Only the parts of an outline within reach become rigid surface; the outline is
     subdivided first, so a long straight edge keeps its part near the seal."""
     outline = subdivide(list(cases.SEAT_OUTLINE.points), 0.05, closed=True)

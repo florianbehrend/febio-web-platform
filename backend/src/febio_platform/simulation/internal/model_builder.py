@@ -35,7 +35,12 @@ from febio_platform.simulation.internal.corners import (
     round_corners,
     subdivide,
 )
-from febio_platform.simulation.internal.roles import ModelRefused, Roles, assign_roles
+from febio_platform.simulation.internal.roles import (
+    ModelRefused,
+    Roles,
+    assign_roles,
+    travel_direction,
+)
 from febio_platform.simulation.schemas import Mark, RunSettings, SettingsOrigin, SharpCorner
 from febio_platform.simulation_setup import MeshInfo, MeshPart, PartSnapshot, SetupSnapshot
 
@@ -260,7 +265,7 @@ class _Builder:
         self.curves: dict[str, sa.LoadCurve] = {}
         self.surface_of: dict[UUID, str] = {}
         self.names = {p.part_id: self._unique_name(p) for p in snapshot.parts}
-        self.direction = self._travel_direction()
+        self.direction = travel_direction(self.roles.movers, mesh_info.axis)
         self.total_travel = max(
             (math.dist((0, 0, 0), self._movement(p)) for p in self.roles.movers), default=0.0
         )
@@ -273,12 +278,6 @@ class _Builder:
     def _movement(part: PartSnapshot) -> Vec3:
         m = part.movement
         return (0.0, 0.0, 0.0) if m is None else (m.dx_mm, m.dy_mm, m.dz_mm)
-
-    def _travel_direction(self) -> int:
-        """Sign of the movements along the axis (+1 or -1); +1 without movements."""
-        along = [_dot(self._movement(p), self.frame.a) for p in self.roles.movers]
-        along = [a for a in along if abs(a) > 1e-9]
-        return -1 if along and along[0] < 0 else 1
 
     def _curve(self, curve_id: str, points: tuple[tuple[float, float], ...]) -> str:
         self.curves.setdefault(curve_id, sa.LoadCurve(curve_id, points))

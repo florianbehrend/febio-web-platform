@@ -31,7 +31,7 @@ def test_req_rn_011_feb_identical_twice(tmp_path: Path) -> None:
     assert solver_input.total_time == pytest.approx(2.0)
 
 
-def test_feb_is_valid_xml_for_febio_4() -> None:
+def test_req_rn_001_feb_is_valid_xml_for_febio_4() -> None:
     root = _root()
     assert root.tag == "febio_spec"
     assert root.get("version") == "4.0"
@@ -57,7 +57,7 @@ def test_req_rn_066_feb_output_section() -> None:
     assert [(g.get("data"), g.get("surface")) for g in gap] == [("contact gap", "block_top")]
 
 
-def test_feb_nodes_elements_and_numbering() -> None:
+def test_req_rn_003_feb_nodes_elements_and_numbering() -> None:
     root = _root()
     nodes = root.findall("Mesh/Nodes/node")
     assert [n.get("id") for n in nodes] == [str(i) for i in range(1, 8 + 4 + 2 + 1)]
@@ -77,7 +77,7 @@ def test_feb_nodes_elements_and_numbering() -> None:
     assert [f.text for f in surface] == ["9,12,11,10"]
 
 
-def test_feb_rigid_body_constraints() -> None:
+def test_req_rn_006_feb_rigid_body_constraints() -> None:
     """Prescribed components override the fixation; rotations are always fixed."""
     root = _root()
     rigid = {bc.get("name"): bc for bc in root.iterfind("Rigid/rigid_bc")}
@@ -103,7 +103,7 @@ def test_feb_rigid_body_constraints() -> None:
     ]
 
 
-def test_feb_symmetry_planes() -> None:
+def test_req_rn_005_feb_symmetry_planes() -> None:
     """A plane normal to a global axis fixes that dof; any other plane is a constraint."""
     root = _root()
     bc = root.find("Boundary/bc[@name='block_z0']")
@@ -116,7 +116,7 @@ def test_feb_symmetry_planes() -> None:
     assert constraint.get("surface") == "block_tilted"
 
 
-def test_feb_contact_with_friction_curve() -> None:
+def test_req_rn_007_feb_contact_with_friction_curve() -> None:
     root = _root()
     [contact] = root.findall("Contact/contact")
     assert contact.get("type") == "sliding-elastic"
@@ -134,7 +134,7 @@ def test_feb_contact_with_friction_curve() -> None:
     assert constant.get("lc") is None
 
 
-def test_feb_steps_controls_and_step_boundary() -> None:
+def test_req_rn_009_feb_steps_controls_and_step_boundary() -> None:
     root = _root()
     steps = root.findall("Step/step")
     assert [s.get("name") for s in steps] == ["fit_and_seat", "movement"]
@@ -164,7 +164,7 @@ def test_feb_steps_controls_and_step_boundary() -> None:
     assert steps[1].findall("Boundary/bc") == []
 
 
-def test_feb_springs() -> None:
+def test_req_rn_009_feb_springs() -> None:
     root = _root()
     springs = root.findall("Mesh/DiscreteSet/delem")
     at = {n.get("id"): n.text for n in root.iterfind("Mesh/Nodes/node")}
@@ -187,7 +187,7 @@ def test_feb_springs() -> None:
     assert ground["prescribed displacement"].findtext("dof") == "y"
 
 
-def test_feb_material_and_domains() -> None:
+def test_req_rn_002_feb_material_and_domains() -> None:
     root = _root()
     block = root.find("Material/material[@name='Block']")
     assert block is not None
@@ -201,7 +201,7 @@ def test_feb_material_and_domains() -> None:
     assert domains == [("SolidDomain", "Block_hex8", "Block"), ("ShellDomain", "Plate", "Plate")]
 
 
-def test_feb_refuses_two_motions_on_one_dof() -> None:
+def test_req_rn_006_feb_refuses_two_motions_on_one_dof() -> None:
     model = contact_model()
     twice = sa.RigidMotion("again", "plate", (0.1, 0.0, 0.0), "press")
     with pytest.raises(sa.SolverError, match="plate"):
@@ -219,7 +219,7 @@ def _bandwidth(root: ET.Element) -> int:
     return width
 
 
-def test_feb_numbers_nodes_for_a_small_bandwidth() -> None:
+def test_req_rn_001_feb_numbers_nodes_for_a_small_bandwidth() -> None:
     """FEBio's Skyline solver works on the profile of the matrix: nodes are renumbered
     (reverse Cuthill-McKee) so that an element's nodes have close ids, as spec 009's layout
     (all nodes of one cut plane, then all of the other) is not."""
@@ -260,3 +260,35 @@ def test_feb_numbers_nodes_for_a_small_bandwidth() -> None:
         tuple(map(float, (n.text or "").split(","))) for n in root.iterfind("Mesh/Nodes/node")
     )
     assert written == sorted(nodes)
+
+
+def test_req_rn_001_names_unique_after_sanitising() -> None:
+    """REQ-RN-001: part names that differ only in characters FEBio does not accept
+    ("O-Ring", "O Ring") are both valid in a setup and get distinct names in the input."""
+    model = contact_model()
+    plate = dataclasses.replace(model.rigid_parts[0], name="O Ring")
+    block = dataclasses.replace(model.deformable_parts[0], name="O-Ring")
+    surfaces = (
+        dataclasses.replace(model.surfaces[0], name="O-Ring surface"),
+        dataclasses.replace(model.surfaces[1], name="O Ring surface"),
+    )
+    contact = dataclasses.replace(
+        model.contacts[0], primary="O-Ring surface", secondary="O Ring surface"
+    )
+    root = _root(
+        dataclasses.replace(
+            model,
+            deformable_parts=(block,),
+            rigid_parts=(plate,),
+            surfaces=surfaces,
+            contacts=(contact,),
+        )
+    )
+    names = [m.get("name") for m in root.iterfind("Material/material")]
+    assert len(set(names)) == 2
+    surface_names = [s.get("name") for s in root.iterfind("Mesh/Surface")]
+    assert len(set(surface_names)) == len(surface_names)
+    pair = root.find("Mesh/SurfacePair")
+    assert pair is not None
+    assert {pair.findtext("primary"), pair.findtext("secondary")} <= set(surface_names)
+    assert pair.findtext("primary") != pair.findtext("secondary")

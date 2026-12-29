@@ -151,3 +151,51 @@ def test_req_rn_030_copy_mesh_refused_unless_ready(
     with pytest.raises(MeshNotReady) as caught:
         copy_mesh(setup_id, tmp_path / "late")
     assert caught.value.state == "out_of_date"
+
+
+def test_req_rn_030_mesh_state_checked_under_the_setup_lock(
+    api: TestClient,
+    groove: tuple[uuid.UUID, dict[str, str]],
+    run_jobs: Callable[[], list[uuid.UUID]],
+    tmp_path: Path,
+) -> None:
+    """REQ-RN-030: the state is derived after the setup row is locked, so a change of the
+    setup cannot make the mesh out of date between the check and the copy."""
+    from febio_platform.simulation_setup.internal import snapshot as module
+
+    setup_id, _ = groove
+    _mesh(api, setup_id, run_jobs)
+    calls: list[str] = []
+    lock, state = module.repo.lock_setup, module._mesh_state
+
+    def locking(*args: object, **kwargs: object) -> object:
+        calls.append("lock")
+        return lock(*args, **kwargs)  # type: ignore[arg-type]
+
+    def deriving(*args: object, **kwargs: object) -> str:
+        calls.append("state")
+        return state(*args, **kwargs)  # type: ignore[arg-type]
+
+    with (
+        patch.object(module.repo, "lock_setup", locking),
+        patch.object(module, "_mesh_state", deriving),
+    ):
+        copy_mesh(setup_id, tmp_path / "run")
+    assert calls == ["lock", "state"]
+
+
+def test_req_rn_030_snapshot_and_mesh_under_one_lock(
+    api: TestClient,
+    groove: tuple[uuid.UUID, dict[str, str]],
+    run_jobs: Callable[[], list[uuid.UUID]],
+    tmp_path: Path,
+) -> None:
+    """REQ-RN-030, research R6: the snapshot and the mesh copy are taken together."""
+    from febio_platform.simulation_setup import snapshot_and_copy_mesh
+
+    setup_id, parts = groove
+    _mesh(api, setup_id, run_jobs)
+    snapshot, info = snapshot_and_copy_mesh(setup_id, tmp_path / "run")
+    assert snapshot == snapshot_setup(setup_id)
+    assert {str(p.part_id) for p in info.parts} == set(parts.values())
+    assert info.fingerprint == copy_mesh(setup_id, tmp_path / "again").fingerprint

@@ -39,7 +39,7 @@ def test_req_rn_007_contacts_only_for_setup_pairs() -> None:
     assert [c.contact_id for c in assign_roles(only_seat, {}).contacts] == [cases.C_SEAT]
 
 
-def test_contact_between_two_rigid_parts_is_left_out() -> None:
+def test_req_rn_007_contact_between_two_rigid_parts_is_left_out() -> None:
     snapshot = cases.snapshot()
     rigid_pair = ContactSnapshot(
         contact_id=uuid.UUID(int=99),
@@ -66,7 +66,7 @@ def test_req_rn_012_deformable_contact_marked() -> None:
     assert mark.text == "not validated: contact between two deformable parts"
 
 
-def test_roles_of_the_spec_assumptions() -> None:
+def test_req_rn_003_roles_of_the_spec_assumptions() -> None:
     """Seat: a rigid part in contact with a seal whose section overlaps it; moving part: a
     part with a prescribed movement. Several of each are allowed."""
     roles = assign_roles(cases.snapshot(), cases.measurements().interferences)
@@ -78,3 +78,21 @@ def test_roles_of_the_spec_assumptions() -> None:
         (cases.SEAL, cases.SEAT),
         (cases.SEAL, cases.HOUSING),
     )
+
+
+def test_req_rn_009_travel_direction_ignores_radial_movers() -> None:
+    """REQ-RN-009: the direction the seal is pushed in comes from the movements along the
+    axis; a part that moves only across the axis does not decide it."""
+    from febio_platform.simulation import travel_direction
+    from febio_platform.simulation_setup.schemas import Movement
+
+    snapshot = cases.snapshot()
+    radial = snapshot.parts[1].model_copy(
+        update={"fixation": None, "movement": Movement(dx_mm=0.1, dy_mm=0.0, dz_mm=0.0)}
+    )
+    roles = assign_roles(
+        snapshot.model_copy(update={"parts": (snapshot.parts[0], radial, snapshot.parts[2])}),
+        {},
+    )
+    assert [p.part_id for p in roles.movers] == [cases.SEAT, cases.HOUSING]
+    assert travel_direction(roles.movers, cases.AXIS) == -1

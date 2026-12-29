@@ -29,6 +29,7 @@ app → simulation → simulation_setup → geometry, materials, jobs
 |--------|-------------------|-------|
 | `snapshot_setup` | `(setup_id) -> SetupSnapshot` | Parts, resolved material values (not ids), fixations, movements, forces, contacts, mesh sizes, geometry id, held-stiff flags |
 | `copy_mesh` | `(setup_id, dest: Path) -> MeshInfo` | Copies spec 009's mesh files; `MeshInfo` = kind, sector angle, axis, per-part file and element types, cut-plane nodes, mesh fingerprint. Raises `MeshNotReady` with the mesh state |
+| `snapshot_and_copy_mesh` | `(setup_id, dest: Path) -> (SetupSnapshot, MeshInfo)` | Both under one setup lock, so they belong together (research R6) |
 | `load_mesh_part` | `(path) -> MeshPart` | Reads one copied part mesh (nodes, elements); the file format stays internal to `simulation_setup` (spec 009 data-model.md, "Files on disk") |
 | `lock_setup_for_change` | existing (spec 006) | Used before starting, cancelling, deleting runs |
 | `evaluate_readiness` | existing | Warnings for the check |

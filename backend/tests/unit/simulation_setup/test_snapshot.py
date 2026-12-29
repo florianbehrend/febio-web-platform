@@ -12,7 +12,7 @@ import pytest
 from febio_platform.simulation_setup import load_mesh_part
 
 
-def test_load_mesh_part_round_trip(tmp_path: Path) -> None:
+def test_req_rn_030_load_mesh_part_round_trip(tmp_path: Path) -> None:
     part_id = uuid.uuid4()
     mesh = {
         "dim": 3,

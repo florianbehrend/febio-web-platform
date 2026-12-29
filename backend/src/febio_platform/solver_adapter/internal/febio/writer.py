@@ -158,6 +158,26 @@ class _Numbering:
         return [ids[i] for i in local]
 
 
+class _SafeNames:
+    """FEBio identifiers for the description's names: each name gets its own, even where two
+    names differ only in characters FEBio does not accept ("O-Ring", "O Ring"). Numbered in
+    the order the writer first meets them, so equal descriptions give equal files."""
+
+    def __init__(self) -> None:
+        self._by_name: dict[str, str] = {}
+        self._used: set[str] = set()
+
+    def __call__(self, name: str) -> str:
+        if name not in self._by_name:
+            base = safe_name(name)
+            candidate, k = base, 2
+            while candidate in self._used:
+                candidate, k = f"{base}_{k}", k + 1
+            self._used.add(candidate)
+            self._by_name[name] = candidate
+        return self._by_name[name]
+
+
 class _Writer:
     def __init__(self, model: ModelDescription) -> None:
         self.model = model
@@ -168,10 +188,15 @@ class _Writer:
             raise SolverError("two load curves share an id")
         parts = [p.part_id for p in model.deformable_parts] + [p.part_id for p in model.rigid_parts]
         self.material_ids = {part_id: i for i, part_id in enumerate(parts, 1)}
-        self.names = {p.part_id: safe_name(p.name) for p in model.deformable_parts}
-        self.names.update({p.part_id: safe_name(p.name) for p in model.rigid_parts})
-        if len(set(self.names.values())) != len(self.names):
-            raise SolverError("two parts have the same name in the solver input")
+        self.safe = _SafeNames()
+        self.names: dict[str, str] = {}
+        all_parts = [(p.part_id, p.name) for p in model.deformable_parts] + [
+            (p.part_id, p.name) for p in model.rigid_parts
+        ]
+        if len({name for _, name in all_parts}) != len(all_parts):
+            raise SolverError("two parts have the same name")
+        for part_id, name in all_parts:
+            self.names[part_id] = self.safe(name)
         self.rigid_ids = {p.part_id for p in model.rigid_parts}
         self.sections: dict[str, ET.Element] = {}
 
@@ -292,7 +317,7 @@ class _Writer:
             _sub(shell, "shell_thickness", _f(RIGID_SHELL_THICKNESS_MM))
         self.node_sets(mesh)
         for springs in model.springs:
-            discrete = _sub(mesh, "DiscreteSet", name=safe_name(springs.name))
+            discrete = _sub(mesh, "DiscreteSet", name=self.safe(springs.name))
             nodes_from = numbering.nodes_of(springs.part_id, springs.node_ids)
             for a, b in zip(nodes_from, numbering.ground[springs.name], strict=True):
                 _sub(discrete, "delem", f"{a},{b}")
@@ -301,7 +326,7 @@ class _Writer:
         ]
         seen: set[str] = set()
         for surface in surfaces:
-            name = safe_name(surface.name)
+            name = self.safe(surface.name)
             if name in seen:
                 raise SolverError(f"two surfaces are named {surface.name}")
             seen.add(name)
@@ -313,11 +338,11 @@ class _Writer:
                 _sub(element, tag, _ids(numbering.nodes_of(surface.part_id, face)), id=str(k))
         for contact in model.contacts:
             for surface_name in (contact.primary, contact.secondary):
-                if safe_name(surface_name) not in seen:
+                if self.safe(surface_name) not in seen:
                     raise SolverError(f"contact {contact.name}: unknown surface {surface_name}")
-            pair = _sub(mesh, "SurfacePair", name=safe_name(contact.name))
-            _sub(pair, "primary", safe_name(contact.primary))
-            _sub(pair, "secondary", safe_name(contact.secondary))
+            pair = _sub(mesh, "SurfacePair", name=self.safe(contact.name))
+            _sub(pair, "primary", self.safe(contact.primary))
+            _sub(pair, "secondary", self.safe(contact.secondary))
 
     def node_sets(self, mesh: ET.Element) -> None:
         model = self.model
@@ -340,7 +365,7 @@ class _Writer:
                     )
                 )
         for name, ids in sets:
-            _sub(mesh, "NodeSet", _ids(ids), name=safe_name(name))
+            _sub(mesh, "NodeSet", _ids(ids), name=self.safe(name))
 
     def symmetry(self) -> None:
         for plane in self.model.symmetry_planes:
@@ -349,8 +374,8 @@ class _Writer:
                 bc = _sub(
                     self.section("Boundary"),
                     "bc",
-                    name=safe_name(plane.name),
-                    node_set=safe_name(plane.name),
+                    name=self.safe(plane.name),
+                    node_set=self.safe(plane.name),
                     type="zero displacement",
                 )
                 for k, axis in enumerate(DOFS):
@@ -359,9 +384,9 @@ class _Writer:
                 constraint = _sub(
                     self.section("Constraints"),
                     "constraint",
-                    name=safe_name(plane.name),
+                    name=self.safe(plane.name),
                     type="symmetry plane",
-                    surface=safe_name(plane.name),
+                    surface=self.safe(plane.name),
                 )
                 _sub(constraint, "laugon", "0")
                 _sub(constraint, "penalty", _f(SYMMETRY_PENALTY))
@@ -373,8 +398,8 @@ class _Writer:
             bc = _sub(
                 parent,
                 "bc",
-                name=f"{safe_name(nodal.name)}_{axis}",
-                node_set=safe_name(nodal.name),
+                name=f"{self.safe(nodal.name)}_{axis}",
+                node_set=self.safe(nodal.name),
                 type="prescribed displacement",
             )
             _sub(bc, "dof", axis)
@@ -392,7 +417,7 @@ class _Writer:
             self.ground(boundary, springs)
 
     def ground(self, boundary: ET.Element, springs: GroundedSprings) -> None:
-        name = safe_name(f"{springs.name}_ground")
+        name = self.safe(f"{springs.name}_ground")
         moving = [abs(c) > _ZERO for c in springs.ground_displacement]
         if not all(moving):
             bc = _sub(boundary, "bc", name=f"{name}_fixed", node_set=name, type="zero displacement")
@@ -418,9 +443,9 @@ class _Writer:
             load = _sub(
                 self.section("Loads"),
                 "nodal_load",
-                name=safe_name(force.name),
+                name=self.safe(force.name),
                 type="nodal_force",
-                node_set=safe_name(f"{force.name}_nodes"),
+                node_set=self.safe(f"{force.name}_nodes"),
             )
             part = next(p for p in self.model.deformable_parts if p.part_id == force.part_id)
             share = 1.0 / len(part.nodes)
@@ -434,7 +459,7 @@ class _Writer:
                 self.section("Discrete"),
                 "discrete_material",
                 id=str(k),
-                name=safe_name(springs.name),
+                name=self.safe(springs.name),
                 type="linear spring",
             )
             _sub(material, "E", _f(springs.total_stiffness_n_per_mm / len(springs.node_ids)))
@@ -443,7 +468,7 @@ class _Writer:
                 self.section("Discrete"),
                 "discrete",
                 dmat=str(k),
-                discrete_set=safe_name(springs.name),
+                discrete_set=self.safe(springs.name),
             )
 
     def rigid(self) -> None:
@@ -477,7 +502,7 @@ class _Writer:
                 bc = _sub(
                     section,
                     "rigid_bc",
-                    name=f"{safe_name(motion.name)}_{axis}",
+                    name=f"{self.safe(motion.name)}_{axis}",
                     type="rigid_displacement",
                 )
                 _sub(bc, "rb", str(self.material_ids[motion.part_id]))
@@ -493,7 +518,7 @@ class _Writer:
                 load = _sub(
                     section,
                     "rigid_load",
-                    name=f"{safe_name(force.name)}_{axis}",
+                    name=f"{self.safe(force.name)}_{axis}",
                     type="rigid_force",
                 )
                 _sub(load, "rb", str(self.material_ids[force.part_id]))
@@ -519,9 +544,9 @@ class _Writer:
             element = _sub(
                 self.section("Contact"),
                 "contact",
-                name=safe_name(contact.name),
+                name=self.safe(contact.name),
                 type="sliding-elastic",
-                surface_pair=safe_name(contact.name),
+                surface_pair=self.safe(contact.name),
             )
             _sub(element, "laugon", "0")
             _sub(element, "penalty", _f(contact.penalty))
@@ -572,7 +597,7 @@ class _Writer:
     def steps(self) -> None:
         section = self.section("Step")
         for k, step in enumerate(self.model.steps, 1):
-            element = _sub(section, "step", id=str(k), name=safe_name(step.name))
+            element = _sub(section, "step", id=str(k), name=self.safe(step.name))
             self.control(element, step)
             local = [n for n in self.model.nodal_displacements if n.step == k]
             boundary = ET.Element("Boundary")
@@ -621,9 +646,9 @@ class _Writer:
                 logfile,
                 "face_data",
                 data="contact gap",
-                file=f"gap_{safe_name(surface)}.txt",
+                file=f"gap_{self.safe(surface)}.txt",
                 delim=",",
-                surface=safe_name(surface),
+                surface=self.safe(surface),
             )
 
 

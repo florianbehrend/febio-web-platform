@@ -137,6 +137,11 @@ class Settings(BaseSettings):
         )
         return min(limit, self.job_max_runtime_limit_seconds)
 
+    @property
+    def simulation_check_runtime_limit(self) -> int:
+        """Time limit of the check before a start, capped by the job ceiling (research R4)."""
+        return min(self.simulation_check_max_runtime_seconds, self.job_max_runtime_limit_seconds)
+
     def safe_dump(self) -> dict[str, Any]:
         """Return all settings with secret values masked (REQ-BF-073)."""
         return self.model_dump(mode="json")

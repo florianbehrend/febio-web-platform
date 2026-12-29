@@ -33,6 +33,7 @@ from febio_platform.solver_adapter import (
     SolverStalled,
     SolverTimedOut,
     StopReason,
+    _EndedRunError,
 )
 from febio_platform.solver_adapter.internal import febio_log, processes
 
@@ -49,6 +50,15 @@ _OUTCOMES = {
     StopReason.ABORTED: "aborted",
     StopReason.CANCELLED: "cancelled",
 }
+
+#: Variables of the worker's environment that reach the solver (REQ-SR-077). Everything else,
+#: such as ``DATABASE_URL``, ``BROKER_URL`` and the session secrets, stays behind.
+#: ``LD_LIBRARY_PATH`` and the OpenMP variables are set by the adapter itself.
+SOLVER_ENVIRONMENT: tuple[str, ...] = ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR")
+#: The solver's stderr, in the run directory; not an output file (REQ-SR-078).
+STDERR_FILE = "solver-stderr.txt"
+#: Lines of stderr kept in the result.
+ERROR_OUTPUT_LINES = 20
 
 _OPTIONS = frozenset({"threads", "stall_timeout_seconds", "max_runtime_seconds"})
 
@@ -160,11 +170,8 @@ class FebioSolverAdapter:
         max_runtime = int(options["max_runtime_seconds"])
         executable = self._settings.solver_executable
         processes.sweep_leftovers(executable)
-        env = {
-            **os.environ,
-            "OMP_NUM_THREADS": str(threads),
-            "OMP_WAIT_POLICY": "passive",
-        }
+        env = {name: os.environ[name] for name in SOLVER_ENVIRONMENT if name in os.environ}
+        env |= {"OMP_NUM_THREADS": str(threads), "OMP_WAIT_POLICY": "passive"}
         wrapper_limit = max_runtime + processes.WRAPPER_EXTRA_SECONDS
         try:
             process = processes.start(
@@ -173,6 +180,7 @@ class FebioSolverAdapter:
                 solver_input.model_dir,
                 limit_seconds=wrapper_limit,
                 env=env,
+                stderr_file=solver_input.model_dir / STDERR_FILE,
             )
         except processes.StartError as exc:
             raise SolverNotAvailable(str(exc)) from exc
@@ -213,11 +221,17 @@ class FebioSolverAdapter:
         r = self._get(run)
         if r.reader.poll():
             r.last_step_at = time.monotonic()
-        if r.stop_reason is StopReason.STALL:
-            raise SolverStalled(r.stall_timeout, r.reader.state.sim_time)
-        if not r.ended and time.monotonic() - r.last_step_at >= r.stall_timeout:
+        if r.stop_reason is not StopReason.STALL and (
+            not r.ended and time.monotonic() - r.last_step_at >= r.stall_timeout
+        ):
             self.stop(run, StopReason.STALL)
-            raise SolverStalled(r.stall_timeout, r.reader.state.sim_time)
+        if r.stop_reason is StopReason.STALL:
+            raise SolverStalled(
+                r.stall_timeout,
+                r.reader.state.sim_time,
+                exit_code=r.process.returncode,
+                error_output=self._error_output(r),
+            )
         return self._snapshot(r)
 
     def _snapshot(self, r: _Run) -> SolverProgress:
@@ -259,12 +273,17 @@ class FebioSolverAdapter:
             else:
                 self.stop(run, StopReason.ABORTED)
             raise
+        code, output = result.exit_code, result.error_output
         if result.stop_reason is StopReason.STALL:
-            raise SolverStalled(r.stall_timeout, result.sim_time)
+            raise SolverStalled(
+                r.stall_timeout, result.sim_time, exit_code=code, error_output=output
+            )
         if result.stop_reason is StopReason.TIME_LIMIT:
-            raise SolverTimedOut(r.max_runtime, result.sim_time)
+            raise SolverTimedOut(
+                r.max_runtime, result.sim_time, exit_code=code, error_output=output
+            )
         if result.stop_reason is StopReason.KILLED:
-            raise SolverKilled(result.sim_time)
+            raise SolverKilled(result.sim_time, exit_code=code, error_output=output)
         return result
 
     @contextmanager
@@ -311,9 +330,14 @@ class FebioSolverAdapter:
         return None
 
     @staticmethod
+    def _error_output(r: _Run) -> str:
+        """The last lines of the run's stderr (REQ-SR-078)."""
+        return febio_log.excerpt(r.run.work_dir / STDERR_FILE, ERROR_OUTPUT_LINES)
+
+    @staticmethod
     def _outputs(r: _Run) -> list[Path]:
-        input_file = r.solver_input.input_file
-        return sorted(p for p in r.run.work_dir.iterdir() if p.is_file() and p != input_file)
+        own = {r.solver_input.input_file, r.run.work_dir / STDERR_FILE}
+        return sorted(p for p in r.run.work_dir.iterdir() if p.is_file() and p not in own)
 
     def _log_finished(self, r: _Run) -> None:
         """Log ``solver_run_finished`` once per run, however it ended (REQ-SR-072, R13)."""
@@ -328,6 +352,8 @@ class FebioSolverAdapter:
             outcome = "succeeded" if ok else "failed"
         else:
             outcome = _OUTCOMES[stop_reason]
+        # The run directory may be removed right after; keep why it failed (REQ-SR-078).
+        error_output = None if outcome == "succeeded" else self._error_output(r) or None
         try:
             output_bytes = sum(p.stat().st_size for p in self._outputs(r))
         except OSError:
@@ -341,6 +367,7 @@ class FebioSolverAdapter:
             run_seconds=round(r.ended_at - r.started_at, 3),
             sim_time=state.sim_time,
             output_bytes=output_bytes,
+            error_output=error_output,
         )
 
     def collect_results(self, run: SolverRun) -> SolverResult:
@@ -360,9 +387,19 @@ class FebioSolverAdapter:
             sim_time=state.sim_time,
             stop_reason=stop_reason,
             solver_version=state.version,
+            exit_code=r.process.returncode,
+            error_output=self._error_output(r),
         )
         self._log_finished(r)
         return result
+
+
+def _check_reason(message: str, exit_code: int | None, error_output: str | None) -> str:
+    """The startup check's reason with exit code and last stderr line (REQ-SR-078)."""
+    reason = f"{message} (exit code {exit_code})"
+    if error_output:
+        reason += f": {error_output.splitlines()[-1].strip()}"
+    return reason
 
 
 def check_solver(settings: Settings, *, version_file: Path = VERSION_FILE) -> str:
@@ -372,6 +409,7 @@ def check_solver(settings: Settings, *, version_file: Path = VERSION_FILE) -> st
     reports another version than the one pinned in the image.
     """
     started = time.monotonic()
+    error_output: str | None = None
     check_dir = settings.storage_dir / "runs" / f"check-{uuid.uuid4().hex}"
     try:
         check_dir.mkdir(parents=True)
@@ -387,7 +425,14 @@ def check_solver(settings: Settings, *, version_file: Path = VERSION_FILE) -> st
         )
         result = adapter.wait(adapter.run(solver_input), poll_seconds=0.2)
         if not result.succeeded:
-            raise SolverNotAvailable("the solver did not end the smoke model normally")
+            error_output = result.error_output or None
+            raise SolverNotAvailable(
+                _check_reason(
+                    "the solver did not end the smoke model normally",
+                    result.exit_code,
+                    error_output,
+                )
+            )
         pinned = pinned_version(version_file)
         if pinned is None:
             raise SolverNotAvailable(f"the pinned solver version is missing ({version_file})")
@@ -397,12 +442,15 @@ def check_solver(settings: Settings, *, version_file: Path = VERSION_FILE) -> st
             )
     except SolverError as exc:
         reason = str(exc)
-        log.error("solver_check_failed", reason=reason)
+        if isinstance(exc, _EndedRunError):  # stalled, timed out or killed (REQ-SR-078)
+            error_output = exc.error_output or None
+            reason = _check_reason(reason, exc.exit_code, error_output)
+        log.error("solver_check_failed", reason=reason, error_output=error_output)
         if isinstance(exc, SolverNotAvailable):
             raise
         raise SolverNotAvailable(reason) from exc
     except OSError as exc:
-        log.error("solver_check_failed", reason=type(exc).__name__)
+        log.error("solver_check_failed", reason=type(exc).__name__, error_output=None)
         raise SolverNotAvailable(f"the solver check could not run: {exc}") from exc
     finally:
         shutil.rmtree(check_dir, ignore_errors=True)

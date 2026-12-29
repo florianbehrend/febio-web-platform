@@ -83,6 +83,8 @@ specs/                       Specs, plans, tasks
   job = submit_job("simulation", params)
   ```
 
+  Simulation job types are registered with `queue="solver"` so they run in the solver worker
+  (spec 008), and `submit_job` may pass a shorter `max_runtime_seconds` for one run.
   Handlers are plain synchronous functions `handler(params) -> dict`. They raise an exception
   to fail the job. They never change job status themselves.
 - Do not use Celery directly and do not change Celery settings in

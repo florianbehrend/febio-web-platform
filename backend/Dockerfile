@@ -94,8 +94,11 @@ COPY --from=builder --chown=app:app /opt/netgen /opt/netgen
 COPY --chown=app:app src ./src
 COPY --chown=app:app migrations ./migrations
 COPY --chown=app:app alembic.ini ./
+# LD_LIBRARY_PATH holds only Netgen's libraries (ADR-013). The solver adapter sets it to
+# /opt/febio/lib for FEBio alone, so the API and the CAD kernel never load FEBio's libraries
+# (REQ-SR-077).
 ENV PATH="/app/.venv/bin:/opt/febio/bin:$PATH" PYTHONUNBUFFERED=1 \
-    PYTHONPATH="/opt/netgen/lib/python" LD_LIBRARY_PATH="/opt/netgen/lib:/opt/febio/lib"
+    PYTHONPATH="/opt/netgen/lib/python" LD_LIBRARY_PATH="/opt/netgen/lib"
 USER app
 EXPOSE 8000
 CMD ["uvicorn", "febio_platform.app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--proxy-headers"]

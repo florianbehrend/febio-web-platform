@@ -267,6 +267,17 @@ container status shows the solver worker as not running or unhealthy.
   threads.
 - **REQ-SR-019**: Only the solver adapter shall start the solver or any other process
   (REQ-BF-053, unchanged).
+- **REQ-SR-077**: The solver adapter shall start the solver with only the environment it needs
+  to run (search path, home directory, locale, time zone, temporary directory, the solver's
+  library path and its thread settings), and never with the backend's database or broker
+  address or its secrets. *(Added after the review of #145.)*
+- **REQ-SR-078**: When a run has ended, the solver adapter shall report the solver's exit code
+  and the last lines, at most 20, of its error output, also when it reports the run as
+  stalled, timed out or killed (REQ-SR-024, REQ-SR-030, REQ-SR-034), and shall log that error
+  output with the run's end event (REQ-SR-072) when the run did not succeed. If the startup
+  check (REQ-SR-054) fails because the solver did not end the smoke model normally, or
+  stalled, timed out or was killed, then the reason it reports shall include both.
+  *(Added after the reviews of #145 and #146.)*
 
 **Separate solver worker**
 

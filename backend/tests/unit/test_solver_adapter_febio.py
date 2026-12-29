@@ -6,6 +6,7 @@ REQ-SR-036, REQ-SR-043. Tests that start the fake need Linux with GNU ``timeout`
 
 import multiprocessing
 import os
+import shutil
 import signal
 import subprocess
 import time
@@ -167,6 +168,65 @@ def test_req_sr_011_run_starts_in_model_dir_with_threads(
     assert result.sim_time == pytest.approx(1.0)
     assert result.stop_reason is None
     assert {p.name for p in result.output_files} == {"model.log", "cube_rz.txt", "env.txt"}
+    assert result.exit_code == 0
+    assert result.error_output == ""
+
+
+@needs_linux
+def test_req_sr_077_solver_gets_only_the_environment_it_needs(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review of #145: the solver got the worker's whole environment, secrets included."""
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:secret@db/x")
+    monkeypatch.setenv("BROKER_URL", "redis://broker:6379/0")
+    monkeypatch.setenv("SESSION_SECRET", "s3cret")
+    monkeypatch.setenv("LANG", "C.UTF-8")
+    adapter.wait(adapter.run(adapter.prepare(model_dir, {})), poll_seconds=0.05)
+    env = (model_dir / "env.txt").read_text()
+    names = set(
+        next(line for line in env.splitlines() if line.startswith("names="))
+        .split("=", 1)[1]
+        .split(",")
+    )
+    assert {"DATABASE_URL", "BROKER_URL", "SESSION_SECRET"}.isdisjoint(names)
+    assert {"PATH", "LANG", "OMP_NUM_THREADS", "OMP_WAIT_POLICY"} <= names
+    allowed = {"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "LD_LIBRARY_PATH"}
+    allowed |= {"OMP_NUM_THREADS", "OMP_WAIT_POLICY", "PWD", "LC_CTYPE", "_"}  # set by sh/env
+    assert {n for n in names if not n.startswith("FAKE_FEBIO_")} <= allowed
+    assert "LD_LIBRARY_PATH=None" in env  # the fake has no lib/ next to its directory
+
+
+@needs_linux
+def test_req_sr_077_library_path_is_the_solvers_own_lib(
+    fake_solver_settings: Settings, model_dir: Path, tmp_path: Path
+) -> None:
+    """``LD_LIBRARY_PATH`` is ``<executable>/../lib``, set for the solver only (review of #145)."""
+    prefix = tmp_path / "opt" / "febio"
+    (prefix / "bin").mkdir(parents=True)
+    (prefix / "lib").mkdir()
+    shutil.copy2(FAKE_FEBIO, prefix / "bin" / FAKE_NAME)
+    settings = fake_solver_settings.model_copy(
+        update={"solver_executable": str(prefix / "bin" / FAKE_NAME)}
+    )
+    adapter = FebioSolverAdapter(settings)
+    adapter.wait(adapter.run(adapter.prepare(model_dir, {})), poll_seconds=0.05)
+    assert f"LD_LIBRARY_PATH={prefix / 'lib'}" in (model_dir / "env.txt").read_text()
+
+
+@needs_linux
+def test_req_sr_078_error_output_and_exit_code_when_solver_does_not_start(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review of #145: stderr went to /dev/null, so a loader error left no trace."""
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "no_start")
+    result = adapter.wait(adapter.run(adapter.prepare(model_dir, {})), poll_seconds=0.05)
+    assert not result.succeeded
+    assert result.exit_code == 127
+    assert result.log_excerpt == ""
+    lines = result.error_output.splitlines()
+    assert len(lines) == 20
+    assert lines[-1] == "febio4: error while loading shared libraries: libfecore.so"
+    assert "solver-stderr.txt" not in {p.name for p in result.output_files}
 
 
 @needs_linux
@@ -285,9 +345,12 @@ def test_req_sr_030_wrapper_kill_after_limit_is_time_limit(
     run = adapter.run(
         adapter.prepare(model_dir, {"max_runtime_seconds": 1, "stall_timeout_seconds": 60})
     )
-    with pytest.raises(SolverTimedOut, match="maximum run time of 1 s"):
+    with pytest.raises(SolverTimedOut, match="maximum run time of 1 s") as caught:
         adapter.wait(run, poll_seconds=0.05)
     assert _fake_pids() == []
+    assert caught.value.exit_code in {processes.RC_TIME_LIMIT, *processes.RC_KILLED}  # SR-078
+    if mode == "stall":
+        assert caught.value.error_output == "fake: stuck after step 1"
 
 
 @needs_linux
@@ -306,6 +369,9 @@ def test_req_sr_024_external_sigkill_raises_solver_killed(
         adapter.wait(run, on_poll=oom_kill, poll_seconds=0.05)
     assert caught.value.job_error_code == "solver_killed"
     assert caught.value.sim_time == pytest.approx(0.2)
+    # REQ-SR-078: the exception keeps what a killed run left (review of #146).
+    assert caught.value.exit_code in processes.RC_KILLED
+    assert caught.value.error_output == "fake: stuck after step 1"
 
 
 @needs_linux
@@ -361,9 +427,12 @@ def test_req_sr_034_stall_stops_run_with_message(
     with pytest.raises(SolverStalled, match=r"no time step converged for 0.5 s") as caught:
         adapter.wait(run, poll_seconds=0.05)
     assert caught.value.job_error_code == "solver_stalled"
+    assert caught.value.error_output == "fake: stuck after step 1"  # REQ-SR-078
+    assert caught.value.exit_code is not None
     assert _fake_pids() == []
-    with pytest.raises(SolverStalled):
+    with pytest.raises(SolverStalled) as again:
         adapter.progress(run)  # own polling loops see the stall too
+    assert again.value.error_output == "fake: stuck after step 1"
 
 
 @needs_linux
@@ -483,6 +552,18 @@ def test_req_sr_072_finished_logged_after_stall_in_wait(
     (event,) = _finished(log_capture)
     assert (event["outcome"], event["stop_reason"]) == ("stalled", "stall")
     assert event["sim_time"] == pytest.approx(0.2)
+    # REQ-SR-078: the stderr tail survives the run directory (review of #146).
+    assert event["error_output"] == "fake: stuck after step 1"
+
+
+@needs_linux
+def test_req_sr_078_no_error_output_logged_for_successful_run(
+    adapter: FebioSolverAdapter, model_dir: Path, log_capture: list[dict[str, object]]
+) -> None:
+    adapter.wait(adapter.run(adapter.prepare(model_dir, {})), poll_seconds=0.05)
+    (event,) = _finished(log_capture)
+    assert event["outcome"] == "succeeded"
+    assert event["error_output"] is None
 
 
 @needs_linux

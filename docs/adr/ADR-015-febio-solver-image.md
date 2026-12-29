@@ -117,7 +117,7 @@ and run simulations only in a new `solver-worker` service.
 ### L1: FEBio in the backend image
 
 The backend Dockerfile gets a `febio-build` stage. The runtime stage copies its `bin/` and
-`lib/` to `/opt/febio` and puts them on `PATH` and `LD_LIBRARY_PATH`. There is still one
+`lib/` to `/opt/febio` and puts them on `PATH` and `LD_LIBRARY_PATH`. (Implementation note, review of #145: FEBio's `lib/` is on `LD_LIBRARY_PATH` only in the solver's own environment, not in the image; spec 008 REQ-SR-077.) There is still one
 backend image (research R15), so `api`, `migrate` and `scheduler` carry a binary they never
 run. FEBio's files are about 30 MB (estimate: the spike's 110 MB runtime image minus the
 Ubuntu base; to be measured in #43), against about 400 MB for a pushed backend version

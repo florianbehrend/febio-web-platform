@@ -63,11 +63,11 @@ the startup check reads that file (research R1).
 | Event | Level | Fields |
 | --- | --- | --- |
 | `solver_check_ok` | info | `solver_version`, `seconds` |
-| `solver_check_failed` | error | `reason` |
+| `solver_check_failed` | error | `reason` (with the exit code and the last stderr line when the smoke model did not end normally, stalled, timed out or was killed), `error_output` (last ≤ 20 stderr lines, or null; REQ-SR-078) |
 | `solver_leftover_killed` | warning | `pids` |
 | `solver_start_without_child_setup` | warning | `threads` |
 | `solver_run_started` | info | `job_id` (context), `run_id`, `solver_version`, `threads`, `stall_timeout_seconds`, `max_runtime_seconds` |
-| `solver_run_finished` | info | once per run, however it ended: `run_id`, `outcome` (`succeeded`, `failed`, `stalled`, `killed`, `timed_out`, `aborted`, `cancelled`), `stop_reason`, `exit_code`, `run_seconds`, `sim_time`, `output_bytes` |
+| `solver_run_finished` | info | once per run, however it ended: `run_id`, `outcome` (`succeeded`, `failed`, `stalled`, `killed`, `timed_out`, `aborted`, `cancelled`), `stop_reason`, `exit_code`, `run_seconds`, `sim_time`, `output_bytes`, `error_output` (last ≤ 20 stderr lines when the run did not succeed, else null; REQ-SR-078) |
 
 No event contains model or result file contents (REQ-SR-072).
 

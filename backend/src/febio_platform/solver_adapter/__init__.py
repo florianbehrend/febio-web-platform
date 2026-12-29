@@ -25,45 +25,78 @@ class SolverError(Exception):
     """Base error for solver failures."""
 
 
+class _EndedRunError(SolverError):
+    """A run that ended without success; keeps its exit code and stderr tail (REQ-SR-078)."""
+
+    def __init__(self, message: str, *, exit_code: int | None, error_output: str) -> None:
+        super().__init__(message)
+        self.exit_code = exit_code
+        self.error_output = error_output
+
+
 class SolverNotAvailable(SolverError):
     """The solver binary is missing, cannot be started, or is not the pinned version."""
 
 
-class SolverStalled(SolverError):
+class SolverStalled(_EndedRunError):
     """No time step converged for the stall timeout; the run was stopped (REQ-SR-034)."""
 
     job_error_code = "solver_stalled"
 
-    def __init__(self, stalled_seconds: float, sim_time: float | None) -> None:
+    def __init__(
+        self,
+        stalled_seconds: float,
+        sim_time: float | None,
+        *,
+        exit_code: int | None = None,
+        error_output: str = "",
+    ) -> None:
         at = "before the first step" if sim_time is None else f"at simulation time {sim_time:g}"
         super().__init__(
             f"the solver stopped making progress: no time step converged for "
-            f"{stalled_seconds:g} s ({at}); the run was stopped"
+            f"{stalled_seconds:g} s ({at}); the run was stopped",
+            exit_code=exit_code,
+            error_output=error_output,
         )
         self.stalled_seconds = stalled_seconds
         self.sim_time = sim_time
 
 
-class SolverKilled(SolverError):
+class SolverKilled(_EndedRunError):
     """The solver was killed from outside the adapter (REQ-SR-024)."""
 
     job_error_code = "solver_killed"
 
-    def __init__(self, sim_time: float | None) -> None:
+    def __init__(
+        self, sim_time: float | None, *, exit_code: int | None = None, error_output: str = ""
+    ) -> None:
         super().__init__(
             "the solver was killed from outside, most likely because the run needed more "
-            "memory than the solver worker's limit"
+            "memory than the solver worker's limit",
+            exit_code=exit_code,
+            error_output=error_output,
         )
         self.sim_time = sim_time
 
 
-class SolverTimedOut(SolverError):
+class SolverTimedOut(_EndedRunError):
     """The run reached its maximum run time (REQ-SR-030)."""
 
     job_error_code = "timeout"
 
-    def __init__(self, limit_seconds: float, sim_time: float | None) -> None:
-        super().__init__(f"the run exceeded its maximum run time of {limit_seconds:g} s")
+    def __init__(
+        self,
+        limit_seconds: float,
+        sim_time: float | None,
+        *,
+        exit_code: int | None = None,
+        error_output: str = "",
+    ) -> None:
+        super().__init__(
+            f"the run exceeded its maximum run time of {limit_seconds:g} s",
+            exit_code=exit_code,
+            error_output=error_output,
+        )
         self.limit_seconds = limit_seconds
         self.sim_time = sim_time
 
@@ -114,7 +147,8 @@ class SolverResult:
     """Outcome of a finished run.
 
     ``succeeded`` holds only after normal termination with exit code 0 and no stop
-    (REQ-SR-013).
+    (REQ-SR-013). ``exit_code`` and ``error_output`` (the last lines of the solver's
+    stderr) explain a run that ended before it wrote a log (REQ-SR-078).
     """
 
     succeeded: bool
@@ -123,6 +157,8 @@ class SolverResult:
     sim_time: float | None = None
     stop_reason: StopReason | None = None
     solver_version: str | None = None
+    exit_code: int | None = None
+    error_output: str = ""
 
 
 OnPoll = Callable[[SolverProgress], None]

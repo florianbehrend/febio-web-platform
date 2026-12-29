@@ -12,6 +12,11 @@ relays ``SIGTERM`` to the solver (REQ-SR-036). ``oom_score_adj`` is inherited. B
 only and no-ops elsewhere. A sweep for left-over solver processes before each run catches
 anything that still survived.
 
+The solver's stderr (and the wrapper's) goes to a file in the run directory, so a solver that
+cannot even start, such as one missing a shared library, still says why (REQ-SR-078). Its
+shared libraries are found through ``LD_LIBRARY_PATH=<executable>/../lib``, set for the solver
+alone rather than for every service of the image (REQ-SR-077).
+
 Return codes of GNU coreutils ``timeout`` 9.7, recorded in the image (research R6): 124 when
 the limit fired and the child obeyed ``SIGTERM``; 137 when the limit fired and the child
 needed ``SIGKILL``, and also when the child was SIGKILLed from outside; −15 when the wrapper
@@ -74,6 +79,12 @@ def resolve(executable: str) -> str:
     return found
 
 
+def library_dir(solver: str) -> Path | None:
+    """``<prefix>/lib`` of a solver installed as ``<prefix>/bin/<name>``, if it exists."""
+    lib = Path(solver).resolve().parent.parent / "lib"
+    return lib if lib.is_dir() else None
+
+
 def start(
     executable: str,
     input_name: str,
@@ -81,10 +92,19 @@ def start(
     *,
     limit_seconds: int,
     env: Mapping[str, str],
+    stderr_file: Path,
 ) -> subprocess.Popen[bytes]:
-    """Start the solver under the ``timeout`` wrapper in its own session."""
+    """Start the solver under the ``timeout`` wrapper in its own session.
+
+    ``env`` is the solver's whole environment; ``LD_LIBRARY_PATH`` is added from
+    :func:`library_dir`. stderr is written to ``stderr_file``.
+    """
     wrapper = resolve("timeout")
     solver = resolve(executable)
+    full_env = dict(env)
+    lib = library_dir(solver)
+    if lib is not None:
+        full_env["LD_LIBRARY_PATH"] = str(lib)
     args = [
         wrapper,
         "--signal=TERM",
@@ -102,16 +122,17 @@ def start(
     if child_setup is None:
         log.warning("solver_start_without_child_setup", threads=threads)
     try:
-        return subprocess.Popen(  # noqa: S603  (fixed argument list, no shell)
-            args,
-            cwd=cwd,
-            env=dict(env),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-            preexec_fn=child_setup,  # noqa: PLW1509  (only when single-threaded, see above)
-        )
+        with stderr_file.open("wb") as stderr:  # the child keeps its own copy of the handle
+            return subprocess.Popen(  # noqa: S603  (fixed argument list, no shell)
+                args,
+                cwd=cwd,
+                env=full_env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=stderr,
+                start_new_session=True,
+                preexec_fn=child_setup,  # noqa: PLW1509  (only when single-threaded, see above)
+            )
     except OSError as exc:
         raise StartError(f"{executable} could not be started: {exc}") from exc
 

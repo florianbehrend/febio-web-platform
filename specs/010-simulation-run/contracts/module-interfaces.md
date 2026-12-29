@@ -28,7 +28,8 @@ app → simulation → simulation_setup → geometry, materials, jobs
 | Symbol | Signature (sketch) | Notes |
 |--------|-------------------|-------|
 | `snapshot_setup` | `(setup_id) -> SetupSnapshot` | Parts, resolved material values (not ids), fixations, movements, forces, contacts, mesh sizes, geometry id, held-stiff flags |
-| `copy_mesh` | `(setup_id, dest: Path) -> MeshInfo` | Copies spec 009's mesh files; `MeshInfo` = kind, sector angle, axis, per-part file and element types, mesh fingerprint. Raises `MeshNotReady` |
+| `copy_mesh` | `(setup_id, dest: Path) -> MeshInfo` | Copies spec 009's mesh files; `MeshInfo` = kind, sector angle, axis, per-part file and element types, cut-plane nodes, mesh fingerprint. Raises `MeshNotReady` with the mesh state |
+| `load_mesh_part` | `(path) -> MeshPart` | Reads one copied part mesh (nodes, elements); the file format stays internal to `simulation_setup` (spec 009 data-model.md, "Files on disk") |
 | `lock_setup_for_change` | existing (spec 006) | Used before starting, cancelling, deleting runs |
 | `evaluate_readiness` | existing | Warnings for the check |
 
@@ -39,9 +40,10 @@ Pydantic models, so their canonical JSON is the fingerprint input.
 
 | Symbol | Signature (sketch) | Notes |
 |--------|-------------------|-------|
-| `section_outlines` | `(geometry_id, axis: Axis) -> dict[str, Outline]` | Half-plane section per body as closed (r, z) polyline; OCP only in `cad_kernel.py` (research R3) |
-| `radial_interference` | `(geometry_id, body_a, body_b, axis) -> float \| None` | Bisection to 0.001 mm |
-| `axial_play` | `(geometry_id, body_a, body_b, axis, direction) -> float` | Gap to the flank along the axis |
+| `section_outlines` | `(geometry_id, axis: Axis) -> dict[UUID, Outline]` | Half-plane section per body (by body id) as a closed, clockwise (r, z) polyline with area and centroid; OCP only in `cad_kernel.py` (research R3) |
+| `radial_interference` | `(geometry_id, body_a, body_b, axis) -> float \| None` | Smallest radial move of `body_b` that clears `body_a`, bisection to 0.001 mm; positive towards the axis, negative away from it; `None` without overlap |
+| `axial_play` | `(geometry_id, body_a, body_b, axis, direction, *, radial_offset_mm=0.0) -> float \| None` | How far `body_a`, first moved radially by `radial_offset_mm`, moves along the axis before it touches `body_b`; `None` beyond 10 mm. Used for the play to the flank and for a moving part's approach |
+| `Axis`, `Outline` (`schemas.py`) | frozen models | Axis: global axis through an origin, with radial and tangential directions of the section half-plane |
 
 ## Public additions on `solver_adapter`
 
@@ -59,6 +61,10 @@ pull request of this feature.
 
 | Symbol | Notes |
 |--------|-------|
+| `build_model(snapshot, mesh_info, mesh_parts, measurements, settings) -> BuiltModel` | Pure: the `ModelDescription` plus marks, automatic changes, sharp corners, force scale, start of step 2, total travel, interferences and model size (#103) |
+| `measure_geometry(snapshot, mesh_info) -> GeometryMeasurements` | Outlines, interferences, axial plays and approaches from `geometry`; job handlers only (#103) |
+| `assign_roles`, `ModelRefused` | Roles of ADR-014 (rigid, deformable, seats, moving parts, contacts); `ModelRefused.code` such as `no_deformable_part`, `overlap_full3d` (#103) |
+| `RunSettings`, `SettingsOrigin`, `DEFAULT_SETTINGS`, `SHARP_CORNER_SETTINGS`, `user_settings` | Research R10, REQ-RN-041, REQ-RN-044 (#103) |
 | `register_job_types()` | `simulation_check` (general queue), `simulation_attempt` (solver queue, REQ-SR-025) |
 | `router` | Added with `identity.include_protected` |
 | `remove_orphan_run_files()` | Periodic clean-up, like `geometry.remove_orphan_files` |

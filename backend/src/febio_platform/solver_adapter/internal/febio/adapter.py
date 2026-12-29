@@ -22,6 +22,7 @@ import structlog
 
 from febio_platform.core.config import Settings
 from febio_platform.solver_adapter import (
+    ModelDescription,
     OnPoll,
     SolverError,
     SolverInput,
@@ -36,6 +37,7 @@ from febio_platform.solver_adapter import (
     _EndedRunError,
 )
 from febio_platform.solver_adapter.internal import febio_log, processes
+from febio_platform.solver_adapter.internal.febio import writer
 
 log = structlog.get_logger(__name__)
 
@@ -127,6 +129,14 @@ class FebioSolverAdapter:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
         self._runs: dict[str, _Run] = {}
+
+    # -- write_model ---------------------------------------------------------------------
+
+    def write_model(self, model: ModelDescription, model_dir: Path) -> None:
+        """Write ``model.feb`` for ``model`` (spec 010 research R2); ``prepare`` finds it."""
+        data = writer.feb_bytes(model)
+        model_dir.mkdir(parents=True, exist_ok=True)
+        (model_dir / writer.INPUT_FILE).write_bytes(data)
 
     # -- prepare -------------------------------------------------------------------------
 

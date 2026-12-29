@@ -216,3 +216,83 @@ def test_sc_002_provided_circular_model_iges_has_open_surfaces() -> None:
 def test_sc_002_provided_file_with_step_name_but_other_content() -> None:
     with pytest.raises(UnreadableFileError):
         read_bodies(reference_model("oring_assembly.stp"), GeometryFormat.STEP)
+
+
+# -- section outlines, interference and axial play (spec 010, research R3) -----------------
+
+GROOVE_ORIGIN = (0.0, 10.5, 0.0)
+HOUSING, SEATING, RING = 0, 1, 2
+
+
+def _groove(geometry_fixtures: Path, *, sharp: bool = False) -> Path:
+    from tests.fixtures.geometry.generate import GROOVE_STEP_NAME, SHARP_GROOVE_STEP_NAME
+
+    return geometry_fixtures / (SHARP_GROOVE_STEP_NAME if sharp else GROOVE_STEP_NAME)
+
+
+def test_req_rn_008_section_outlines(geometry_fixtures: Path) -> None:
+    """REQ-RN-008: one closed, clockwise (r, z) polyline per solid, close to the section."""
+    import math
+
+    path = _groove(geometry_fixtures)
+    outlines = cad_kernel.section_outlines(path, GeometryFormat.STEP, "y", GROOVE_ORIGIN)
+    assert len(outlines) == 3
+    analysis = cad_kernel.analyse_solids_of_revolution(path, GeometryFormat.STEP, [0, 1, 2])
+    for outline, result in zip(outlines, analysis, strict=True):
+        assert result.section_area_mm2 is not None
+        assert outline.area_mm2 == pytest.approx(result.section_area_mm2, rel=0.01)
+        points = outline.points
+        assert points[0] != points[-1]  # closed implicitly, the first point is not repeated
+        signed = sum(
+            a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1], strict=True)
+        )
+        assert signed < 0  # clockwise: the outward normal of a segment (dr, dz) is (-dz, dr)
+    ring = outlines[RING]
+    # the torus: circle of radius 0.75 about r = 8.2, axial position 10 - 10.5 = -0.5
+    assert ring.centroid == pytest.approx((8.2, -0.5), abs=1e-3)
+    radii = [math.dist(p, (8.2, -0.5)) for p in ring.points]
+    assert min(radii) == pytest.approx(0.75, abs=0.002)
+    assert max(radii) == pytest.approx(0.75, abs=0.002)
+    assert ring.area_mm2 == pytest.approx(math.pi * 0.75**2, rel=0.001)
+
+
+def test_req_rn_008_radial_interference_reference(geometry_fixtures: Path) -> None:
+    """REQ-RN-008: O-ring against the seating → 0.120 mm ± 0.005 mm; no overlap → None."""
+    path = _groove(geometry_fixtures)
+    found = cad_kernel.radial_interference(
+        path, GeometryFormat.STEP, RING, SEATING, "y", GROOVE_ORIGIN
+    )
+    assert found == pytest.approx(0.120, abs=0.005)
+    assert (
+        cad_kernel.radial_interference(path, GeometryFormat.STEP, RING, HOUSING, "y", GROOVE_ORIGIN)
+        is None
+    )
+
+
+def test_req_rn_009_axial_play(geometry_fixtures: Path) -> None:
+    """REQ-RN-009: gap from the stretched O-ring to the seating's flank along the travel."""
+    path = _groove(geometry_fixtures)
+    play = cad_kernel.axial_play(
+        path,
+        GeometryFormat.STEP,
+        RING,
+        SEATING,
+        "y",
+        GROOVE_ORIGIN,
+        direction=-1,
+        radial_offset_mm=0.125,
+    )
+    assert play == pytest.approx(0.25, abs=0.002)
+    # the housing reaches the O-ring after less than its 4 mm of travel
+    approach = cad_kernel.axial_play(
+        path, GeometryFormat.STEP, HOUSING, RING, "y", GROOVE_ORIGIN, direction=-1
+    )
+    assert approach is not None
+    assert 0 < approach < 4.0
+    # nothing in the other direction
+    assert (
+        cad_kernel.axial_play(
+            path, GeometryFormat.STEP, RING, HOUSING, "y", GROOVE_ORIGIN, direction=-1
+        )
+        is None
+    )

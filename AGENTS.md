@@ -43,6 +43,7 @@ backend/
     solver_adapter/          The only place that may call a solver
     geometry/                Uploaded CAD files: validation, storage, import, preview
     simulation_setup/        Setups and their parts; owns the geometry import job
+    simulation/              Runs of a setup: model description, solver runs (spec 010)
     materials/               Material library (spec 003, user story 2)
     projects/ results/       Reserved for later features
   tests/{unit,integration,contract,architecture,e2e}/
@@ -56,8 +57,12 @@ specs/                       Specs, plans, tasks
   goes in `<module>/internal/`.
 - Never import another module's `internal`. Use its public surface.
 - Layers: `app` → feature modules → `identity` → `core`. `core` never imports a feature module.
+  Among the feature modules: `results` → `simulation` → `simulation_setup`, `projects` →
+  `jobs`, `solver_adapter`, `geometry`, `materials` (`backend/pyproject.toml`).
 - Among feature modules, `simulation_setup` may use `geometry`, `materials` and `jobs`
-  (public surface only). `geometry` and `materials` import no other feature module.
+  (public surface only). `simulation` may use `simulation_setup`, `geometry`, `jobs` and
+  `solver_adapter` (public surface only); nothing below it imports it (spec 010).
+  `geometry` and `materials` import no other feature module.
 - Add routers only with `identity.include_protected` or `identity.include_public`; only
   `getHealth` and `signIn` are public; `create_app` fails otherwise.
 - Only `febio_platform/geometry/internal/cad_kernel.py` may import `OCP` (the CAD kernel,
@@ -68,7 +73,9 @@ specs/                       Specs, plans, tasks
   `backend/pyproject.toml` protecting `febio_platform.<name>.internal`. Add the module to the
   layers contract and to `MODULES` in `tests/architecture/test_module_layout.py`.
 - Only `febio_platform/solver_adapter/` may start processes (`subprocess`, `os.system`, …).
-  FEBio is reached only through the `SolverAdapter` protocol.
+  FEBio is reached only through the `SolverAdapter` protocol. A model is described with the
+  solver-neutral `solver_adapter.ModelDescription` and written with `write_model`; FEBio's file
+  format and material names stay in `solver_adapter/internal/febio/` (spec 010 research R2).
 
 ## Backend rules
 
@@ -124,6 +131,7 @@ uv run lint-imports                           # module boundaries
 uv run pytest --cov                           # unit, contract, architecture (≥ 70% coverage)
 uv run pytest -m integration                  # needs DATABASE_URL and BROKER_URL
 uv run pytest -m e2e                          # needs `docker compose up`
+tests/solver/run_in_solver_image.sh IMAGE -q    # tests marked solver, in the solver image
 docker compose exec api python -m febio_platform.app.accounts create \
   --sign-in-name NAME --display-name NAME     # create an account (prompts for the password)
 docker compose exec api python -m febio_platform.app.ownership transfer --to NAME \

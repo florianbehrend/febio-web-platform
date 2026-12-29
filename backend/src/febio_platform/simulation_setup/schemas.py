@@ -1,5 +1,6 @@
 """Public schemas of the simulation_setup module (spec 003, contracts/openapi.yaml)."""
 
+import json
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal, Self
@@ -15,7 +16,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from febio_platform.geometry import GeometryFormat
+from febio_platform.geometry import Axis, GeometryFormat
 from febio_platform.materials.schemas import MaterialModel, MaterialParameters
 from febio_platform.simulation_setup.internal.mesh_defaults import MIN_MESH_SIZE_MM
 from febio_platform.simulation_setup.internal.naming import normalise_name
@@ -420,3 +421,115 @@ class SetupDetail(BaseModel):
             "it (REQ-OW-014). Always false for a setup without an owner."
         ),
     )
+
+
+# -- what a run copies at its start (spec 010, REQ-RN-030, research R6) --------------------
+
+
+class MaterialValues(BaseModel):
+    """A part's material as values, not as a reference to the library (REQ-RN-030)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    model: MaterialModel
+    density_kg_m3: float
+    #: The parameters of ``model`` in MPa (or ν), by name, for example ``c10_mpa``.
+    parameters: dict[str, float]
+
+
+class PartSnapshot(BaseModel):
+    """One part as a run sees it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    part_id: UUID
+    body_id: UUID
+    name: str
+    max_mesh_size_mm: float
+    #: A fixation or a movement makes a part "held stiff" (REQ-SI-057).
+    held_stiff: bool
+    material: MaterialValues | None
+    fixation: Fixation | None
+    movement: Movement | None
+    force: Force | None
+
+
+class ContactSnapshot(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    contact_id: UUID
+    part_a_id: UUID
+    part_b_id: UUID
+    friction_coefficient: float
+
+
+class SetupSnapshot(BaseModel):
+    """Every input of a setup a run uses, copied at the start (REQ-RN-030).
+
+    Parts and contacts are sorted by id, so the same setup always gives the same canonical
+    JSON, the input of the run fingerprint (research R6).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    setup_id: UUID
+    geometry_id: UUID | None
+    parts: tuple[PartSnapshot, ...]
+    contacts: tuple[ContactSnapshot, ...]
+
+    def canonical_json(self) -> str:
+        return json.dumps(self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+
+    def part(self, part_id: UUID) -> PartSnapshot:
+        for part in self.parts:
+            if part.part_id == part_id:
+                return part
+        raise KeyError(str(part_id))
+
+
+class MeshPartInfo(BaseModel):
+    """One part of a copied mesh: its file next to the run and what it contains."""
+
+    model_config = ConfigDict(frozen=True)
+
+    part_id: UUID
+    #: File name inside the folder the mesh was copied to.
+    file: str
+    element_types: dict[str, int]
+    node_count: int
+    element_count: int
+
+
+class MeshInfo(BaseModel):
+    """A run's copy of the setup's mesh (spec 009, REQ-RN-030).
+
+    ``cut_plane_nodes`` lists, by part id, the 0-based node indices on the sector's two cut
+    planes (``plane_0`` at angle 0, ``plane_1`` at the sector angle). ``fingerprint`` is a
+    SHA-256 over the mesh files and the sector, so a copy of the same mesh has the same one.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["sector", "full3d"]
+    sector_angle_deg: float | None
+    axis: Axis
+    parts: tuple[MeshPartInfo, ...]
+    cut_plane_nodes: dict[str, dict[str, tuple[int, ...]]]
+    fingerprint: str
+
+    def part(self, part_id: UUID) -> MeshPartInfo:
+        for part in self.parts:
+            if part.part_id == part_id:
+                return part
+        raise KeyError(str(part_id))
+
+
+class MeshPart(BaseModel):
+    """The nodes (mm, coordinates of the geometry) and elements (0-based) of one part."""
+
+    model_config = ConfigDict(frozen=True)
+
+    part_id: UUID
+    nodes: tuple[tuple[float, float, float], ...]
+    elements: dict[str, tuple[tuple[int, ...], ...]]

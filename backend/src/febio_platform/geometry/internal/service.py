@@ -37,7 +37,14 @@ from febio_platform.geometry.internal.validation import (
     format_for_filename,
     sniff_format,
 )
-from febio_platform.geometry.schemas import BodyView, GeometryFormat, GeometryStatus, GeometryView
+from febio_platform.geometry.schemas import (
+    Axis,
+    BodyView,
+    GeometryFormat,
+    GeometryStatus,
+    GeometryView,
+    Outline,
+)
 
 log = structlog.get_logger(__name__)
 
@@ -536,6 +543,90 @@ def _ready_body_index(geometry_id: uuid.UUID, body_id: uuid.UUID) -> tuple[Geome
             if body.id == body_id:
                 return GeometryFormat(row.format), body.index
     raise GeometryNotFound
+
+
+def _ready_body_indexes(geometry_id: uuid.UUID) -> tuple[GeometryFormat, dict[uuid.UUID, int]]:
+    with session_scope() as s:
+        row = repo.get(s, geometry_id)
+        if row is None or row.status != GeometryStatus.READY.value:
+            raise GeometryNotFound
+        return GeometryFormat(row.format), {b.id: b.index for b in repo.list_bodies(s, geometry_id)}
+
+
+def _body_index(indexes: dict[uuid.UUID, int], body_id: uuid.UUID) -> int:
+    try:
+        return indexes[body_id]
+    except KeyError:
+        raise GeometryNotFound from None
+
+
+# Section outlines, interference and axial play for the model of a run (spec 010, research
+# R3). They read the CAD file, so they are called only from job handlers, never in a request.
+
+
+def section_outlines(geometry_id: uuid.UUID, axis: Axis) -> dict[uuid.UUID, Outline]:
+    """The half-plane section of every body as a closed (r, z) polyline, by body id."""
+    from febio_platform.geometry.internal import cad_kernel
+
+    fmt, indexes = _ready_body_indexes(geometry_id)
+    try:
+        outlines = cad_kernel.section_outlines(
+            storage.source_path(geometry_id), fmt, axis.name, axis.origin
+        )
+    except KernelError as exc:
+        raise GeometryError(str(exc)) from exc
+    return {body_id: outlines[index] for body_id, index in indexes.items()}
+
+
+def radial_interference(
+    geometry_id: uuid.UUID, body_a: uuid.UUID, body_b: uuid.UUID, axis: Axis
+) -> float | None:
+    """Smallest radial move of ``body_b`` that clears ``body_a`` (mm, positive towards the
+    axis, negative away from it), or ``None`` when they do not overlap (REQ-RN-008)."""
+    from febio_platform.geometry.internal import cad_kernel
+
+    fmt, indexes = _ready_body_indexes(geometry_id)
+    try:
+        return cad_kernel.radial_interference(
+            storage.source_path(geometry_id),
+            fmt,
+            _body_index(indexes, body_a),
+            _body_index(indexes, body_b),
+            axis.name,
+            axis.origin,
+        )
+    except KernelError as exc:
+        raise GeometryError(str(exc)) from exc
+
+
+def axial_play(
+    geometry_id: uuid.UUID,
+    body_a: uuid.UUID,
+    body_b: uuid.UUID,
+    axis: Axis,
+    direction: int,
+    *,
+    radial_offset_mm: float = 0.0,
+) -> float | None:
+    """How far ``body_a`` moves along the axis (``direction`` +1 or -1) before it touches
+    ``body_b``, after a radial move of ``radial_offset_mm``; ``None`` beyond 10 mm
+    (REQ-RN-009)."""
+    from febio_platform.geometry.internal import cad_kernel
+
+    fmt, indexes = _ready_body_indexes(geometry_id)
+    try:
+        return cad_kernel.axial_play(
+            storage.source_path(geometry_id),
+            fmt,
+            _body_index(indexes, body_a),
+            _body_index(indexes, body_b),
+            axis.name,
+            axis.origin,
+            direction=direction,
+            radial_offset_mm=radial_offset_mm,
+        )
+    except KernelError as exc:
+        raise GeometryError(str(exc)) from exc
 
 
 def remove_orphan_files() -> int:

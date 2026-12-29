@@ -11,6 +11,9 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
   :func:`begin_revolution_analysis`, :func:`record_analysis_failure`,
   :func:`list_ready_geometries_missing_analysis`, :func:`project_section_points`,
   :func:`distances_to_section_outline` for mesh generation (spec 009);
+- :func:`section_outlines`, :func:`radial_interference`, :func:`axial_play` and the schemas
+  :class:`Axis` and :class:`Outline` for the model of a run (spec 010); they read the CAD
+  file, so only job handlers call them;
 - ``GENERIC_IMPORT_ERROR``, the sentence shown when an import fails for an internal reason;
 - ``router`` serves ``GET /api/v1/geometries/{geometry_id}/preview``.
 
@@ -33,6 +36,7 @@ from febio_platform.geometry.internal.service import (
     GENERIC_IMPORT_ERROR,
     analyse_revolution,
     attach_job,
+    axial_play,
     begin_revolution_analysis,
     delete_geometry,
     distances_to_section_outline,
@@ -45,15 +49,26 @@ from febio_platform.geometry.internal.service import (
     open_preview,
     process_geometry,
     project_section_points,
+    radial_interference,
     record_analysis_failure,
     remove_orphan_files,
+    section_outlines,
     set_analysis_job_id,
     store_upload,
 )
 from febio_platform.geometry.router import router
-from febio_platform.geometry.schemas import BodyView, GeometryFormat, GeometryStatus, GeometryView
+from febio_platform.geometry.schemas import (
+    Axis,
+    BodyView,
+    GeometryFormat,
+    GeometryStatus,
+    GeometryView,
+    Outline,
+    SectionPoint,
+)
 
 __all__ = [
+    "Axis",
     "BodyView",
     "ContentMismatch",
     "EmptyFile",
@@ -66,14 +81,18 @@ __all__ = [
     "GeometryNotFound",
     "GeometryStatus",
     "GeometryView",
+    "Outline",
+    "SectionPoint",
     "UnsupportedFormat",
     "analyse_revolution",
     "attach_job",
+    "axial_play",
     "begin_revolution_analysis",
     "distances_to_section_outline",
     "get_revolution_analysis",
     "list_ready_geometries_missing_analysis",
     "project_section_points",
+    "radial_interference",
     "record_analysis_failure",
     "set_analysis_job_id",
     "delete_geometry",
@@ -85,5 +104,6 @@ __all__ = [
     "process_geometry",
     "remove_orphan_files",
     "router",
+    "section_outlines",
     "store_upload",
 ]

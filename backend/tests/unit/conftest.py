@@ -8,7 +8,7 @@ import pytest
 
 from febio_platform.core.config import Settings
 from febio_platform.solver_adapter import smoke_model_path
-from febio_platform.solver_adapter.internal import febio
+from febio_platform.solver_adapter.internal.febio import adapter as febio
 from tests.conftest import make_settings
 from tests.unit.jobs_fakes import fake_jobs
 

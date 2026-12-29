@@ -13,7 +13,8 @@ from febio_platform.core.config import Settings
 from febio_platform.jobs import JobErrorCode, JobHandlerError, JobStatus
 from febio_platform.jobs.schemas import JobError, JobView
 from febio_platform.solver_adapter import SolverNotAvailable, check_solver
-from febio_platform.solver_adapter.internal import febio, febio_log
+from febio_platform.solver_adapter.internal import febio_log
+from febio_platform.solver_adapter.internal.febio import adapter as febio
 from tests.unit.conftest import needs_linux
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "febio"

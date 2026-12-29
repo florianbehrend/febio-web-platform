@@ -99,9 +99,35 @@ reviewer may change any of them before approval.
   chose, which is the first in the comparison's address. The user can make another run the
   reference (REQ-RS-063).
 - Q: Is the force of a sector run scaled whatever the direction of the movement? → A: A sector
-  run always moves along its axis: spec 009 refuses a sector mesh for a movement or force more
-  than 1° off the axis (REQ-ME-013). The scaling of REQ-RS-021 therefore applies to the force
-  along the axis only.
+  run moves along its axis, or at most 1° off it: spec 009 refuses a sector mesh for a
+  movement or force further off the axis (REQ-ME-013). The scaling of REQ-RS-021 applies to
+  the component of the force along the axis only (session 2026-12-29).
+
+### Session 2026-12-29 (after the second review of pull request 141)
+
+- Q: Which component of a sector's force is scaled, and along what is its travel measured? →
+  A: The mounting force of a sector run is the component of the reaction force along the
+  axis of the sector, times the force scale factor; the parts across the axis cancel over
+  the full ring and are not part of it. The travel stays the travel along the movement that
+  spec 010 reports (REQ-RN-066), so that it runs to the total travel the user entered; it
+  differs from the travel along the axis by at most 0.015 % (1 − cos 1°) (REQ-RS-021).
+- Q: When exactly is a result read? → A: When the run reaches a final state (finished,
+  incomplete or failed, REQ-RN-031) and neither the retry of REQ-RN-040 nor the repeated
+  attempt of REQ-RN-048 is pending. A run gets no further attempt after that: running again
+  with changed settings is a new run with its own result (REQ-RN-045) (REQ-RS-001).
+- Q: What does a user see while an available result is read again, and if that reading fails?
+  → A: The earlier result, which stays "available", with the note that it is being read
+  again. A reading that fails leaves the earlier result in place and reports the failure
+  with it (REQ-RS-009).
+- Q: What does a comparison opened from an address do with a run that has no curve? → A: It
+  shows the other runs and names that run with its state. Only choosing runs in the user
+  interface is refused for such a run (REQ-RS-061, REQ-RS-067).
+- Q: How do differences work with more than two runs, some incomplete? → A: The rule holds
+  for each pair of a run and the reference run: where either of the two is incomplete, their
+  values stand side by side and no difference is stated (REQ-RS-064).
+- Q: How many digits do the programming interface and the exports give? → A: The stored
+  values without rounding, so that a test through the interface can check the 1e-9 of
+  REQ-RS-110 (REQ-RS-033).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -335,8 +361,9 @@ platform, and check its contents against the run's snapshot and its result.
   part of each curve; the comparison uses, for each run, the curve of the part the user chose
   (REQ-RS-069), by default the first in part order.
 - **The movement is not along one axis**: the travel is the distance along the movement's
-  direction, and the force is the component along it. This occurs only in a full 3D run; a
-  sector run moves along its axis (REQ-ME-013).
+  direction, and the force is the component along it. This holds for a full 3D run; for a
+  sector run, whose movement is at most 1° off its axis (REQ-ME-013), the force is the
+  component along the axis (REQ-RS-021).
 - **A setup driven by a force, without a prescribed movement**: the run has a result; it says
   that there is no force–travel curve for it and why (REQ-RS-024).
 - **The force is negative at some travel** (the seal pulls the part along): it is shown as
@@ -390,18 +417,23 @@ pulls the part along. A **result** is what this feature reads from a run's outpu
 
 **Reading the output of a run**
 
-- **REQ-RS-001**: When the last attempt of a run that was not cancelled has ended with at
-  least one converged step of the second step of REQ-RN-009, the system shall read the
-  result of that attempt from the output files the run kept (REQ-RN-032, REQ-RN-060) and
-  store it with the run, whether the setup is driven by a prescribed movement or by a force.
-  A cancelled run, and a run that converged in the fitting and seating step only, have no
-  result (REQ-RS-055).
+- **REQ-RS-001**: When a run that was not cancelled reaches a final state (finished,
+  incomplete or failed, REQ-RN-031) with neither the retry of REQ-RN-040 nor the repeated
+  attempt of REQ-RN-048 pending, and its last attempt has at least one converged step of the
+  second step of REQ-RN-009, the system shall read the result of that attempt from the
+  output files the run kept (REQ-RN-032, REQ-RN-060) and store it with the run, whether the
+  setup is driven by a prescribed movement or by a force. A run in a final state gets no
+  further attempt: running again with changed settings is a new run with its own result
+  (REQ-RN-045). A cancelled run, and a run that converged in the fitting and seating step
+  only, have no result (REQ-RS-055).
 - **REQ-RS-002**: The system shall read results outside web requests. For every run, the
-  system shall answer with exactly one of four states: "being read" (from the moment the
-  last attempt ended, or "Read again" was asked for, until the reading has ended),
-  "available", "not available" (the reading failed; with the reason) and "no result"
-  (nothing is read; with the reason: the run has not ended, was cancelled, has no converged
-  step of the second step, or is older than this feature and was not read yet).
+  system shall answer with exactly one of four states: "being read" (from the trigger of
+  REQ-RS-001, or from "Read again" where the run has no available result, until the reading
+  has ended), "available", "not available" (the reading failed and there is no earlier
+  result; with the reason) and "no result" (nothing is read; with the reason: the run has
+  not reached a final state or a retry is pending, was cancelled, has no converged step of
+  the second step, or is older than this feature and was not read yet). An available result
+  that is read again stays "available" (REQ-RS-009).
 - **REQ-RS-003**: The system shall read, for every driven part, its travel and the force on
   it at every converged step of the second step of REQ-RN-009, and shall leave out the steps
   of the first step (fitting and seating) with one exception: the point at travel 0 shall be
@@ -409,8 +441,9 @@ pulls the part along. A **result** is what this feature reads from a run's outpu
 - **REQ-RS-004**: The system shall read the travel, the simulation time and the force on each
   rigid part from the output that spec 010 requires of every attempt (REQ-RN-066). For the
   curve and the key values it shall need nothing else from a run than that output, the
-  force scale factor in the run's metadata (REQ-RN-005) and the prescribed movement (its
-  direction and total travel) in the run's snapshot.
+  force scale factor in the run's metadata (REQ-RN-005), for a sector the axis recorded
+  with the run's copy of the mesh (spec 009), and the prescribed movement (its direction
+  and total travel) in the run's snapshot.
 - **REQ-RS-005**: If the output of a run does not contain what REQ-RS-004 requires, is cut off,
   or is not in the form the solver writes, then the system shall set the result to "not
   available" with a plain reason and shall leave the run and its files unchanged.
@@ -430,8 +463,13 @@ pulls the part along. A **result** is what this feature reads from a run's outpu
 - **REQ-RS-009**: The system shall let a user who may change the setup ask to read the result
   of a run again, where the result is "available" or "not available" or the run is older
   than this feature, and shall refuse every other user as in REQ-OW-021. While a result is
-  "being read", a further request to read it shall not start a second reading. A cancelled
-  run and a run without a converged step of the second step cannot be read (REQ-RS-055).
+  "being read" or is being read again, a further request to read it shall not start a
+  second reading. While an available result is read again, the system shall keep showing it
+  to every viewer, in comparisons and in exports, with the note that it is being read again,
+  and shall replace it only when the new reading has succeeded. If the new reading fails,
+  then the system shall keep the earlier result "available" and shall show with it that the
+  last reading failed, when and why. A cancelled run and a run without a converged step of
+  the second step cannot be read (REQ-RS-055).
 - **REQ-RS-010**: When a run is deleted (REQ-RN-035, REQ-RN-036), the system shall delete its
   result. A reading shall check that the run still exists, under the lock that changes of a
   setup's runs take, before it stores a result, and shall store nothing for a deleted run.
@@ -444,18 +482,21 @@ pulls the part along. A **result** is what this feature reads from a run's outpu
 - **REQ-RS-020**: The system shall provide, for every driven part of a run with an available
   result, a curve of the mounting force in N over the travel in mm, with one point at travel 0
   and one for every converged step of the prescribed movement.
-- **REQ-RS-021**: Where the run's model is a sector, the system shall multiply the force in
-  the output files, which holds the value of the sector (REQ-RN-066), by the force scale
-  factor in the run's metadata (360° divided by the sector angle, REQ-RN-005), exactly once,
-  and shall state with the result that the force is that of the full ring and which sector
-  angle was computed. A sector run moves along its axis (REQ-ME-013), so the scaled force is
-  the force along the axis. Where the model is full 3D, the system shall not scale the force
-  and shall say so.
+- **REQ-RS-021**: Where the run's model is a sector, the mounting force shall be the
+  component, along the axis of the sector, of the reaction force in the output files, which
+  holds the value of the sector (REQ-RN-066), multiplied by the force scale factor in the
+  run's metadata (360° divided by the sector angle, REQ-RN-005), exactly once. It is
+  positive when the part has to be pushed in the direction of its movement. The components
+  across the axis shall not enter the mounting force: they cancel over the full ring. The
+  travel of a sector run shall be the travel along the movement that REQ-RN-066 reports,
+  which is at most 1° off the axis (REQ-ME-013). The system shall state with the result
+  that the force is that of the full ring and which sector angle was computed. Where the
+  model is full 3D, the system shall not scale the force and shall say so.
 - **REQ-RS-022**: The system shall not smooth, fit or interpolate the curve; every point shall
   be a step the solver converged.
-- **REQ-RS-023**: Where a driven part's movement is not along one axis (full 3D runs only,
-  REQ-ME-013), the travel shall be the distance along the direction of the movement and the
-  force the component along it.
+- **REQ-RS-023**: Where the model is full 3D, also where a driven part's movement is not
+  along one coordinate axis, the travel shall be the distance along the direction of the
+  movement and the force the component along it. For a sector, REQ-RS-021 applies.
 - **REQ-RS-024**: If a run has no part with a prescribed movement, then its result shall be
   "available" without a curve and without key values, and shall state that reason.
 - **REQ-RS-025**: The system shall state with every curve its units, the driven part, the total
@@ -473,7 +514,8 @@ pulls the part along. A **result** is what this feature reads from a run's outpu
   call any value "peak force" or "force at the end" (REQ-RN-047).
 - **REQ-RS-033**: The screens and the report shall show forces with two decimal places in N
   and travel with two decimal places in mm; the programming interface and the curve export
-  shall give at least six significant digits.
+  shall give the stored values without rounding, with enough digits that reading them back
+  gives the same number.
 
 **Marks and what a result may claim**
 
@@ -498,7 +540,8 @@ pulls the part along. A **result** is what this feature reads from a run's outpu
 - **REQ-RS-052**: Where a run is incomplete, the chart shall label the range between the
   travel reached and the total travel as not computed.
 - **REQ-RS-053**: While a result is "being read", the result screen shall say so and shall show
-  the result without a reload once it is available.
+  the result without a reload once it is available. While an available result is read again
+  (REQ-RS-009), the screen shall keep showing it with the note that it is being read again.
 - **REQ-RS-054**: If a result is "not available", then the result screen shall show the reason
   and no chart, and shall offer "Read again" to users who may change the setup.
 - **REQ-RS-055**: If a run ended without a converged step of the second step of REQ-RN-009 or
@@ -517,9 +560,11 @@ pulls the part along. A **result** is what this feature reads from a run's outpu
 - **REQ-RS-060**: The system shall let a user compare two to four runs they may see, of the
   same setup or of different setups, and shall show their curves in one chart over a common
   travel axis that runs to the largest total travel.
-- **REQ-RS-061**: If a user tries to compare more than four runs, or a run without an
-  available curve, then the system shall refuse it with the reason, also where the runs come
-  from an address (REQ-RS-066). A run named twice shall count once.
+- **REQ-RS-061**: If a user tries to choose more than four runs for a comparison, or a run
+  without an available curve, then the system shall refuse it with the reason. An address
+  (REQ-RS-066) that names more than four different runs shall be refused with that reason,
+  which names no run; a run named twice shall count once. For a run of an address that has
+  no available curve, REQ-RS-067 applies.
 - **REQ-RS-062**: The comparison shall name every curve in a legend by the setup's name and
   the run's start time, and shall tell the curves apart by line style as well as by colour.
 - **REQ-RS-063**: The comparison shall show a table with the key values of every compared run
@@ -527,11 +572,14 @@ pulls the part along. A **result** is what this feature reads from a run's outpu
   the reference run, for forces in N and in percent and for travel in mm. The reference run
   is the first run the user chose, which is the first in the address of REQ-RS-066; the user
   shall be able to make another run the reference. Where the reference value of a force is
-  zero or negative, the comparison shall give the difference in N only.
-- **REQ-RS-064**: Where one of two runs is incomplete, the comparison shall show the peak
-  force of the one and the highest force reached of the other side by side, shall say that
-  one run is incomplete, and shall state no difference between these two values and no
-  difference of the forces at the end.
+  zero or negative, the comparison shall give the difference in N only. Differences are
+  stated only between two finished runs (REQ-RS-064).
+- **REQ-RS-064**: For each pair of a compared run and the reference run in which either of
+  the two is incomplete, also where the reference run is the incomplete one or both are,
+  the comparison shall show their values (peak force or highest force reached, REQ-RS-030
+  or REQ-RS-032) side by side, shall say which run is incomplete, and shall state no
+  difference of forces, of the travel at them, or of the forces at the end (REQ-RN-047). The
+  pairs of the same comparison in which both runs are finished keep their differences.
 - **REQ-RS-065**: The comparison shall state in which inputs of their snapshots the compared
   runs differ, among materials and their values, fixations, movements, forces, contacts and
   their friction, mesh sizes, the model and the run settings, each with the values of every
@@ -543,11 +591,16 @@ pulls the part along. A **result** is what this feature reads from a run's outpu
 - **REQ-RS-066**: The comparison shall be reachable by an address that names the compared
   runs in their order and, for each run, the driven part whose curve is shown (REQ-RS-069),
   so that it can be opened again and passed on to a colleague.
-- **REQ-RS-067**: If a run of a comparison no longer exists, or the viewer may not see it,
-  then the comparison shall show the remaining runs and say that one run no longer exists,
-  in the same words for both cases, so that it does not reveal a run the viewer may not see.
-  If only one run remains, the comparison shall show its curve and key values and say that a
-  comparison needs two runs.
+- **REQ-RS-067**: When a comparison is opened from an address, the system shall first check,
+  for each run, that it exists and that the viewer may see it. If a run no longer exists, or
+  the viewer may not see it, then the comparison shall show the remaining runs and say that
+  one run no longer exists, in the same words for both cases and without any other
+  statement about that run, so that it does not reveal a run the viewer may not see. If a
+  run the viewer may see has no available curve (its result is being read, is not available,
+  or it has none), then the comparison shall show the other runs and shall name that run
+  with its state instead of a curve; where that run is the reference, the next run in the
+  address shall be the reference. If only one curve remains, the comparison shall show it
+  with its key values and say that a comparison needs two runs.
 - **REQ-RS-068**: The setup list or the run list shall let the user choose runs for a
   comparison, also runs of different setups.
 - **REQ-RS-069**: The comparison shall show, for each run, the curve of one driven part: the
@@ -630,9 +683,10 @@ pulls the part along. A **result** is what this feature reads from a run's outpu
 **Reference case and quality gates**
 
 - **REQ-RS-110**: When CI runs, a test shall read a stored output whose travel and forces
-  are known and shall fail unless every point of the curve and every key value equals the
-  known value within a relative difference of 1e-9 (the scaling of a sector is a
-  floating-point multiplication), for a sector model and for a full 3D model.
+  are known and shall fail unless every point of the curve and every key value, as the
+  programming interface gives them (REQ-RS-033), equals the known value within a relative
+  difference of 1e-9 (the scaling of a sector is a floating-point multiplication), for a
+  sector model, also one whose movement is 1° off its axis, and for a full 3D model.
 - **REQ-RS-111**: When the validation test of issue #76 runs the reference case of spec 003
   on the platform with the project partner's material values and default settings, it shall
   take the key values and the curve from this feature and shall pass only if they agree with
@@ -669,7 +723,8 @@ pulls the part along. A **result** is what this feature reads from a run's outpu
 - **Result**: What this feature read from the output of a run's last attempt. Has a state
   ("being read", "available", "not available", "no result"), a reason where it is not
   available or there is none, the time it was read, the version of the reading rules, and the
-  curves and key values. Belongs to exactly one run and is deleted with it.
+  curves and key values; where it is read again, also that note, and the time and reason of
+  a later reading that failed. Belongs to exactly one run and is deleted with it.
 - **Curve**: The mounting force over the travel for one driven part of a run: a list of points
   (travel in mm, force in N), the total travel, the travel reached, the model and the factor
   by which the force was scaled.

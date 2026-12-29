@@ -7,6 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -72,7 +73,14 @@ const MESH_STATES: Record<string, string> = {
  */
 @Component({
   selector: 'app-mesh-step',
-  imports: [MatCheckboxModule, MatFormFieldModule, MatInputModule, DatePipe, DecimalPipe],
+  imports: [
+    RouterLink,
+    MatCheckboxModule,
+    MatFormFieldModule,
+    MatInputModule,
+    DatePipe,
+    DecimalPipe,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mesh-step.html',
   styleUrl: './mesh-step.scss',

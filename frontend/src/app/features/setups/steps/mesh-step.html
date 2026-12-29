@@ -73,7 +73,13 @@
         <p class="note" role="status">{{ m.out_of_date_reason }}</p>
       }
       @if (m.failure_detail) {
-        <p class="error" role="alert">{{ m.failure_detail }}</p>
+        @if (m.state === 'failed') {
+          <p class="failure error" role="alert">{{ m.failure_detail }}</p>
+        } @else {
+          <p class="failure note" role="status">
+            The last generation failed: {{ m.failure_detail }} The mesh shown is the previous one.
+          </p>
+        }
         @if (!store.readOnly()) {
           <button type="button" (click)="dismissFailure()">Dismiss</button>
         }
@@ -136,7 +142,11 @@
       }
     }
     @if (!canGenerate() && !store.readOnly() && mesh()?.state !== 'generating') {
-      <p class="hint">Generate is offered when the setup is ready for simulation.</p>
+      <p class="hint">
+        Generate is offered when the setup is ready for simulation. See the
+        <a [routerLink]="['/setups', store.setup()?.setup_id, 'readiness']">readiness summary</a>
+        for what is left to fix.
+      </p>
     }
     @if (mesh()?.state === 'ready' || mesh()?.state === 'out_of_date') {
       <ul class="visibility" aria-label="Part visibility in mesh view">

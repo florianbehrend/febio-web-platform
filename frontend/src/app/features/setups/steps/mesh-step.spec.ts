@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { POLL_INTERVAL_MS, SetupStore } from '../setup.store';
 import { PARTS, SETUP_ID, othersSetup, readySetup } from '../testing/setup-fixtures';
@@ -76,6 +77,7 @@ describe('MeshStep', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+        provideRouter([]),
         SetupStore,
       ],
     });
@@ -752,6 +754,60 @@ describe('MeshStep', () => {
     el = fixture.nativeElement as HTMLElement;
     await settle();
     expect(text(el.querySelector('.generation [role="alert"]'))).toContain('Could not mesh');
+  });
+
+  it('REQ-ME-027: a failure next to a kept mesh is a neutral note, not an error', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'out_of_date',
+          preview_available: true,
+          may_change: true,
+          total_elements: 10,
+          failure_detail: 'Could not mesh part O-Ring.',
+          parts: [],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    const note = el.querySelector('.generation .failure');
+    expect(text(note)).toContain('Could not mesh part O-Ring.');
+    expect(note?.getAttribute('role')).toBe('status');
+    expect(note?.classList.contains('error')).toBe(false);
+    expect(el.querySelector('.generation [role="alert"]')).toBeNull();
+  });
+
+  it('REQ-ME-063: when the setup is not ready, the hint links to the readiness summary', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        readiness: {
+          ready: false,
+          findings: [
+            {
+              code: 'material_missing',
+              severity: 'blocking',
+              step: 'materials',
+              message: 'O-Ring has no material.',
+            },
+          ],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect((el.querySelector('.generation .actions button') as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    const link = el.querySelector<HTMLAnchorElement>('.generation .hint a');
+    expect(text(link)).toBe('readiness summary');
+    expect(link?.getAttribute('href')).toBe(`/setups/${SETUP_ID}/readiness`);
   });
 
   it('REQ-ME-024: dismiss control', async () => {

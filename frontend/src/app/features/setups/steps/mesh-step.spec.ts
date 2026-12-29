@@ -59,6 +59,8 @@ describe('formatElapsed', () => {
 
   it('REQ-ME-030: the generation time is shown in ms, s with one decimal, then minutes', () => {
     expect(formatDuration(850)).toBe('850 ms');
+    expect(formatDuration(999.4)).toBe('999 ms');
+    expect(formatDuration(999.5)).toBe('1 s'); // not "1000 ms"
     expect(formatDuration(4200)).toBe('4.2 s');
     expect(formatDuration(59_940)).toBe('59.9 s');
     expect(formatDuration(125_000)).toBe('2 min 5 s');
@@ -878,6 +880,18 @@ describe('MeshStep', () => {
     const link = el.querySelector<HTMLAnchorElement>('.generation .hint a');
     expect(text(link)).toBe('readiness summary');
     expect(link?.getAttribute('href')).toBe(`/setups/${SETUP_ID}/readiness`);
+  });
+
+  it('REQ-ME-063: someone who is not the owner is told why there is no Generate mesh', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(othersSetup({ parts: ALL }));
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(el.querySelector('.generation .actions')).toBeNull();
+    expect(text(el.querySelector('.generation .owner-only'))).toBe(
+      'Only the owner of this setup can generate, delete or dismiss its mesh.',
+    );
   });
 
   it('REQ-ME-024: dismiss control', async () => {

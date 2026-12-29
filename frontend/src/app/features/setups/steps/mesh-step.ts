@@ -47,10 +47,11 @@ export function formatElapsed(ms: number): string {
 
 /** How long a generation took: ms, then seconds with one decimal, then minutes (REQ-ME-030). */
 export function formatDuration(ms: number): string {
-  if (ms < 1000) {
-    return `${Math.round(ms)} ms`;
+  const rounded = Math.round(ms);
+  if (rounded < 1000) {
+    return `${rounded} ms`;
   }
-  return ms < 60_000 ? `${Math.floor(ms / 100) / 10} s` : formatElapsed(ms);
+  return rounded < 60_000 ? `${Math.floor(rounded / 100) / 10} s` : formatElapsed(rounded);
 }
 
 /** "A", "A and B", "A, B and C". */

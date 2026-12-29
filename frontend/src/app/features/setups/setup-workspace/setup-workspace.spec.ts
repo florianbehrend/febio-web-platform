@@ -143,6 +143,44 @@ describe('SetupWorkspace', () => {
     expect(viewer?.componentInstance.meshPreviewKey()).toBe(generatedAt);
   });
 
+  it('REQ-ME-040: the preview key follows generated_at only, not the mesh state', async () => {
+    const generatedAt = '2026-12-18T12:00:00Z';
+    const mesh = (state: string, generated_at?: string) =>
+      readySetup({
+        mesh: { state, generated_at, preview_available: true, may_change: true, parts: [] },
+      });
+    await open('mesh', mesh('ready', generatedAt));
+    const key = () =>
+      (
+        harness.fixture.debugElement.query((node) => node.componentInstance instanceof ViewerStub)
+          .componentInstance as ViewerStub
+      ).meshPreviewKey();
+    expect(key()).toBe(generatedAt);
+
+    // Out of date is the same mesh: same key, so no reload and no camera reset.
+    harness.fixture.debugElement
+      .query((node) => node.componentInstance instanceof SetupWorkspace)
+      .injector.get(SetupStore)
+      .refresh();
+    (await sent(URL)).flush(mesh('out_of_date', generatedAt));
+    await settle();
+    expect(key()).toBe(generatedAt);
+  });
+
+  it('REQ-ME-040: without generated_at the preview key is not the mesh state', async () => {
+    await open(
+      'mesh',
+      readySetup({
+        mesh: { state: 'generating', preview_available: false, may_change: true, parts: [] },
+      }),
+    );
+    const viewer = harness.fixture.debugElement.query(
+      (node) => node.componentInstance instanceof ViewerStub,
+    );
+    expect(viewer.componentInstance.meshPreviewKey()).toBeNull();
+    http.match(URL).forEach((poll) => poll.flush(readySetup()));
+  });
+
   it('REQ-ME-040, REQ-ME-042: the mesh view and hidden parts apply only on the Mesh step', async () => {
     await open(
       'mesh',

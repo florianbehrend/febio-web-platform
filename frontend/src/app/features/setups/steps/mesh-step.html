@@ -151,7 +151,11 @@
         <p class="refusal error" role="alert">{{ message }}</p>
       }
     }
-    @if (!canGenerate() && !store.readOnly() && mesh()?.state !== 'generating') {
+    @if (store.readOnly()) {
+      <p class="owner-only hint">
+        Only the owner of this setup can generate, delete or dismiss its mesh.
+      </p>
+    } @else if (!canGenerate() && mesh()?.state !== 'generating') {
       <p class="hint">
         Generate is offered when the setup is ready for simulation. See the
         <a [routerLink]="['/setups', store.setup()?.setup_id, 'readiness']">readiness summary</a>

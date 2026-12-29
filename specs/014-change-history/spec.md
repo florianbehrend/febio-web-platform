@@ -203,14 +203,18 @@ for the upload, one for the finished import, one for the transfer and two for th
   keep the name it had when the change was made.
 - **REQ-CH-005**: If a request changes several inputs of an item at once, then the system shall
   store one entry with all of these changes.
-- **REQ-CH-006**: If a request changes no input, so that the version does not rise, then the
-  system shall store no entry.
+- **REQ-CH-006**: If a request changes nothing in the stored data of an item, so that the
+  version does not rise, then the system shall store no entry. Whether something changed is
+  decided from the stored data, not from the values an entry would show: a change that leaves
+  the shown values equal still raises the version and gets an entry (REQ-CH-012 to REQ-CH-014).
 - **REQ-CH-007**: When a setup or a user material is created, the system shall store a first
   entry "created". For a duplicated setup or a copied material the entry shall say so and name
   the original. The history of the original shall not be copied.
 - **REQ-CH-008**: The system shall store a change and its entry together, so that neither exists
   without the other.
-- **REQ-CH-009**: If a change is refused, then the system shall store no entry.
+- **REQ-CH-009**: If a change is refused, then the system shall store no entry. If the system
+  takes an upload back because its processing could not be started, then it shall remove the
+  entry of that upload together with the upload, so that a refused upload leaves no entry.
 
 **Inputs covered**
 
@@ -222,19 +226,24 @@ for the upload, one for the finished import, one for the transfer and two for th
   parameter, including the hardness a material was created from (REQ-SI-043).
 - **REQ-CH-012**: When a user assigns, replaces or removes the material of a part, the entry
   shall name the part and the old and new material by name, and shall not list the material's
-  parameters.
+  parameters. When a part's material is replaced by the current library values of the same
+  material, the entry shall say that the values of that material were updated.
 - **REQ-CH-013**: When a user uploads a geometry file to a setup, the entry shall state the
   name of the uploaded file and, where the upload replaces a failed one that was still waiting,
   the name of that file. It shall not report the setup's geometry as changed, because the
-  earlier geometry stays until the processing has finished (REQ-SI-018).
+  earlier geometry stays until the processing has finished (REQ-SI-018). Every accepted upload
+  gets an entry, also when the file has the same name as the one it replaces.
 - **REQ-CH-014**: When the processing of a geometry file writes the parts of a setup, the system
   shall store one entry, marked "by processing" and recorded for the account whose upload
   started it (REQ-GR-051). The entry shall state the old and the new file name of the setup's
   geometry, the number of parts before and after and how
   many material assignments, fixations, movements, forces and contacts the processing removed.
-  It shall not list each part.
-- **REQ-CH-015**: If the processing of a geometry file fails after the upload was recorded, then
-  the system shall store one entry that says so and names the file, marked "by processing".
+  It shall not list each part. Every finished processing gets an entry, also when the file name
+  and the number of parts are the same as before.
+- **REQ-CH-015**: If the processing of a geometry file reports a failure after the upload was
+  recorded, then the system shall store one entry that says so and names the file, marked "by
+  processing". A processing that ends without reporting (a lost worker, a time limit, or the
+  waiting limit of an upload) gets no entry; the setup shows that state as before.
 - **REQ-CH-017**: When a user removes a failed upload from a setup (REQ-SI-105), the system
   shall store one entry that names the removed file. If there was no failed upload to remove,
   then nothing changes and no entry is stored (REQ-CH-006).
@@ -268,23 +277,24 @@ for the upload, one for the finished import, one for the transfer and two for th
 
 - **REQ-CH-040**: The system shall let every signed-in user read the history of every setup and
   every user material they can read, newest first, in pages.
-- **REQ-CH-041**: The system shall let a client ask for the entries after a given version of an
-  item, so that a screen can show what changed since the version it holds.
+- **REQ-CH-041**: The system shall let a client ask for the entries of an item with a version
+  above a given one, so that a screen can show what changed since the version it holds.
 - **REQ-CH-042**: The system shall show the account of an entry by display name only, with a
   mark while the account is deactivated, and shall never return a sign-in name (REQ-GR-110).
 - **REQ-CH-043**: If the item does not exist or was deleted, then the system shall answer "not
   found", as for the item itself.
 - **REQ-CH-044**: The system shall offer no history for predefined materials.
 - **REQ-CH-045**: When the system refuses a change under REQ-GR-053, its answer shall state how
-  many entries the item has after the version the request named, so that a screen can offer
-  them.
+  many entries the item has with a version above the one the request named, so that a screen
+  can offer them.
 
 **No restore, no editing**
 
 - **REQ-CH-050**: The system shall offer no operation that restores an item to an earlier
   version or that sets an input back from a history entry.
 - **REQ-CH-051**: The system shall offer no operation that changes or deletes a single history
-  entry.
+  entry. The only removal of a single entry is that of REQ-CH-009 for an upload the system takes
+  back.
 
 **Retention**
 

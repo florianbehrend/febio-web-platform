@@ -45,14 +45,31 @@ contacts, and shows today's name for an old change.
 
 ## R3 One place writes entries that raise the version
 
-**Decision**: `repo.touch(setup, actor, source, changes)` of spec 011 (its research R6) gains the
-required argument `changes: Sequence[Change]`. It raises the version, sets `last_changed_by` and
-inserts the entry in the same session. With an empty `changes` it does nothing: no version, no
-entry. The material service gets the same function where it raises `version` today.
+**Decision**: `repo.touch(setup, actor, source, changes, kind="changed")` of spec 011 (its
+research R6) gains the required argument `changes: Sequence[Change]` and the optional `kind`.
+It raises the version, sets `last_changed_by`, inserts the entry in the same session and
+returns the entry's `seq`. It refuses an empty `changes` with an error. The material service
+gets the same function where it raises `version` today.
+
+Whether an item changed is decided by the service function from the **stored data**, before it
+calls `touch`: nothing stored changed, no call (REQ-CH-006). The values of an entry are only
+what is shown, so they can be equal although the data changed. Two helpers in `core/history.py`
+keep that apart:
+
+- `changed(field, old, new, …)` returns `None` for equal values. It is for inputs whose shown
+  value is the stored value (a name, a mesh size, a friction).
+- `change(field, old, new, …)` always returns a change. It is for the three cases where the
+  stored data changes behind equal shown values: a part's material replaced by the current
+  library values of the same material (`part.material_values`, old and new: the version of the
+  library material the copy was taken from); an upload (`geometry.pending_file`, also with the
+  same file name); a finished import (`geometry.file` and `geometry.parts`, also when both are
+  as before).
 
 **Rationale**: REQ-CH-001 and REQ-CH-008 hold by construction: the version cannot rise without an
 entry, and both are in the transaction of the change. A service function that forgets the
-argument does not type-check.
+argument does not type-check, and one that changed data but built no change fails loudly
+instead of leaving the version where it was, which would let a colleague's outdated save pass
+the version check of spec 011.
 
 **Alternatives**: Database triggers on every input table: cannot know the acting account, the
 subject names or which changes belong to one request. An SQLAlchemy session event that diffs
@@ -100,11 +117,28 @@ file name), `geometry.parts` (count before and after) and one change per kind of
 with the number removed (`geometry.removed_assignments`, `…_fixations`, `…_movements`,
 `…_forces`, `…_contacts`), only where the number is above zero. `source = processing`,
 `account_id = requested_by` (spec 011, research R7). A failed import writes
-`geometry_import_failed` with `geometry.import_failed` (the file name and the reason code)
-through `repo.record`.
+`geometry_import_failed` with `geometry.import_failed` (the file name) through `repo.record`.
 
 Both request operations raise the version today (`repo.touch`) and keep doing so, so the check of
-R12 holds for them.
+R12 holds for them. The upload and the finished import always write their entry, also with
+equal file names and part counts (R3).
+
+**An upload that is taken back.** Spec 011 (research R6) commits the pending file and the new
+version first and submits the import job afterwards; when the queue is unavailable (503), a
+second transaction resets the pending file and restores the earlier version, provided no other
+change came in between. That same step deletes the entry of the refused upload, by the `seq`
+that `touch` returned, and only under the same condition. It is the one place that deletes a
+single entry (REQ-CH-009, REQ-CH-051); the architecture test names it as the only exception.
+Without it the entry would stay, and the next change would write a second entry with the same
+version. When another change did come in between, the version is not restored and the entry
+stays, followed by the usual entry of that change.
+
+**A failed import.** The entry is written by the import job where it catches the failure of the
+import itself (`GeometryImportError` and the errors of writing the parts). A lost worker and a
+job time limit are set by `jobs`, and the waiting limit of an upload is only derived when the
+setup is read (`import_state.py`); no import code runs then, so they get no entry
+(REQ-CH-015). The entry carries the file name and no reason: the reason stays what the import
+state of spec 003 shows.
 
 **Rationale**: REQ-CH-013 to REQ-CH-015, REQ-CH-017. Listing every part would make one entry as
 long as the part list and adds nothing the part list does not show.
@@ -121,8 +155,10 @@ start-up code.
 
 **Decision**: `GET …/history?limit=&cursor=&after_version=`. Entries have a `bigint` identity
 `seq`; the order is `seq DESC`; the cursor is the last `seq` of the page (keyset paging).
-`limit` defaults to 50, maximum 200. `after_version=n` returns only entries with `version > n`
-and also the entries of R4 written after the last entry of version `n`.
+`limit` defaults to 50, maximum 200. `after_version=n` returns exactly the entries with
+`version > n`; `changes_since` of R9 counts the same set. An entry of R4 (a sharing, a
+transfer) carries the version the item had, so it belongs to "since n" only when a later
+change raised the version before it.
 
 **Rationale**: Keyset paging stays correct while entries are added (REQ-CH-040, SC-004). One
 index `(item_id, seq DESC)` serves both queries.
@@ -132,19 +168,32 @@ index `(item_id, seq DESC)` serves both queries.
 ## R9 The refusal of REQ-GR-053
 
 **Decision**: The 412 body of spec 011 gains `changes_since` (integer): the number of entries
-after the version the request named. The stale-version banner of spec 011 shows "Show what
-changed" when it is above zero and loads them with `after_version`.
+with a version above the one the request named (the set of R8). The stale-version banner of spec
+011 shows "Show what changed" when it is above zero and loads them with `after_version`.
 
 **Rationale**: REQ-CH-045, REQ-CH-074. A count keeps the refusal small; the entries come from the
 normal read operation.
 
 ## R10 Sharings removed when a group is deleted
 
-**Decision**: `groups` gains `before_group_delete(callback)`. `simulation_setup` and `materials`
-register a callback at import. `groups` calls the callbacks inside the transaction of the
-deletion, before it deletes the group, with the session, the group's id and name, and the acting
-account or `None` for the command. Each callback records one `unshared` entry per item of its
-feature that is shared with the group.
+**Decision**: `groups` gains `before_group_delete(lock_items, record)`. `simulation_setup` and
+`materials` register the pair at import. Inside the transaction of the deletion `groups` calls,
+in this order:
+
+1. every `lock_items(session, group_id)`: the feature locks its items that are shared with the
+   group, in the order of their ids;
+2. the lock on the group row (spec 011, research R9);
+3. every `record(session, group_id, group_name, actor_id | None)`: the feature reads the
+   sharings again and records one `unshared` entry per item with the item's version, which the
+   lock of step 1 keeps current;
+4. the deletion of the group.
+
+**Lock order**: items first, then the group, the same order as sharing an item (which locks the
+item and then refers to the group). If the deletion locked the group first and the items in
+the callbacks, a deletion and a sharing at the same moment could each hold one lock and wait
+for the other. An item that is shared with the group between step 1 and step 2 is not locked;
+its sharing waits for the group row and fails when the group is gone, so it never needs an
+`unshared` entry.
 
 **Rationale**: REQ-CH-022. Today the sharings disappear by cascade, so no feature code runs.
 `groups` is below the features and cannot call them; a registered callback keeps that direction,

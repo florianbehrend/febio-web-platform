@@ -24,7 +24,9 @@ PostgreSQL 17, SQLAlchemy 2.0, Alembic. Both tables are new.
 As `setup_history`, with `material_id` FK `material.id` `ON DELETE CASCADE`. Predefined
 materials never get a row (REQ-CH-044).
 
-No table has an update or delete path in the code (REQ-CH-051); rows leave only by the cascade.
+No table has an update path in the code. Rows leave by the cascade, and in one more case: the
+step that takes a refused upload back deletes the entry of that upload (REQ-CH-009,
+REQ-CH-051, research R6).
 
 ## A change (`changes[]`)
 
@@ -32,7 +34,7 @@ No table has an update or delete path in the code (REQ-CH-051); rows leave only 
 |-----|------|---------|
 | `field` | string | Code from the list below |
 | `subject` | object of strings | Names as they were at the time (REQ-CH-004); `{}` for inputs of the item itself |
-| `old` | number, string, boolean, list of strings, or null | Value before; null = absent |
+| `old` | number, string, boolean, list of strings, object of numbers (a vector `{x, y, z}`), or null | Value before; null = absent |
 | `new` | same | Value after; null = absent |
 | `unit` | string or null | Unit code of the input screen (REQ-CH-003) |
 
@@ -48,13 +50,14 @@ Setups (REQ-CH-010, REQ-CH-012 to REQ-CH-015, REQ-CH-020 to REQ-CH-022):
 | `geometry.file` | – | file names of the setup's geometry | import job (kind `geometry_imported`) |
 | `geometry.parts` | – | numbers of parts | import job (kind `geometry_imported`) |
 | `geometry.removed_assignments`, `…_fixations`, `…_movements`, `…_forces`, `…_contacts` | – | old: number removed, new: 0 | import job |
-| `geometry.import_failed` | `file` | new: reason code | import job (kind `geometry_import_failed`) |
+| `geometry.import_failed` | `file` | old and new: null | import job, for a failure it reports itself (kind `geometry_import_failed`) |
 | `part.name` | `part` (old name) | string | `updatePart` |
 | `part.mesh_size` | `part` | number, unit `mm` | `updatePart` |
 | `part.material` | `part` | material names | `assignPartMaterial`, `removePartMaterial` |
+| `part.material_values` | `part`, `material` | versions of the library material the copy was taken from | `assignPartMaterial` with the material the part already has |
 | `part.fixation` | `part` | list of fixed directions | `setPartFixation`, `removePartFixation` |
-| `part.movement.direction`, `part.movement.size` | `part` | direction; number, unit `mm` | `setPartMovement`, `removePartMovement` |
-| `part.force.direction`, `part.force.size` | `part` | direction; number, unit `N` | `setPartForce`, `removePartForce` |
+| `part.movement` | `part` | vector `{x, y, z}`, unit `mm` | `setPartMovement`, `removePartMovement` |
+| `part.force` | `part` | vector `{x, y, z}`, unit `N` | `setPartForce`, `removePartForce` |
 | `contact` | `part_a`, `part_b` | old/new: "present" or null | `createContact`, `deleteContact` |
 | `contact.friction` | `part_a`, `part_b` | number | `createContact`, `updateContact` |
 | `owner` | – | display names | ownership transfer (kind `owner_transferred`) |
@@ -66,6 +69,12 @@ Materials (REQ-CH-011): `material.name`, `material.model`, `material.density` (u
 
 A later feature that adds an input to the version of a setup adds its code here and its label
 in the frontend (REQ-CH-010, REQ-CH-091).
+
+The frontend shows a vector with the formatter of the input screen: as a direction and a size
+when it is along an axis, otherwise as its three components.
+
+`geometry.pending_file`, `geometry.file`, `geometry.parts` and `part.material_values` are
+written also when old and new are equal, because the stored data changed (research R3).
 
 ## Rules
 

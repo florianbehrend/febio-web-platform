@@ -12,6 +12,7 @@ Kind = Literal["created", "duplicated", "copied", "changed", "geometry_imported"
                "geometry_import_failed", "owner_transferred", "shared", "unshared", "baseline"]
 Source = Literal["request", "processing", "administrator", "system"]
 def changed(field, old, new, *, subject=None, unit=None) -> Change | None   # None when old == new
+def change(field, old, new, *, subject=None, unit=None) -> Change           # always (research R3)
 def encode_cursor(seq: int) -> str
 def decode_cursor(cursor: str) -> int                                        # ProblemError 422 when malformed
 HistoryEntryView, HistoryPage                                                # Pydantic response models
@@ -24,15 +25,20 @@ active state, if spec 011 has not added an equivalent (research R11).
 
 ## `groups` (spec 011)
 
-`__init__.py`: `before_group_delete(callback)`, where
-`callback(session, group_id, group_name, actor_id | None) -> None` runs in the transaction of the
-deletion before the group is deleted (research R10).
+`__init__.py`: `before_group_delete(lock_items, record)`, where
+`lock_items(session, group_id) -> None` runs before the group row is locked and
+`record(session, group_id, group_name, actor_id | None) -> None` after it, both in the
+transaction of the deletion and before the group is deleted (research R10).
 
 ## `simulation_setup`
 
-- `internal/repository.py`: `touch(setup, actor, source, changes)` (replaces the two-argument
-  form of spec 011; does nothing for empty `changes`) and
-  `record(setup, kind, actor, source, changes)`.
+- `internal/repository.py`: `touch(setup, actor, source, changes, kind="changed") -> int`
+  (replaces the two-argument form of spec 011; refuses empty `changes`; returns the entry's
+  `seq`), `record(setup, kind, actor, source, changes)` and `remove_upload_entry(setup, seq)`
+  for the step that takes a refused upload back (research R6).
+- `transfer_setups` gains the optional keyword `actor: uuid.UUID | None = None`, the
+  administrator who acts in the app (spec 013 adds the same keyword; whichever is merged first
+  adds it). It reads the old owners before its bulk update, for the entries.
 - `internal/models.py`: `SetupHistory`.
 - `router.py`: `listSetupHistory`. `schemas.py`: re-exports `HistoryPage`.
 - `__init__.py`: registers its `before_group_delete` callback (PR B).
@@ -48,7 +54,7 @@ features; these now record the `owner_transferred` entry (PR B).
 
 ## Checks
 
-- Architecture test: no call of `repo.touch` without `changes`, and no `UPDATE` or `DELETE` on
-  the history tables outside migrations.
+- Architecture test: no call of `repo.touch` without `changes`; no `UPDATE` on the history
+  tables outside migrations; no `DELETE` outside migrations and `remove_upload_entry`.
 - `backend/tests/ownership_requests.py`: every entry of `ITEM_WRITE_REQUESTS` gains `history=`
   (research R12).

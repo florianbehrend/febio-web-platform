@@ -67,11 +67,12 @@ to PR B.
 
 - [ ] T003 [P] [A] Unit tests in `backend/tests/unit/test_history_changes.py`:
   `test_req_ch_006_changed_returns_none_for_equal_values`,
+  `test_req_ch_006_change_keeps_equal_values`,
   `test_req_ch_002_changed_keeps_subject_and_unit`,
   `test_req_ch_040_cursor_round_trip_and_malformed_cursor_is_422`
 - [ ] T004 [P] [A] Architecture tests in `backend/tests/architecture/test_history_rules.py`:
   `test_req_ch_001_every_touch_call_passes_changes`,
-  `test_req_ch_051_no_update_or_delete_of_history_rows_outside_migrations`
+  `test_req_ch_051_no_update_of_history_rows_and_delete_only_for_a_refused_upload`
 - [ ] T005 [P] [A] Contract test in `backend/tests/contract/test_history_declared.py`:
   `test_req_ch_091_every_item_write_request_declares_history`
 - [ ] T006 [P] [A] Integration tests in `backend/tests/integration/test_setup_history.py`:
@@ -97,10 +98,11 @@ to PR B.
   the table and index of T008 and one `baseline` row per existing setup with its version,
   `source = system`, no account (research R7); working `downgrade`
 - [ ] T010 [A] In `backend/src/febio_platform/simulation_setup/internal/repository.py`: change
-  `touch` to `touch(setup, actor, source, changes)` that does nothing for empty `changes` and
-  otherwise raises the version and inserts a `changed` entry; add
+  `touch` to `touch(setup, actor, source, changes, kind="changed")` that refuses empty
+  `changes`, raises the version, inserts an entry of that kind and returns its `seq`; add
   `record(setup, kind, actor, source, changes)` that inserts an entry with the current version
-  (research R3, R4)
+  and `remove_upload_entry(setup, seq)`; add `change(...)` next to `changed(...)` in
+  `backend/src/febio_platform/core/history.py` (research R3, R4, R6)
 - [ ] T011 [A] Add `history=` to every setup entry of `ITEM_WRITE_REQUESTS` in
   `backend/tests/ownership_requests.py`: the field codes the call records, or `NO_HISTORY` with
   a reason for `deleteSetup` and the mesh and run operations (research R12)
@@ -129,7 +131,10 @@ to PR B.
   `test_req_ch_006_unchanged_value_writes_no_entry`,
   `test_req_ch_007_created_and_duplicated_first_entries`,
   `test_req_ch_009_refused_change_writes_no_entry`,
-  `test_req_ch_012_material_assignment_names_materials_not_parameters`
+  `test_req_ch_012_material_assignment_names_materials_not_parameters`,
+  `test_req_ch_012_update_to_current_library_values_raises_the_version_and_writes_an_entry`,
+  `test_req_ch_010_movement_and_force_not_along_an_axis_are_recorded_as_vectors`,
+  `test_req_ch_081_log_events_of_specs_006_and_011_are_unchanged`
 - [ ] T015 [P] [US1] [A] Integration test in
   `backend/tests/integration/test_history_per_operation.py`:
   `test_req_ch_090_every_setup_write_operation_records_exactly_its_declared_entry` (changed
@@ -143,6 +148,8 @@ to PR B.
 - [ ] T017 [P] [US1] [A] Vitest in
   `frontend/src/app/features/shared/history-panel/history-panel.spec.ts`:
   `REQ-CH-071: an entry shows time, name, version and "old → new" with units`,
+  `REQ-CH-075: times are shown in local time with the full date and time available`,
+  `REQ-CH-010: a vector is shown as direction and size, or as three components`,
   `REQ-CH-072: older entries load on request and the oldest entry is announced`,
   `REQ-CH-073: only "created" says that there are no changes yet`,
   `REQ-CH-076: old and new value are told apart in words, not by colour`,
@@ -159,7 +166,8 @@ to PR B.
 - [ ] T019 [US1] [A] Create `backend/src/febio_platform/simulation_setup/internal/history.py`:
   one builder per input that returns `Change` objects with the field codes and subjects of
   [data-model.md](data-model.md) (`setup.name`, `part.name`, `part.mesh_size`, `part.material`,
-  `part.fixation`, `part.movement.*`, `part.force.*`, `contact`, `contact.friction`)
+  `part.material_values`, `part.fixation`, `part.movement`, `part.force`, `contact`,
+  `contact.friction`); whether an input changed is decided from the stored data (research R3)
 - [ ] T020 [US1] [A] In `backend/src/febio_platform/simulation_setup/internal/service.py`: pass
   the changes of T019 to `repo.touch` in every function that changes an input (rename, part
   name and mesh size, material assignment, fixation, movement, force, contacts); write the
@@ -196,7 +204,9 @@ to PR B.
 ### Tests first
 
 - [ ] T027 [P] [US2] [A] Integration tests in `backend/tests/integration/test_setup_history.py`:
-  `test_req_ch_041_after_version_returns_only_later_entries`,
+  `test_req_ch_041_after_version_returns_exactly_the_entries_with_a_higher_version`,
+  `test_req_ch_041_sharing_entry_at_the_named_version_is_not_returned`,
+  `test_req_ch_045_changes_since_counts_the_same_entries_as_after_version`,
   `test_req_ch_045_stale_version_answer_states_changes_since`
 - [ ] T028 [P] [US2] [A] Vitest in
   `frontend/src/app/features/shared/stale-version-banner/stale-version-banner.spec.ts`:
@@ -229,6 +239,11 @@ to PR B.
 
 - [ ] T032 [P] [US4] [A] Integration tests in `backend/tests/integration/test_setup_history.py`:
   `test_req_ch_013_upload_entry_names_the_uploaded_file_and_not_a_changed_geometry`,
+  `test_req_ch_013_upload_with_the_same_file_name_raises_the_version_and_writes_an_entry`,
+  `test_req_ch_009_upload_refused_with_503_leaves_no_entry_and_the_earlier_version`,
+  `test_req_ch_009_upload_refused_with_503_after_another_change_keeps_its_entry`,
+  `test_req_ch_014_import_of_a_file_with_equal_name_and_part_count_writes_an_entry`,
+  `test_req_ch_015_lost_worker_and_time_limit_write_no_entry`,
   `test_req_ch_014_import_entry_is_by_processing_for_the_uploader_with_files_and_part_counts`,
   `test_req_ch_017_removing_a_failed_upload_writes_one_entry_and_nothing_without_one`,
   `test_req_ch_014_import_entry_counts_removed_inputs_and_lists_no_parts`,
@@ -241,11 +256,15 @@ to PR B.
 ### Implementation
 
 - [ ] T034 [US4] [A] In `backend/src/febio_platform/simulation_setup/internal/service.py`
-  record `geometry.pending_file` in the upload and in `dismiss_failed_import`; in
+  record `geometry.pending_file` in the upload (always, with `change`) and in
+  `dismiss_failed_import`, and delete the upload's entry with `remove_upload_entry` in the step
+  that takes a refused upload back, under the same condition as the version is restored; in
   `backend/src/febio_platform/simulation_setup/internal/import_job.py` record the
-  `geometry_imported` entry with `geometry.file`, `geometry.parts` and the `geometry.removed_*` counts through
-  `repo.touch(..., source="processing")`, and `geometry_import_failed` through `repo.record`
-  (research R6)
+  `geometry_imported` entry with `geometry.file`, `geometry.parts` and the
+  `geometry.removed_*` counts through
+  `repo.touch(..., source="processing", kind="geometry_imported")`, always, and
+  `geometry_import_failed` through `repo.record` where the job catches the failure of the
+  import itself (research R6)
 - [ ] T035 [P] [US4] [A] Add the geometry labels and the marks "by processing" and "by an
   administrator" to `frontend/src/app/features/shared/history-labels.ts` and the panel
 - [ ] T036 [US4] [A] Make T032–T033 pass
@@ -315,19 +334,26 @@ to PR B.
   `test_req_ch_021_share_and_unshare_write_entries_without_new_version`,
   `test_req_ch_021_sharing_by_the_administrator_command_names_no_account`,
   `test_req_ch_020_administrator_entry_may_hold_an_account_and_system_entry_may_not`,
-  `test_req_ch_022_deleting_a_group_writes_unshared_entries_for_its_items`
+  `test_req_ch_022_deleting_a_group_writes_unshared_entries_for_its_items`,
+  `test_req_ch_022_deleting_a_group_while_an_item_is_shared_with_it_does_not_deadlock` (two
+  threads),
+  `test_req_ch_020_transfer_in_the_app_names_the_administrator_and_the_old_owner`
 
 ### Implementation
 
 - [ ] T045 [US4] [B] Record `owner_transferred` with `repo.record(..., source="administrator")`
   in the transfer functions of `simulation_setup` and `materials` that
-  `backend/src/febio_platform/app/ownership.py` calls
+  `backend/src/febio_platform/app/ownership.py` calls: add the optional keyword
+  `actor: uuid.UUID | None = None` (if spec 013 has not added it) and write it as the entry's
+  account; read the old owners of the selected items before the bulk update, so that each entry
+  has its old and new owner
 - [ ] T046 [US4] [B] Record `shared` and `unshared` in `share_setup`, `unshare_setup` and the
   material equivalents of spec 011 (needs its PR 2 and PR 3)
-- [ ] T047 [US4] [B] Add `before_group_delete(callback)` to
-  `backend/src/febio_platform/groups/__init__.py` and call the callbacks in the deletion's
-  transaction; register one callback each in `simulation_setup/__init__.py` and
-  `materials/__init__.py` that records `unshared` for the items shared with the group
+- [ ] T047 [US4] [B] Add `before_group_delete(lock_items, record)` to
+  `backend/src/febio_platform/groups/__init__.py`; in the deletion's transaction call every
+  `lock_items` before the group row is locked and every `record` after it; register one pair
+  each in `simulation_setup/__init__.py` and `materials/__init__.py`: `lock_items` locks the
+  items shared with the group in the order of their ids, `record` writes `unshared` for them
   (research R10)
 - [ ] T048 [P] [US4] [B] Add the labels for `owner` and `sharing` to
   `frontend/src/app/features/shared/history-labels.ts`

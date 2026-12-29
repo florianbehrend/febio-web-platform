@@ -20,7 +20,7 @@ Both are read operations: they need no version, are open to every signed-in user
 |------|------|---------|
 | `limit` | integer 1–200, default 50 | Entries per page |
 | `cursor` | string, optional | `next_cursor` of the previous page |
-| `after_version` | integer ≥ 1, optional | Only entries made after this version (research R8) |
+| `after_version` | integer ≥ 1, optional | Only entries with a version above this one (research R8) |
 
 ### Response 200
 
@@ -62,7 +62,8 @@ Both are read operations: they need no version, are open to every signed-in user
 ## Changed answer
 
 The 412 answer of spec 011 (REQ-GR-053) gains the extension member `changes_since` (integer ≥ 0):
-the number of entries after the version the request named (REQ-CH-045).
+the number of entries with a version above the one the request named (REQ-CH-045), the same
+set that `after_version` returns.
 
 ## Not offered
 

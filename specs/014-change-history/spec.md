@@ -135,15 +135,19 @@ for the upload, one for the finished import, one for the transfer and two for th
 **Acceptance Scenarios**:
 
 1. **Given** Bert uploaded a new geometry file, **When** the history is shown, **Then** one entry
-   names the old and the new file name, made by Bert by a request.
+   names the uploaded file, made by Bert by a request. The setup's geometry is still the old
+   one until the import has finished (REQ-SI-018).
 2. **Given** the import finished and wrote the parts, **When** the history is shown, **Then** one
-   entry states the number of parts before and after, marked "by processing" and recorded for
-   Bert (REQ-GR-051).
+   entry states the old and the new file name of the geometry and the number of parts before
+   and after, marked "by processing" and recorded for Bert (REQ-GR-051).
 3. **Given** the import removed inputs that belonged to parts that no longer exist, **When** the
    entry is shown, **Then** it states how many material assignments, fixations, movements,
    forces and contacts were removed, without listing each.
 4. **Given** the import failed, **When** the history is shown, **Then** an entry says that the
-   import failed, and the setup's earlier parts are not reported as changed unless they were.
+   import of the named file failed, and the setup's geometry and parts are not reported as
+   changed.
+7. **Given** a failed upload, **When** Bert removes it from the setup (REQ-SI-105), **Then** one
+   entry says that the uploaded file was removed, with its file name.
 5. **Given** ownership was transferred, **When** the history is shown, **Then** one entry names
    the old and the new owner by display name and says that an administrator did it.
 6. **Given** the setup was shared with a group or a sharing was taken back, **When** the history
@@ -219,15 +223,21 @@ for the upload, one for the finished import, one for the transfer and two for th
 - **REQ-CH-012**: When a user assigns, replaces or removes the material of a part, the entry
   shall name the part and the old and new material by name, and shall not list the material's
   parameters.
-- **REQ-CH-013**: When a user uploads a geometry file to a setup, the entry shall state the old
-  and the new file name.
+- **REQ-CH-013**: When a user uploads a geometry file to a setup, the entry shall state the
+  name of the uploaded file and, where the upload replaces a failed one that was still waiting,
+  the name of that file. It shall not report the setup's geometry as changed, because the
+  earlier geometry stays until the processing has finished (REQ-SI-018).
 - **REQ-CH-014**: When the processing of a geometry file writes the parts of a setup, the system
   shall store one entry, marked "by processing" and recorded for the account whose upload
-  started it (REQ-GR-051). The entry shall state the number of parts before and after and how
+  started it (REQ-GR-051). The entry shall state the old and the new file name of the setup's
+  geometry, the number of parts before and after and how
   many material assignments, fixations, movements, forces and contacts the processing removed.
   It shall not list each part.
 - **REQ-CH-015**: If the processing of a geometry file fails after the upload was recorded, then
-  the system shall store one entry that says so, marked "by processing".
+  the system shall store one entry that says so and names the file, marked "by processing".
+- **REQ-CH-017**: When a user removes a failed upload from a setup (REQ-SI-105), the system
+  shall store one entry that names the removed file. If there was no failed upload to remove,
+  then nothing changes and no entry is stored (REQ-CH-006).
 - **REQ-CH-016**: The system shall store no entry for mesh generation, for simulation runs, or
   for anything else that the version of REQ-GR-050 does not cover. The only entries that do
   not come with a new version are those of REQ-CH-015, REQ-CH-020 to REQ-CH-022 and REQ-CH-030;
@@ -237,11 +247,13 @@ for the upload, one for the finished import, one for the transfer and two for th
 
 - **REQ-CH-020**: When ownership of an item is transferred (REQ-OW-040), the system shall store
   one entry with the old and the new owner by display name, marked as made by an administrator,
-  with the item's version unchanged.
+  with the item's version unchanged. The entry names no account when the server command did
+  it, and the administrator's account when an administrator did it in the app (spec 013).
 - **REQ-CH-021**: When an item is shared with a group or a sharing is taken back, the system
   shall store one entry with the group's name and the acting account, with the item's version
-  unchanged (REQ-GR-026). Where the administrator command of REQ-GR-100 did it, the entry shall
-  be marked as made by an administrator and name no account.
+  unchanged (REQ-GR-026). Where an administrator did it, the entry shall be marked as made
+  by an administrator; it names no account for the command of REQ-GR-100 and the
+  administrator's account for an action in the app (spec 013).
 - **REQ-CH-022**: When a group is deleted and items lose their sharing with it (REQ-GR-008), the
   system shall store the entry of REQ-CH-021 for each of these items, recorded for the account
   that deleted the group, or marked as made by an administrator (REQ-GR-100).
@@ -324,7 +336,7 @@ for the upload, one for the finished import, one for the transfer and two for th
 
 - **History entry**: One change of one setup or user material. Has the item, the version after
   the change, the time, the account it is recorded for (none for "history starts here" and for
-  entries made with an administrator command), how it was made (by a request, by processing,
+  entries made with a server command), how it was made (by a request, by processing,
   by an administrator), and one or more changes. Entries are never changed and are deleted only
   with their item.
 - **Change**: One input inside an entry, with a label in the words of the input screens, an old

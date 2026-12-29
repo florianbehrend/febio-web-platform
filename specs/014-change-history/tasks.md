@@ -90,7 +90,8 @@ to PR B.
   [data-model.md](data-model.md): `seq` bigint identity PK; `setup_id` uuid not null FK
   `setup.id` `ON DELETE CASCADE`; `version` integer not null `CHECK (version >= 1)`; `kind` text
   not null with a check on the ten kinds; `source` text not null with a check on `request`,
-  `processing`, `administrator`, `system`; `account_id` uuid null FK `account.id`; `changes`
+  `processing`, `administrator`, `system`; `account_id` uuid null FK `account.id` with
+  `CHECK (source <> 'system' OR account_id IS NULL)`; `changes`
   jsonb not null default `[]`; `created_at` timestamptz not null; index `(setup_id, seq DESC)`
 - [ ] T009 [A] Migration `backend/migrations/versions/NNNN_setup_history.py` (next free number):
   the table and index of T008 and one `baseline` row per existing setup with its version,
@@ -227,8 +228,9 @@ to PR B.
 ### Tests first
 
 - [ ] T032 [P] [US4] [A] Integration tests in `backend/tests/integration/test_setup_history.py`:
-  `test_req_ch_013_upload_entry_names_old_and_new_file`,
-  `test_req_ch_014_import_entry_is_by_processing_for_the_uploader_with_part_counts`,
+  `test_req_ch_013_upload_entry_names_the_uploaded_file_and_not_a_changed_geometry`,
+  `test_req_ch_014_import_entry_is_by_processing_for_the_uploader_with_files_and_part_counts`,
+  `test_req_ch_017_removing_a_failed_upload_writes_one_entry_and_nothing_without_one`,
   `test_req_ch_014_import_entry_counts_removed_inputs_and_lists_no_parts`,
   `test_req_ch_015_failed_import_writes_one_entry_without_a_new_version`,
   `test_req_ch_016_mesh_and_run_operations_write_no_entry`
@@ -239,9 +241,9 @@ to PR B.
 ### Implementation
 
 - [ ] T034 [US4] [A] In `backend/src/febio_platform/simulation_setup/internal/service.py`
-  (upload) record `geometry.file`; in
+  record `geometry.pending_file` in the upload and in `dismiss_failed_import`; in
   `backend/src/febio_platform/simulation_setup/internal/import_job.py` record the
-  `geometry_imported` entry with `geometry.parts` and the `geometry.removed_*` counts through
+  `geometry_imported` entry with `geometry.file`, `geometry.parts` and the `geometry.removed_*` counts through
   `repo.touch(..., source="processing")`, and `geometry_import_failed` through `repo.record`
   (research R6)
 - [ ] T035 [P] [US4] [A] Add the geometry labels and the marks "by processing" and "by an
@@ -312,6 +314,7 @@ to PR B.
   `test_req_ch_020_transfer_writes_owner_entry_by_administrator_without_new_version`,
   `test_req_ch_021_share_and_unshare_write_entries_without_new_version`,
   `test_req_ch_021_sharing_by_the_administrator_command_names_no_account`,
+  `test_req_ch_020_administrator_entry_may_hold_an_account_and_system_entry_may_not`,
   `test_req_ch_022_deleting_a_group_writes_unshared_entries_for_its_items`
 
 ### Implementation

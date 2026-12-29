@@ -76,26 +76,38 @@ raise the version; REQ-CH-016 lists these entries.
 
 **Decision**: `kind` is one of `created`, `duplicated`, `copied`, `changed`, `geometry_imported`,
 `geometry_import_failed`, `owner_transferred`, `shared`, `unshared`, `baseline`. `source` is one
-of `request`, `processing`, `administrator`, `system`. `account_id` is null for `administrator`
-and `system`.
+of `request`, `processing`, `administrator`, `system`. `account_id` is always null for `system`. For
+`administrator` it is null when a server command acted and holds the administrator's account
+when an administrator acted in the app (spec 013); the mark "by an administrator" comes from
+`source` in both cases.
 
 **Rationale**: The screen needs the kind for its wording and the source for its mark
-(REQ-CH-071). The administrator commands run without a signed-in account today; if spec 013 is
-approved, the in-app transfer passes the administrator's account and keeps `source =
-administrator`.
+(REQ-CH-071). The administrator commands run without a signed-in account, so their entries
+name none. The database refuses an account only for `system`
+(`source <> 'system' OR account_id IS NULL`), so the in-app actions of spec 013 need no schema
+change.
 
 ## R6 Geometry upload and import
 
-**Decision**: The upload request writes a `changed` entry with `geometry.file` (old and new file
-name). The import job, when it has written the parts, writes one `geometry_imported` entry with
-`geometry.parts` (count before and after) and one change per kind of removed input with the
-number removed (`geometry.removed_assignments`, `…_fixations`, `…_movements`, `…_forces`,
-`…_contacts`), only where the number is above zero. `source = processing`, `account_id =
-requested_by` (spec 011, research R7). A failed import writes `geometry_import_failed` through
-`repo.record`.
+**Decision**: An upload does not change the setup's geometry: it stores a pending file, and the
+earlier geometry stays until the import has finished (REQ-SI-018). The history follows that. The
+upload request writes a `changed` entry with `geometry.pending_file` (old: the failed upload it
+replaces, or absent; new: the uploaded file name). Removing a failed upload
+(`dismissGeometryImport`) writes a `changed` entry with `geometry.pending_file` (old: the file
+name; new: absent); with nothing to remove it writes nothing, as today. The import job, when it
+has written the parts, writes one `geometry_imported` entry with `geometry.file` (old and new
+file name), `geometry.parts` (count before and after) and one change per kind of removed input
+with the number removed (`geometry.removed_assignments`, `…_fixations`, `…_movements`,
+`…_forces`, `…_contacts`), only where the number is above zero. `source = processing`,
+`account_id = requested_by` (spec 011, research R7). A failed import writes
+`geometry_import_failed` with `geometry.import_failed` (the file name and the reason code)
+through `repo.record`.
 
-**Rationale**: REQ-CH-013 to REQ-CH-015. Listing every part would make one entry as long as the
-part list and adds nothing the part list does not show.
+Both request operations raise the version today (`repo.touch`) and keep doing so, so the check of
+R12 holds for them.
+
+**Rationale**: REQ-CH-013 to REQ-CH-015, REQ-CH-017. Listing every part would make one entry as
+long as the part list and adds nothing the part list does not show.
 
 ## R7 Items that exist at deploy time
 

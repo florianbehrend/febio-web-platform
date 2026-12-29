@@ -27,9 +27,10 @@ that Bert is in (spec 011), or use two sessions of one account where sharing is 
    invalid value → no new entry, same version.
 4. **Names are kept (REQ-CH-004)**: rename the part, delete the contact → the old entries still
    show the old part name and the contact.
-5. **Geometry (REQ-CH-013, 014)**: upload another geometry → one entry with both file names;
-   after the import one entry "Geometry read: n parts (before: m)", marked "by processing", for
-   the uploader.
+5. **Geometry (REQ-CH-013 to 015, 017)**: upload another geometry → one entry "Geometry file
+   uploaded: <name>"; after the import one entry with both file names and "n parts (before:
+   m)", marked "by processing", for the uploader. Upload a broken file → "Reading <name>
+   failed"; remove the failed upload → "Failed upload removed: <name>".
 6. **Since my version (REQ-CH-074)**: open the setup in both browsers, change an input as Bert,
    then another as Anna → the refusal offers "Show what changed" and lists Bert's change only.
 7. **Paging (REQ-CH-072)**: with more than 50 entries, "Show older changes" loads the next page;

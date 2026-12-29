@@ -15,7 +15,7 @@ PostgreSQL 17, SQLAlchemy 2.0, Alembic. Both tables are new.
 | `version` | integer, not null | The setup's version after the change, or its current version for entries that do not raise it (research R4); `CHECK (version >= 1)` |
 | `kind` | text, not null | One of the kinds of research R5 (check constraint) |
 | `source` | text, not null | `request`, `processing`, `administrator` or `system` (check constraint) |
-| `account_id` | uuid, null, FK `account.id` | The account the change is recorded for; null for `administrator` and `system` |
+| `account_id` | uuid, null, FK `account.id` | The account the change is recorded for. Always null for `system` (`CHECK (source <> 'system' OR account_id IS NULL)`); null for `administrator` when a server command acted, the administrator's account when one acted in the app (spec 013) |
 | `changes` | jsonb, not null, default `[]` | List of changes (below) |
 | `created_at` | timestamptz, not null | Time of the change |
 
@@ -44,10 +44,11 @@ Setups (REQ-CH-010, REQ-CH-012 to REQ-CH-015, REQ-CH-020 to REQ-CH-022):
 |---------|-----------|--------|------------|
 | `setup.name` | – | string | `renameSetup` |
 | `setup.source` | – | new: name of the original | `duplicateSetup` (kind `duplicated`) |
-| `geometry.file` | – | file names | `uploadSetupGeometry` |
+| `geometry.pending_file` | – | old: failed upload replaced or removed, or null; new: uploaded file name, or null when removed | `uploadSetupGeometry`, `dismissGeometryImport` |
+| `geometry.file` | – | file names of the setup's geometry | import job (kind `geometry_imported`) |
 | `geometry.parts` | – | numbers of parts | import job (kind `geometry_imported`) |
 | `geometry.removed_assignments`, `…_fixations`, `…_movements`, `…_forces`, `…_contacts` | – | old: number removed, new: 0 | import job |
-| `geometry.import_failed` | – | new: reason code | import job (kind `geometry_import_failed`) |
+| `geometry.import_failed` | `file` | new: reason code | import job (kind `geometry_import_failed`) |
 | `part.name` | `part` (old name) | string | `updatePart` |
 | `part.mesh_size` | `part` | number, unit `mm` | `updatePart` |
 | `part.material` | `part` | material names | `assignPartMaterial`, `removePartMaterial` |

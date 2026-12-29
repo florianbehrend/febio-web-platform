@@ -13,7 +13,8 @@ Each entry (REQ-CH-071, REQ-CH-075):
 
 - First line: relative time ("2 hours ago") with the full date and time as a title and for
   screen readers, the display name (with "(deactivated)" where it applies), "version 9".
-- A mark where it applies: "by processing", "by an administrator".
+- A mark where it applies: "by processing", "by an administrator". An entry made with a server
+  command shows the mark and no name.
 - One line per change: "<input>: <old> → <new>", read by screen readers as "<input>, was <old>,
   now <new>". An absent value reads "not set". Units as on the input screen.
 
@@ -23,8 +24,9 @@ Wording per kind:
 |------|------|
 | `created` | "Created" |
 | `duplicated`, `copied` | "Duplicated from <name>" / "Copied from <name>" |
-| `geometry_imported` | "Geometry read: <n> parts (before: <m>)", then "Removed: 2 material assignments, 1 contact" where it applies |
-| `geometry_import_failed` | "Reading the geometry failed" |
+| `changed` with `geometry.pending_file` | "Geometry file uploaded: <name>" / "Failed upload removed: <name>" |
+| `geometry_imported` | "Geometry: <old file> → <new file>", "<n> parts (before: <m>)", then "Removed: 2 material assignments, 1 contact" where it applies |
+| `geometry_import_failed` | "Reading <name> failed" |
 | `owner_transferred` | "Owner: <old> → <new>" |
 | `shared`, `unshared` | "Shared with <group>" / "No longer shared with <group>" |
 | `baseline` | "History starts here" |

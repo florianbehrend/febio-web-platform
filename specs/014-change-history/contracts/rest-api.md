@@ -45,7 +45,8 @@ Both are read operations: they need no version, are open to every signed-in user
 }
 ```
 
-- `changed_by` is the display name or null (sources `administrator` and `system`). No account
+- `changed_by` is the display name, or null for source `system` and for entries made with a
+  server command (source `administrator` without an account). No account
   identifier and no sign-in name is returned (REQ-CH-042).
 - `next_cursor` is null on the last page.
 - Entries are ordered newest first.

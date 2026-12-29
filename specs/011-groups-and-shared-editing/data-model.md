@@ -107,5 +107,5 @@ transfer or reading.
 | `NNNN_material_share.py` | 3 | `material_share` |
 
 `NNNN` is the next free number on `main` when the PR is opened; mesh generation (spec 009) already
-uses `0013` and `0014` (research R16). Each has a working
+uses `0014` and `0015` (research R16). Each has a working
 `downgrade`.

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import (
@@ -339,6 +339,46 @@ class SetupSummary(BaseModel):
     )
 
 
+class GeometryAnalysis(BaseModel):
+    """Stored revolution analysis state of the setup geometry (REQ-ME-016)."""
+
+    state: Literal["pending", "ready", "failed"] = Field(examples=["pending", "ready", "failed"])
+    failure_detail: str | None = None
+
+
+class MeshPartStats(BaseModel):
+    """Per-part mesh statistics (REQ-ME-030, REQ-ME-031)."""
+
+    part_id: UUID
+    part_name: str = ""
+    max_mesh_size_mm: float
+    element_count: int
+    node_count: int
+    element_types: dict[str, int]
+    quality_min: float
+    quality_mean: float
+    quality_below_threshold: int
+
+
+class MeshView(BaseModel):
+    """Mesh state and statistics for a setup (spec 009 contracts/openapi.yaml)."""
+
+    state: str = Field(examples=["ready", "generating", "out_of_date", "failed"])
+    kind: str | None = Field(default=None, examples=["sector"])
+    geometry_analysis: GeometryAnalysis | None = None
+    sector_angle_deg: float | None = None
+    generated_at: datetime | None = None
+    duration_ms: int | None = None
+    total_elements: int | None = None
+    total_nodes: int | None = None
+    preview_available: bool = False
+    out_of_date_reason: str | None = None
+    failure_detail: str | None = None
+    started_at: datetime | None = None
+    may_change: bool = False
+    parts: list[MeshPartStats] = Field(default_factory=list)
+
+
 class SetupDetail(BaseModel):
     """Everything about one setup; the single read the input screens use."""
 
@@ -356,6 +396,14 @@ class SetupDetail(BaseModel):
     )
     parts: list[PartView]
     contacts: list[ContactView] = Field(default_factory=list)
+    mesh: MeshView | None = Field(
+        default=None,
+        description="Current mesh state and statistics, if any (spec 009).",
+    )
+    geometry_analysis: GeometryAnalysis | None = Field(
+        default=None,
+        description="Revolution analysis state of the current geometry (REQ-ME-016).",
+    )
     readiness: ReadinessReport
     created_at: datetime
     updated_at: datetime

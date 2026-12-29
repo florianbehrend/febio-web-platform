@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-09
 
-**Status**: Draft (renumbered from 008 after FEBio solver runtime took that number; not approved — PR #137 has changes requested)
+**Status**: Approved (2026-12-24, merge of pull request 137)
 
 **Input**: User description: "Spec 009: mesh generation from a ready setup (issue #44). Goal: a designer generates a finite-element mesh from a setup that is ready (spec 003), using each part's max_mesh_size_mm, and sees mesh statistics and a 3D preview in the workspace before any simulation runs. Scope: mesh all parts of a ready setup with the mesher from #42 (ADR-013, do not name a library in the spec), honouring each part's max_mesh_size_mm; meshing runs as a job, progress and failure are reported the same way as the geometry import (spec 003); apply the idealisation decided in #42 (wedge with symmetry planes, rigid steel parts) only if it belongs to meshing, otherwise state it as out of scope; mesh statistics (element count, node count, element types, a quality measure) and a 3D mesh preview in the workspace; what happens to an existing mesh when the geometry, a part, a material assignment or a mesh size changes; readable errors when meshing fails; only the setup owner may generate or delete a mesh (spec 006). Acceptance: the spec 003 reference case (Seating 1.0 mm, Housing 0.4 mm, O-Ring 0.1 mm) meshes successfully within a stated time on the staging VM (spec 005). Out of scope: running FEBio, writing solver input files, results, contact definition."
 
@@ -357,15 +357,21 @@ referenced by commits, tests and pull requests (Principle I).
   the plan. The import itself shall not run this analysis. If analysis fails, the import
   shall stay successful and the system shall store a readable analysis-failure reason. An
   empty half-plane section cut is a failed analysis, not a finding that the part is not a
-  body of revolution. The system shall store the analysis job id and shall keep at most
-  one active analysis job per geometry. If that job is gone, failed, or past its time
-  limit while analysis is still missing, the system shall treat the analysis as failed
-  and store a readable reason. Until analysis is stored, mesh start shall refuse with a
+  body of revolution. A solid that already fails the rotation check is stored as not a
+  body of revolution; the section is cut only for solids that pass that check. The
+  half-plane shall be large enough to cut every solid of the model. The system shall
+  store the analysis job id and shall keep at most one active analysis job per geometry.
+  A queued analysis job that waits longer than the geometry import wait limit is treated
+  as failed. If that job is gone, failed, or past its time limit while analysis is still
+  missing, the system shall treat the analysis as failed and store a readable reason. Until analysis is stored, mesh start shall refuse with a
   readable reason that the geometry analysis is not ready. If a stored analysis-failure
   reason is present, mesh start shall show that reason and shall submit
   `geometry_revolution_analysis` again if no analysis job is already active. The setup
-  response shall include the analysis state (`pending`, `ready`, or `failed`). The system
-  shall not report a missing or failed analysis as "not a body of revolution".
+  response shall include the analysis state (`pending`, `ready`, or `failed`). Reading a
+  setup shall return the stored mesh and analysis state without locking or writing.
+  Recording a dead mesh or analysis job as failed happens on mesh endpoints and when a
+  worker starts. The system shall not report a missing or failed analysis as "not a body
+  of revolution".
 - **REQ-ME-006**: When a mesh is generated, the system shall mesh each part that is "held
   stiff" (REQ-SI-057) as a solid, in the same way as every other part.
 - **REQ-ME-007**: The mesh of each part shall have a total element volume within 1 % of the
@@ -468,8 +474,9 @@ referenced by commits, tests and pull requests (Principle I).
 - **REQ-ME-056**: When a setup is duplicated (REQ-SI-006), the system shall not copy its mesh;
   the copy starts without a mesh.
 - **REQ-ME-057**: If an input of REQ-ME-050 changes while a mesh is being generated, then the
-  system shall record the inputs as they were when the generation started, so that the
-  finished mesh is shown as "out of date" at once.
+  system shall generate the mesh from the inputs recorded when the generation started, and
+  shall record those start inputs, so that the finished mesh is shown as "out of date" at
+  once.
 - **REQ-ME-058**: If two requests of this feature for the same setup, or such a request and a
   change of the setup, arrive at the same time, then the system shall apply them one after the
   other, as in REQ-SI-096.

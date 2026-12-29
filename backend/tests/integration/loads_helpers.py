@@ -18,6 +18,7 @@ def setup_with_three_parts(
     created = create_setup(api)
     assert upload(api, created, fixture_file("assembly.step")).status_code == 202
     run_jobs()
+    run_jobs()  # geometry_revolution_analysis submitted after take-over (REQ-ME-016)
     return created
 
 

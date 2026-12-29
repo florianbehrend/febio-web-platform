@@ -12,7 +12,7 @@ from pathlib import Path
 
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace
-from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeTorus
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeTorus
 from OCP.gp import gp_Ax2, gp_Dir, gp_Pln, gp_Pnt
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.IGESControl import IGESControl_Writer
@@ -33,6 +33,8 @@ SOLIDS_AND_OPEN_STEP_NAME = "solids_and_open_surfaces.step"
 SOLIDS_AND_CLOSED_STEP_NAME = "solids_and_closed_surfaces.step"
 NOT_STEP_NAME = "not_step_content.stp"
 PARASOLID_NAME = "parasolid.x_t"
+MIXED_STEP_NAME = "mixed_ring_and_box.step"
+FAR_RINGS_STEP_NAME = "far_apart_rings.step"
 
 
 @dataclass(frozen=True)
@@ -148,5 +150,11 @@ def generate(directory: Path) -> Path:
         "**ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz**************************\n"
         "**PARASOLID !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~0123456789**************************\n"
         "**PART1;\nMC=unknown;\nFRU=test_fixture;\nFORMAT=text;\n**END_OF_HEADER*****\n"
+    )
+    box = BRepPrimAPI_MakeBox(gp_Pnt(-2.0, 0.0, -2.0), 4.0, 4.0, 4.0).Shape()
+    _write_step([solids[0], box], directory / MIXED_STEP_NAME)
+    _write_step(
+        [_ring(3.0, 5.0, 10.0, 0.0), _ring(3.0, 5.0, 10.0, 1000.0)],
+        directory / FAR_RINGS_STEP_NAME,
     )
     return directory

@@ -79,7 +79,8 @@ def test_req_bf_053_process_call_outside_solver_adapter_fails(project: Path) -> 
     _append(target, "import subprocess")
     result = ruff_banned_api(project)
     assert result.returncode != 0
-    assert "geometry/__init__.py" in result.stdout
+    # Ruff may print Windows backslashes; normalise for the assertion.
+    assert "geometry/__init__.py" in result.stdout.replace("\\", "/")
     assert "TID251" in result.stdout
 
 

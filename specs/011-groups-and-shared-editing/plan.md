@@ -35,7 +35,7 @@ Angular Material. **No new libraries**, so no new ADR.
 
 **Storage**: PostgreSQL 17. Three migrations, `NNNN_item_version` (PR 1),
 `NNNN_groups_and_setup_share` (PR 2) and `NNNN_material_share` (PR 3), numbered after the last
-migration on `main` when each PR is opened (mesh generation already uses `0013` and `0014`); see
+migration on `main` when each PR is opened (mesh generation already uses `0014` and `0015`); see
 [data-model.md](data-model.md).
 
 **Testing**: pytest (unit, contract, architecture, integration with real PostgreSQL), coverage

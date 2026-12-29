@@ -10,11 +10,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse
 
 from febio_platform import geometry, identity, jobs
 from febio_platform.core.config import get_settings
 from febio_platform.core.errors import ProblemError, problem_responses
-from febio_platform.simulation_setup.internal import service
+from febio_platform.jobs import QueueUnavailable
+from febio_platform.simulation_setup.internal import mesh_service, service
 from febio_platform.simulation_setup.internal.errors import (
     ContactExists,
     ContactNotFound,
@@ -30,6 +32,7 @@ from febio_platform.simulation_setup.internal.errors import (
     SetupNotFound,
     UploadConflict,
 )
+from febio_platform.simulation_setup.internal.mesh_stats import ElementLimitExceeded
 from febio_platform.simulation_setup.schemas import (
     ContactInput,
     ContactUpdate,
@@ -37,6 +40,7 @@ from febio_platform.simulation_setup.schemas import (
     Fixation,
     Force,
     MaterialAssignmentInput,
+    MeshView,
     Movement,
     PartUpdate,
     PartView,
@@ -569,3 +573,108 @@ def delete_contact(setup_id: UUID, contact_id: UUID, account: SignedIn) -> Respo
     except NotSetupOwner:
         _not_owner()
     return Response(status_code=204)
+
+
+@router.post(
+    "/{setup_id}/mesh",
+    operation_id="startSetupMesh",
+    tags=["mesh"],
+    summary="Start mesh generation for a ready setup (REQ-ME-001, REQ-ME-003)",
+    status_code=202,
+    response_model=MeshView,
+    responses=problem_responses(403, 404, 409, 422, 503),
+)
+def start_setup_mesh(setup_id: UUID, account: SignedIn) -> MeshView:
+    try:
+        return mesh_service.start_mesh_generation(setup_id, actor=account.account_id)
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+    except NotSetupOwner:
+        _not_owner()
+    except mesh_service.MeshNotFound:
+        _setup_not_found(setup_id)
+    except mesh_service.MeshNotReady as exc:
+        raise ProblemError(409, "Conflict", str(exc)) from None
+    except mesh_service.MeshConflict as exc:
+        raise ProblemError(409, "Conflict", str(exc)) from None
+    except ElementLimitExceeded as exc:
+        raise ProblemError(422, "Unprocessable Entity", str(exc)) from None
+    except mesh_service.MeshRefused as exc:
+        raise ProblemError(422, "Unprocessable Entity", str(exc)) from None
+    except QueueUnavailable:
+        raise ProblemError(
+            503, "Service Unavailable", "The job queue is temporarily unavailable."
+        ) from None
+
+
+@router.get(
+    "/{setup_id}/mesh",
+    operation_id="getSetupMesh",
+    tags=["mesh"],
+    summary="Mesh state and statistics (REQ-ME-030)",
+    response_model=MeshView | None,
+    responses=problem_responses(404),
+)
+def get_setup_mesh(setup_id: UUID, account: SignedIn) -> MeshView | None:
+    try:
+        return mesh_service.get_mesh(setup_id, viewer=account.account_id)
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+
+
+@router.delete(
+    "/{setup_id}/mesh",
+    operation_id="deleteSetupMesh",
+    tags=["mesh"],
+    summary="Delete the setup's mesh (REQ-ME-055)",
+    status_code=204,
+    responses=problem_responses(403, 404, 409),
+)
+def delete_setup_mesh(setup_id: UUID, account: SignedIn) -> Response:
+    try:
+        mesh_service.delete_mesh(setup_id, actor=account.account_id)
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+    except NotSetupOwner:
+        _not_owner()
+    except mesh_service.MeshConflict as exc:
+        raise ProblemError(409, "Conflict", str(exc)) from None
+    return Response(status_code=204)
+
+
+@router.delete(
+    "/{setup_id}/mesh/failure",
+    operation_id="dismissSetupMeshFailure",
+    tags=["mesh"],
+    summary="Dismiss a failed generation note (REQ-ME-024)",
+    status_code=204,
+    responses=problem_responses(403, 404, 409),
+)
+def dismiss_setup_mesh_failure(setup_id: UUID, account: SignedIn) -> Response:
+    try:
+        mesh_service.dismiss_mesh_failure(setup_id, actor=account.account_id)
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+    except NotSetupOwner:
+        _not_owner()
+    except mesh_service.MeshConflict as exc:
+        raise ProblemError(409, "Conflict", str(exc)) from None
+    return Response(status_code=204)
+
+
+@router.get(
+    "/{setup_id}/mesh/preview",
+    operation_id="getSetupMeshPreview",
+    tags=["mesh"],
+    summary="Binary glTF of mesh surface edges (REQ-ME-040)",
+    responses=problem_responses(404, 409),
+)
+def get_setup_mesh_preview(setup_id: UUID, account: SignedIn) -> FileResponse:
+    del account  # any signed-in user may view (REQ-ME-060)
+    try:
+        path = mesh_service.open_mesh_preview(setup_id)
+    except mesh_service.MeshNotFound:
+        raise ProblemError(
+            404, "Not Found", "No mesh preview is available for this setup."
+        ) from None
+    return FileResponse(path, media_type="model/gltf-binary", filename="mesh-preview.glb")

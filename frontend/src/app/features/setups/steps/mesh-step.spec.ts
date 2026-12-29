@@ -475,6 +475,10 @@ describe('MeshStep', () => {
     http.expectOne(URL).flush(store.setup());
     fixture.detectChanges();
     expect(text(el.querySelector('.generation .status'))).toBe('Generating for 1 min 6 s');
+    // REQ-ME-065: the live region holds the state only, so it is not read out each second.
+    const live = el.querySelector('.generation .status [role="status"]');
+    expect(text(live)).toBe('Generating');
+    expect(live?.contains(el.querySelector('.generation .status .elapsed'))).toBe(false);
   });
 
   it('REQ-ME-064: polls while geometry analysis is pending and says so', async () => {
@@ -573,6 +577,7 @@ describe('MeshStep', () => {
     );
     fixture = TestBed.createComponent(MeshStep);
     el = fixture.nativeElement as HTMLElement;
+    store.setPreviewMode('mesh');
     await settle();
     const boxes = [...el.querySelectorAll<HTMLInputElement>('.visibility mat-checkbox input')];
     expect(boxes.map((box) => box.checked)).toEqual([true, true, true]);
@@ -583,6 +588,71 @@ describe('MeshStep', () => {
     boxes[2].click();
     await settle();
     expect(store.hiddenBodyIds()).toEqual([]);
+  });
+
+  it('REQ-ME-042: the part list for hiding is there whenever the mesh view is on, also while regenerating', async () => {
+    const mesh = (state: string) =>
+      readySetup({
+        parts: ALL,
+        mesh: { state, preview_available: true, may_change: true, parts: [] },
+      });
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(mesh('ready'));
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(el.querySelector('.visibility')).toBeNull(); // geometry view: the boxes would do nothing
+
+    store.setPreviewMode('mesh');
+    store.refresh();
+    (await sent(URL)).flush(mesh('generating'));
+    await settle();
+    expect(el.querySelectorAll('.visibility mat-checkbox')).toHaveLength(3);
+  });
+
+  it('REQ-ME-065: the actions are theme buttons, Generate mesh the main one', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'failed',
+          preview_available: false,
+          may_change: true,
+          failure_detail: 'Too thin.',
+          parts: [],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    const button = (name: string) =>
+      [...el.querySelectorAll('.generation button')].find((b) => text(b) === name);
+    expect(button('Generate mesh')?.hasAttribute('mat-flat-button')).toBe(true);
+    expect(button('Delete mesh')?.hasAttribute('mat-stroked-button')).toBe(true);
+    expect(button('Dismiss failure note')?.hasAttribute('mat-button')).toBe(true);
+  });
+
+  it('REQ-ME-030: a generation time of 0 ms is still shown', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'ready',
+          generated_at: '2026-12-18T12:00:00Z',
+          duration_ms: 0,
+          preview_available: true,
+          may_change: true,
+          parts: [],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation .made'))).toMatch(/ in 0 ms$/);
   });
 
   it('REQ-ME-030, REQ-ME-031: shows when and how fast the mesh was made, and per part its types, size used and quality', async () => {

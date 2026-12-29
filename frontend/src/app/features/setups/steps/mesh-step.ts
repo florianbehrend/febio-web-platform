@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -75,6 +76,7 @@ const MESH_STATES: Record<string, string> = {
   selector: 'app-mesh-step',
   imports: [
     RouterLink,
+    MatButtonModule,
     MatCheckboxModule,
     MatFormFieldModule,
     MatInputModule,
@@ -115,7 +117,24 @@ export class MeshStep {
   /** The current time, ticking each second while a mesh is generated (REQ-ME-064). */
   private readonly now = signal(Date.now());
 
-  /** State, sector angle and totals of the mesh in one line (REQ-ME-014, REQ-ME-064). */
+  /**
+   * The time since the generation started (REQ-ME-064). Kept out of the live region of the
+   * state, which a screen reader would otherwise read out every second (REQ-ME-065).
+   */
+  protected readonly elapsed = computed(() => {
+    const mesh = this.mesh();
+    return mesh?.state === 'generating' && mesh.started_at
+      ? formatElapsed(this.now() - Date.parse(mesh.started_at))
+      : null;
+  });
+
+  /** How long the stored mesh took to generate; 0 ms is shown too (REQ-ME-030). */
+  protected readonly duration = computed(() => {
+    const ms = this.mesh()?.duration_ms;
+    return ms === null || ms === undefined ? null : formatDuration(ms);
+  });
+
+  /** State, sector angle and totals of the mesh in one line (REQ-ME-014). */
   protected readonly status = computed(() => {
     const mesh = this.mesh();
     if (!mesh) {
@@ -123,9 +142,7 @@ export class MeshStep {
     }
     const label = MESH_STATES[mesh.state] ?? mesh.state;
     if (mesh.state === 'generating') {
-      return mesh.started_at
-        ? `${label} for ${formatElapsed(this.now() - Date.parse(mesh.started_at))}`
-        : label;
+      return label;
     }
     const details = [
       mesh.kind === 'sector' && mesh.sector_angle_deg != null
@@ -154,8 +171,6 @@ export class MeshStep {
       'The mesh can still be used; a smaller maximum size may improve it.'
     );
   });
-
-  protected readonly formatDuration = formatDuration;
 
   protected elementTypes(row: MeshPartStats): string {
     return Object.entries(row.element_types)

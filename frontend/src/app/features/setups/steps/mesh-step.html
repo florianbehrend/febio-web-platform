@@ -60,12 +60,17 @@
       }
     }
     @if (mesh(); as m) {
-      <p class="status" role="status">{{ status() }}</p>
+      <p class="status">
+        <span role="status">{{ status() }}</span>
+        @if (elapsed(); as time) {
+          <span class="elapsed"> for {{ time }}</span>
+        }
+      </p>
       @if (m.generated_at && m.state !== 'generating') {
         <p class="made">
           Generated {{ m.generated_at | date: 'medium' }}
-          @if (m.duration_ms; as ms) {
-            in {{ formatDuration(ms) }}
+          @if (duration(); as time) {
+            in {{ time }}
           }
         </p>
       }
@@ -81,7 +86,7 @@
           </p>
         }
         @if (!store.readOnly()) {
-          <button type="button" (click)="dismissFailure()">Dismiss</button>
+          <button mat-button type="button" (click)="dismissFailure()">Dismiss failure note</button>
         }
       }
       @if (m.parts?.length) {
@@ -128,11 +133,16 @@
     }
     @if (!store.readOnly()) {
       <div class="actions">
-        <button type="button" (click)="generate()" [disabled]="!canGenerate()">
+        <button mat-flat-button type="button" (click)="generate()" [disabled]="!canGenerate()">
           Generate mesh
         </button>
         @if (mesh()) {
-          <button type="button" (click)="removeMesh()" [disabled]="mesh()?.state === 'generating'">
+          <button
+            mat-stroked-button
+            type="button"
+            (click)="removeMesh()"
+            [disabled]="mesh()?.state === 'generating'"
+          >
             Delete mesh
           </button>
         }
@@ -148,7 +158,7 @@
         for what is left to fix.
       </p>
     }
-    @if (mesh()?.state === 'ready' || mesh()?.state === 'out_of_date') {
+    @if (store.previewMode() === 'mesh') {
       <ul class="visibility" aria-label="Part visibility in mesh view">
         @for (part of store.parts(); track part.part_id) {
           <li>

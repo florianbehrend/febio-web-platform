@@ -88,11 +88,6 @@ export class ApiClient {
     return this.http.post<MeshViewDto>(`${setupPath(setupId)}/mesh`, {});
   }
 
-  /** `getSetupMesh`: current mesh view or null. */
-  getSetupMesh(setupId: string): Observable<MeshViewDto | null> {
-    return this.http.get<MeshViewDto | null>(`${setupPath(setupId)}/mesh`);
-  }
-
   /** `deleteSetupMesh` (REQ-ME-055). */
   deleteSetupMesh(setupId: string): Observable<void> {
     return this.http.delete<void>(`${setupPath(setupId)}/mesh`);

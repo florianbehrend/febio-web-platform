@@ -176,6 +176,50 @@ describe('SetupWorkspace', () => {
     ]);
   });
 
+  it('REQ-ME-041: a part selected in the list is highlighted in the mesh view, and a pick there selects it in the list', async () => {
+    await open(
+      'mesh',
+      readySetup({
+        mesh: { state: 'ready', preview_available: true, may_change: true, parts: [] },
+      }),
+    );
+    const viewer = () =>
+      harness.fixture.debugElement.query((node) => node.componentInstance instanceof ViewerStub)
+        .componentInstance as ViewerStub;
+    harness.fixture.debugElement
+      .query((node) => node.componentInstance instanceof SetupWorkspace)
+      .injector.get(SetupStore)
+      .setPreviewMode('mesh');
+    harness.detectChanges();
+    expect(viewer().previewMode()).toBe('mesh');
+
+    el.querySelectorAll<HTMLElement>('[role="option"]')[1].click();
+    await settle();
+    expect(viewer().selectedBodyId()).toBe(PARTS[1].body_id);
+
+    viewer().bodyPicked.emit(PARTS[2].body_id);
+    await settle();
+    expect(selectedRow()).toBe(PARTS[2].name);
+    expect(viewer().selectedBodyId()).toBe(PARTS[2].body_id);
+  });
+
+  it('REQ-ME-043: the mesh view says that the mesh is out of date, also without a reason', async () => {
+    await open(
+      'mesh',
+      readySetup({
+        mesh: {
+          state: 'out_of_date',
+          out_of_date_reason: null,
+          preview_available: true,
+          may_change: true,
+          parts: [],
+        },
+      }),
+    );
+    const notice = el.querySelector('.preview-mode [role="status"]');
+    expect(text(notice)).toBe('The mesh is out of date.');
+  });
+
   it('REQ-ME-044: a mesh too large for the view says so in words', async () => {
     await open(
       'mesh',

@@ -36,5 +36,5 @@
   and V make them requirements. The provider and model are only in Assumptions and ADR-016.
 - No clarification markers: the open choices (use case, provider, data rule) were decided
   for ADR-016 on 2026-12-29. The limits (500 characters, 20 per hour, 24 hours, 30 seconds,
-  USD 5 per eval run) are starting values that `/speckit-clarify` or the review can change.
-- The data rule depends on the project partner's answer to #75 (see Assumptions).
+  USD 20 per eval run) are starting values that `/speckit-clarify` or the review can change.
+- 2026-12-29: revised after the review of pull request 148 (Clarifications): demo setups only, numbers the model cannot derive left for the designer, accepted operations applied by `simulation_setup`. Re-validated; all items still pass.

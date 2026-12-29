@@ -79,6 +79,8 @@ export class SetupStore {
     this.detail.set(null);
     this.selected.set(null);
     this.selectedContact.set(null);
+    this.hiddenBodyIds.set([]);
+    this.mode.set('geometry');
     this.state.set('loading');
     this.read(false);
   }

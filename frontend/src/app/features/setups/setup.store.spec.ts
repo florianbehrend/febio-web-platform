@@ -72,6 +72,23 @@ describe('SetupStore', () => {
     expect(store.previewMode()).toBe('geometry'); // a new mesh does not switch the view
   });
 
+  it('REQ-ME-042: opening another setup shows its geometry with every part', () => {
+    const withPreview = readySetup({
+      mesh: { state: 'ready', preview_available: true, may_change: true, parts: [] },
+    });
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(withPreview);
+    store.setPreviewMode('mesh');
+    store.togglePartVisibility(PARTS[0].body_id);
+
+    // A copy has the same body IDs, so nothing may carry over to it.
+    const COPY_ID = '44444444-4444-4444-8444-444444444444';
+    store.load(COPY_ID);
+    http.expectOne(`/api/v1/setups/${COPY_ID}`).flush({ ...withPreview, setup_id: COPY_ID });
+    expect(store.previewMode()).toBe('geometry');
+    expect(store.hiddenBodyIds()).toEqual([]);
+  });
+
   it('REQ-SI-027: parts are enabled only while the setup has a geometry', () => {
     store.load(SETUP_ID);
     http.expectOne(URL).flush(emptySetup());

@@ -13,7 +13,7 @@ from febio_platform.core.config import Settings
 from febio_platform.jobs import JobErrorCode, JobHandlerError, JobStatus
 from febio_platform.jobs.schemas import JobError, JobView
 from febio_platform.solver_adapter import SolverNotAvailable, check_solver
-from febio_platform.solver_adapter.internal import febio_log
+from febio_platform.solver_adapter.internal import febio, febio_log
 from tests.unit.conftest import needs_linux
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "febio"
@@ -78,6 +78,25 @@ def test_req_sr_078_check_solver_reports_exit_code_and_error_output(
     [event] = [e for e in log_capture if e["event"] == "solver_check_failed"]
     assert "exit code 127" in str(event["reason"])
     assert str(event["error_output"]).endswith("libfecore.so")
+
+
+@needs_linux
+def test_req_sr_078_check_solver_reports_error_output_of_stalled_solver(
+    fake_solver_settings: Settings,
+    version_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    log_capture: list[dict[str, object]],
+) -> None:
+    """Review of #146: a stalled, timed-out or killed check lost exit code and stderr."""
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+    monkeypatch.setattr(febio, "CHECK_STALL_TIMEOUT_SECONDS", 0.5)
+    with pytest.raises(
+        SolverNotAvailable, match=r"stopped making progress.*exit code -?\d+.*stuck after step 1"
+    ):
+        check_solver(fake_solver_settings, version_file=version_file)
+    [event] = [e for e in log_capture if e["event"] == "solver_check_failed"]
+    assert "stuck after step 1" in str(event["reason"])
+    assert event["error_output"] == "fake: stuck after step 1"
 
 
 def test_req_sr_054_check_solver_without_binary(

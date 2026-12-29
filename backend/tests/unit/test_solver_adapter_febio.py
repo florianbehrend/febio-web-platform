@@ -552,6 +552,18 @@ def test_req_sr_072_finished_logged_after_stall_in_wait(
     (event,) = _finished(log_capture)
     assert (event["outcome"], event["stop_reason"]) == ("stalled", "stall")
     assert event["sim_time"] == pytest.approx(0.2)
+    # REQ-SR-078: the stderr tail survives the run directory (review of #146).
+    assert event["error_output"] == "fake: stuck after step 1"
+
+
+@needs_linux
+def test_req_sr_078_no_error_output_logged_for_successful_run(
+    adapter: FebioSolverAdapter, model_dir: Path, log_capture: list[dict[str, object]]
+) -> None:
+    adapter.wait(adapter.run(adapter.prepare(model_dir, {})), poll_seconds=0.05)
+    (event,) = _finished(log_capture)
+    assert event["outcome"] == "succeeded"
+    assert event["error_output"] is None
 
 
 @needs_linux

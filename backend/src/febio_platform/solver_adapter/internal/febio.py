@@ -33,6 +33,7 @@ from febio_platform.solver_adapter import (
     SolverStalled,
     SolverTimedOut,
     StopReason,
+    _EndedRunError,
 )
 from febio_platform.solver_adapter.internal import febio_log, processes
 
@@ -351,6 +352,8 @@ class FebioSolverAdapter:
             outcome = "succeeded" if ok else "failed"
         else:
             outcome = _OUTCOMES[stop_reason]
+        # The run directory may be removed right after; keep why it failed (REQ-SR-078).
+        error_output = None if outcome == "succeeded" else self._error_output(r) or None
         try:
             output_bytes = sum(p.stat().st_size for p in self._outputs(r))
         except OSError:
@@ -364,6 +367,7 @@ class FebioSolverAdapter:
             run_seconds=round(r.ended_at - r.started_at, 3),
             sim_time=state.sim_time,
             output_bytes=output_bytes,
+            error_output=error_output,
         )
 
     def collect_results(self, run: SolverRun) -> SolverResult:
@@ -390,6 +394,14 @@ class FebioSolverAdapter:
         return result
 
 
+def _check_reason(message: str, exit_code: int | None, error_output: str | None) -> str:
+    """The startup check's reason with exit code and last stderr line (REQ-SR-078)."""
+    reason = f"{message} (exit code {exit_code})"
+    if error_output:
+        reason += f": {error_output.splitlines()[-1].strip()}"
+    return reason
+
+
 def check_solver(settings: Settings, *, version_file: Path = VERSION_FILE) -> str:
     """Run the packaged smoke model once; return FEBio's version (REQ-SR-054).
 
@@ -414,12 +426,13 @@ def check_solver(settings: Settings, *, version_file: Path = VERSION_FILE) -> st
         result = adapter.wait(adapter.run(solver_input), poll_seconds=0.2)
         if not result.succeeded:
             error_output = result.error_output or None
-            reason = (
-                f"the solver did not end the smoke model normally (exit code {result.exit_code})"
+            raise SolverNotAvailable(
+                _check_reason(
+                    "the solver did not end the smoke model normally",
+                    result.exit_code,
+                    error_output,
+                )
             )
-            if error_output:
-                reason += f": {error_output.splitlines()[-1].strip()}"
-            raise SolverNotAvailable(reason)
         pinned = pinned_version(version_file)
         if pinned is None:
             raise SolverNotAvailable(f"the pinned solver version is missing ({version_file})")
@@ -429,6 +442,9 @@ def check_solver(settings: Settings, *, version_file: Path = VERSION_FILE) -> st
             )
     except SolverError as exc:
         reason = str(exc)
+        if isinstance(exc, _EndedRunError):  # stalled, timed out or killed (REQ-SR-078)
+            error_output = exc.error_output or None
+            reason = _check_reason(reason, exc.exit_code, error_output)
         log.error("solver_check_failed", reason=reason, error_output=error_output)
         if isinstance(exc, SolverNotAvailable):
             raise

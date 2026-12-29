@@ -196,7 +196,8 @@ cannot read it.
 
 **Independent Test**: Perform one action of each kind as an administrator and one refused action.
 Open the record and find each of them with the acting administrator, the time, the action, what
-it applied to and the outcome.
+it applied to and the outcome. Set a password with the server command and find that entry
+too.
 
 **Acceptance Scenarios**:
 
@@ -239,6 +240,11 @@ it applied to and the outcome.
   between. The transfer moves the items that exist when it runs and reports those numbers.
 - **The stack has no administrator**, at first install or after a restore of an old backup. The
   Administration screen is not available to anyone; the command of REQ-AD-002 names one.
+- **The last administrator leaves.** The account cannot be deactivated while it is the only
+  active administrator, in the app or with the command (REQ-AD-004). Another account is made
+  administrator first, in the app or with the command of REQ-AD-002.
+- **An action was done with a server command.** It appears in the record with "server command"
+  as the actor, because the command does not know which person ran it (REQ-AD-065).
 - **The command names a deactivated account as administrator.** Nothing changes and the command
   states the reason.
 - **Sign-in names.** Administrators see sign-in names in the account list. All other users still
@@ -299,8 +305,9 @@ it applied to and the outcome.
 - **REQ-AD-020**: When an administrator creates an account or sets a password in the app, the
   system shall mark the account "must change password".
 - **REQ-AD-021**: While the signed-in account is marked "must change password", the system
-  shall refuse every request except "who is signed in", "change own password" (REQ-AU-028) and
-  "sign out", with an error that states that the password must be changed first.
+  shall refuse every request to a protected operation (REQ-AU-011) except "who is signed in",
+  "change own password" (REQ-AU-028) and "sign out", with an error that states that the password
+  must be changed first.
 - **REQ-AD-022**: When an account marked "must change password" changes its password under
   REQ-AU-028, the system shall remove the mark. The new password shall differ from the temporary
   one.
@@ -355,12 +362,14 @@ it applied to and the outcome.
   (REQ-GR-033); an administrator who is not a manager of a group is refused like every
   non-manager (REQ-GR-009).
 - **REQ-AD-051**: The server commands of REQ-AU-050, REQ-OW-040 and REQ-GR-100 shall stay
-  available and unchanged in what they can do.
+  available. Their behaviour is unchanged except as REQ-AD-004, REQ-AD-005, REQ-AD-024 and
+  REQ-AD-065 state.
 
 **Record and logs**
 
-- **REQ-AD-060**: When an operation of this feature is called by an administrator, the system
-  shall store one entry in the administration record with the time, the acting administrator,
+- **REQ-AD-060**: When an administrator calls an operation of this feature that changes an
+  account, the administrator role, ownership, a group or a sharing, the system shall store one
+  entry in the administration record with the time, the acting administrator,
   the action, the account, group or item it applied to, the numbers moved or affected where the
   action has them, and the outcome (done, or refused with the reason).
 - **REQ-AD-061**: An entry shall keep the display names and the item or group names as they were
@@ -369,11 +378,15 @@ it applied to and the outcome.
   first, in pages, and shall refuse every other user.
 - **REQ-AD-063**: The system shall offer no operation that changes or deletes an entry of the
   administration record.
-- **REQ-AD-064**: When an operation of this feature completes or is refused, the system shall
-  write one structured log event with the acting account, the action, the identifiers of what it
-  applied to and the outcome, and no names (REQ-AU-063, REQ-OW-052, REQ-GR-114).
-- **REQ-AD-065**: When a command of REQ-AD-002 completes, the system shall write one structured
-  log event and one entry in the administration record, with "server command" as the actor.
+- **REQ-AD-064**: When an operation named in REQ-AD-060 completes or is refused, the system
+  shall write one structured log event with the acting account, the action, the identifiers of
+  what it applied to and the outcome, and no names (REQ-AU-063, REQ-OW-052, REQ-GR-114).
+- **REQ-AD-065**: When a command of REQ-AD-002, REQ-AU-050, REQ-OW-040 or REQ-GR-100 changes
+  an account, the administrator role, ownership, a group or a sharing, the system shall write
+  one entry in the administration record with "server command" as the actor, next to the log
+  event the command already writes. The commands of REQ-AD-002 shall write such a log event too.
+- **REQ-AD-068**: Lists, the numbers asked before a transfer or a deletion, and reading the
+  record shall write no entry in the administration record.
 - **REQ-AD-066**: The system shall never write a password, temporary or not, to the
   administration record, to logs, to error responses or to the API description (REQ-AU-064).
 - **REQ-AD-067**: When a request is refused under REQ-AD-007 or REQ-AD-021, the system shall
@@ -422,12 +435,12 @@ it applied to and the outcome.
   shall fail unless every call is refused and nothing changed.
 - **REQ-AD-091**: When CI runs and an operation under the administration part of the API has no
   entry in the check of REQ-AD-090, CI shall fail and name the operation.
-- **REQ-AD-092**: The checks of REQ-GR-120 and REQ-GR-121 shall gain a fifth caller, an
+- **REQ-AD-092**: The checks of REQ-GR-120 and REQ-GR-121 shall each gain one more caller, an
   administrator who is an outsider of the item or not a member of the group, and shall fail
   unless that caller gets the answer declared for an outsider (REQ-AD-050).
-- **REQ-AD-093**: When CI runs, an automated check shall call every operation of the API
-  description, except the three of REQ-AD-021, as a user who must change the password, and shall
-  fail unless every call is refused.
+- **REQ-AD-093**: When CI runs, an automated check shall call every protected operation of the
+  API description (REQ-AU-011), except the three of REQ-AD-021, as a user who must change the
+  password, and shall fail unless every call is refused.
 - **REQ-AD-094**: When CI runs, the tests for this feature shall run with the existing gates:
   lint, type checks, boundary checks, and coverage at or above 70% for backend and frontend.
 

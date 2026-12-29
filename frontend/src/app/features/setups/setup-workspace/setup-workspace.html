@@ -186,8 +186,12 @@
               >
                 Mesh edges
               </button>
-              @if (setup.mesh && !setup.mesh.preview_available && setup.mesh.state === 'ready') {
-                <span class="hint">Mesh preview is unavailable for this size (REQ-ME-044).</span>
+              @if (
+                setup.mesh &&
+                !setup.mesh.preview_available &&
+                (setup.mesh.state === 'ready' || setup.mesh.state === 'out_of_date')
+              ) {
+                <span class="hint">The mesh view is not available for a mesh of this size.</span>
               }
               @if (setup.mesh?.state === 'out_of_date') {
                 <span class="hint" role="status">{{ setup.mesh.out_of_date_reason }}</span>
@@ -199,8 +203,8 @@
             [geometryId]="setup.geometry?.geometry_id ?? null"
             [setupId]="setup.setup_id"
             [meshPreviewKey]="setup.mesh?.generated_at ?? setup.mesh?.state ?? null"
-            [previewMode]="store.previewMode()"
-            [hiddenBodyIds]="store.hiddenBodyIds()"
+            [previewMode]="previewMode()"
+            [hiddenBodyIds]="hiddenBodyIds()"
             [parts]="store.parts()"
             [selectedBodyId]="store.selectedBodyId()"
             (bodyPicked)="picked($event)"

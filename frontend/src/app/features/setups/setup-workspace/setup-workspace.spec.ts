@@ -7,6 +7,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { ModelViewer } from '../model-viewer/model-viewer';
+import { SetupStore } from '../setup.store';
 import { NBR } from '../../materials/testing/material-fixtures';
 import {
   PARTS,
@@ -140,6 +141,45 @@ describe('SetupWorkspace', () => {
       (node) => node.componentInstance instanceof ViewerStub,
     );
     expect(viewer?.componentInstance.meshPreviewKey()).toBe(generatedAt);
+  });
+
+  it('REQ-ME-040, REQ-ME-042: the mesh view and hidden parts apply only on the Mesh step', async () => {
+    await open(
+      'mesh',
+      readySetup({
+        mesh: { state: 'ready', preview_available: true, may_change: true, parts: [] },
+      }),
+    );
+    const viewer = () =>
+      harness.fixture.debugElement.query((node) => node.componentInstance instanceof ViewerStub)
+        .componentInstance as ViewerStub;
+    const store = harness.fixture.debugElement
+      .query((node) => node.componentInstance instanceof SetupWorkspace)
+      .injector.get(SetupStore);
+    store.setPreviewMode('mesh');
+    store.togglePartVisibility(PARTS[0].body_id);
+    harness.detectChanges();
+    expect([viewer().previewMode(), viewer().hiddenBodyIds()]).toEqual(['mesh', [PARTS[0].body_id]]);
+
+    await harness.navigateByUrl(`/setups/${SETUP_ID}/loads`, SetupWorkspace);
+    await settle();
+    expect([viewer().previewMode(), viewer().hiddenBodyIds()]).toEqual(['geometry', []]);
+
+    await harness.navigateByUrl(`/setups/${SETUP_ID}/mesh`, SetupWorkspace);
+    await settle();
+    expect([viewer().previewMode(), viewer().hiddenBodyIds()]).toEqual(['mesh', [PARTS[0].body_id]]);
+  });
+
+  it('REQ-ME-044: a mesh too large for the view says so in words', async () => {
+    await open(
+      'mesh',
+      readySetup({
+        mesh: { state: 'out_of_date', preview_available: false, may_change: true, parts: [] },
+      }),
+    );
+    const mode = text(el.querySelector('.preview-mode'));
+    expect(mode).toContain('The mesh view is not available for a mesh of this size.');
+    expect(mode).not.toContain('REQ-');
   });
 
   it('REQ-SI-086: the chip counts what is left to fix and leads to the Readiness step', async () => {

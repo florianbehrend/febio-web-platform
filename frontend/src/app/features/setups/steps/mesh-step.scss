@@ -71,6 +71,27 @@ h2 {
   }
 }
 
+.stats {
+  overflow-x: auto;
+
+  table {
+    border-collapse: collapse;
+    font: var(--mat-sys-body-medium);
+  }
+
+  caption {
+    text-align: start;
+    font: var(--mat-sys-title-small);
+  }
+
+  th,
+  td {
+    padding: var(--app-space-1) var(--app-space-3) var(--app-space-1) 0;
+    text-align: start;
+    white-space: nowrap;
+  }
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

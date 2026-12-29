@@ -61,6 +61,14 @@
     }
     @if (mesh(); as m) {
       <p class="status" role="status">{{ status() }}</p>
+      @if (m.generated_at && m.state !== 'generating') {
+        <p class="made">
+          Generated {{ m.generated_at | date: 'medium' }}
+          @if (m.duration_ms; as ms) {
+            in {{ formatDuration(ms) }}
+          }
+        </p>
+      }
       @if (m.out_of_date_reason) {
         <p class="note" role="status">{{ m.out_of_date_reason }}</p>
       }
@@ -71,31 +79,43 @@
         }
       }
       @if (m.parts?.length) {
-        <table>
-          <caption>
-            Per-part statistics
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Part</th>
-              <th scope="col">Elements</th>
-              <th scope="col">Nodes</th>
-              <th scope="col">Quality min / mean</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (row of m.parts ?? []; track row.part_id) {
+        <div class="stats">
+          <table>
+            <caption>
+              Per-part statistics
+            </caption>
+            <thead>
               <tr>
-                <td>{{ row.part_name || row.part_id }}</td>
-                <td>{{ row.element_count }}</td>
-                <td>{{ row.node_count }}</td>
-                <td>
-                  {{ row.quality_min | number: '1.2-2' }} / {{ row.quality_mean | number: '1.2-2' }}
-                </td>
+                <th scope="col">Part</th>
+                <th scope="col">Elements</th>
+                <th scope="col">Nodes</th>
+                <th scope="col">Element types</th>
+                <th scope="col">Maximum size used</th>
+                <th scope="col">Quality min / mean</th>
+                <th scope="col">Below threshold</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (row of m.parts ?? []; track row.part_id) {
+                <tr>
+                  <td>{{ row.part_name || row.part_id }}</td>
+                  <td>{{ row.element_count }}</td>
+                  <td>{{ row.node_count }}</td>
+                  <td>{{ elementTypes(row) }}</td>
+                  <td>{{ row.max_mesh_size_mm }} mm</td>
+                  <td>
+                    {{ row.quality_min | number: '1.2-2' }} /
+                    {{ row.quality_mean | number: '1.2-2' }}
+                  </td>
+                  <td>{{ row.quality_below_threshold }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      @if (qualityWarning(); as warning) {
+        <p class="quality-warning note" role="status">{{ warning }}</p>
       }
     } @else {
       <p class="status">No mesh yet.</p>

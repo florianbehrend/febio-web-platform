@@ -1,4 +1,4 @@
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -43,6 +43,21 @@ export function formatElapsed(ms: number): string {
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
+/** How long a generation took: ms, then seconds with one decimal, then minutes (REQ-ME-030). */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) {
+    return `${Math.round(ms)} ms`;
+  }
+  return ms < 60_000 ? `${Math.floor(ms / 100) / 10} s` : formatElapsed(ms);
+}
+
+/** "A", "A and B", "A, B and C". */
+function joinNames(names: string[]): string {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+type MeshPartStats = NonNullable<MeshViewDto['parts']>[number];
+
 const MESH_STATES: Record<string, string> = {
   generating: 'Generating',
   ready: 'Ready',
@@ -57,7 +72,7 @@ const MESH_STATES: Record<string, string> = {
  */
 @Component({
   selector: 'app-mesh-step',
-  imports: [MatCheckboxModule, MatFormFieldModule, MatInputModule, DecimalPipe],
+  imports: [MatCheckboxModule, MatFormFieldModule, MatInputModule, DatePipe, DecimalPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mesh-step.html',
   styleUrl: './mesh-step.scss',
@@ -113,6 +128,32 @@ export class MeshStep {
     ].filter(Boolean);
     return details.length > 0 ? `${label}: ${details.join(', ')}` : label;
   });
+
+  /**
+   * Names each part with elements below the quality threshold; a warning only, the mesh
+   * stays usable (REQ-ME-032).
+   */
+  protected readonly qualityWarning = computed(() => {
+    const poor = (this.mesh()?.parts ?? []).filter((row) => row.quality_below_threshold > 0);
+    if (poor.length === 0) {
+      return null;
+    }
+    const names = joinNames(
+      poor.map((row) => `${row.part_name || row.part_id} (${row.quality_below_threshold})`),
+    );
+    return (
+      `${names} ${poor.length === 1 ? 'has' : 'have'} elements below the quality threshold. ` +
+      'The mesh can still be used; a smaller maximum size may improve it.'
+    );
+  });
+
+  protected readonly formatDuration = formatDuration;
+
+  protected elementTypes(row: MeshPartStats): string {
+    return Object.entries(row.element_types)
+      .map(([type, count]) => `${type} ${count}`)
+      .join(', ');
+  }
 
   constructor() {
     effect((onCleanup) => {

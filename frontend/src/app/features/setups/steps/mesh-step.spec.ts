@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
@@ -5,7 +6,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { POLL_INTERVAL_MS, SetupStore } from '../setup.store';
 import { PARTS, SETUP_ID, othersSetup, readySetup } from '../testing/setup-fixtures';
-import { MeshStep, formatElapsed, formatLimit } from './mesh-step';
+import { MeshStep, formatDuration, formatElapsed, formatLimit } from './mesh-step';
 
 const URL = `/api/v1/setups/${SETUP_ID}`;
 type Part = ApiSchemas['PartView'];
@@ -53,6 +54,13 @@ describe('formatElapsed', () => {
     expect(formatElapsed(42_400)).toBe('42 s');
     expect(formatElapsed(60_000)).toBe('1 min 0 s');
     expect(formatElapsed(185_000)).toBe('3 min 5 s');
+  });
+
+  it('REQ-ME-030: the generation time is shown in ms, s with one decimal, then minutes', () => {
+    expect(formatDuration(850)).toBe('850 ms');
+    expect(formatDuration(4200)).toBe('4.2 s');
+    expect(formatDuration(59_940)).toBe('59.9 s');
+    expect(formatDuration(125_000)).toBe('2 min 5 s');
   });
 });
 
@@ -573,6 +581,117 @@ describe('MeshStep', () => {
     boxes[2].click();
     await settle();
     expect(store.hiddenBodyIds()).toEqual([]);
+  });
+
+  it('REQ-ME-030, REQ-ME-031: shows when and how fast the mesh was made, and per part its types, size used and quality', async () => {
+    const generatedAt = '2026-12-18T12:00:00Z';
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'ready',
+          kind: 'sector',
+          sector_angle_deg: 3,
+          generated_at: generatedAt,
+          duration_ms: 4200,
+          total_elements: 400,
+          total_nodes: 300,
+          preview_available: true,
+          may_change: true,
+          parts: [
+            {
+              part_id: RING.part_id,
+              part_name: 'O-Ring',
+              max_mesh_size_mm: 0.1,
+              element_count: 400,
+              node_count: 300,
+              element_types: { hex8: 380, penta6: 20 },
+              quality_min: 0.12,
+              quality_mean: 0.7,
+              quality_below_threshold: 3,
+            },
+          ],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation .made'))).toBe(
+      `Generated ${new DatePipe('en-US').transform(generatedAt, 'medium')} in 4.2 s`.replace(
+        /\s+/g,
+        ' ',
+      ),
+    );
+    const headers = [...el.querySelectorAll('.generation th')].map((th) => text(th));
+    expect(headers).toEqual([
+      'Part',
+      'Elements',
+      'Nodes',
+      'Element types',
+      'Maximum size used',
+      'Quality min / mean',
+      'Below threshold',
+    ]);
+    const cells = [...el.querySelectorAll('.generation tbody td')].map((td) => text(td));
+    expect(cells).toEqual([
+      'O-Ring',
+      '400',
+      '300',
+      'hex8 380, penta6 20',
+      '0.1 mm',
+      '0.12 / 0.70',
+      '3',
+    ]);
+  });
+
+  it('REQ-ME-032: a warning names each part with elements below the quality threshold', async () => {
+    const stats = (part: Part, below: number) => ({
+      part_id: part.part_id,
+      part_name: part.name,
+      max_mesh_size_mm: part.max_mesh_size_mm,
+      element_count: 100,
+      node_count: 80,
+      element_types: { hex8: 100 },
+      quality_min: 0.2,
+      quality_mean: 0.8,
+      quality_below_threshold: below,
+    });
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'ready',
+          preview_available: true,
+          may_change: true,
+          parts: [stats(HOUSING, 0), stats(SEATING, 1), stats(RING, 3)],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    const warning = el.querySelector('.generation .quality-warning');
+    expect(text(warning)).toBe(
+      'Seating (1) and O-Ring (3) have elements below the quality threshold. The mesh can still be used; a smaller maximum size may improve it.',
+    );
+    expect(text(el.querySelector('.generation .status'))).toContain('Ready');
+  });
+
+  it('REQ-ME-032: no quality warning when every element is above the threshold', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: { state: 'ready', preview_available: true, may_change: true, parts: [] },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(el.querySelector('.generation .quality-warning')).toBeNull();
   });
 
   it('REQ-ME-051: shows out_of_date reason', async () => {

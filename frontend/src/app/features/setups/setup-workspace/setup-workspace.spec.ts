@@ -159,7 +159,10 @@ describe('SetupWorkspace', () => {
     store.setPreviewMode('mesh');
     store.togglePartVisibility(PARTS[0].body_id);
     harness.detectChanges();
-    expect([viewer().previewMode(), viewer().hiddenBodyIds()]).toEqual(['mesh', [PARTS[0].body_id]]);
+    expect([viewer().previewMode(), viewer().hiddenBodyIds()]).toEqual([
+      'mesh',
+      [PARTS[0].body_id],
+    ]);
 
     await harness.navigateByUrl(`/setups/${SETUP_ID}/loads`, SetupWorkspace);
     await settle();
@@ -167,7 +170,10 @@ describe('SetupWorkspace', () => {
 
     await harness.navigateByUrl(`/setups/${SETUP_ID}/mesh`, SetupWorkspace);
     await settle();
-    expect([viewer().previewMode(), viewer().hiddenBodyIds()]).toEqual(['mesh', [PARTS[0].body_id]]);
+    expect([viewer().previewMode(), viewer().hiddenBodyIds()]).toEqual([
+      'mesh',
+      [PARTS[0].body_id],
+    ]);
   });
 
   it('REQ-ME-044: a mesh too large for the view says so in words', async () => {

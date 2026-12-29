@@ -50,6 +50,11 @@ every path: the operations in the app, the commands, `deactivate_account` and
 `reactivate_account`. Today `deactivate_account` locks the account row first
 (`_account_by_name`, `SELECT … FOR UPDATE`); the order there changes with this feature.
 
+Account rows are locked with `FOR NO KEY UPDATE` (`with_for_update(key_share=True)`), not with
+`FOR UPDATE`. No operation changes an account's key, and the weaker lock does not block the
+`FOR KEY SHARE` lock that PostgreSQL takes on the acting administrator's row when a record entry
+with a foreign key to it is inserted.
+
 **Rationale**: REQ-AD-004, REQ-AD-009, SC-005. Two administrators who take the role from each
 other at the same moment each hold a row lock on a different account, so row locks alone do not
 prevent it. The advisory lock makes these rare changes run one after the other.
@@ -57,6 +62,11 @@ prevent it. The advisory lock makes these rare changes run one after the other.
 One fixed order is needed because a revoke and a deactivation of the same account could
 otherwise each hold one lock and wait for the other; PostgreSQL would end one with a deadlock
 error, and the caller would get a 500 instead of the refusal of REQ-AD-004.
+
+The weaker row lock is needed for operations that do not take the advisory lock, such as
+setting a temporary password: if A resets B's password while B resets A's, each holds the other
+one's row and then inserts a record entry that refers to its own account as the actor. With
+`FOR UPDATE` on the rows the two would wait for each other.
 
 **Alternatives**: `SELECT … FOR UPDATE` on all administrator rows: correct, but the set of rows
 changes with the role itself. Serializable isolation: needs retry handling that the code base
@@ -109,10 +119,9 @@ answer does not reveal that the password was right.
 **Decision**: An administration operation opens one `session_scope`, calls the public functions
 of the other modules with that session, and inserts the record entry before the commit. The
 public functions it uses accept `session=`: `identity` gains core functions for accounts that
-take an account id and a session and write no log event, while the existing functions stay the
-wrappers of the commands and keep the `account_command` event
-([contracts/module-interfaces.md](contracts/module-interfaces.md)); the transfer functions and
-the functions of `groups` already take a session. A refused action is rolled
+take an account id and a session and write no log event; the commands use the same functions
+(R11, [contracts/module-interfaces.md](contracts/module-interfaces.md)). The transfer functions
+and the functions of `groups` already take a session. A refused action is rolled
 back, and its "refused" entry is written in a second, short transaction.
 
 **Rationale**: REQ-AD-060: an action that happened is in the record. Spec 011 uses the same
@@ -134,8 +143,17 @@ reason code. Names are stored as text (REQ-AD-061). There is no update or delete
 `administration.record_command(session, action, …)` in the transaction of their change. The
 entry has no account and the actor kind `server_command`.
 
-**Rationale**: REQ-AD-065. `app` is above `administration`, so the call follows the layers. The
-commands already open their own session.
+`app/ownership.py` already opens its own session. `app/accounts.py` does not: today it calls
+`identity.create_account`, `set_password`, `deactivate_account` and `reactivate_account`, which
+each open and commit their own transaction and return too little for an entry (a number, or
+nothing). With this feature every account command opens one `session_scope`, finds the account
+with `identity.account_by_sign_in_name(name, session=…)`, calls the core function of `identity`
+and then `record_command` with what the core returned, and logs `account_command` (REQ-AU-063)
+after the commit, or with the refusal when the change was refused. The five name-based
+functions of `identity` are removed; the command is their only caller in the product code.
+
+**Rationale**: REQ-AD-065. `app` is above `administration`, so the call follows the layers, and
+`identity` does not need to know the record.
 
 ## R12 Reads write nothing
 
@@ -150,6 +168,10 @@ REQ-AD-064. Lists, previews and reading the record do not.
 **Decision**: All operations are under `/api/v1/admin`, including the transfer of a single item
 and the sharing of an item of a deactivated owner. None is under `/api/v1/setups` or
 `/api/v1/materials`.
+
+The app transfers only items whose owner is deactivated or missing (REQ-AD-030): the operation
+checks the owner of a single item and the state of a source account in its transaction and
+refuses with `owner_active` otherwise. The command stays as broad as it is.
 
 **Rationale**: The checks of REQ-OW-061 and REQ-GR-122 cover the item paths; an administrator
 operation there would need answers for owner, member and outsider that make no sense for it.

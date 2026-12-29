@@ -62,7 +62,10 @@ both together.
   (docstring: purpose and public API), `schemas.py`, `router.py` and an empty
   `internal/__init__.py`; add the `forbidden` contract for
   `febio_platform.administration.internal` and the layer between `febio_platform.app` and the
-  feature layer in `backend/pyproject.toml`; add `administration` to `MODULES` in
+  feature layer in `backend/pyproject.toml`; add `febio_platform.administration` to the
+  `source_modules` of **every existing** `forbidden` contract there, because they list their
+  sources one by one and the layers contract allows imports downwards; add `administration` to
+  `MODULES` in
   `backend/tests/architecture/test_module_layout.py` (AGENTS.md, "Adding a module")
 - [ ] T002 [P] [1] Add `temporary_password_valid_days: int = 7` (1–90) to
   `backend/src/febio_platform/core/config.py`, `TEMPORARY_PASSWORD_VALID_DAYS` to `.env.example`
@@ -84,7 +87,9 @@ both together.
 - [ ] T005 [P] [1] Integration tests in `backend/tests/integration/test_administrator_role.py`:
   `test_req_ad_001_new_account_is_not_an_administrator`,
   `test_req_ad_008_session_answer_states_role_and_must_change_password`,
-  `test_req_ad_007_plain_user_is_refused_and_nothing_changes`
+  `test_req_ad_007_plain_user_is_refused_and_nothing_changes`,
+  `test_req_ad_067_refused_non_administrator_logs_one_event_with_account_and_operation`,
+  `test_req_ad_067_refused_password_change_required_logs_one_event`
 
 ### Implementation
 
@@ -108,10 +113,13 @@ both together.
   `internal/sessions.py`: `CurrentAccount` and `SessionView` gain `is_administrator` and
   `must_change_password`, filled from the account row that `find_valid_session` reads (R3);
   `AccountRecord` gains both and `account_id`
-- [ ] T010 [1] In `backend/src/febio_platform/identity/internal/dependencies.py`: add
-  `require_administrator` (403 "not allowed", log `administration_refused`); make
-  `require_session` refuse with 403 and `code: "password_change_required"` outside
-  `PASSWORD_CHANGE_OPERATION_IDS` (R7); export both and the constant from
+- [ ] T010 [1] In `backend/src/febio_platform/core/errors.py`: add the optional member `code`
+  to `Problem` and the optional argument `code` to `ProblemError`, left out of the answer when
+  not set. In `backend/src/febio_platform/identity/internal/dependencies.py`: add
+  `require_administrator` (403 "not allowed"); make `require_session` refuse with 403 and
+  `code: "password_change_required"` outside `PASSWORD_CHANGE_OPERATION_IDS` (R7); log
+  `administration_refused` with the account, the operation id and the reason in **both** cases
+  (REQ-AD-067); export both and the constant from
   `backend/src/febio_platform/identity/__init__.py`
 - [ ] T011 [1] Create `backend/src/febio_platform/administration/internal/record.py`:
   `add_entry(session, *, actor, action, target_kind, target_id, target_name, details, outcome,
@@ -142,12 +150,14 @@ app; the platform never loses its last active administrator.
   `test_req_ad_004_last_administrator_cannot_be_deactivated`,
   `test_req_ad_009_two_administrators_revoking_each_other_leave_one` (two threads),
   `test_req_ad_009_revoke_and_deactivate_of_one_account_at_once_do_not_deadlock` (two threads),
-  `test_req_ad_005_deactivation_removes_the_role_and_reactivation_does_not_restore_it`
+  `test_req_ad_005_deactivation_removes_the_role_and_reactivation_does_not_restore_it`,
+  `test_req_ad_012_two_administrators_resetting_each_other_do_not_deadlock` (two threads)
 - [ ] T014 [P] [US2] [1] Extend `backend/tests/integration/test_account_commands.py`:
   `test_req_ad_002_grant_admin_and_revoke_admin_commands`,
   `test_req_ad_002_list_shows_the_administrator_column`,
   `test_req_ad_004_commands_refuse_to_remove_the_last_administrator`,
-  `test_req_ad_002_grant_admin_refuses_a_deactivated_account`
+  `test_req_ad_002_grant_admin_refuses_a_deactivated_account`,
+  `test_req_ad_051_existing_account_commands_keep_their_output_and_exit_codes`
 - [ ] T015 [P] [US2] [1] Vitest in `frontend/src/app/core/auth/administrator.guard.spec.ts`:
   `REQ-AD-080: the Administration route is available only to an administrator`; in
   `frontend/src/app/core/auth/auth.service.spec.ts`:
@@ -160,18 +170,21 @@ app; the platform never loses its last active administrator.
   `revoke_administrator(account_id, *, session)`; a helper that takes
   `pg_advisory_xact_lock` and raises `LastAdministrator` when no administrator would remain
   (R4); the core `deactivate(account_id, *, session)` and `reactivate(account_id, *, session)`
-  call it **before** they lock the account row, and `deactivate` removes the role (R5);
-  `deactivate_account` and `reactivate_account` become wrappers that take the advisory lock,
-  then find the account by sign-in name, call the core and log `account_command`; export from
-  `identity/__init__.py`
+  call it **before** they lock the account row, and `deactivate` removes the role (R5); every
+  lock on an account row uses `with_for_update(key_share=True)` (R4); the core functions
+  return `AccountChange` (account, sessions ended, role removed); add
+  `account_by_sign_in_name(sign_in_name, *, session)`; remove `deactivate_account` and
+  `reactivate_account` (R11); export from `identity/__init__.py`
 - [ ] T017 [US2] [1] Add `adminGrantAdministrator` and `adminRevokeAdministrator` to
   `backend/src/febio_platform/administration/router.py` and
   `administration/internal/accounts.py` with the refusals of
   [contracts/rest-api.md](contracts/rest-api.md) (404, 409 `last_administrator`, 409 target
   deactivated), record entry and log event
-- [ ] T018 [US2] [1] In `backend/src/febio_platform/app/accounts.py`: commands `grant-admin` and
-  `revoke-admin`, the `administrator` column in `list`, the refusal of the last administrator
-  in `deactivate` ([contracts/accounts-cli.md](contracts/accounts-cli.md))
+- [ ] T018 [US2] [1] In `backend/src/febio_platform/app/accounts.py`: every command opens one
+  `session_scope`, finds the account with `identity.account_by_sign_in_name`, calls the core
+  function and logs `account_command` after the commit or with the refusal (R11); commands
+  `grant-admin` and `revoke-admin`, the `administrator` column in `list`, the refusal of the
+  last administrator in `deactivate` ([contracts/accounts-cli.md](contracts/accounts-cli.md))
 - [ ] T019 [US2] [1] In `frontend/src/app/core/auth/`: read the two flags in `auth.service.ts`,
   add `administrator.guard.ts`; in `frontend/src/app/app.routes.ts` add `/administration` with
   the guard and the navigation entry (REQ-AD-080, REQ-AD-081)
@@ -193,6 +206,7 @@ an administrator must be changed.
 - [ ] T021 [P] [US1] [1] Integration tests in `backend/tests/integration/test_admin_accounts.py`:
   `test_req_ad_010_list_has_sign_in_names_for_administrators_and_no_password_data`,
   `test_req_ad_011_create_account_with_temporary_password`,
+  `test_req_ad_020_account_created_or_reset_in_the_app_is_marked_must_change_password`,
   `test_req_ad_011_duplicate_sign_in_name_and_password_rule_are_refused`,
   `test_req_ad_012_temporary_password_ends_all_sessions_of_the_account`,
   `test_req_ad_013_deactivate_and_reactivate`,
@@ -233,8 +247,8 @@ an administrator must be changed.
   functions `add_account(..., *, session, temporary=False)`, `account_records(*, session)`,
   `set_temporary_password(account_id, password, *, session)` and
   `set_permanent_password(account_id, password, *, session)`, which write no log event;
-  `create_account`, `set_password` and `list_accounts` become wrappers that call them and keep
-  the `account_command` event; `set_permanent_password` clears the mark (R6, REQ-AD-024)
+  remove `create_account`, `set_password` and `list_accounts` (R11) and move the tests that
+  call them to the core functions; `set_permanent_password` clears the mark (R6, REQ-AD-024)
 - [ ] T027 [US1] [1] In `backend/src/febio_platform/identity/router.py` and
   `internal/sessions.py`: `changePassword` clears the mark and, only for an account that must
   change its password, refuses the temporary password as the new one (REQ-AD-022); `signIn`
@@ -276,6 +290,7 @@ an administrator must be changed.
   `test_req_ad_062_record_is_paged_newest_first_and_refused_to_plain_users`,
   `test_req_ad_063_api_offers_no_way_to_change_or_delete_an_entry`,
   `test_req_ad_065_account_commands_write_entries_as_server_command`,
+  `test_req_ad_065_command_change_and_its_entry_are_one_transaction`,
   `test_req_ad_066_no_entry_and_no_log_event_contains_a_password`,
   `test_req_ad_068_lists_previews_and_reading_the_record_write_no_entry`
 - [ ] T033 [P] [US5] [1] Vitest in
@@ -289,8 +304,10 @@ an administrator must be changed.
   `backend/src/febio_platform/administration/router.py` (`limit` 1–200 default 50, `cursor`)
   with `RecordEntryView` in `schemas.py`
 - [ ] T035 [US5] [1] In `backend/src/febio_platform/app/accounts.py`: call
-  `administration.record_command` in the transaction of `create`, `set-password`,
-  `deactivate`, `reactivate`, `grant-admin` and `revoke-admin` (R11)
+  `administration.record_command` in the session that T018 opens for `create`, `set-password`,
+  `deactivate`, `reactivate`, `grant-admin` and `revoke-admin`, with the target and the details
+  from the `AccountChange` the core function returned (R11); a failing record entry rolls the
+  change back
 - [ ] T036 [US5] [1] Create `frontend/src/app/features/administration/record/` per
   [contracts/ui-screens.md](contracts/ui-screens.md), with the action and reason codes in words
 - [ ] T037 [US5] [1] Make T032–T033 pass
@@ -311,7 +328,9 @@ item a new owner.
 - [ ] T038 [P] [US3] [2] Integration tests in `backend/tests/integration/test_admin_ownership.py`:
   `test_req_ad_033_overview_lists_deactivated_owners_and_items_without_owner`,
   `test_req_ad_031_preview_states_the_numbers_and_changes_nothing`,
-  `test_req_ad_030_transfer_of_one_item_of_an_account_and_of_items_without_owner`,
+  `test_req_ad_030_transfer_of_one_item_of_a_deactivated_account_and_of_items_without_owner`,
+  `test_req_ad_030_item_and_account_with_an_active_owner_are_refused_also_in_the_preview`,
+  `test_req_ad_030_administrator_cannot_move_an_active_users_item_to_themself`,
   `test_req_ad_030_transfer_can_be_limited_to_setups_or_materials`,
   `test_req_ad_032_deactivated_target_unknown_source_and_predefined_material_are_refused`,
   `test_req_ad_034_transfer_keeps_sharings_and_moves_all_or_nothing`,
@@ -326,20 +345,25 @@ item a new owner.
 
 ### Implementation
 
-- [ ] T040 [US3] [2] Add `count_setups`, `count_materials` and `deactivated_owner_counts` to the
+- [ ] T040 [US3] [2] Add the optional keyword `actor` to `transfer_setups` and
+  `transfer_materials` (unused until spec 014) and `owner_state`, `count_setups`,
+  `count_materials` and `deactivated_owner_counts` to the
   public surfaces of `backend/src/febio_platform/simulation_setup/` and
   `backend/src/febio_platform/materials/`
   ([contracts/module-interfaces.md](contracts/module-interfaces.md))
 - [ ] T041 [US3] [2] Create `backend/src/febio_platform/administration/internal/ownership.py` and
   add `adminOwnershipOverview`, `adminPreviewTransfer`, `adminTransferOwnership` to the router,
-  reusing `transfer_setups` and `transfer_materials` in one transaction with the record entry;
+  reusing `transfer_setups` and `transfer_materials` (with `actor=` the administrator) in one
+  transaction with the record entry, and refusing a source with an active owner with
+  `owner_active` (REQ-AD-030);
   add their entries to `backend/tests/administration_requests.py`; regenerate
   `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`
 - [ ] T042 [US3] [2] In `backend/src/febio_platform/app/ownership.py`: call
   `administration.record_command` in the transaction of the transfer (R11)
 - [ ] T043 [US3] [2] Create `frontend/src/app/features/administration/ownership/` (overview,
-  transfer dialog); add "Transfer ownership…" for administrators to
-  `frontend/src/app/features/setups/` and `frontend/src/app/features/materials/`
+  transfer dialog); add "Transfer ownership…" for administrators, on items whose owner is
+  deactivated or missing, to `frontend/src/app/features/setups/` and
+  `frontend/src/app/features/materials/`
 - [ ] T044 [US3] [2] Amend `specs/006-resource-ownership/spec.md` (REQ-OW-040 and the
   assumptions on the administrator) and make T038–T039 pass
 

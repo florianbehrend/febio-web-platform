@@ -145,14 +145,17 @@ change them. Transfer one single item and all items without an owner in the same
 2. **Given** Carla chooses "all items of Bert" and Anna as the new owner, **When** she
    confirms, **Then** the screen first states how many setups and materials will move, and after
    the confirmation Anna owns them and the screen reports the numbers moved.
-3. **Given** a single setup or material, **When** Carla transfers it to an active account,
-   **Then** only that item changes its owner.
+3. **Given** a single setup or material whose owner is deactivated or missing, **When** Carla
+   transfers it to an active account, **Then** only that item changes its owner.
 4. **Given** the chosen new owner was deactivated in the meantime, **When** Carla confirms,
    **Then** nothing changes and the screen states the reason.
 5. **Given** a predefined material, **When** Carla looks for it in the transfer, **Then** it is
    not offered, and a request that names it is refused (REQ-OW-043).
 6. **Given** an item that is shared with a group, **When** it is transferred, **Then** its
    sharings stay (REQ-GR-025).
+7. **Given** a setup of Anna, whose account is active, **When** Carla asks to transfer it or all
+   of Anna's items, to herself or to anyone else, **Then** the system refuses, states that the
+   owner is active, and changes nothing.
 
 ---
 
@@ -320,15 +323,17 @@ too.
 
 **Ownership**
 
-- **REQ-AD-030**: The system shall let an administrator transfer ownership of items to an active
-  account, with the same choices as REQ-OW-040: one material or setup, all items of a given
-  account, or all items without an owner; the last two can be limited to materials or to setups.
+- **REQ-AD-030**: The system shall let an administrator transfer ownership of items whose owner
+  is deactivated or missing to an active account: one such material or setup, all items of a
+  given deactivated account, or all items without an owner; the last two can be limited to
+  materials or to setups.
 - **REQ-AD-031**: The system shall let an administrator ask, before a transfer, how many setups
   and materials the chosen selection contains, and shall report after the transfer how many of
   each it moved (REQ-OW-041).
 - **REQ-AD-032**: If the target account does not exist or is deactivated, the source account
-  does not exist, the item does not exist or is a predefined material, then the system shall
-  change nothing and shall state the reason (REQ-OW-042, REQ-OW-043).
+  does not exist or is active, the item does not exist, is a predefined material or has an
+  active owner, then the system shall change nothing and shall state the reason (REQ-OW-042,
+  REQ-OW-043).
 - **REQ-AD-033**: The system shall let an administrator list the deactivated accounts that own
   items, with the numbers of setups and materials each owns, and the numbers of setups and
   materials without an owner.
@@ -419,7 +424,7 @@ too.
   after the change shall show the remembered page (REQ-AU-031).
 - **REQ-AD-086**: "Ownership" shall show the list of REQ-AD-033 and offer the transfers of
   REQ-AD-030. The setup screen and the material library shall offer an administrator "Transfer
-  ownership" for a single item.
+  ownership" for a single item whose owner is deactivated or missing.
 - **REQ-AD-087**: "Groups" shall show the list of REQ-AD-040 and offer the actions of REQ-AD-041
   and REQ-AD-043. For an item whose owner is deactivated, the "Share" dialog of REQ-GR-073 shall
   be available to an administrator.
@@ -480,7 +485,8 @@ too.
 - **This spec amends earlier ones.** Spec 004: "the administrator role exists only as access to
   the server" no longer holds, REQ-AU-015 gains two facts (REQ-AD-008) and REQ-AU-054 one column
   (REQ-AD-002). Spec 006: "nobody but the owner can change an item, including the administrator
-  inside the app" stays true for contents; ownership transfer is now also possible in the app.
+  inside the app" stays true for contents; ownership transfer of items whose owner is
+  deactivated or missing is now also possible in the app.
   Spec 011: "no administrator role in the app" is replaced by this spec, and REQ-GR-110 gains the
   exception of REQ-AD-070. The three specs carry a note that points here.
 - **Administrators are trusted team members**, a handful at most. There is one administrator
@@ -488,6 +494,11 @@ too.
   out of scope.
 - **An administrator tells the user the temporary password outside the platform.** The platform
   still sends no e-mails (spec 004).
+- **The app's ownership transfer is narrower than the command.** The command of REQ-OW-040 may
+  move the items of any account. In the app an administrator can transfer only items whose
+  owner is deactivated or missing (REQ-AD-030). Otherwise an administrator could move an active
+  colleague's item to their own account and then change or delete it, which REQ-AD-050 rules
+  out. An item of an active owner changes its owner only through the command, as today.
 - **The app's group repair is narrower than the command.** The command of REQ-GR-100 may share
   any owned item and name a manager in any group; in the app an administrator may do so only
   where the owner or all managers are deactivated. The wider case stays with the command.

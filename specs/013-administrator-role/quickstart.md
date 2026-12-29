@@ -47,9 +47,10 @@ $A list                                  # carla: administrator yes
    its numbers, and the items without an owner.
 2. **Transfer (REQ-AD-030, 031)**: "Transfer…" → the dialog states the numbers, then moves them;
    the new owner can change the items; sharings stay.
-3. **Single item (REQ-AD-086)**: as an administrator, "Transfer ownership…" in a setup's menu.
-4. **Refusals (REQ-AD-032)**: a deactivated target and a predefined material are refused with
-   the reason, and nothing changes.
+3. **Single item (REQ-AD-086)**: as an administrator, "Transfer ownership…" in the menu of a
+   setup of the deactivated account. A setup of an active owner does not offer it.
+4. **Refusals (REQ-AD-032)**: a deactivated target, a predefined material and an item or account
+   with an active owner (through the API) are refused with the reason, and nothing changes.
 5. **No more rights (REQ-AD-050)**: as an administrator who is an outsider, renaming another
    user's setup is refused as for every outsider.
 

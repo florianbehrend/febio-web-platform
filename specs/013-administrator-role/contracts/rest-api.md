@@ -56,7 +56,9 @@ No administrator operation lies under `/setups` or `/materials` (research R13).
 - Transfer selection (preview and transfer):
   `{source: {kind: "item", item_kind, item_id} | {kind: "account", account_id} | {kind:
   "no_owner"}, only: "setups" | "materials" | null, to_account_id}`. Answer of both:
-  `{setups: n, materials: n}` (REQ-AD-031).
+  `{setups: n, materials: n}` (REQ-AD-031). A source of the kind `account` must be a
+  deactivated account, and one of the kind `item` an item whose owner is deactivated or missing
+  (REQ-AD-030); otherwise 409 with the reason `owner_active`, for the preview too.
 - `adminOwnershipOverview`: `{deactivated_owners: [{account_id, display_name, setups,
   materials}], without_owner: {setups, materials}}`.
 - `adminListGroups`: the group view of spec 011 plus `has_active_manager`.

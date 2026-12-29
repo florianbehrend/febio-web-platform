@@ -38,8 +38,9 @@ own account." / "The platform needs at least one active administrator.").
 - Transfer dialog: what to transfer (all / only setups / only materials), new owner (active
   accounts by display name and sign-in name). "Continue" shows "4 setups and 2 materials will
   get the owner Anna." and "Transfer"; afterwards "Transferred 4 setups and 2 materials."
-- Setup screen and material library: for an administrator the item menu has "Transfer
-  ownership…", which opens the same dialog for that one item.
+- Setup screen and material library: for an administrator the menu of an item whose owner is
+  deactivated or missing has "Transfer ownership…", which opens the same dialog for that one
+  item. Items of active owners do not offer it.
 
 ## Groups — PR 3 (REQ-AD-087)
 

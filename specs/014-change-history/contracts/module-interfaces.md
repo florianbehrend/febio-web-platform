@@ -1,0 +1,54 @@
+# Module Interfaces: History of Changes
+
+Changes to public surfaces (`__init__.py`, `schemas.py`, `router.py`), ADR-006. No new module.
+
+## `core`
+
+`core/history.py` (new, pure, imports no feature module):
+
+```python
+class Change(TypedDict): field: str; subject: dict[str, str]; old: JsonValue; new: JsonValue; unit: str | None
+Kind = Literal["created", "duplicated", "copied", "changed", "geometry_imported",
+               "geometry_import_failed", "owner_transferred", "shared", "unshared", "baseline"]
+Source = Literal["request", "processing", "administrator", "system"]
+def changed(field, old, new, *, subject=None, unit=None) -> Change | None   # None when old == new
+def encode_cursor(seq: int) -> str
+def decode_cursor(cursor: str) -> int                                        # ProblemError 422 when malformed
+HistoryEntryView, HistoryPage                                                # Pydantic response models
+```
+
+## `identity`
+
+`__init__.py`: `account_refs(session, ids) -> dict[UUID, AccountRef]` with display name and
+active state, if spec 011 has not added an equivalent (research R11).
+
+## `groups` (spec 011)
+
+`__init__.py`: `before_group_delete(callback)`, where
+`callback(session, group_id, group_name, actor_id | None) -> None` runs in the transaction of the
+deletion before the group is deleted (research R10).
+
+## `simulation_setup`
+
+- `internal/repository.py`: `touch(setup, actor, source, changes)` (replaces the two-argument
+  form of spec 011; does nothing for empty `changes`) and
+  `record(setup, kind, actor, source, changes)`.
+- `internal/models.py`: `SetupHistory`.
+- `router.py`: `listSetupHistory`. `schemas.py`: re-exports `HistoryPage`.
+- `__init__.py`: registers its `before_group_delete` callback (PR B).
+
+## `materials`
+
+The same shape with `MaterialHistory` and `listMaterialHistory` (PR B).
+
+## `app`
+
+`app/ownership.py` (the transfer command) keeps calling the public transfer functions of the two
+features; these now record the `owner_transferred` entry (PR B).
+
+## Checks
+
+- Architecture test: no call of `repo.touch` without `changes`, and no `UPDATE` or `DELETE` on
+  the history tables outside migrations.
+- `backend/tests/ownership_requests.py`: every entry of `ITEM_WRITE_REQUESTS` gains `history=`
+  (research R12).

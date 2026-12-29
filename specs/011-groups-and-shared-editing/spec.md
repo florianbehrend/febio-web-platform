@@ -647,7 +647,9 @@ member of the item.
 - **No administrator role in the app.** The administrator still acts only through commands on the
   server. An in-app administrator role is a separate issue (#131).
 - **No history of changes.** The platform records only who changed an item last and when. A
-  history is a separate issue (#132).
+  history is a separate issue (#132). *Amended by spec 014: every setup and user material has a
+  history of changes (REQ-CH-001), and the refusal of REQ-GR-053 offers the changes made in
+  between (REQ-CH-045, REQ-CH-074).*
 - **No notifications** exist in the platform; being added to a group or receiving a sharing shows
   only in the lists.
 - **No merging** of conflicting changes. The setup is the unit of the version; a refused user

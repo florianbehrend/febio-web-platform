@@ -1,0 +1,86 @@
+# Data Model: History of Changes for Setups and Materials
+
+**Feature**: [spec.md](spec.md) · **Research**: [research.md](research.md)
+
+PostgreSQL 17, SQLAlchemy 2.0, Alembic. Both tables are new.
+
+## Tables
+
+### `setup_history` (`simulation_setup`) — PR A
+
+| Column | Type | Rules |
+|--------|------|-------|
+| `seq` | bigint identity, PK | Order of entries; the paging cursor (research R8) |
+| `setup_id` | uuid, not null, FK `setup.id` `ON DELETE CASCADE` | REQ-CH-061; index `(setup_id, seq DESC)` |
+| `version` | integer, not null | The setup's version after the change, or its current version for entries that do not raise it (research R4); `CHECK (version >= 1)` |
+| `kind` | text, not null | One of the kinds of research R5 (check constraint) |
+| `source` | text, not null | `request`, `processing`, `administrator` or `system` (check constraint) |
+| `account_id` | uuid, null, FK `account.id` | The account the change is recorded for; null for `administrator` and `system` |
+| `changes` | jsonb, not null, default `[]` | List of changes (below) |
+| `created_at` | timestamptz, not null | Time of the change |
+
+### `material_history` (`materials`) — PR B
+
+As `setup_history`, with `material_id` FK `material.id` `ON DELETE CASCADE`. Predefined
+materials never get a row (REQ-CH-044).
+
+No table has an update or delete path in the code (REQ-CH-051); rows leave only by the cascade.
+
+## A change (`changes[]`)
+
+| Key | Type | Meaning |
+|-----|------|---------|
+| `field` | string | Code from the list below |
+| `subject` | object of strings | Names as they were at the time (REQ-CH-004); `{}` for inputs of the item itself |
+| `old` | number, string, boolean, list of strings, or null | Value before; null = absent |
+| `new` | same | Value after; null = absent |
+| `unit` | string or null | Unit code of the input screen (REQ-CH-003) |
+
+## Field codes
+
+Setups (REQ-CH-010, REQ-CH-012 to REQ-CH-015, REQ-CH-020 to REQ-CH-022):
+
+| `field` | `subject` | Values | Written by |
+|---------|-----------|--------|------------|
+| `setup.name` | – | string | `renameSetup` |
+| `setup.source` | – | new: name of the original | `duplicateSetup` (kind `duplicated`) |
+| `geometry.file` | – | file names | `uploadSetupGeometry` |
+| `geometry.parts` | – | numbers of parts | import job (kind `geometry_imported`) |
+| `geometry.removed_assignments`, `…_fixations`, `…_movements`, `…_forces`, `…_contacts` | – | old: number removed, new: 0 | import job |
+| `geometry.import_failed` | – | new: reason code | import job (kind `geometry_import_failed`) |
+| `part.name` | `part` (old name) | string | `updatePart` |
+| `part.mesh_size` | `part` | number, unit `mm` | `updatePart` |
+| `part.material` | `part` | material names | `assignPartMaterial`, `removePartMaterial` |
+| `part.fixation` | `part` | list of fixed directions | `setPartFixation`, `removePartFixation` |
+| `part.movement.direction`, `part.movement.size` | `part` | direction; number, unit `mm` | `setPartMovement`, `removePartMovement` |
+| `part.force.direction`, `part.force.size` | `part` | direction; number, unit `N` | `setPartForce`, `removePartForce` |
+| `contact` | `part_a`, `part_b` | old/new: "present" or null | `createContact`, `deleteContact` |
+| `contact.friction` | `part_a`, `part_b` | number | `createContact`, `updateContact` |
+| `owner` | – | display names | ownership transfer (kind `owner_transferred`) |
+| `sharing` | `group` | old/new: "shared" or null | share, take back, group deleted |
+
+Materials (REQ-CH-011): `material.name`, `material.model`, `material.density` (unit
+`kg/m3`), `material.parameter` with `subject = {"parameter": "<name>"}` and the parameter's unit,
+`material.hardness` (unit `Shore A`), `material.source` (kind `copied`), `owner`, `sharing`.
+
+A later feature that adds an input to the version of a setup adds its code here and its label
+in the frontend (REQ-CH-010, REQ-CH-091).
+
+## Rules
+
+- A `changed` entry has at least one change and a version one above the previous entry that
+  raised the version.
+- `created`, `duplicated` and `copied` are the first entry of an item, with version 1.
+- `baseline` is the first entry of an item that existed before the migration (research R7).
+- Entries of kind `shared`, `unshared`, `owner_transferred`, `geometry_import_failed` and
+  `baseline` carry the item's current version and do not change it.
+
+## Migrations
+
+| File | PR | Content |
+|------|----|---------|
+| `NNNN_setup_history.py` | A | `setup_history`, its index, one `baseline` row per existing setup |
+| `NNNN_material_history.py` | B | `material_history`, its index, one `baseline` row per existing user material |
+
+`NNNN` is the next free number on `main` when the PR is opened. Each has a working `downgrade`
+that drops the table.

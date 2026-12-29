@@ -34,7 +34,7 @@ travel.
 
 ### Time
 
-| Run | Solver | Steps | Factorisations | Linear solver | Wall time | Per factorisation |
+| Run | Solver | Steps | Factorisations | Linear solver | Wall time | Linear time per factorisation |
 |-----|--------|-------|----------------|---------------|-----------|-------------------|
 | s full, friction 0.01 | Skyline | 196 | 1,438 | 25.3 s | 0:34 | 17.6 ms |
 | s full, friction 0.01 | SuperLU_MT | 199 | 1,573 | 20.4 s | 0:32 | 12.9 ms |
@@ -48,8 +48,11 @@ travel.
 | l step 1 | SuperLU_MT | 49 | 203 | 117 s | 2:12 | 577 ms |
 | l step 1 | SuperLU_MT, 4 threads | 49 | 203 | 94.5 s | 1:47 | 466 ms |
 
-- Skyline's time per factorisation grows from 18 ms to 3.2 s between 1,520 and 8,143 equations
-  (about 180 times for 5.4 times the equations). SuperLU_MT grows about 11 times.
+- The last column is FEBio's whole "time in linear solver" divided by the number of
+  factorisations. It includes the back-substitutions of the iterations in between, so it is an
+  upper bound for one factorisation, not its cost.
+- With Skyline this value grows from 18 ms to 3.2 s between 1,520 and 8,143 equations (about
+  180 times for 5.4 times the equations). With SuperLU_MT it grows about 11 times.
 - Threads: 2 instead of 1 saves about a third on the small model; 4 instead of 2 saves a fifth
   on the large one. 2 threads is a reasonable default for a worker.
 - The setting for a non-symmetric stiffness matrix made no measurable difference with
@@ -57,8 +60,8 @@ travel.
 
 ### Forces
 
-Reference values of the project partner for the full ring: peak 3.89 N (friction 0.01) and
-5.18 N (friction 0.05).
+Reference values of the project partner for the full ring: peak 3.893 N (friction 0.01) and
+5.177 N (friction 0.05), as in `spikes/042-mesher-idealisation/curve.py`.
 
 | Run | Solver | Peak force | At travel | Against the reference |
 |-----|--------|-----------|-----------|-----------------------|

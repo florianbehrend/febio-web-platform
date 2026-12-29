@@ -4,8 +4,10 @@
 # The model comes from spikes/042-mesher-idealisation/build_feb.py (local, not in git).
 # FEBIO_IMAGE can be set; the default image is built from docker/Dockerfile.
 set -eu
+# The model path may be relative to the caller's directory, so make it absolute before the cd.
+model=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 cd "$(dirname "$0")"
-name=$1; model=$2; solver=$3; threads=${4:-2}; limit=${5:-0}
+name=$1; solver=$3; threads=${4:-2}; limit=${5:-0}
 out="runs/$name"
 mkdir -p "$out"
 cp "$model" "$out/model.feb"

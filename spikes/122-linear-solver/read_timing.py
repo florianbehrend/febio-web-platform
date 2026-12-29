@@ -41,7 +41,8 @@ def row(run: Path) -> str:
         f"{run.name:28s} {solver or '-':10s} eq {equations or '-':>6s}  "
         f"{'finished' if done else 'stopped':8s} t={time_reached or '-':>6s}  steps {steps:4d}  "
         f"reforms {reforms:5d}  linear {linear or '-':>8s} s  total {total or '-':>8s} s  "
-        f"wall {wall or '-':>9s}  ms/solve {per_solve:>7s}  peak {int(rss) // 1024 if rss else 0:5d} MB"
+        f"wall {wall or '-':>9s}  ms/reform {per_solve:>7s}  "
+        f"peak {int(rss) // 1024 if rss else 0:5d} MB"
     )
 
 

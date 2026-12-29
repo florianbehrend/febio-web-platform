@@ -141,6 +141,7 @@ app; the platform never loses its last active administrator.
   `test_req_ad_004_last_administrator_cannot_lose_the_role`,
   `test_req_ad_004_last_administrator_cannot_be_deactivated`,
   `test_req_ad_009_two_administrators_revoking_each_other_leave_one` (two threads),
+  `test_req_ad_009_revoke_and_deactivate_of_one_account_at_once_do_not_deadlock` (two threads),
   `test_req_ad_005_deactivation_removes_the_role_and_reactivation_does_not_restore_it`
 - [ ] T014 [P] [US2] [1] Extend `backend/tests/integration/test_account_commands.py`:
   `test_req_ad_002_grant_admin_and_revoke_admin_commands`,
@@ -158,7 +159,10 @@ app; the platform never loses its last active administrator.
   `grant_administrator(account_id, *, session)` and
   `revoke_administrator(account_id, *, session)`; a helper that takes
   `pg_advisory_xact_lock` and raises `LastAdministrator` when no administrator would remain
-  (R4); `deactivate_account` uses it and removes the role (R5); export from
+  (R4); the core `deactivate(account_id, *, session)` and `reactivate(account_id, *, session)`
+  call it **before** they lock the account row, and `deactivate` removes the role (R5);
+  `deactivate_account` and `reactivate_account` become wrappers that take the advisory lock,
+  then find the account by sign-in name, call the core and log `account_command`; export from
   `identity/__init__.py`
 - [ ] T017 [US2] [1] Add `adminGrantAdministrator` and `adminRevokeAdministrator` to
   `backend/src/febio_platform/administration/router.py` and
@@ -193,12 +197,15 @@ an administrator must be changed.
   `test_req_ad_012_temporary_password_ends_all_sessions_of_the_account`,
   `test_req_ad_013_deactivate_and_reactivate`,
   `test_req_ad_014_own_account_cannot_be_deactivated_or_reset`,
-  `test_req_ad_070_plain_users_never_see_sign_in_names`
+  `test_req_ad_070_plain_users_never_see_sign_in_names`,
+  `test_req_ad_064_action_in_the_app_logs_one_event_and_no_account_command`,
+  `test_req_ad_068_listing_accounts_logs_no_event`
 - [ ] T022 [P] [US1] [1] Integration tests in
   `backend/tests/integration/test_temporary_password.py`:
   `test_req_ad_021_only_session_change_password_and_sign_out_are_allowed`,
   `test_req_ad_022_changing_the_password_removes_the_mark`,
   `test_req_ad_022_new_password_must_differ_from_the_temporary_one`,
+  `test_req_ad_022_unmarked_account_is_not_held_to_the_differ_rule`,
   `test_req_ad_023_expired_temporary_password_is_refused_like_a_wrong_password`,
   `test_req_ad_023_expired_and_wrong_password_take_similar_time`,
   `test_req_ad_024_password_set_by_command_is_not_temporary`
@@ -222,15 +229,17 @@ an administrator must be changed.
 
 ### Implementation
 
-- [ ] T026 [US1] [1] In `backend/src/febio_platform/identity/internal/accounts.py`: `session=`
-  on `create_account`, `deactivate_account`, `reactivate_account`, `set_password`,
-  `list_accounts`; `create_account(..., temporary=False)`;
-  `set_temporary_password(account_id, password, *, session)`; `set_password` clears the mark
-  (R6, REQ-AD-024)
+- [ ] T026 [US1] [1] In `backend/src/febio_platform/identity/internal/accounts.py`: the core
+  functions `add_account(..., *, session, temporary=False)`, `account_records(*, session)`,
+  `set_temporary_password(account_id, password, *, session)` and
+  `set_permanent_password(account_id, password, *, session)`, which write no log event;
+  `create_account`, `set_password` and `list_accounts` become wrappers that call them and keep
+  the `account_command` event; `set_permanent_password` clears the mark (R6, REQ-AD-024)
 - [ ] T027 [US1] [1] In `backend/src/febio_platform/identity/router.py` and
-  `internal/sessions.py`: `changePassword` clears the mark and refuses the current password as
-  the new one (REQ-AD-022); `signIn` refuses an expired temporary password after verifying it,
-  with the answer and counting of a failed attempt (R8)
+  `internal/sessions.py`: `changePassword` clears the mark and, only for an account that must
+  change its password, refuses the temporary password as the new one (REQ-AD-022); `signIn`
+  refuses an expired temporary password after verifying it, with the answer and counting of a
+  failed attempt (R8)
 - [ ] T028 [US1] [1] Add `adminListAccounts`, `adminCreateAccount`,
   `adminSetTemporaryPassword`, `adminDeactivateAccount`, `adminReactivateAccount` to
   `backend/src/febio_platform/administration/router.py` and `internal/accounts.py`, with

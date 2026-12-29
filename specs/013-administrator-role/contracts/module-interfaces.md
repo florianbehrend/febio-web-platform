@@ -10,17 +10,29 @@ Changes to public surfaces (`__init__.py`, `schemas.py`, `router.py`), ADR-006.
 
   ```python
   require_administrator(account = Depends(current_account)) -> CurrentAccount   # 403 otherwise
+
+  # Core functions: take an account id and the caller's session, write no log event.
+  add_account(sign_in_name, display_name, password: SecretStr, *, session, temporary=False)
+      -> AccountRecord
+  account_records(*, session) -> list[AccountRecord]
+  set_temporary_password(account_id, password: SecretStr, *, session) -> int   # sessions ended
+  set_permanent_password(account_id, password: SecretStr, *, session) -> int
+  deactivate(account_id, *, session) -> tuple[int, bool]   # sessions ended, role removed
+  reactivate(account_id, *, session) -> AccountRecord
   grant_administrator(account_id, *, session) -> AccountRecord
   revoke_administrator(account_id, *, session) -> AccountRecord    # LastAdministrator
-  set_temporary_password(account_id, password: SecretStr, *, session) -> int   # sessions ended
   LastAdministrator, PasswordChangeRequired                         # errors
   PASSWORD_CHANGE_OPERATION_IDS = frozenset({"getSession", "changePassword", "signOut"})
   ```
 
-- `create_account`, `deactivate_account`, `reactivate_account`, `set_password` and
-  `list_accounts` gain the keyword `session=` (optional; they open their own when it is absent,
-  as today). `create_account` gains `temporary: bool = False`. `deactivate_account` removes the
-  role and may raise `LastAdministrator`.
+- The existing `create_account`, `set_password`, `deactivate_account`, `reactivate_account` and
+  `list_accounts` keep their signatures (sign-in name, own session) and stay the wrappers for
+  the commands: each finds the account by sign-in name, calls the core function and logs
+  `account_command` (REQ-AU-063), as today. `administration` calls only the core functions, so
+  an action in the app logs `administration_action` alone (REQ-AD-064) and `adminListAccounts`
+  logs nothing (REQ-AD-068).
+- `deactivate` removes the role and may raise `LastAdministrator`; both it and `reactivate` take
+  the advisory lock before the account row lock (research R4).
 - `internal/dependencies.py`: `require_session` refuses with `PasswordChangeRequired` outside
   `PASSWORD_CHANGE_OPERATION_IDS` (research R7).
 

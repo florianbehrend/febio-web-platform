@@ -8,8 +8,9 @@ are regenerated in each PR.
 
 - `getSession` (REQ-AU-015): the answer gains `is_administrator` (boolean) and
   `must_change_password` (boolean) (REQ-AD-008).
-- `changePassword`: clears "must change password"; refuses a new password equal to the current
-  one with 422 (REQ-AD-022).
+- `changePassword`: clears "must change password". While the account must change its password,
+  it refuses a new password equal to the temporary one with 422 (REQ-AD-022). For other
+  accounts the operation is unchanged (REQ-AU-028).
 - `signIn`: an expired temporary password is refused exactly like a wrong password (REQ-AD-023).
 - Every protected operation except `getSession`, `changePassword` and `signOut`: 403 with the
   extension member `code: "password_change_required"` while the account must change its password

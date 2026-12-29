@@ -72,7 +72,8 @@ Reason codes for `refused`: `last_administrator`, `own_account`, `not_found`,
 2. Role (`require_administrator`): not an administrator → 403 (REQ-AD-007). No record entry;
    one log event (REQ-AD-067).
 3. Validate the request body (422).
-4. For changes of the role or the active state: take the advisory lock (research R4).
+4. For changes of the role or the active state: take the advisory lock, before any row lock on
+   an account (research R4). Only then lock the account row.
 5. Check the rules of the action (own account, last administrator, target exists and is active,
    …). A refusal rolls back and writes a `refused` entry (research R9).
 6. Apply the change and insert the `done` entry in the same transaction.

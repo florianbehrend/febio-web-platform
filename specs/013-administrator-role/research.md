@@ -45,11 +45,18 @@ next request, with no extra query.
 **Decision**: Every change of `is_administrator` or `is_active`, in the app and in the commands,
 first takes one transaction-level advisory lock (`pg_advisory_xact_lock` with a fixed key), then
 counts the active administrators that would remain, and refuses the change if the count would
-drop from at least one to zero.
+drop from at least one to zero. The advisory lock is taken before any row lock on an account, in
+every path: the operations in the app, the commands, `deactivate_account` and
+`reactivate_account`. Today `deactivate_account` locks the account row first
+(`_account_by_name`, `SELECT … FOR UPDATE`); the order there changes with this feature.
 
 **Rationale**: REQ-AD-004, REQ-AD-009, SC-005. Two administrators who take the role from each
 other at the same moment each hold a row lock on a different account, so row locks alone do not
 prevent it. The advisory lock makes these rare changes run one after the other.
+
+One fixed order is needed because a revoke and a deactivation of the same account could
+otherwise each hold one lock and wait for the other; PostgreSQL would end one with a deadlock
+error, and the caller would get a 500 instead of the refusal of REQ-AD-004.
 
 **Alternatives**: `SELECT … FOR UPDATE` on all administrator rows: correct, but the set of rows
 changes with the role itself. Serializable isolation: needs retry handling that the code base
@@ -66,8 +73,9 @@ reactivated account cannot return with rights nobody remembers.
 
 **Decision**: `account.must_change_password` (boolean, default false) and
 `account.temporary_password_set_at` (timestamp, null). The in-app operations set both; the
-server command clears both (REQ-AD-024). `changePassword` clears both and refuses a new password
-that verifies against the current hash (REQ-AD-022).
+server command clears both (REQ-AD-024). `changePassword` clears both. Only while the account
+is marked, it refuses a new password that verifies against the current hash, which is the
+temporary one (REQ-AD-022). For all other accounts REQ-AU-028 stays as it is.
 
 **Rationale**: REQ-AD-020 to REQ-AD-024. The flag is on the account, so it holds for every
 session of that account.
@@ -100,8 +108,11 @@ answer does not reveal that the password was right.
 
 **Decision**: An administration operation opens one `session_scope`, calls the public functions
 of the other modules with that session, and inserts the record entry before the commit. The
-public functions it uses accept `session=` (those of `identity` for accounts gain it; the
-transfer functions and the functions of `groups` already take one). A refused action is rolled
+public functions it uses accept `session=`: `identity` gains core functions for accounts that
+take an account id and a session and write no log event, while the existing functions stay the
+wrappers of the commands and keep the `account_command` event
+([contracts/module-interfaces.md](contracts/module-interfaces.md)); the transfer functions and
+the functions of `groups` already take a session. A refused action is rolled
 back, and its "refused" entry is written in a second, short transaction.
 
 **Rationale**: REQ-AD-060: an action that happened is in the record. Spec 011 uses the same

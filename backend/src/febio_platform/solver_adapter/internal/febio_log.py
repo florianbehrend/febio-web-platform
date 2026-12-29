@@ -30,7 +30,9 @@ ERROR_LINES = 20
 ERROR_READ_BYTES = 16 * 1024
 LINE_CHARS = 500
 
+#: A line ends at a line feed, a carriage return or both, in the text and in the bytes.
 _LINE_END = re.compile(r"\r\n|\r|\n")
+_LINE_END_BYTES = re.compile(rb"\r\n|\r|\n")
 
 #: Control characters except the tab (C0, DEL and C1) become U+FFFD: a PostgreSQL text column
 #: does not accept NUL, and a terminal that shows a log obeys escape sequences.
@@ -166,12 +168,13 @@ def _tail(path: Path, read_bytes: int, max_lines: int) -> str:
             data = handle.read(read_bytes)
     except FileNotFoundError:
         return ""
-    if before != b"\n":
+    if before not in (b"\n", b"\r"):
         # The window starts inside a line: drop that line's rest, on the bytes, so that a
-        # blank rest does not take the next, complete line with it.
-        _, newline, rest = data.partition(b"\n")
-        if newline and rest.strip():
-            data = rest
+        # blank rest does not take the next, complete line with it. A window that starts
+        # between "\r" and "\n" begins with an empty line, which is filtered below.
+        parts = _LINE_END_BYTES.split(data, maxsplit=1)
+        if len(parts) == 2 and parts[1].strip():
+            data = parts[1]
     # Not ``str.splitlines``: it also splits at control characters such as U+0085, which are
     # replaced below instead.
     text = data.decode("utf-8", errors="replace")

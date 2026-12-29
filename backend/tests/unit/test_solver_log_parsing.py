@@ -164,13 +164,18 @@ def test_req_sr_014_req_sr_078_excerpts_replace_control_characters(
     assert text == "\ufffd[31mred\ufffd[0m\ufffd a\tb \ufffd\ufffd end"
 
 
-def _window_file(tmp_path: Path, read_bytes: int, *, on_newline: bool) -> Path:
-    """A file whose last ``read_bytes`` start at a line start, or on the newline before it."""
-    tail = (b"\n" if on_newline else b"") + b"complete first line\n" + b"m\n" * 5
+def _window_file(tmp_path: Path, read_bytes: int, *, on_newline: bool, end: bytes = b"\n") -> Path:
+    """A file whose last ``read_bytes`` start at a line start, or on the line end before it.
+
+    ``end`` is the line end before and after the first line of the window.
+    """
+    tail = (end[-1:] if on_newline else b"") + b"complete first line" + end + b"m\n" * 5
     tail += b"y" * (read_bytes - len(tail) - 1) + b"\n"
-    return _log(tmp_path, b"x" * 100 + (b"" if on_newline else b"\n") + tail)
+    before = end[:-1] if on_newline else end
+    return _log(tmp_path, b"x" * 100 + before + tail)
 
 
+@pytest.mark.parametrize("end", [b"\n", b"\r", b"\r\n"])
 @pytest.mark.parametrize("on_newline", [False, True])
 @pytest.mark.parametrize(
     ("excerpt", "read_bytes"),
@@ -180,13 +185,22 @@ def _window_file(tmp_path: Path, read_bytes: int, *, on_newline: bool) -> Path:
     ],
 )
 def test_req_sr_014_req_sr_078_complete_first_line_of_the_window_is_kept(
-    tmp_path: Path, excerpt: Callable[[Path], str], read_bytes: int, on_newline: bool
+    tmp_path: Path,
+    excerpt: Callable[[Path], str],
+    read_bytes: int,
+    on_newline: bool,
+    end: bytes,
 ) -> None:
-    """Review of #153: only a line that the read limit really cut is dropped."""
-    path = _window_file(tmp_path, read_bytes, on_newline=on_newline)
+    """Reviews of #153 and #155: only a line that the read limit really cut is dropped.
+
+    The window starts at the first line, or on the last byte of the line end before it; a
+    line ends at a line feed, a carriage return or both.
+    """
+    path = _window_file(tmp_path, read_bytes, on_newline=on_newline, end=end)
     assert excerpt(path).splitlines()[0] == "complete first line"
 
 
+@pytest.mark.parametrize("end", [b"\n", b"\r", b"\r\n"])
 @pytest.mark.parametrize(
     ("excerpt", "read_bytes"),
     [
@@ -195,7 +209,7 @@ def test_req_sr_014_req_sr_078_complete_first_line_of_the_window_is_kept(
     ],
 )
 def test_req_sr_014_req_sr_078_line_cut_by_the_read_limit_is_dropped(
-    tmp_path: Path, excerpt: Callable[[Path], str], read_bytes: int
+    tmp_path: Path, excerpt: Callable[[Path], str], read_bytes: int, end: bytes
 ) -> None:
-    path = _log(tmp_path, b"a" * (read_bytes + 4_000) + b"\nlast message\n")
+    path = _log(tmp_path, b"a" * (read_bytes + 4_000) + end + b"last message\n")
     assert excerpt(path) == "last message"

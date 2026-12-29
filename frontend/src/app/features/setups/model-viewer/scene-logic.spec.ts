@@ -5,6 +5,7 @@ import {
   isClick,
   isShown,
   parseCssColor,
+  pixelsToWorld,
   previewSource,
   samePreviewSource,
   viewerColors,
@@ -42,6 +43,15 @@ describe('viewer logic without a GPU (REQ-SI-025)', () => {
     expect(previewSource('mesh', 'g1', null, null)).toBeNull();
     expect(samePreviewSource(null, null)).toBe(true);
     expect(samePreviewSource(null, geometry)).toBe(false);
+  });
+
+  it('REQ-ME-041: an edge counts as picked only within a few pixels, far below 1 mm up close', () => {
+    // 45° view, 50 mm away, 500 px high: 41.4 mm are visible, so 3 px are about 0.25 mm.
+    expect(pixelsToWorld(3, 50, 45, 500)).toBeCloseTo(0.2485, 4);
+    expect(pixelsToWorld(3, 50, 45, 500)).toBeLessThan(1.8 / 2); // well inside an O-ring section
+    // Twice as far, twice the size; a canvas of no height does not divide by zero.
+    expect(pixelsToWorld(3, 100, 45, 500)).toBeCloseTo(2 * pixelsToWorld(3, 50, 45, 500), 9);
+    expect(Number.isFinite(pixelsToWorld(3, 50, 45, 0))).toBe(true);
   });
 
   it('REQ-ME-042: a hidden part, or a node inside one, cannot be picked', () => {

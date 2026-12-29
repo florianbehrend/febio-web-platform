@@ -111,6 +111,21 @@ export function cameraDistance(radius: number, verticalFovDeg: number, aspect: n
   return Math.max(radius, 1e-6) / Math.sin(half);
 }
 
+/**
+ * The length in model units (mm) that `pixels` cover at `distance` from a perspective camera.
+ * three.js counts a line as hit within 1 unit of the ray by default, which is more than a
+ * thin part is wide, so the mesh view picks edges within a few pixels instead (REQ-ME-041).
+ */
+export function pixelsToWorld(
+  pixels: number,
+  distance: number,
+  verticalFovDeg: number,
+  viewportHeightPx: number,
+): number {
+  const visibleHeight = 2 * distance * Math.tan((verticalFovDeg * Math.PI) / 180 / 2);
+  return (pixels * visibleHeight) / Math.max(viewportHeightPx, 1);
+}
+
 /** Reads a colour as a browser reports it for a computed style. Alpha is ignored. */
 export function parseCssColor(value: string): Rgb {
   const text = value.trim();

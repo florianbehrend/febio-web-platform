@@ -49,6 +49,7 @@ import {
   highlightChange,
   isClick,
   isShown,
+  pixelsToWorld,
   previewSource,
   samePreviewSource,
   viewerColors,
@@ -60,6 +61,8 @@ export interface ViewerPart {
 }
 
 const FIELD_OF_VIEW_DEG = 40;
+/** How near the pointer an element edge of the mesh view counts as clicked. */
+const PICK_TOLERANCE_PX = 3;
 /** The direction the camera looks from after loading and after "Reset view". */
 const HOME_DIRECTION = new Vector3(1, 0.8, 1).normalize();
 /** Length of an axis of the indicator, in the units of its 64 × 64 SVG. */
@@ -260,6 +263,10 @@ export class ModelViewer {
     );
     const raycaster = new Raycaster();
     raycaster.setFromCamera(point, this.camera);
+    const distance = this.camera.position.distanceTo(this.controls?.target ?? this.bounds.center);
+    raycaster.params.Line = {
+      threshold: pixelsToWorld(PICK_TOLERANCE_PX, distance, FIELD_OF_VIEW_DEG, box.height),
+    };
     const hit = raycaster.intersectObject(this.model, true).find((each) => isShown(each.object));
     const bodyIds = new Set(this.parts().map((part) => part.body_id));
     this.bodyPicked.emit(hit ? bodyIdForObject(hit.object, bodyIds) : null);

@@ -4,6 +4,7 @@ The fixtures are real FEBio 4.13.0 output: the smoke model, and the same cube co
 150 %, which ends with an error.
 """
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -116,3 +117,85 @@ def test_req_sr_078_error_excerpt_survives_a_cut_character(tmp_path: Path) -> No
 def test_req_sr_078_error_excerpt_of_missing_or_empty_file_is_empty(tmp_path: Path) -> None:
     assert febio_log.error_excerpt(tmp_path / "missing.txt") == ""
     assert febio_log.error_excerpt(_stderr(tmp_path, b"")) == ""
+
+
+def _log(tmp_path: Path, content: bytes) -> Path:
+    path = tmp_path / "model.log"
+    path.write_bytes(content)
+    return path
+
+
+def test_req_sr_014_excerpt_keeps_last_100_non_blank_lines(tmp_path: Path) -> None:
+    path = _log(tmp_path, b"".join(b"step %d\n\n" % i for i in range(150)))
+    assert febio_log.excerpt(path).splitlines() == [f"step {i}" for i in range(50, 150)]
+
+
+def test_req_sr_014_excerpt_cuts_long_lines(tmp_path: Path) -> None:
+    """Issue #154: a line of the log had no limit and reached the job's error message."""
+    path = _log(tmp_path, b"step 1\n" + b"E" * 501 + b"\n" + b"N" * 500 + b"\n")
+    assert febio_log.excerpt(path).splitlines() == ["step 1", "E" * 499 + "…", "N" * 500]
+
+
+@pytest.mark.parametrize("end", [b"", b"\n"])
+def test_req_sr_014_excerpt_of_one_huge_line_is_bounded(tmp_path: Path, end: bytes) -> None:
+    path = _log(tmp_path, b"step 1\n" + b"E" * 5_000_000 + end)
+    assert febio_log.excerpt(path) == "E" * 499 + "…"
+
+
+def test_req_sr_014_excerpt_holds_100_lines_of_full_length(tmp_path: Path) -> None:
+    path = _log(tmp_path, b"".join(b"%03d" % i + b"x" * 497 + b"\n" for i in range(120)))
+    lines = febio_log.excerpt(path).splitlines()
+    assert len(lines) == 100
+    assert lines[0].startswith("020") and lines[-1].startswith("119")
+
+
+def test_req_sr_014_excerpt_of_missing_or_empty_file_is_empty(tmp_path: Path) -> None:
+    assert febio_log.excerpt(tmp_path / "missing.log") == ""
+    assert febio_log.excerpt(_log(tmp_path, b"")) == ""
+
+
+@pytest.mark.parametrize("excerpt", [febio_log.excerpt, febio_log.error_excerpt])
+def test_req_sr_014_req_sr_078_excerpts_replace_control_characters(
+    tmp_path: Path, excerpt: Callable[[Path], str]
+) -> None:
+    """A PostgreSQL text column does not accept NUL, and a terminal obeys escape sequences."""
+    path = _log(tmp_path, b"\x1b[31mred\x1b[0m\x00 a\tb \x7f\xc2\x85 end\n")
+    text = excerpt(path)
+    assert text == "\ufffd[31mred\ufffd[0m\ufffd a\tb \ufffd\ufffd end"
+
+
+def _window_file(tmp_path: Path, read_bytes: int, *, on_newline: bool) -> Path:
+    """A file whose last ``read_bytes`` start at a line start, or on the newline before it."""
+    tail = (b"\n" if on_newline else b"") + b"complete first line\n" + b"m\n" * 5
+    tail += b"y" * (read_bytes - len(tail) - 1) + b"\n"
+    return _log(tmp_path, b"x" * 100 + (b"" if on_newline else b"\n") + tail)
+
+
+@pytest.mark.parametrize("on_newline", [False, True])
+@pytest.mark.parametrize(
+    ("excerpt", "read_bytes"),
+    [
+        (febio_log.excerpt, febio_log.EXCERPT_READ_BYTES),
+        (febio_log.error_excerpt, febio_log.ERROR_READ_BYTES),
+    ],
+)
+def test_req_sr_014_req_sr_078_complete_first_line_of_the_window_is_kept(
+    tmp_path: Path, excerpt: Callable[[Path], str], read_bytes: int, on_newline: bool
+) -> None:
+    """Review of #153: only a line that the read limit really cut is dropped."""
+    path = _window_file(tmp_path, read_bytes, on_newline=on_newline)
+    assert excerpt(path).splitlines()[0] == "complete first line"
+
+
+@pytest.mark.parametrize(
+    ("excerpt", "read_bytes"),
+    [
+        (febio_log.excerpt, febio_log.EXCERPT_READ_BYTES),
+        (febio_log.error_excerpt, febio_log.ERROR_READ_BYTES),
+    ],
+)
+def test_req_sr_014_req_sr_078_line_cut_by_the_read_limit_is_dropped(
+    tmp_path: Path, excerpt: Callable[[Path], str], read_bytes: int
+) -> None:
+    path = _log(tmp_path, b"a" * (read_bytes + 4_000) + b"\nlast message\n")
+    assert excerpt(path) == "last message"

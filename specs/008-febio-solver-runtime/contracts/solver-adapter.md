@@ -33,7 +33,7 @@ All synchronous; called from worker job handlers, never from HTTP request handle
 | `wait(run, *, on_poll=None, poll_seconds=1.0) -> SolverResult` | Blocks until the run ends, calling `on_poll(progress)` on every poll; `on_poll` may call `stop(run, CANCELLED)`. Applies the stall timeout (REQ-SR-034). If left by any exception, stops the run before re-raising (REQ-SR-031). Raises `SolverStalled`, `SolverKilled`, `SolverTimedOut`; otherwise returns the result, successful or not. Never stops a run because of projected progress (REQ-SR-035). |
 | `started(solver_input)` | Context manager: `run` on entry; on exit by any path, stops the run if still active (REQ-SR-031). For callers that poll `progress` themselves. |
 | `stop(run, reason) -> None` | `SIGTERM` to the process group, `SIGKILL` after 10 s; idempotent (REQ-SR-030 to 033). |
-| `collect_results(run) -> SolverResult` | Outcome, output files, log excerpt of at most 100 lines (REQ-SR-013, 014), exit code and the last ≤ 20 lines of the solver's stderr (≤ 500 characters each, from its last 16 KiB), which goes to `solver-stderr.txt` in the run directory and is not an output file (REQ-SR-078). Raises `SolverError` if the run has not ended (REQ-SR-015). |
+| `collect_results(run) -> SolverResult` | Outcome, output files, log excerpt of at most 100 lines (≤ 500 characters each, from the last 64 KiB of the log; REQ-SR-013, 014), exit code and the last ≤ 20 lines of the solver's stderr (≤ 500 characters each, from its last 16 KiB; control characters other than the tab are replaced in both), which goes to `solver-stderr.txt` in the run directory and is not an output file (REQ-SR-078). Raises `SolverError` if the run has not ended (REQ-SR-015). |
 
 ## Process guarantees (FEBio adapter)
 

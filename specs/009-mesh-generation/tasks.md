@@ -311,13 +311,13 @@ O-Ring; edges visible.
   `backend/tests/integration/test_mesh_preview.py`
 - [x] T035 [P] [US2] Unit tests for edge extraction in
   `backend/tests/unit/test_mesh_preview.py`
-- [ ] T036 [P] [US2] Frontend tests:
+- [x] T036 [P] [US2] Frontend tests:
   `REQ-ME-040: mesh view toggle loads preview`;
   `REQ-ME-041: part list selection highlights mesh part`;
   `REQ-ME-042: hide part removes it from view`;
   `REQ-ME-043: out_of_date banner` (fixture state);
   `REQ-ME-044: message when preview_available false` in mesh-step / viewer specs
-- [ ] T037 [P] [US2] Playwright (+ axe) in `frontend/e2e/` for mesh view keyboard/part list
+- [x] T037 [P] [US2] Playwright (+ axe) in `frontend/e2e/` for mesh view keyboard/part list
   alternative (REQ-ME-065) with API stubbed mesh ready
 
 ### Implementation for User Story 2
@@ -326,7 +326,7 @@ O-Ring; edges visible.
   `MESH_VIEW_SURFACE_ELEMENT_LIMIT` (R11); `open_mesh_preview` + router GET
 - [x] T039 [US2] Extend three.js viewer (ADR-008) for mesh edges mode and part visibility /
   highlight; wire Mesh step (contracts/ui-screens.md)
-- [ ] T040 [US2] Make T034–T037 pass
+- [x] T040 [US2] Make T034–T037 pass
 
 **Checkpoint**: Designer can inspect the reference mesh in 3D.
 

@@ -211,4 +211,6 @@ Caddy ·
 [ADR-014](docs/adr/ADR-014-idealisation-and-model-generation.md) sector wedge idealisation
 (rigid steel outlines out of scope for mesh generation) ·
 [ADR-015](docs/adr/ADR-015-febio-solver-image.md) FEBio 4.13 from source in the backend image,
-own solver worker
+own solver worker ·
+[ADR-016](docs/adr/ADR-016-ai-setup-assistant.md) first AI feature: readiness-driven setup
+assistant on the Anthropic Claude API (proposed; only its module may import `anthropic`)

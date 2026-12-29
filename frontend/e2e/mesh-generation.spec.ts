@@ -29,6 +29,24 @@ test.describe('Mesh generation (stubbed)', () => {
     await expect(page.getByText('No mesh yet.')).toBeVisible();
   });
 
+  test('REQ-ME-024: the owner dismisses a failure note', async ({ page }) => {
+    await stubSignedIn(page);
+    await stubSetupApi(page, {
+      ...referenceCase(),
+      mesh: {
+        state: 'failed',
+        preview_available: false,
+        may_change: true,
+        failure_detail: 'Could not mesh part O-Ring.',
+        parts: [],
+      },
+    });
+    await page.goto(`/setups/${SETUP_ID}/mesh`);
+    await expect(page.getByRole('alert').filter({ hasText: 'Could not mesh' })).toBeVisible();
+    await page.getByRole('button', { name: 'Dismiss failure note' }).click();
+    await expect(page.getByText('Could not mesh part O-Ring.')).toHaveCount(0);
+  });
+
   test('REQ-ME-065: mesh view mode toggle is keyboard reachable when preview exists', async ({
     page,
   }) => {

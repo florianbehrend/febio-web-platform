@@ -951,6 +951,12 @@ export async function stubSetupApi(
     if (!setup) {
       return noSetup(route);
     }
+    if (route.request().method() !== 'DELETE') {
+      return route.fulfill(problem(405, 'Method Not Allowed', 'Unsupported.'));
+    }
+    if (setup.mesh?.state === 'generating') {
+      return route.fulfill(problem(409, 'Conflict', 'A mesh is being generated for this setup.'));
+    }
     if (setup.mesh) {
       setup.mesh = { ...setup.mesh, failure_detail: null };
     }

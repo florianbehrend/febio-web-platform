@@ -42,11 +42,15 @@ import { Subscription } from 'rxjs';
 import { ApiClient } from '../../../core/api/api-client';
 import { ThemeService } from '../../../core/theme/theme.service';
 import {
+  PreviewSource,
   Rgb,
   bodyIdForObject,
   cameraDistance,
   highlightChange,
   isClick,
+  isShown,
+  previewSource,
+  samePreviewSource,
   viewerColors,
 } from './scene-logic';
 
@@ -148,6 +152,12 @@ export class ModelViewer {
   /** The body that is highlighted on screen right now. */
   protected readonly shownBodyId = signal<string | null>(null);
   private readonly ready = signal(false);
+  /** Reloads on a new mesh only while the mesh is shown, so the geometry keeps its camera. */
+  private readonly source = computed(
+    () =>
+      previewSource(this.previewMode(), this.geometryId(), this.setupId(), this.meshPreviewKey()),
+    { equal: samePreviewSource },
+  );
   private readonly problem = signal<'none' | 'no-webgl' | 'load-failed'>('none');
 
   protected readonly label = computed(() => {
@@ -196,13 +206,9 @@ export class ModelViewer {
     afterNextRender(() => this.start());
 
     effect(() => {
-      const geometryId = this.geometryId();
-      const setupId = this.setupId();
-      const mode = this.previewMode();
-      // Re-run when the mesh binary changes after regenerate/delete (REQ-ME-040).
-      this.meshPreviewKey();
+      const source = this.source();
       if (this.ready()) {
-        untracked(() => this.load(geometryId, setupId, mode));
+        untracked(() => this.load(source));
       }
     });
     effect(() => {
@@ -254,7 +260,7 @@ export class ModelViewer {
     );
     const raycaster = new Raycaster();
     raycaster.setFromCamera(point, this.camera);
-    const hit = raycaster.intersectObject(this.model, true)[0];
+    const hit = raycaster.intersectObject(this.model, true).find((each) => isShown(each.object));
     const bodyIds = new Set(this.parts().map((part) => part.body_id));
     this.bodyPicked.emit(hit ? bodyIdForObject(hit.object, bodyIds) : null);
   }
@@ -281,47 +287,26 @@ export class ModelViewer {
 
   private stopObserving: () => void = () => undefined;
 
-  private load(geometryId: string | null, setupId: string | null, mode: 'geometry' | 'mesh'): void {
+  private load(source: PreviewSource | null): void {
     this.download?.unsubscribe();
     this.download = null;
     this.removeModel();
     this.problem.set('none');
-    if (mode === 'mesh') {
-      if (setupId === null) {
-        this.requestRender();
-        return;
-      }
-      this.download = this.api.getSetupMeshPreview(setupId).subscribe({
-        next: (data) =>
-          new GLTFLoader().parse(
-            data,
-            '',
-            (gltf) => {
-              if (!this.destroyed && this.setupId() === setupId && this.previewMode() === 'mesh') {
-                this.show(gltf.scene);
-              }
-            },
-            () => this.problem.set('load-failed'),
-          ),
-        error: () => this.problem.set('load-failed'),
-      });
-      return;
-    }
-    if (geometryId === null) {
+    if (source === null) {
       this.requestRender();
       return;
     }
-    this.download = this.api.getGeometryPreview(geometryId).subscribe({
+    const request =
+      source.kind === 'mesh'
+        ? this.api.getSetupMeshPreview(source.setupId)
+        : this.api.getGeometryPreview(source.geometryId);
+    this.download = request.subscribe({
       next: (data) =>
         new GLTFLoader().parse(
           data,
           '',
           (gltf) => {
-            if (
-              !this.destroyed &&
-              this.geometryId() === geometryId &&
-              this.previewMode() === 'geometry'
-            ) {
+            if (!this.destroyed && samePreviewSource(this.source(), source)) {
               this.show(gltf.scene);
             }
           },

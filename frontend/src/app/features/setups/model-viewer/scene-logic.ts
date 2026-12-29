@@ -32,6 +32,58 @@ export function bodyIdForObject(
   return null;
 }
 
+interface ShownNode {
+  visible: boolean;
+  parent: ShownNode | null;
+}
+
+/**
+ * Whether a node is drawn: it and every ancestor are visible. The three.js raycaster also
+ * hits hidden objects, so a pick checks this (REQ-ME-042).
+ */
+export function isShown(object: ShownNode | null): boolean {
+  if (!object) {
+    return false;
+  }
+  for (let node: ShownNode | null = object; node; node = node.parent) {
+    if (!node.visible) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** What the viewer shows: the solids of a geometry, or the mesh edges of a setup (REQ-ME-040). */
+export type PreviewSource =
+  | { kind: 'geometry'; geometryId: string }
+  | { kind: 'mesh'; setupId: string; meshKey: string | null };
+
+export function previewSource(
+  mode: 'geometry' | 'mesh',
+  geometryId: string | null,
+  setupId: string | null,
+  meshKey: string | null,
+): PreviewSource | null {
+  if (mode === 'mesh') {
+    return setupId === null ? null : { kind: 'mesh', setupId, meshKey };
+  }
+  return geometryId === null ? null : { kind: 'geometry', geometryId };
+}
+
+/** Equal sources need no new download; a new mesh changes only the mesh source. */
+export function samePreviewSource(a: PreviewSource | null, b: PreviewSource | null): boolean {
+  if (a === null || b === null) {
+    return a === b;
+  }
+  if (a.kind === 'geometry' && b.kind === 'geometry') {
+    return a.geometryId === b.geometryId;
+  }
+  if (a.kind === 'mesh' && b.kind === 'mesh') {
+    return a.setupId === b.setupId && a.meshKey === b.meshKey;
+  }
+  return false;
+}
+
 /** Which bodies get the highlight material and which return to the base material. */
 export function highlightChange(
   previous: string | null,

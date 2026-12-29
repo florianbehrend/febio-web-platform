@@ -332,6 +332,9 @@ export class SetupStore {
   private show(setup: SetupDetail): void {
     this.detail.set(setup);
     this.state.set('loaded');
+    if (!setup.mesh?.preview_available) {
+      this.mode.set('geometry');
+    }
     if (!setup.parts.some((p) => p.part_id === this.selected())) {
       this.selected.set(null);
     }
@@ -380,10 +383,12 @@ export class SetupStore {
   }
 
   /** Geometry solids vs mesh edges in the shared viewer (REQ-ME-040). */
-  readonly previewMode = signal<'geometry' | 'mesh'>('geometry');
+  private readonly mode = signal<'geometry' | 'mesh'>('geometry');
+  readonly previewMode = this.mode.asReadonly();
 
+  /** The mesh view only while the setup has a mesh preview to show. */
   setPreviewMode(mode: 'geometry' | 'mesh'): void {
-    this.previewMode.set(mode);
+    this.mode.set(mode === 'mesh' && this.detail()?.mesh?.preview_available ? 'mesh' : 'geometry');
   }
 
   private schedulePoll(): void {

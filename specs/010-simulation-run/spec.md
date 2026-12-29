@@ -546,11 +546,11 @@ referenced by the tests, commits and pull requests that implement them.
   belongs to (first or second step of REQ-RN-009); the travel of each part with a prescribed
   movement (mm), counted from the start of the second step, so it is 0 during the first step
   (fitting and seating); the reaction force (N, x, y and z) on each rigid part that has a
-  fixation or a prescribed movement; the contact gap (mm, negative for penetration) and the
-  contact pressure (MPa) of each deformable part's contact surfaces; and the displacement (mm)
-  of every node and the Cauchy stress (MPa) of every element of the deformable parts. The
-  run's metadata shall hold the force scale factor of REQ-RN-005, the units and the
-  simulation time at which the second step begins.
+  fixation or a prescribed movement; the contact gap (mm, positive where the part penetrates
+  the surface it touches) and the contact pressure (MPa) of each deformable part's contact
+  surfaces; and the displacement (mm) of every node and the Cauchy stress (MPa) of every
+  element of the deformable parts. The run's metadata shall hold the force scale factor of
+  REQ-RN-005, the units and the simulation time at which the second step begins.
 - **REQ-RN-067**: The run step shall say that the mesh size of a held-stiff part has no effect
   on the run, because rigid parts are modelled on the section outline of their geometry
   (REQ-RN-003).

@@ -35,6 +35,7 @@ from febio_platform.simulation.internal.corners import (
     round_corners,
     subdivide,
 )
+from febio_platform.simulation.internal.progress import progress_at
 from febio_platform.simulation.internal.roles import (
     ModelRefused,
     Roles,
@@ -127,8 +128,13 @@ class BuiltModel:
 
     def travel_at(self, time: float) -> float:
         """Travel of the moving parts at simulation ``time``: 0 in step 1 (research R8)."""
-        share = min(max(time - self.step2_start_time, 0.0), 1.0)
-        return share * self.total_travel_mm
+        travel = progress_at(
+            time,
+            step2_start_time=self.step2_start_time,
+            total_time=self.model.total_time,
+            total_travel_mm=self.total_travel_mm,
+        ).travel_mm
+        return travel or 0.0
 
 
 # -- vectors ---------------------------------------------------------------------------------

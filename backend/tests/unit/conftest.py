@@ -18,7 +18,7 @@ FAKE_FEBIO = Path(__file__).resolve().parents[1] / "fakes" / "fake_febio.py"
 #: Variables the fake solver reads (see its docstring).
 FAKE_VARIABLES = tuple(
     f"FAKE_FEBIO_{name}"
-    for name in ("MODE", "STEPS", "STEP_SECONDS", "RZ", "VERSION", "EXTRA_LINES")
+    for name in ("MODE", "STEPS", "STEP_SECONDS", "RZ", "VERSION", "EXTRA_LINES", "GAP")
 )
 
 #: The adapter starts the solver under GNU ``timeout``, which macOS lacks; these tests run on

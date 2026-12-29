@@ -15,6 +15,7 @@ Environment:
 - ``FAKE_FEBIO_STEPS`` (default 5), ``FAKE_FEBIO_STEP_SECONDS`` (default 0.01).
 - ``FAKE_FEBIO_RZ``: total reaction force written to ``cube_rz.txt`` (default 0.02481).
 - ``FAKE_FEBIO_VERSION`` (default 4.13.0).
+- ``FAKE_FEBIO_STDERR_CHARS``: length of one more stderr line in the mode ``no_start``.
 - ``FAKE_FEBIO_EXTRA_LINES``: lines of filler before the status, to test the excerpt.
 """
 
@@ -55,6 +56,8 @@ def main() -> int:
         for i in range(30):
             sys.stderr.write(f"loader line {i}\n")
         sys.stderr.write("febio4: error while loading shared libraries: libfecore.so\n")
+        if chars := int(os.environ.get("FAKE_FEBIO_STDERR_CHARS", "0")):
+            sys.stderr.write("x" * chars + "\n")
         return 127
     log = model.with_suffix(".log").open("w", buffering=1)
     log.write("=" * 75 + "\n")

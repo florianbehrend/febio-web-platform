@@ -230,6 +230,22 @@ def test_req_sr_078_error_output_and_exit_code_when_solver_does_not_start(
 
 
 @needs_linux
+def test_req_sr_078_huge_stderr_line_is_limited_in_result_and_log(
+    adapter: FebioSolverAdapter,
+    model_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    log_capture: list[dict[str, object]],
+) -> None:
+    """Review of #146: one line of any length went into the result and the log event."""
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "no_start")
+    monkeypatch.setenv("FAKE_FEBIO_STDERR_CHARS", "1000000")
+    result = adapter.wait(adapter.run(adapter.prepare(model_dir, {})), poll_seconds=0.05)
+    assert result.error_output == "x" * 499 + "…"
+    (event,) = _finished(log_capture)
+    assert event["error_output"] == result.error_output
+
+
+@needs_linux
 def test_req_sr_076_run_returns_at_once(
     adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

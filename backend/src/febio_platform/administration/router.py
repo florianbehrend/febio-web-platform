@@ -12,14 +12,17 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 
 from febio_platform import identity
-from febio_platform.administration.internal import accounts
+from febio_platform.administration.internal import accounts, ownership
 from febio_platform.administration.internal.record import list_entries
 from febio_platform.administration.schemas import (
     AdminAccountView,
     AdminCreateAccountRequest,
     AdminTemporaryPasswordRequest,
+    OwnershipOverview,
     RecordEntryView,
     RecordPage,
+    TransferCounts,
+    TransferSelection,
 )
 from febio_platform.core.config import Settings
 from febio_platform.core.db import session_scope
@@ -229,3 +232,59 @@ def list_record(
             ],
             next_cursor=str(next_cursor) if next_cursor is not None else None,
         )
+
+
+_TRANSFER_RULES = (
+    "The source is one setup or material whose owner is deactivated or missing, every item "
+    "of a deactivated account, or every item without an owner (REQ-AD-030); otherwise 409 "
+    "with the reason `owner_active`. The new owner is an active account and not the caller's "
+    "own (REQ-AD-032, REQ-AD-035). "
+)
+
+
+@router.get(
+    "/ownership",
+    operation_id="adminOwnershipOverview",
+    summary="List the items without an active owner",
+    description=(
+        "The deactivated accounts that own items, with the numbers of setups and materials, "
+        "and the numbers of items without an owner (REQ-AD-033). "
+        + _NOT_ALLOWED
+        + " Writes no record entry (REQ-AD-068)."
+    ),
+    response_model=OwnershipOverview,
+    responses=problem_responses(403),
+)
+def ownership_overview(_administrator: Administrator) -> OwnershipOverview:
+    return ownership.overview()
+
+
+@router.post(
+    "/ownership/transfers/preview",
+    operation_id="adminPreviewTransfer",
+    summary="Count what a transfer would move",
+    description=(
+        "How many setups and materials the selection contains (REQ-AD-031). Refused like "
+        "the transfer itself. " + _TRANSFER_RULES + _NOT_ALLOWED + " Changes nothing and "
+        "writes no record entry, also when it is refused (REQ-AD-068)."
+    ),
+    response_model=TransferCounts,
+    responses=problem_responses(403, 404, 409, 422),
+)
+def preview_transfer(administrator: Administrator, body: TransferSelection) -> TransferCounts:
+    return ownership.preview(administrator, body)
+
+
+@router.post(
+    "/ownership/transfers",
+    operation_id="adminTransferOwnership",
+    summary="Give items a new owner",
+    description=(
+        "Moves every selected item or none and answers how many setups and materials moved "
+        "(REQ-AD-030, REQ-AD-031, REQ-AD-034). " + _TRANSFER_RULES + _NOT_ALLOWED + _RECORDED
+    ),
+    response_model=TransferCounts,
+    responses=problem_responses(403, 404, 409, 422),
+)
+def transfer_ownership(administrator: Administrator, body: TransferSelection) -> TransferCounts:
+    return ownership.transfer(administrator, body)

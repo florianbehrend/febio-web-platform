@@ -5,7 +5,7 @@ from collections.abc import Collection
 from typing import Any, cast
 
 import structlog
-from sqlalchemy import CursorResult, func, select, update
+from sqlalchemy import ColumnElement, CursorResult, func, select, update
 from sqlalchemy.orm import Session
 
 from febio_platform.core.ownership import FromAccount, OwnerSource, SingleItem, Unowned
@@ -121,3 +121,28 @@ def versions(session: Session, ids: Collection[uuid.UUID]) -> dict[uuid.UUID, in
         return {}
     rows = session.execute(select(Material.id, Material.version).where(Material.id.in_(ids)))
     return {material_id: version for material_id, version in rows}
+
+
+def _selected_by(source: OwnerSource) -> ColumnElement[bool]:
+    """The condition for the materials that ``source`` selects."""
+    match source:
+        case FromAccount(account_id=account_id):
+            return Material.owner_id == account_id
+        case Unowned():
+            return Material.owner_id.is_(None)
+        case SingleItem(item_id=item_id):
+            return Material.id == item_id
+
+
+def count_materials(session: Session, source: OwnerSource) -> int:
+    """How many materials a transfer of ``source`` would move (REQ-AD-031)."""
+    statement = select(func.count()).select_from(Material).where(Material.predefined.is_(False))
+    return int(session.scalar(statement.where(_selected_by(source))) or 0)
+
+
+def owner_counts(session: Session) -> dict[uuid.UUID | None, int]:
+    """The number of materials per owner; the key ``None`` counts those without an owner
+    (REQ-AD-033)."""
+    statement = select(Material.owner_id, func.count()).where(Material.predefined.is_(False))
+    rows = session.execute(statement.group_by(Material.owner_id))
+    return {owner_id: count for owner_id, count in rows}

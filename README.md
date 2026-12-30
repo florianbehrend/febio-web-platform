@@ -18,7 +18,8 @@ What the repository contains so far:
   endpoint.
 - **Administrators** (spec [013](specs/013-administrator-role/spec.md)): accounts with the
   administrator role create, reset, deactivate and reactivate accounts in the app, under
-  "Administration", and see a record of what administrators did.
+  "Administration", give the items of deactivated accounts and items without an owner a new
+  owner, and see a record of what administrators did.
 
 Meshing and running a simulation are not part of the platform yet.
 

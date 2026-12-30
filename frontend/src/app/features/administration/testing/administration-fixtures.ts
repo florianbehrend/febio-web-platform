@@ -55,3 +55,12 @@ export const NOT_ALLOWED_PROBLEM = {
   status: 403,
   detail: 'Only an administrator may do this.',
 };
+
+/** The session of Carla, the administrator, as `getSession` answers it (REQ-AD-008). */
+export const CARLAS_SESSION: ApiSchemas['SessionView'] = {
+  account: { sign_in_name: CARLA.sign_in_name, display_name: CARLA.display_name },
+  expires_at: '2026-12-24T10:00:00Z',
+  idle_timeout_seconds: 28800,
+  is_administrator: true,
+  must_change_password: false,
+};

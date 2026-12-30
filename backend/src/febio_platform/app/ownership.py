@@ -12,6 +12,10 @@ log event (service ``cli``, on stderr) carries only IDs and counts (REQ-OW-052).
 
 Predefined materials never get an owner: ``--unowned`` and ``--from`` skip them, and
 ``--item`` with a predefined material's ID is refused (REQ-OW-043).
+
+A transfer that ran is written to the administration record in the same transaction, with
+the actor "server command" (spec 013, REQ-AD-065). A refused transfer changes nothing and
+writes no entry.
 """
 
 import argparse
@@ -22,12 +26,19 @@ from typing import Any, TextIO
 
 import structlog
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
-from febio_platform import identity, materials, simulation_setup
+from febio_platform import administration, identity, materials, simulation_setup
 from febio_platform.core.config import load_settings_or_exit
 from febio_platform.core.db import session_scope
 from febio_platform.core.logging import configure_logging
-from febio_platform.core.ownership import FromAccount, OwnerSource, SingleItem, Unowned
+from febio_platform.core.ownership import (
+    FromAccount,
+    ItemOwner,
+    OwnerSource,
+    SingleItem,
+    Unowned,
+)
 
 EXIT_OK = 0
 EXIT_REFUSED = 1
@@ -126,6 +137,12 @@ def _transfer(args: argparse.Namespace, fields: dict[str, Any]) -> str:
                 f"The account {args.to} is deactivated. Reactivate it or choose another account.",
             )
         setups = moved = 0
+        # Before the transfer: the record names the item and the owner it had (REQ-AD-061).
+        item: ItemOwner | None = None
+        if isinstance(source, SingleItem):
+            item = simulation_setup.setup_owner_state(
+                session=session, setup_id=source.item_id
+            ) or materials.material_owner_state(session=session, material_id=source.item_id)
         if args.only != "materials":
             setups = simulation_setup.transfer_setups(
                 session=session, to=target.account_id, source=source
@@ -140,10 +157,55 @@ def _transfer(args: argparse.Namespace, fields: dict[str, Any]) -> str:
                 raise Refused("item_predefined", str(exc)) from None
         if isinstance(source, SingleItem) and setups + moved == 0:
             raise Refused("item_not_found", f"No setup or material has the ID {source.item_id}.")
+        _record(session, source, item, target.account_id, setups=setups, materials=moved)
 
     fields["materials"], fields["setups"] = moved, setups
     name = identity.display_names([target.account_id]).get(target.account_id, args.to)
     return f"Transferred {_plural(moved, 'material')} and {_plural(setups, 'setup')} to {name}."
+
+
+def _record(
+    session: Session,
+    source: OwnerSource,
+    item: ItemOwner | None,
+    target: uuid.UUID,
+    *,
+    setups: int,
+    materials: int,
+) -> None:
+    """Write the transfer to the administration record, in its transaction (REQ-AD-065)."""
+
+    def name(account_id: uuid.UUID | None) -> str | None:
+        account = identity.find_account_record(account_id, session=session) if account_id else None
+        return account.display_name if account else None
+
+    target_kind, target_id, target_name, from_name = "items", None, None, None
+    match source:
+        case SingleItem(item_id=item_id):
+            target_kind = "setup" if setups else "material"
+            target_id = item_id
+            target_name = item.name if item else None
+            from_name = name(item.owner_id) if item else None
+            kind = "item"
+        case FromAccount(account_id=account_id):
+            target_name = from_name = name(account_id)
+            kind = "account"
+        case Unowned():
+            kind = "no_owner"
+    administration.record_command(
+        session,
+        "ownership_transferred",
+        target_kind=target_kind,
+        target_id=target_id,
+        target_name=target_name,
+        details={
+            "source": kind,
+            "from_name": from_name,
+            "to_name": name(target),
+            "setups": setups,
+            "materials": materials,
+        },
+    )
 
 
 def main(argv: Sequence[str] | None = None, stdin: TextIO | None = None) -> int:

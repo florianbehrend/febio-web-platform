@@ -41,7 +41,7 @@ PLACEHOLDER_ID = "00000000-0000-4000-8000-000000000000"
 
 def send(client: TestClient, request: AdminRequest, ids: dict[str, str]) -> Any:
     return client.request(
-        request.method, request.url(ids), params=request.params, json=request.json
+        request.method, request.url(ids), params=request.params, json=request.body(ids)
     )
 
 
@@ -80,6 +80,9 @@ def test_req_ad_090_the_requests_of_the_table_succeed_for_an_administrator(
         "adminRevokeAdministrator",
         "adminDeactivateAccount",
         "adminReactivateAccount",
+        "adminOwnershipOverview",
+        "adminPreviewTransfer",
+        "adminTransferOwnership",
         "adminListRecord",
     ]
     assert sorted(order) == sorted(ADMIN_REQUESTS)

@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { NOT_ALLOWED_PROBLEM, entry } from '../testing/administration-fixtures';
 import { AdministrationRecord } from './record';
-import { actionInWords, outcomeInWords } from './record-words';
+import { actionInWords, outcomeInWords, targetInWords } from './record-words';
 
 const URL = '/api/v1/admin/record';
 
@@ -109,6 +109,61 @@ describe('Record (Administration)', () => {
       ['Server command', 'Created an account'],
     ]);
     expect(older()).toBeUndefined();
+  });
+
+  it('REQ-AD-062, REQ-AD-030: a transfer says what went to whom', async () => {
+    const details = { from_name: 'Emre Example', to_name: 'Bert Example', setups: 4, materials: 2 };
+    const transferred = (change: Partial<ApiSchemas['RecordEntryView']>) =>
+      entry(1, { action: 'ownership_transferred', ...change });
+    await open({
+      entries: [
+        transferred({
+          entry_id: 4,
+          target_kind: 'items',
+          target_name: 'Emre Example',
+          details: { ...details, source: 'account' },
+        }),
+        transferred({
+          entry_id: 3,
+          target_kind: 'items',
+          target_name: null,
+          details: { ...details, source: 'no_owner', from_name: null },
+        }),
+        transferred({
+          entry_id: 2,
+          target_kind: 'setup',
+          target_name: 'O-ring seal',
+          details: { ...details, source: 'item', setups: 1, materials: 0 },
+        }),
+      ],
+      next_cursor: null,
+    });
+    expect(rows().map((row) => row.slice(2, 4))).toEqual([
+      ['Transferred ownership', 'Items of Emre Example → Bert Example'],
+      ['Transferred ownership', 'Items without an owner → Bert Example'],
+      ['Transferred ownership', 'O-ring seal → Bert Example'],
+    ]);
+
+    // A refused transfer may name no new owner; nothing raw is shown.
+    expect(
+      targetInWords(
+        transferred({ target_kind: 'material', target_name: 'Steel', details: { source: 'item' } }),
+      ),
+    ).toBe('Steel');
+    expect(
+      targetInWords(transferred({ target_kind: 'items', target_name: null, details: {} })),
+    ).toBe('Items without an owner');
+    expect(
+      targetInWords(
+        transferred({ target_kind: 'items', target_name: null, details: { source: 'account' } }),
+      ),
+    ).toBe('Items of an account');
+    expect(
+      targetInWords(transferred({ target_kind: 'setup', target_name: null, details: {} })),
+    ).toBe('A setup');
+    // Other actions keep the name they apply to.
+    expect(targetInWords(entry(1))).toBe('Dan Example');
+    expect(targetInWords(entry(1, { target_name: null }))).toBe('–');
   });
 
   it('REQ-AD-062: an empty record says so', async () => {

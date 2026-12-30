@@ -112,6 +112,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/ownership': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the items without an active owner
+     * @description The deactivated accounts that own items, with the numbers of setups and materials, and the numbers of items without an owner (REQ-AD-033). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes no record entry (REQ-AD-068).
+     */
+    get: operations['adminOwnershipOverview'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/ownership/transfers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Give items a new owner
+     * @description Moves every selected item or none and answers how many setups and materials moved (REQ-AD-030, REQ-AD-031, REQ-AD-034). The source is one setup or material whose owner is deactivated or missing, every item of a deactivated account, or every item without an owner (REQ-AD-030); otherwise 409 with the reason `owner_active`. The new owner is an active account and not the caller's own (REQ-AD-032, REQ-AD-035). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).
+     */
+    post: operations['adminTransferOwnership'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/ownership/transfers/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Count what a transfer would move
+     * @description How many setups and materials the selection contains (REQ-AD-031). Refused like the transfer itself. The source is one setup or material whose owner is deactivated or missing, every item of a deactivated account, or every item without an owner (REQ-AD-030); otherwise 409 with the reason `owner_active`. The new owner is an active account and not the caller's own (REQ-AD-032, REQ-AD-035). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Changes nothing and writes no record entry, also when it is refused (REQ-AD-068).
+     */
+    post: operations['adminPreviewTransfer'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/record': {
     parameters: {
       query?: never;
@@ -631,6 +691,22 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /**
+     * AccountSource
+     * @description Every item of one deactivated account (REQ-AD-030).
+     */
+    AccountSource: {
+      /**
+       * Account Id
+       * Format: uuid
+       */
+      account_id: string;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: 'account';
+    };
+    /**
      * AccountView
      * @description The signed-in account as shown to the user (REQ-AU-015).
      */
@@ -820,6 +896,23 @@ export interface components {
        * @description For example "unusually high" above 1 (REQ-SI-062).
        */
       warnings: string[];
+    };
+    /**
+     * DeactivatedOwner
+     * @description A deactivated account that owns items (REQ-AD-033).
+     */
+    DeactivatedOwner: {
+      /**
+       * Account Id
+       * Format: uuid
+       */
+      account_id: string;
+      /** Display Name */
+      display_name: string;
+      /** Materials */
+      materials: number;
+      /** Setups */
+      setups: number;
     };
     /**
      * Dimensions
@@ -1043,6 +1136,27 @@ export interface components {
      */
     ImportStatus: 'processing' | 'failed';
     /**
+     * ItemSource
+     * @description One setup or material whose owner is deactivated or missing (REQ-AD-030).
+     */
+    ItemSource: {
+      /**
+       * Item Id
+       * Format: uuid
+       */
+      item_id: string;
+      /**
+       * Item Kind
+       * @enum {string}
+       */
+      item_kind: 'setup' | 'material';
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: 'item';
+    };
+    /**
      * JobError
      * @description Error of a failed job.
      */
@@ -1239,6 +1353,11 @@ export interface components {
        * @example Anna Schmidt
        */
       owner_display_name: string | null;
+      /**
+       * Owner Is Active
+       * @description Whether the owner's account is active; null when the material has no owner and for predefined materials. REQ-AD-036.
+       */
+      owner_is_active: boolean | null;
       /** Parameters */
       parameters:
         | components['schemas']['LinearElasticParameters']
@@ -1388,6 +1507,26 @@ export interface components {
        * @description Coefficient C10 in MPa.
        */
       c10_mpa: number;
+    };
+    /**
+     * NoOwnerSource
+     * @description Every item without an owner; never a predefined material (REQ-OW-043).
+     */
+    NoOwnerSource: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: 'no_owner';
+    };
+    /**
+     * OwnershipOverview
+     * @description The items without an active owner (REQ-AD-033).
+     */
+    OwnershipOverview: {
+      /** Deactivated Owners */
+      deactivated_owners: components['schemas']['DeactivatedOwner'][];
+      without_owner: components['schemas']['TransferCounts'];
     };
     /**
      * PartUpdate
@@ -1609,6 +1748,11 @@ export interface components {
        * @example Anna Schmidt
        */
       owner_display_name: string | null;
+      /**
+       * Owner Is Active
+       * @description Whether the owner's account is active; null when the setup has no owner. REQ-AD-036.
+       */
+      owner_is_active: boolean | null;
       /** Parts */
       parts: components['schemas']['PartView'][];
       readiness: components['schemas']['ReadinessReport'];
@@ -1670,6 +1814,11 @@ export interface components {
        * @example Anna Schmidt
        */
       owner_display_name: string | null;
+      /**
+       * Owner Is Active
+       * @description Whether the owner's account is active; null when the setup has no owner. REQ-AD-036.
+       */
+      owner_is_active: boolean | null;
       /** Part Count */
       part_count: number;
       /** Ready */
@@ -1713,6 +1862,39 @@ export interface components {
      * @enum {string}
      */
     Step: 'geometry' | 'materials' | 'loads' | 'interactions' | 'mesh';
+    /**
+     * TransferCounts
+     * @description How many setups and materials a transfer contains or moved (REQ-AD-031).
+     */
+    TransferCounts: {
+      /** Materials */
+      materials: number;
+      /** Setups */
+      setups: number;
+    };
+    /**
+     * TransferSelection
+     * @description What an administrator transfers and to whom; the body of the preview and of the
+     *     transfer (REQ-AD-030, REQ-AD-031).
+     */
+    TransferSelection: {
+      /**
+       * Only
+       * @description Limits a source of the kind `account` or `no_owner`; not allowed for `item`.
+       */
+      only?: ('setups' | 'materials') | null;
+      /** Source */
+      source:
+        | components['schemas']['ItemSource']
+        | components['schemas']['AccountSource']
+        | components['schemas']['NoOwnerSource'];
+      /**
+       * To Account Id
+       * Format: uuid
+       * @description The new owner: an active account, not the caller's own (REQ-AD-035).
+       */
+      to_account_id: string;
+    };
     /** ValidationError */
     ValidationError: {
       /** Context */
@@ -2187,6 +2369,194 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['AdminAccountView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  adminOwnershipOverview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OwnershipOverview'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  adminTransferOwnership: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TransferSelection'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TransferCounts'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  adminPreviewTransfer: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TransferSelection'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TransferCounts'];
         };
       };
       /** @description Unauthorized */

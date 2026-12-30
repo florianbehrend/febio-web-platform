@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Any, cast
 
 import structlog
-from sqlalchemy import CursorResult, delete, func, select, update
+from sqlalchemy import ColumnElement, CursorResult, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from febio_platform.core.ownership import FromAccount, OwnerSource, SingleItem, Unowned
@@ -182,3 +182,36 @@ def contact_of_pair(
             Contact.part_b_id == part_b_id,
         )
     ).first()
+
+
+def _selected_by(source: OwnerSource) -> ColumnElement[bool]:
+    """The condition for the setups that ``source`` selects."""
+    match source:
+        case FromAccount(account_id=account_id):
+            return Setup.owner_id == account_id
+        case Unowned():
+            return Setup.owner_id.is_(None)
+        case SingleItem(item_id=item_id):
+            return Setup.id == item_id
+
+
+def count_setups(session: Session, source: OwnerSource) -> int:
+    """How many setups a transfer of ``source`` would move (REQ-AD-031)."""
+    statement = select(func.count()).select_from(Setup)
+    return int(session.scalar(statement.where(_selected_by(source))) or 0)
+
+
+def owner_counts(session: Session) -> dict[uuid.UUID | None, int]:
+    """The number of setups per owner; the key ``None`` counts those without an owner
+    (REQ-AD-033)."""
+    statement = select(Setup.owner_id, func.count())
+    rows = session.execute(statement.group_by(Setup.owner_id))
+    return {owner_id: count for owner_id, count in rows}
+
+
+def lock_name_and_owner(
+    session: Session, setup_id: uuid.UUID
+) -> tuple[str, uuid.UUID | None] | None:
+    """Lock the setup row and return its name and owner, or ``None`` (REQ-AD-030)."""
+    setup = lock_setup(session, setup_id)
+    return (setup.name, setup.owner_id) if setup is not None else None

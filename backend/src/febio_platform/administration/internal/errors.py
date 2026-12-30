@@ -73,3 +73,29 @@ def password_rule(message: str) -> Refused:
         "The request contains invalid fields.",
         field_error=FieldError(field="temporary_password", message=message),
     )
+
+
+def new_owner_deactivated() -> Refused:
+    return Refused(
+        "target_deactivated",
+        409,
+        "Account deactivated",
+        "The new owner's account is deactivated. Choose an active account.",
+    )
+
+
+def owner_active(detail: str) -> Refused:
+    return Refused("owner_active", 409, "Owner is active", detail)
+
+
+def item_not_found() -> Refused:
+    return Refused("not_found", 404, "Item not found", "This setup or material does not exist.")
+
+
+def predefined_material(name: str) -> Refused:
+    return Refused(
+        "predefined_material",
+        409,
+        "Predefined material",
+        f"{name} is a predefined material and cannot have an owner.",
+    )

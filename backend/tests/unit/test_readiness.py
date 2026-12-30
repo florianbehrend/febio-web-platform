@@ -126,6 +126,7 @@ def setup(
         created_at=NOW,
         updated_at=NOW,
         owner_display_name="Anna Example",
+        owner_is_active=True,
         may_change=True,
     )
 

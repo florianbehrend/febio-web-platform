@@ -1,0 +1,61 @@
+<header class="head">
+  <h2 #heading tabindex="-1">Items without an active owner</h2>
+</header>
+
+<p class="message" role="alert">
+  @if (failed()) {
+    The items could not be loaded.
+    <button mat-button type="button" (click)="load()">Try again</button>
+  }
+</p>
+
+@if (rows(); as rows) {
+  @if (rows.length === 0) {
+    <p class="empty">Every item has an active owner.</p>
+  } @else {
+    <div class="table-scroll">
+      <table>
+        <caption class="visually-hidden">
+          Items without an active owner
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Owner</th>
+            <th scope="col" class="number">Setups</th>
+            <th scope="col" class="number">Materials</th>
+            <th scope="col"><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows; track row.id) {
+            <tr>
+              <th scope="row" [id]="'owner-' + row.id">
+                <span class="name">{{ row.owner }}</span>
+                @if (row.deactivated) {
+                  <!-- A real space: the cell also describes the button of the row. -->
+                  &ngsp;<span class="label">deactivated</span>
+                }
+              </th>
+              <td class="number">{{ row.setups }}</td>
+              <td class="number">{{ row.materials }}</td>
+              <td class="actions">
+                <!-- Every row has this label; the description says whose items it is about. -->
+                <button
+                  mat-stroked-button
+                  type="button"
+                  #opener
+                  [attr.aria-describedby]="'owner-' + row.id"
+                  (click)="transfer(row, opener)"
+                >
+                  Transfer…
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+} @else if (!failed()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading the items without an active owner" />
+}

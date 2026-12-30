@@ -69,6 +69,7 @@ def _detail(with_geometry: bool = False) -> SetupDetail:
         created_at=NOW,
         updated_at=NOW,
         owner_display_name="Test User",
+        owner_is_active=True,
         may_change=True,
     )
     return detail.model_copy(update={"readiness": simulation_setup.evaluate_readiness(detail)})
@@ -123,6 +124,7 @@ def test_req_si_001_002_endpoints_return_what_the_service_gives(
         created_at=NOW,
         updated_at=NOW,
         owner_display_name="Test User",
+        owner_is_active=True,
         may_change=True,
     )
     calls: list[tuple[object, ...]] = []

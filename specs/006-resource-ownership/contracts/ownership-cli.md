@@ -53,3 +53,9 @@ sees what was done. It never logs them (REQ-OW-052, SC-006).
 One event per run, written by `app.ownership` ([configuration-and-logs.md](configuration-and-logs.md)):
 `ownership_transferred` with `source` (`account:<uuid>`, `unowned` or `item:<uuid>`),
 `target_account_id`, `only`, `materials`, `setups`, `outcome`.
+
+## Administration record (spec 013)
+
+A transfer that ran writes one entry `ownership_transferred` in the administration record, in
+the transaction of the transfer, with the actor "server command" and the numbers of setups and
+materials (REQ-AD-065). A refused transfer changes nothing and writes no entry.

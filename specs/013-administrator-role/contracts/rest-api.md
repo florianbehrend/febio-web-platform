@@ -73,7 +73,8 @@ No administrator operation lies under `/setups` or `/materials` (research R13).
   deactivated account, and one of the kind `item` an item whose owner is deactivated or missing
   (REQ-AD-030); otherwise 409 with the reason `owner_active`, for the preview too.
   `to_account_id` must not be the caller's own account; otherwise 409 with the reason
-  `own_account`, for the preview too (REQ-AD-035).
+  `own_account`, for the preview too (REQ-AD-035). `only` is not allowed with a source of the
+  kind `item` (422). An `item_id` that names no item of the given `item_kind` is 404.
 - `adminOwnershipOverview`: `{deactivated_owners: [{account_id, display_name, setups,
   materials}], without_owner: {setups, materials}}`.
 - `adminListGroups`: the group view of spec 011 plus `has_active_manager`.

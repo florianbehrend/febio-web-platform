@@ -74,15 +74,25 @@ feature layer; `MODULES` in `backend/tests/architecture/test_module_layout.py` g
 - `transfer_setups` and `transfer_materials` *(existing)* are reused and gain the optional
   keyword `actor: uuid.UUID | None = None`, the administrator who acts in the app. They do not
   use it yet; spec 014 writes it into the history entry of the transfer (REQ-CH-020). The
-  command passes nothing. New: `owner_state(session, item_kind, item_id)` (active, deactivated,
-  none, or predefined) for the check of REQ-AD-030. It reads the owner's account row with
-  `with_for_update(read=True)` (`FOR SHARE`), as `account_is_active` does for the target, and
-  so does the check of a source account. A reactivation of the owner (`FOR NO KEY UPDATE`)
-  then waits until the transfer or the sharing has ended, so that no item of an account that
-  is active again changes its owner (REQ-AD-030, REQ-AD-032). Two transfers do not block each
-  other. The setup and material views gain `owner_is_active` (REQ-AD-036). Also new:
-  `count_setups(session, *, owner_id | no_owner)` and `count_materials(...)` for the preview and
-  the overview, and `deactivated_owner_counts(session)`.
+  command passes nothing.
+- New, for the check of REQ-AD-030: `simulation_setup.setup_owner_state(*, session, setup_id)`
+  and `materials.material_owner_state(*, session, material_id)`. Each returns
+  `core.ownership.ItemOwner` (`name`, `owner_id`, `state`: active, deactivated, none, or
+  predefined), or `None` when no such item exists. It locks the item row and then reads the
+  owner's account row through `identity.account_active_state(*, session, account_id)`
+  (`with_for_update(read=True)`, `FOR SHARE`; `None` for an unknown account), as
+  `account_is_active` does for the target; the check of a source account and of the target
+  use the same function. A reactivation of the owner (`FOR NO KEY UPDATE`) then waits until
+  the transfer or the sharing has ended, so that no item of an account that is active again
+  changes its owner (REQ-AD-030, REQ-AD-032). Two transfers do not block each other.
+- New, for the preview and the overview: `count_setups(*, session, source)` and
+  `count_materials(*, session, source)` with the `OwnerSource` of spec 006, and
+  `setup_owner_counts(*, session)` and `material_owner_counts(*, session)`, the numbers per
+  owner (`None` for items without an owner). `administration` joins them with
+  `identity.account_records` to the deactivated owners of REQ-AD-033, because the feature
+  modules do not read accounts.
+- The setup and material views gain `owner_is_active` (REQ-AD-036), filled from
+  `identity.account_summaries(account_ids)` (display name and active state in one query).
 - PR 3: the administrator path of `share_setup` / `unshare_setup` and the material equivalents
   that spec 011 provides for the command of REQ-GR-100, with the stricter condition "owner is
   deactivated" checked in `administration`.

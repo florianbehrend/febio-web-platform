@@ -43,6 +43,7 @@ from febio_platform.identity.schemas import (
     AccountChange,
     AccountRecord,
     AccountRef,
+    AccountSummary,
     CurrentAccount,
 )
 
@@ -319,6 +320,39 @@ def display_names(account_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, str]:
     with session_scope() as db:
         rows = db.execute(select(Account.id, Account.display_name).where(Account.id.in_(ids)))
         return {account_id: name for account_id, name in rows}
+
+
+def account_summaries(account_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, AccountSummary]:
+    """Display name and active state of the given accounts; unknown IDs are absent.
+
+    One query, so a list of items can show every owner and whether the owner is active
+    (REQ-OW-013, REQ-AD-036).
+    """
+    ids = set(account_ids)
+    if not ids:
+        return {}
+    with session_scope() as db:
+        rows = db.execute(
+            select(Account.id, Account.display_name, Account.is_active).where(Account.id.in_(ids))
+        )
+        return {
+            account_id: AccountSummary(display_name=name, is_active=active)
+            for account_id, name, active in rows
+        }
+
+
+def account_active_state(*, session: Session, account_id: uuid.UUID) -> bool | None:
+    """Whether the account is active, or ``None`` when it does not exist; read with a shared
+    row lock (spec 013, research R4).
+
+    For an administrator's transfer: called in the transfer's transaction for the owner of the
+    items, the source account and the target. A deactivation or reactivation of the account
+    then waits until the transfer has committed, so the state still holds at that moment
+    (REQ-AD-030, REQ-AD-032).
+    """
+    return session.execute(
+        select(Account.is_active).where(Account.id == account_id).with_for_update(read=True)
+    ).scalar_one_or_none()
 
 
 def find_account(sign_in_name: str) -> AccountRef:

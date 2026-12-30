@@ -5,8 +5,11 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
 - :func:`get_setup` returns the full view of a setup (parts with material, loads and mesh
   size, contacts, import state, readiness, owner); ``viewer`` is the signed-in account and
   decides only ``may_change`` (spec 006);
-- :func:`transfer_setups` gives setups another owner inside the caller's transaction; only
-  the ownership transfer command calls it (spec 006, REQ-OW-040);
+- :func:`transfer_setups` gives setups another owner inside the caller's transaction; the
+  ownership transfer command and ``administration`` call it (spec 006, REQ-OW-040; spec 013,
+  REQ-AD-030). For the administrator's transfer: :func:`count_setups` (preview),
+  :func:`setup_owner_counts` (overview) and :func:`setup_owner_state` (the check that the
+  owner of one setup is deactivated or missing);
 - :func:`evaluate_readiness` is the deterministic readiness check; a later feature that
   runs a simulation reads ``get_setup(...).readiness`` before it submits a run (a setup is
   not ready while a replacement geometry is processing, REQ-SI-081);
@@ -40,7 +43,13 @@ from febio_platform.simulation_setup.internal.mesh_service import (
     reconcile_pending_mesh_generations,
 )
 from febio_platform.simulation_setup.internal.readiness import evaluate_readiness
-from febio_platform.simulation_setup.internal.service import get_setup, transfer_setups
+from febio_platform.simulation_setup.internal.service import (
+    count_setups,
+    get_setup,
+    setup_owner_counts,
+    setup_owner_state,
+    transfer_setups,
+)
 from febio_platform.simulation_setup.internal.snapshot import (
     MeshNotReady,
     copy_mesh,
@@ -85,5 +94,8 @@ __all__ = [
     "submit_missing_revolution_analyses",
     "router",
     "transfer_setups",
+    "count_setups",
+    "setup_owner_counts",
+    "setup_owner_state",
     "upload_too_large_detail",
 ]

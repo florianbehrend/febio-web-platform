@@ -13,6 +13,10 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+# Netgen ships its own Open CASCADE libraries and whichever copy loads first serves both;
+# with Netgen's, OCP can neither read nor write STEP and IGES. Some test modules import
+# netgen when they are collected, so OCP is loaded here, before any of them.
+import OCP.TopoDS  # noqa: F401
 import pytest
 import structlog
 from fastapi import FastAPI, Request

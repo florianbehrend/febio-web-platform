@@ -71,7 +71,8 @@ Reference values of the project partner for the full ring: peak 3.893 N (frictio
 | s, friction 0.05 | Skyline | 5.027 N | 2.63 mm | −2.9 % |
 | s, friction 0.05 | SuperLU_MT | 5.038 N | 2.52 mm | −2.7 % |
 
-The two solvers agree within 0.2 % in the peak force. The 3 % gap at friction 0.05 is the same
+The two solvers agree within 0.3 % in the peak force (0.21 % at friction 0.01, 0.22 % at
+friction 0.05). The 3 % gap at friction 0.05 is the same
 for both, so it comes from the model, not from the linear solver.
 
 At friction 0.05 Skyline needed 305 steps and SuperLU_MT 198. The log shows why the count
@@ -107,8 +108,8 @@ ADR-014: it has the element count, but a sixth of the half ring's angle, and the
 
 | Run | Elements | Equations | Steps | Factorisations | Linear solver | Wall time | Linear time per factorisation | Peak memory |
 |-----|----------|-----------|-------|----------------|---------------|-----------|-------------------|-------------|
-| 6 layers, stopped after 15:00 at 3.14 mm | 1,512 hex8 | 6,005 | 144 | 1,304 | — | 15:00 | — | 434 MB |
-| 60 layers, step 1 | 15,120 hex8 | 54,443 | 42 | 173 | 2,689 s | 45:44 | 15.5 s | 2,258 MB |
+| 6 layers (30° sector), stopped after 15:00 at 3.14 mm | 1,512 hex8 | 6,005 | 144 | 1,304 | — | 15:00 | — | 434 MB |
+| 60 layers (30° sector), step 1 | 15,120 hex8 | 54,443 | 42 | 173 | 2,689 s | 45:44 | 15.5 s | 2,258 MB |
 
 SuperLU_MT with 2 threads, one run each. The stopped run has no linear solver time in its
 log; its wall time gives about 0.7 s per factorisation, which includes everything else.

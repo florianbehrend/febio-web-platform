@@ -8,6 +8,10 @@ set -eu
 model=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 cd "$(dirname "$0")"
 name=$1; solver=$3; threads=${4:-2}; limit=${5:-0}
+case "$solver" in
+  skyline|superlu_mt) ;;
+  *) echo "unknown solver: $solver (skyline or superlu_mt)" >&2; exit 2 ;;
+esac
 out="runs/$name"
 mkdir -p "$out"
 cp "$model" "$out/model.feb"
@@ -22,5 +26,11 @@ fi
 cmd="febio4 -i model.feb -cnf febio.xml -silent"
 [ "$limit" != 0 ] && cmd="timeout -s TERM $limit $cmd"
 docker run --rm --entrypoint /usr/bin/time -e OMP_NUM_THREADS="$threads" -v "$PWD/$out:/work" \
-  "${FEBIO_IMAGE:-febio-spike:4.13-slu}" -v $cmd > "$out/stdout.txt" 2>&1 || true
+  "${FEBIO_IMAGE:-febio-spike:4.13-slu}" -v $cmd > "$out/stdout.txt" 2>&1 || rc=$?
+# 124: stopped by the time limit; 1: FEBio ended with an error termination, which the row
+# shows. Anything else (no image, a crash) is not a result.
+case "${rc:-0}" in
+  0|1|124) ;;
+  *) echo "the run failed with exit code $rc, see $out/stdout.txt" >&2; exit "$rc" ;;
+esac
 python3 read_timing.py "$out"

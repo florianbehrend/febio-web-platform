@@ -218,7 +218,9 @@ def build(case: dict, mesh: dict, mu: float, material: str, k: float, ramp: bool
     core = [i + 1 for i, p in enumerate(nodes)
             if abs(math.hypot(p[0], p[2]) - rc) <= a_core and abs(p[1] - yc) <= a_core]
 
-    # ---- rigid shells on the profiles near the seal, one wedge angle beyond each plane
+    # ---- rigid shells on the profiles near the seal, one layer (dth) beyond each cut plane.
+    # With one layer that is one wedge angle. The seal's nodes stay between the cut planes
+    # (symmetry conditions), so the shells cover them for any number of layers.
     def shells(outline, shift, reach):
         bis = (math.cos(alpha / 2), 0.0, math.sin(alpha / 2))
         th = [j * dth for j in range(-1, layers + 2)]  # one layer beyond each cut plane
@@ -398,6 +400,10 @@ def main() -> None:
     args = ap.parse_args()
     case = json.loads((args.local / "case.json").read_text())
     mesh = json.loads((args.local / f"mesh_{args.mesh}.json").read_text())
+    if args.layers < 1:
+        ap.error("--layers must be at least 1")
+    if args.layers != 1 and mesh["dim"] != 2:
+        ap.error("--layers needs a 2D section mesh; a 3D mesh has its layers built in")
     if args.wedge:
         assert mesh["dim"] == 2, "a 3D mesh has its wedge angle built in"
         case["wedge_deg"] = args.wedge
@@ -410,7 +416,7 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "model.feb").write_text(text)
     (args.out / "info.json").write_text(json.dumps({"mesh": args.mesh, "mu": args.mu, "material": args.material,
-                                                     "k": args.k, "wedge_deg": case["wedge_deg"],
+                                                     "k": args.k, "wedge_deg": case["wedge_deg"], "layers": args.layers,
                                                      "mover_com_y": case["mover"]["com_y"], "fillet": args.fillet,
                                                      "hmax": args.hmax, "penalty": args.penalty,
                                                      "laugon": args.laugon, "two_pass": args.two_pass,

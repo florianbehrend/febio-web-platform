@@ -33,9 +33,10 @@ No new column for the queue: the queue is a property of the job type, not of the
 | `StopReason` | `time_limit`, `stall`, `killed`, `cancelled`, `aborted` | `StrEnum` |
 | `SolverError` | base exception | unchanged |
 | `SolverNotAvailable` | `SolverError` | binary missing, not executable, or wrong version (REQ-SR-017, 054) |
-| `SolverStalled` | `SolverError`; `stalled_seconds`, `sim_time`, **new** `exit_code`, `error_output` (REQ-SR-078), `job_error_code = "solver_stalled"` | REQ-SR-034 |
-| `SolverKilled` | `SolverError`; `sim_time`, **new** `exit_code`, `error_output`, `job_error_code = "solver_killed"` | REQ-SR-024 |
-| `SolverTimedOut` | `SolverError`; `limit_seconds`, `sim_time`, **new** `exit_code`, `error_output`, `job_error_code = "timeout"` | the backstop of research R6 |
+| `SolverRunError` | `SolverError`; `exit_code: int \| None`, `error_output: str` | **new**, public base of the three below (REQ-SR-078) |
+| `SolverStalled` | `SolverRunError`; `stalled_seconds`, `sim_time`, **new** `exit_code`, `error_output` (REQ-SR-078), `job_error_code = "solver_stalled"` | REQ-SR-034 |
+| `SolverKilled` | `SolverRunError`; `sim_time`, **new** `exit_code`, `error_output`, `job_error_code = "solver_killed"` | REQ-SR-024 |
+| `SolverTimedOut` | `SolverRunError`; `limit_seconds`, `sim_time`, **new** `exit_code`, `error_output`, `job_error_code = "timeout"` | the backstop of research R6 |
 
 ### Option validation (`prepare`)
 

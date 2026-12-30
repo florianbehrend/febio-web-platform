@@ -17,10 +17,20 @@ cannot even start, such as one missing a shared library, still says why (REQ-SR-
 shared libraries are found through ``LD_LIBRARY_PATH=<executable>/../lib``, set for the solver
 alone rather than for every service of the image (REQ-SR-077).
 
-Return codes of GNU coreutils ``timeout`` 9.7, recorded in the image (research R6): 124 when
-the limit fired and the child obeyed ``SIGTERM``; 137 when the limit fired and the child
-needed ``SIGKILL``, and also when the child was SIGKILLed from outside; −15 when the wrapper
-itself got ``SIGTERM`` (the adapter's own stop).
+Return codes of ``timeout`` through ``Popen`` (research R6), measured for GNU coreutils 9.7
+(the worker image) and uutils 0.10 (the Ubuntu 26.04 CI runner):
+
+=========================================  ==========  ===========
+case                                       GNU 9.7     uutils 0.10
+=========================================  ==========  ===========
+the adapter's stop (SIGTERM to the group)  −15         124
+limit fired, child obeyed ``SIGTERM``      124         124
+limit fired, child needed ``SIGKILL``      −9          137
+child SIGKILLed from outside               −9          −9
+child ended by another signal (SIGSEGV)    −11         −11
+=========================================  ==========  ===========
+
+So 124 does not by itself mean the time limit; the adapter's own stop is classified first.
 """
 
 import ctypes
@@ -47,11 +57,34 @@ STOP_GRACE_SECONDS = 10.0
 
 #: ``timeout``'s code when its limit fired and the child obeyed ``SIGTERM``.
 RC_TIME_LIMIT = 124
-#: Codes of a SIGKILLed child (ambiguous: wrapper's ``--kill-after`` or a kill from outside).
+#: Codes of a SIGKILLed child (ambiguous: wrapper's ``--kill-after`` or a kill from outside);
+#: 137 from uutils ``timeout`` after ``--kill-after``.
 RC_KILLED = frozenset({137, -signal.SIGKILL})
 
 _PR_SET_PDEATHSIG = 1
 _IS_LINUX = sys.platform.startswith("linux")
+
+
+def describe_exit(code: int | None) -> str:
+    """How the solver exited, naming the signal when a signal ended it (REQ-SR-078).
+
+    A negative return code is the signal itself. The ``timeout`` wrapper's 124 follows a
+    ``SIGTERM`` (its time limit, or with uutils also the adapter's own stop), and 137 a
+    ``SIGKILL``. Why the run stopped is the stop reason's job, not this text's.
+    """
+    if code is None:
+        return "no exit code"
+    if code < 0:
+        try:
+            name = f" ({signal.Signals(-code).name})"
+        except ValueError:
+            name = ""
+        return f"ended by signal {-code}{name}"
+    if code == RC_TIME_LIMIT:
+        return f"exit code {code}, ended by signal 15 (SIGTERM)"
+    if code in RC_KILLED:
+        return f"exit code {code}, ended by signal 9 (SIGKILL)"
+    return f"exit code {code}"
 
 
 class StartError(OSError):

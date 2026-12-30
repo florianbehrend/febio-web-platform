@@ -6,6 +6,7 @@ uploaded; it is still parsed with the standard library's expat parser, which ref
 expansion.
 """
 
+import codecs
 import os
 import re
 import xml.etree.ElementTree as ET  # noqa: S405  (platform-generated input, see docstring)
@@ -31,6 +32,10 @@ EXCERPT_READ_BYTES = 64 * 1024
 ERROR_LINES = 20
 ERROR_READ_BYTES = 16 * 1024
 LINE_CHARS = 500
+#: The reader of a running log takes the file in pieces of this size and keeps one character
+#: more than ``LINE_CHARS`` of a line, enough to see that the line was longer (REQ-SR-012).
+READ_CHUNK_BYTES = 64 * 1024
+_KEPT_LINE_CHARS = LINE_CHARS + 1
 
 #: A line ends at a line feed, a carriage return or both, in the text and in the bytes.
 _LINE_END = re.compile(r"\r\n|\r|\n")
@@ -87,6 +92,7 @@ class LogState:
     """What has been read from a log so far."""
 
     sim_time: float | None = None
+    #: The latest status line, as one line of an excerpt: cut and cleaned by ``_cut``.
     last_message: str = ""
     version: str | None = None
     normal_termination: bool = False
@@ -95,39 +101,58 @@ class LogState:
 
 
 class LogReader:
-    """Reads a growing FEBio log incrementally: each call reads only the new bytes."""
+    """Reads a growing FEBio log incrementally: each call reads only the new bytes.
+
+    Its memory does not depend on the log (REQ-SR-012): the file is read in pieces of
+    ``READ_CHUNK_BYTES``, and of a line only the first ``LINE_CHARS`` characters and one more
+    are kept, whether or not the line has ended. A line ends at a line feed, a carriage
+    return or both. What FEBio writes at the start of a line is enough to recognise it.
+    """
 
     def __init__(self, path: Path) -> None:
         self.path = path
         self.state = LogState()
         self._offset = 0
         self._partial = ""
+        # Incremental, so that a character whose bytes arrive in two reads stays whole.
+        self._decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
 
     def poll(self) -> int:
         """Read new complete lines; return how many new converged steps were seen."""
+        before = self.state.converged_steps
         try:
             with self.path.open("rb") as handle:
                 handle.seek(self._offset)
-                data = handle.read()
+                while data := handle.read(READ_CHUNK_BYTES):
+                    self._offset += len(data)
+                    self._feed(self._decoder.decode(data))
         except FileNotFoundError:
             return 0
-        if not data:
-            return 0
-        self._offset += len(data)
-        text = self._partial + data.decode("utf-8", errors="replace")
-        lines = text.split("\n")
-        self._partial = lines.pop()
-        before = self.state.converged_steps
-        for line in lines:
-            self._read_line(line.rstrip("\r"))
         return self.state.converged_steps - before
 
     def finish(self) -> None:
         """Read everything, including a last line without a newline."""
         self.poll()
+        self._feed(self._decoder.decode(b"", final=True))
         if self._partial:
             self._read_line(self._partial)
             self._partial = ""
+
+    def _feed(self, text: str) -> None:
+        # A line ends as in the excerpts, also at a lone carriage return (a progress bar). A
+        # "\r\n" that two reads split gives an empty line, which is skipped.
+        *complete, rest = _LINE_END.split(text)
+        for piece in complete:
+            self._keep(piece)
+            self._read_line(self._partial)
+            self._partial = ""
+        self._keep(rest)
+
+    def _keep(self, piece: str) -> None:
+        """Add to the line being read, up to the kept length; the rest of a long line is dropped."""
+        room = _KEPT_LINE_CHARS - len(self._partial)
+        if room > 0:
+            self._partial += piece[:room]
 
     def _read_line(self, line: str) -> None:
         state = self.state
@@ -142,15 +167,15 @@ class LogReader:
             except ValueError:
                 return
             state.converged_steps += 1
-            state.last_message = stripped
+            state.last_message = _cut(stripped)
         elif NORMAL_TERMINATION in line:
             state.normal_termination = True
-            state.last_message = stripped
+            state.last_message = _cut(stripped)
         elif ERROR_TERMINATION in line:
             state.error_termination = True
-            state.last_message = stripped
+            state.last_message = _cut(stripped)
         elif "failed to converge" in line or "ERROR" in line:
-            state.last_message = stripped
+            state.last_message = _cut(stripped)
 
 
 def excerpt(path: Path) -> str:

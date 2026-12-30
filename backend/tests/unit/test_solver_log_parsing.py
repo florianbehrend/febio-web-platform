@@ -242,3 +242,92 @@ def test_req_sr_014_excerpt_of_multi_byte_text_has_fewer_lines(tmp_path: Path) -
     assert len(lines) < febio_log.EXCERPT_LINES
     assert lines[-1] == "last"
     assert all(entry == line for entry in lines[:-1])
+
+
+def _state_of(tmp_path: Path, content: bytes) -> febio_log.LogState:
+    reader = febio_log.LogReader(_log(tmp_path, content))
+    reader.finish()
+    return reader.state
+
+
+def test_req_sr_012_req_sr_014_progress_message_has_no_control_characters(
+    tmp_path: Path,
+) -> None:
+    """#159: the message reaches the job record, and PostgreSQL text does not accept NUL."""
+    state = _state_of(tmp_path, b"ERROR \x00 bad \x1b[31mvalue\x1b[0m\xe2\x80\xa8next\n")
+    assert state.last_message == "ERROR \ufffd bad \ufffd[31mvalue\ufffd[0m\ufffdnext"
+
+
+@pytest.mark.parametrize("end", [b"\n", b""])
+def test_req_sr_012_req_sr_014_progress_message_of_a_huge_line_is_cut(
+    tmp_path: Path, end: bytes
+) -> None:
+    """#159: a line of any length gives a message of at most ``LINE_CHARS`` characters."""
+    state = _state_of(tmp_path, b"ERROR " + b"x" * 2_000_000 + end)
+    assert len(state.last_message) == febio_log.LINE_CHARS
+    assert state.last_message.startswith("ERROR xxx")
+    assert state.last_message.endswith("…")
+
+
+def test_req_sr_012_req_sr_014_lines_around_a_huge_line_are_still_read(tmp_path: Path) -> None:
+    """#159: cutting a long line loses neither that line's start nor the lines after it."""
+    content = (
+        b"------- converged at time : 0.2" + b" " * 300_000 + b"padding\n"
+        b"y" * 300_000 + b"\n"
+        b"------- converged at time : 0.4\r\n"
+        b" N O R M A L   T E R M I N A T I O N\n"
+    )
+    state = _state_of(tmp_path, content)
+    assert state.converged_steps == 2
+    assert state.sim_time == pytest.approx(0.4)
+    assert state.normal_termination
+
+
+def test_req_sr_012_carriage_return_ends_a_line_of_the_running_log(tmp_path: Path) -> None:
+    """#159: a progress bar that only uses carriage returns does not hide the next step."""
+    path = _log(tmp_path, b"10 %\r20 %\r------- converged at time : 0.2\r30 %")
+    reader = febio_log.LogReader(path)
+    assert reader.poll() == 1
+    assert reader.state.sim_time == pytest.approx(0.2)
+
+
+def test_req_sr_012_reader_memory_is_bounded_without_line_ends(tmp_path: Path) -> None:
+    """#159: output without any line end, such as a dump, does not grow the reader's
+    buffer; the file is read in pieces."""
+    import tracemalloc
+
+    path = _log(tmp_path, b"x" * (24 * 1024 * 1024))
+    reader = febio_log.LogReader(path)
+    tracemalloc.start()
+    try:
+        assert reader.poll() == 0
+        with path.open("ab") as handle:
+            handle.write(b"\n------- converged at time : 0.2\n")
+        assert reader.poll() == 1
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 2 * 1024 * 1024
+    assert reader.state.sim_time == pytest.approx(0.2)
+
+
+def test_req_sr_012_character_split_between_two_reads_is_kept(tmp_path: Path) -> None:
+    """#159: a multi-byte character whose bytes arrive in two polls is not replaced."""
+    path = _log(tmp_path, b"ERROR caf\xc3")
+    reader = febio_log.LogReader(path)
+    reader.poll()
+    with path.open("ab") as handle:
+        handle.write(b"\xa9 \xe4\xb8")
+    reader.poll()
+    with path.open("ab") as handle:
+        handle.write(b"\xad\n")
+    reader.poll()
+    assert reader.state.last_message == "ERROR café 中"
+
+
+def test_req_sr_012_incomplete_character_at_the_end_is_replaced(tmp_path: Path) -> None:
+    """A log that ends inside a multi-byte character still gives its last line."""
+    reader = febio_log.LogReader(_log(tmp_path, b"ERROR caf\xc3"))
+    reader.finish()
+    reader.finish()  # the adapter calls it once per reader of the result
+    assert reader.state.last_message == "ERROR caf\ufffd"

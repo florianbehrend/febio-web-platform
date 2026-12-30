@@ -250,7 +250,10 @@ container status shows the solver worker as not running or unhealthy.
   and return a handle to the run.
 - **REQ-SR-012**: While a run is active, the solver adapter shall report progress as the
   simulation time reached, the fraction of the model's total simulation time, and the latest
-  message from the solver's log.
+  message from the solver's log. The message shall be at most 500 characters, with the
+  characters of REQ-SR-014 replaced, and the memory the adapter uses to follow the log shall
+  not depend on the size of the log or the length of its lines.
+  *(Limits after the review of #155, issue #159.)*
 - **REQ-SR-013**: When a run has ended, the solver adapter shall report it as successful only
   if the solver reported normal termination and exited without an error; otherwise as failed.
 - **REQ-SR-014**: When a run has ended, the solver adapter shall report the output files the

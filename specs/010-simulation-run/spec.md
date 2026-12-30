@@ -455,11 +455,14 @@ referenced by the tests, commits and pull requests that implement them.
   could not be prepared.
 - **REQ-RN-032**: When an attempt ends, the system shall keep with the run the solver's output
   files (REQ-SR-014), the log excerpt, the travel reached, the reason if it ended early, the
-  run time and the metadata of REQ-RN-063.
+  run time and the metadata of REQ-RN-063. This includes an attempt that reaches the time
+  limit (REQ-RN-038) or is ended by an error in the platform (REQ-RN-039).
 - **REQ-RN-033**: While a setup input of REQ-RN-030 differs from a run's snapshot, the run list
   shall say that the setup has changed since that run.
 - **REQ-RN-034**: When the user cancels a waiting, running or retrying run, the system shall
   stop it with the solver adapter's stop operation (REQ-SR-076) and show it as "cancelled".
+  A run whose last attempt ends with normal termination at the full travel before the stop
+  takes effect shall be shown as "finished".
 - **REQ-RN-035**: When a setup is deleted, the system shall cancel its active runs and delete all
   its runs and their files. Any other change of the setup, including a new geometry
   (REQ-SI-018) or a deleted or regenerated mesh, shall not change its runs.
@@ -470,8 +473,14 @@ referenced by the tests, commits and pull requests that implement them.
   then the system shall apply them one after the other, as in REQ-SI-096.
 - **REQ-RN-038**: Each run shall have a maximum run time from configuration: one value for
   sector runs and a larger one for full 3D runs (REQ-SR-040). If an attempt reaches it, then
-  the attempt shall end with the reason "time limit reached". Every run uses the solver
-  runtime's default stall timeout (REQ-SR-034, REQ-SR-043).
+  the attempt shall end with the reason "time limit reached". The system shall stop the solver
+  early enough before the job's maximum run time that the attempt's output is kept and the
+  run ends (REQ-RN-032). Every run uses the solver runtime's default stall timeout
+  (REQ-SR-034, REQ-SR-043).
+- **REQ-RN-039**: If an error in the platform, other than an input that cannot be prepared
+  (REQ-RN-001), ends an attempt, then the system shall end the attempt with the code
+  `platform_error` and the reason "an error in the platform stopped the attempt" followed by
+  the error message, keep what the solver wrote (REQ-RN-032), and end the run.
 
 **Retry, changed settings and partial result**
 
@@ -479,8 +488,9 @@ referenced by the tests, commits and pull requests that implement them.
   because the solver ended early or stalled (`solver_stalled`, REQ-SR-037), then the system
   shall show the run as "retrying" and solve it once more with the sharp-corner settings. An
   attempt that was cancelled, reached the time limit (`timeout`), was killed (`solver_killed`),
-  lost its worker (`worker_lost`, REQ-RN-048) or could not be prepared (`prepare_failed`)
-  shall not lead to this retry.
+  lost its worker (`worker_lost`, REQ-RN-048), could not be prepared (`prepare_failed`) or
+  was ended by an error in the platform (`platform_error`, REQ-RN-039) shall not lead to this
+  retry.
 - **REQ-RN-041**: The sharp-corner settings shall round sharp corners of rigid parts by
   0.1 mm, divide rigid profiles into segments of at most 0.03 mm, use two-pass contact and a
   contact penalty of 100, as measured in #117.
@@ -504,9 +514,10 @@ referenced by the tests, commits and pull requests that implement them.
 - **REQ-RN-046**: A run to which REQ-RN-043 applies shall keep offering to change settings for as
   long as it exists.
 - **REQ-RN-047**: The result of an incomplete run shall say that it is incomplete, up to which
-  travel, and why, naming the reason by its code (ended early, `solver_stalled`, `timeout`,
-  `solver_killed`, `worker_lost`, could not be prepared) in plain words; the metadata of an
-  incomplete run shall state that its highest force is not a peak mounting force.
+  travel its last attempt reached, and why that attempt ended, naming the reason by its code
+  (ended early, `solver_stalled`, `timeout`, `solver_killed`, `worker_lost`, could not be
+  prepared, `platform_error`) in plain words; the metadata of an incomplete run shall state
+  that its highest force is not a peak mounting force.
 - **REQ-RN-048**: If an attempt's job fails as `worker_lost` (REQ-SR-032, REQ-SR-036), then the
   system shall start the same attempt again once, with the same settings, without counting it
   as the retry of REQ-RN-040, from a part of the system that keeps running when workers

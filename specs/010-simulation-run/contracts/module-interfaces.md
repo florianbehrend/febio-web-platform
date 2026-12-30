@@ -83,7 +83,7 @@ and is not cancelled; otherwise it stops the solver with the adapter's stop oper
 | Job type | Queue | Params | Handler | Max runtime |
 |----------|-------|--------|---------|-------------|
 | `simulation_check` | general | `setup_id`, `snapshot_fingerprint` | Snapshot → outlines → corners / overlaps → store result | 120 s |
-| `simulation_attempt` | solver | `run_id`, `attempt` | Build `ModelDescription` → `write_model` → `prepare` → `run` → poll `progress` (records travel every 5 s) → `collect_results` → record outcome and file size → submit retry if due → on a stall, fail with `solver_stalled` (REQ-SR-037) | per run (research R12); default stall timeout |
+| `simulation_attempt` | solver | `run_id`, `attempt` | Build `ModelDescription` → `write_model` → `prepare` → `run` → poll `progress` (records travel every 5 s) → `collect_results` → record outcome and file size → submit retry if due → on a stall, fail with `solver_stalled` (REQ-SR-037); on any other error, collect what the solver wrote, record `platform_error` and raise again (REQ-RN-039) | per run (research R12), the solver gets it less the time used and 60 s (REQ-RN-038); default stall timeout |
 
 ## Ownership guard
 

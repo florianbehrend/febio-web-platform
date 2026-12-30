@@ -216,6 +216,14 @@ retries automatically and ends "finished" with the mark "settings changed, not v
 - [x] T044a [US4] REQ-RN-042 now names all four changes: first change the expected text in `tests/unit/simulation/test_model_builder.py::test_req_rn_041_sharp_corner_settings_change_outlines_and_contact` to "corners rounded by 0.1 mm, finer rigid profiles, two-pass contact, softer contact" and see it fail, then change `SHARP_CORNER_CHANGE` in `src/simulation/internal/model_builder.py`.
 - [ ] T045 [US4] `tests/integration/simulation/test_req_rn_second_model.py` (markers `integration`, `solver`, in process like T035 until #105; skipped when the local, git-ignored second example model `circular_model.stp` is absent or FEBio is not installed, Workflow rule 8; the forces are written with `record_property`). Written; stays open until it has passed once and its results are recorded: `test_req_rn_040_second_model_retry_finishes` (run created with `DEFAULT_SETTINGS` through the repository, without the check: attempt 1 ends early, attempt 2 `retry` finishes; SC-004, retry path). Record the forces, largest penetration and attempts under "Reference results" (forces only, no geometry).
 
+**Review follow-ups (PR 2)**
+
+- [ ] T045b [US2] REQ-RN-038, REQ-RN-032: first `test_req_rn_038_solver_limit_leaves_time_to_keep_output` (the adapter gets the job's limit less the time used and 60 s) and `test_req_rn_038_job_time_limit_keeps_output_and_ends_run` (the job's soft limit raised at 75 %: output kept, `run.ended_at` set, outcome `timeout`) in `tests/integration/simulation/test_attempt_job.py`; then `FINISH_MARGIN_SECONDS` in `attempt_job._options`.
+- [ ] T045c [US2] REQ-RN-039: first `test_req_rn_039_platform_error_during_solve` (an `OSError` in `on_poll` at 75 %: outcome `platform_error`, output kept, run incomplete and ended, settings can be changed, no retry), then a handler path that collects, records `platform_error` and raises again; migration `0017_attempt_platform_error.py` adds the code to `ck_simulation_attempt_outcome`.
+- [ ] T045d [US4] REQ-RN-047: first `test_req_rn_047_incomplete_mark_describes_last_attempt` (attempt 1 at 3.2 mm, the retry at 0.4 mm: the mark says 0.4 mm), then `read_run` takes the last attempt's travel.
+- [ ] T045e [US3] REQ-RN-034: first `test_req_rn_034_cancel_after_normal_end_is_finished` (unit, `derive_state`), then `derive_state`.
+- [ ] T045f [US2] ADR-013: `geometry.load_cad_kernel()` called by the mesher before it imports Netgen, so OCP's Open CASCADE always loads first; `test_req_me_013_netgen_after_cad_kernel_keeps_cad_files_readable` (fresh process). `solver_helpers.py` takes `YEOH` from `reference_helpers.py`, not from a test module.
+
 **Checkpoint (PR 2 done)**: PR description lists REQ-RN-031, REQ-RN-032, REQ-RN-034 (handler
 side), REQ-RN-035 (handler side), REQ-RN-040 to REQ-RN-043, REQ-RN-047, REQ-RN-053 (data),
 REQ-RN-058 (attempt events), REQ-RN-062, REQ-RN-063, REQ-RN-065, and the reference results.

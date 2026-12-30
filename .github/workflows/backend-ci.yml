@@ -205,6 +205,13 @@ jobs:
           docker compose up -d --build
       - name: E2E tests
         run: uv run pytest -m e2e -p no:cacheprovider
+      # Tests that need FEBio (marker "solver"), such as the material checks of spec 010
+      # (REQ-RN-002, research R11), run inside the solver image the stack was built from.
+      - name: Solver tests in the solver image (REQ-RN-002)
+        working-directory: .
+        run: >-
+          backend/tests/solver/run_in_solver_image.sh
+          "$(docker compose images -q solver-worker)" -q -rs
       - name: A failing migration keeps the running version (REQ-DP-033)
         env:
           E2E_DESTRUCTIVE: "1"

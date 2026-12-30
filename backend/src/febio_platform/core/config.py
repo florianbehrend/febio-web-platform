@@ -70,6 +70,13 @@ class Settings(BaseSettings):
     solver_stall_timeout_seconds: PositiveFloat = 600
     #: The solver binary on PATH; tests point it at a fake solver (spec 008 research R2).
     solver_executable: str = "febio4"
+    #: Runs of a setup (spec 010, REQ-RN-038, REQ-RN-059): time limit per attempt, by model.
+    simulation_sector_max_runtime_seconds: PositiveInt = 3600
+    simulation_full3d_max_runtime_seconds: PositiveInt = 21600
+    #: The check before a start (spec 010 research R4).
+    simulation_check_max_runtime_seconds: PositiveInt = 120
+    #: Full 3D runs are offered only where the operator switches them on (REQ-RN-016).
+    simulation_full3d_enabled: bool = False
 
     @field_validator("database_url")
     @classmethod
@@ -120,6 +127,20 @@ class Settings(BaseSettings):
                 "SESSION_MAX_LIFETIME_SECONDS must not be smaller than SESSION_IDLE_TIMEOUT_SECONDS"
             )
         return self
+
+    def simulation_runtime_limit(self, *, full3d: bool) -> int:
+        """Time limit of one attempt, capped by the job ceiling (REQ-RN-038, research R12)."""
+        limit = (
+            self.simulation_full3d_max_runtime_seconds
+            if full3d
+            else self.simulation_sector_max_runtime_seconds
+        )
+        return min(limit, self.job_max_runtime_limit_seconds)
+
+    @property
+    def simulation_check_runtime_limit(self) -> int:
+        """Time limit of the check before a start, capped by the job ceiling (research R4)."""
+        return min(self.simulation_check_max_runtime_seconds, self.job_max_runtime_limit_seconds)
 
     def safe_dump(self) -> dict[str, Any]:
         """Return all settings with secret values masked (REQ-BF-073)."""

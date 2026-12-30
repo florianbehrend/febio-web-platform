@@ -36,7 +36,7 @@ from febio_platform.geometry.internal.errors import (
     UnreadableFileError,
 )
 from febio_platform.geometry.internal.validation import FORMAT_LABELS
-from febio_platform.geometry.schemas import GeometryFormat
+from febio_platform.geometry.schemas import GeometryFormat, Outline
 
 #: Gaps up to this size between surfaces are closed when sewing (research R2).
 SEWING_TOLERANCE_MM = 0.01
@@ -712,3 +712,222 @@ def project_points_onto_section_outline(section_brep: Path, points: list[Vector]
 def distances_to_section_outline_mm(section_brep: Path, points: list[Vector]) -> list[float]:
     projected = project_points_onto_section_outline(section_brep, points)
     return [math.dist(a, b) for a, b in zip(points, projected, strict=True)]
+
+
+# -- section outlines, interference and axial play (spec 010 research R3) ------------------
+#
+# Ported from ``spikes/042-mesher-idealisation/idealise.py``. Each function cuts the solids
+# with the half-plane at angle 0, as the mesher does (spec 009), and works on the planar
+# section faces: moving a face radially or along the axis and measuring how far it is from
+# another face is enough for bodies of revolution, and boolean cuts at other angles are not
+# reliable on B-spline solids (spike 2).
+
+#: Chord deviation of the section outlines (research R3).
+OUTLINE_DEFLECTION_MM = 0.002
+OUTLINE_ANGLE_RAD = 0.08
+#: Bisection stops when the bracket is this narrow (REQ-RN-008: to within 0.005 mm).
+SEARCH_RESOLUTION_MM = 0.0005
+#: Largest radial move tried when separating two overlapping sections.
+MAX_RADIAL_SEARCH_MM = 2.0
+#: Largest axial move tried when looking for the flank or a moving part.
+MAX_AXIAL_SEARCH_MM = 10.0
+#: An overlap of the section faces smaller than this area (mm²) counts as touching.
+OVERLAP_AREA_MM2 = 1e-9
+
+_AXES = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
+_RADIAL_U0 = {"x": (0.0, 1.0, 0.0), "y": (1.0, 0.0, 0.0), "z": (1.0, 0.0, 0.0)}
+
+
+def _section_faces(path: Path, fmt: GeometryFormat, axis_name: str, origin: Vector) -> list[Shape]:
+    if axis_name not in _AXES:
+        raise KernelError("Unknown revolution axis.")
+    solids = _raw_solids(path, fmt)
+    low, high = _bounding_box_of_shapes(solids)
+    try:
+        return [
+            _section_face(solid, axis_name, origin, model_low=low, model_high=high)
+            for solid in solids
+        ]
+    except AnalysisFailed as exc:
+        raise KernelError(str(exc)) from exc
+
+
+def _to_rz(point: Shape, axis_name: str, origin: Vector) -> tuple[float, float]:
+    d = (point.X() - origin[0], point.Y() - origin[1], point.Z() - origin[2])
+    u, a = _RADIAL_U0[axis_name], _AXES[axis_name]
+    return (sum(d[k] * u[k] for k in range(3)), sum(d[k] * a[k] for k in range(3)))
+
+
+def _outline_points(face: Shape, axis_name: str, origin: Vector) -> list[tuple[float, float]]:
+    """Outer boundary of a section face, clockwise in (r, z), first point not repeated."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.BRepTools import BRepTools, BRepTools_WireExplorer
+    from OCP.GCPnts import GCPnts_TangentialDeflection
+
+    face = TopoDS.Face(face)
+    points: list[tuple[float, float]] = []
+    explorer = BRepTools_WireExplorer(BRepTools.OuterWire_s(face), face)
+    while explorer.More():
+        edge = explorer.Current()
+        curve = BRepAdaptor_Curve(edge)
+        sampled = GCPnts_TangentialDeflection(curve, OUTLINE_ANGLE_RAD, OUTLINE_DEFLECTION_MM)
+        segment = [
+            _to_rz(sampled.Value(i), axis_name, origin) for i in range(1, sampled.NbPoints() + 1)
+        ]
+        if edge.Orientation() == TopAbs_REVERSED:
+            segment.reverse()
+        if points and math.dist(points[-1], segment[0]) < 1e-6:
+            segment = segment[1:]
+        points += segment
+        explorer.Next()
+    if len(points) > 1 and math.dist(points[0], points[-1]) < 1e-6:
+        points.pop()
+    if len(points) < 3:
+        raise KernelError("A section outline has fewer than three points.")
+    twice_area = sum(
+        a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1], strict=True)
+    )
+    if twice_area > 0:
+        points.reverse()
+    return points
+
+
+def section_outlines(
+    path: Path, fmt: GeometryFormat, axis_name: str, origin: Vector
+) -> list[Outline]:
+    """The section outline of every solid, in file order (research R3)."""
+    outlines = []
+    for face in _section_faces(path, fmt, axis_name, origin):
+        area, centre = _face_area_and_centroid(face)
+        d = (centre[0] - origin[0], centre[1] - origin[1], centre[2] - origin[2])
+        u, a = _RADIAL_U0[axis_name], _AXES[axis_name]
+        centroid = (sum(d[k] * u[k] for k in range(3)), sum(d[k] * a[k] for k in range(3)))
+        outlines.append(
+            Outline(
+                points=tuple(_outline_points(face, axis_name, origin)),
+                area_mm2=abs(area),
+                centroid=centroid,
+            )
+        )
+    return outlines
+
+
+def _moved(shape: Shape, vector: Vector) -> Shape:
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from OCP.gp import gp_Trsf, gp_Vec
+
+    transform = gp_Trsf()
+    transform.SetTranslation(gp_Vec(*vector))
+    return BRepBuilderAPI_Transform(shape, transform, True).Shape()
+
+
+def _clearance(a: Shape, b: Shape) -> float:
+    """Distance between two section faces, or minus the square root of their overlap."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+
+    area, _ = _face_area_and_centroid(BRepAlgoAPI_Common(a, b).Shape())
+    if abs(area) > OVERLAP_AREA_MM2:
+        return -math.sqrt(abs(area))
+    return float(BRepExtrema_DistShapeShape(a, b).Value())
+
+
+def _scaled(direction: Vector, length: float) -> Vector:
+    return (direction[0] * length, direction[1] * length, direction[2] * length)
+
+
+def _separation(a: Shape, b: Shape, direction: Vector, limit: float) -> float | None:
+    """Smallest move of ``a`` along ``direction`` (at most ``limit``) that clears ``b``."""
+    if _clearance(_moved(a, _scaled(direction, limit)), b) < 0:
+        return None
+    low, high = 0.0, limit
+    while high - low > SEARCH_RESOLUTION_MM:
+        mid = (low + high) / 2
+        if _clearance(_moved(a, _scaled(direction, mid)), b) < 0:
+            low = mid
+        else:
+            high = mid
+    return high
+
+
+#: Step of the scan along the axis; a thinner wall than this could be passed through.
+AXIAL_SCAN_STEP_MM = 0.1
+
+
+def _contact_distance(a: Shape, b: Shape, direction: Vector, limit: float) -> float | None:
+    """Largest move of ``a`` along ``direction`` before it touches ``b``: 0 if it touches
+    already, ``None`` if it does not within ``limit``. Scans in steps of 0.1 mm, then bisects
+    the step in which the two meet."""
+    if _clearance(a, b) <= 0:
+        return 0.0
+    steps = max(1, math.ceil(limit / AXIAL_SCAN_STEP_MM))
+    low = 0.0
+    for k in range(1, steps + 1):
+        high = limit * k / steps
+        if _clearance(_moved(a, _scaled(direction, high)), b) <= 0:
+            break
+        low = high
+    else:
+        return None
+    while high - low > SEARCH_RESOLUTION_MM:
+        mid = (low + high) / 2
+        if _clearance(_moved(a, _scaled(direction, mid)), b) > 0:
+            low = mid
+        else:
+            high = mid
+    return low
+
+
+def radial_interference(
+    path: Path,
+    fmt: GeometryFormat,
+    index_a: int,
+    index_b: int,
+    axis_name: str,
+    origin: Vector,
+) -> float | None:
+    """Smallest radial move of solid ``b``'s section that clears solid ``a``'s (REQ-RN-008).
+
+    Positive: ``b`` moves towards the axis (a seal stretched over its seat); negative: ``b``
+    moves away from it (a seal pressed into a bore). ``None`` when the sections do not
+    overlap. To within 0.001 mm.
+    """
+    faces = _section_faces(path, fmt, axis_name, origin)
+    a, b = faces[index_a], faces[index_b]
+    if _clearance(a, b) >= 0:
+        return None
+    u = _RADIAL_U0[axis_name]
+    inward = _separation(b, a, _scaled(u, -1.0), MAX_RADIAL_SEARCH_MM)
+    outward = _separation(b, a, u, MAX_RADIAL_SEARCH_MM)
+    if inward is None and outward is None:
+        raise KernelError("Two overlapping parts cannot be separated by a radial move.")
+    if outward is None or (inward is not None and inward <= outward):
+        return inward
+    return -outward
+
+
+def axial_play(
+    path: Path,
+    fmt: GeometryFormat,
+    index_a: int,
+    index_b: int,
+    axis_name: str,
+    origin: Vector,
+    *,
+    direction: int,
+    radial_offset_mm: float = 0.0,
+) -> float | None:
+    """How far solid ``a``'s section moves along the axis before it touches solid ``b``'s.
+
+    ``direction`` is +1 or -1 along the axis. ``a`` is first moved radially by
+    ``radial_offset_mm`` (outward if positive), for example a seal stretched by its
+    interference (REQ-RN-009). ``None`` if they do not meet within 10 mm.
+    """
+    if direction not in (1, -1):
+        raise KernelError("The direction along the axis must be +1 or -1.")
+    faces = _section_faces(path, fmt, axis_name, origin)
+    a, b = faces[index_a], faces[index_b]
+    if radial_offset_mm:
+        a = _moved(a, _scaled(_RADIAL_U0[axis_name], radial_offset_mm))
+    along = _scaled(_AXES[axis_name], float(direction))
+    return _contact_distance(a, b, along, MAX_AXIAL_SEARCH_MM)

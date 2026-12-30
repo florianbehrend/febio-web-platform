@@ -102,6 +102,7 @@ testpaths = ["tests"]
 markers = [
     "integration: needs real PostgreSQL and Valkey (DATABASE_URL, BROKER_URL)",
     "e2e: needs the full Docker Compose stack running",
+    "solver: needs FEBio in the solver image (spec 010, REQ-SR-060)",
 ]
 addopts = "-m 'not integration and not e2e'"
 filterwarnings = ["ignore::DeprecationWarning:celery.*"]
@@ -128,8 +129,13 @@ name = "Layers: app -> feature modules -> identity -> core"
 type = "layers"
 layers = [
     "febio_platform.app",
+    # results reads runs (spec 010 research R1, REQ-RN-060).
+    "febio_platform.results",
+    # simulation runs setups: it uses simulation_setup, geometry, jobs and solver_adapter
+    # (spec 010, contracts/module-interfaces.md).
+    "febio_platform.simulation",
     # simulation_setup uses geometry, materials and jobs (spec 003, contracts/module-interfaces.md).
-    "febio_platform.simulation_setup : febio_platform.results : febio_platform.projects",
+    "febio_platform.simulation_setup : febio_platform.projects",
     "febio_platform.jobs : febio_platform.solver_adapter : febio_platform.geometry : febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
@@ -145,6 +151,7 @@ source_modules = [
     "febio_platform.geometry",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.simulation",
     "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
@@ -162,6 +169,7 @@ source_modules = [
     "febio_platform.geometry",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.simulation",
     "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
@@ -179,6 +187,7 @@ source_modules = [
     "febio_platform.geometry",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.simulation",
     "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
@@ -196,6 +205,7 @@ source_modules = [
     "febio_platform.projects",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.simulation",
     "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
@@ -213,6 +223,7 @@ source_modules = [
     "febio_platform.projects",
     "febio_platform.geometry",
     "febio_platform.results",
+    "febio_platform.simulation",
     "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
@@ -230,12 +241,31 @@ source_modules = [
     "febio_platform.projects",
     "febio_platform.geometry",
     "febio_platform.simulation_setup",
+    "febio_platform.simulation",
     "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
     "febio_platform.app",
 ]
 forbidden_modules = ["febio_platform.results.internal"]
+
+[[tool.importlinter.contracts]]
+name = "simulation.internal is private to simulation"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "febio_platform.jobs",
+    "febio_platform.solver_adapter",
+    "febio_platform.projects",
+    "febio_platform.geometry",
+    "febio_platform.simulation_setup",
+    "febio_platform.results",
+    "febio_platform.materials",
+    "febio_platform.identity",
+    "febio_platform.core",
+    "febio_platform.app",
+]
+forbidden_modules = ["febio_platform.simulation.internal"]
 
 [[tool.importlinter.contracts]]
 name = "materials.internal is private to materials"
@@ -248,6 +278,7 @@ source_modules = [
     "febio_platform.geometry",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.simulation",
     "febio_platform.identity",
     "febio_platform.core",
     "febio_platform.app",
@@ -265,6 +296,7 @@ source_modules = [
     "febio_platform.geometry",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.simulation",
     "febio_platform.materials",
     "febio_platform.core",
     "febio_platform.app",
@@ -283,6 +315,7 @@ source_modules = [
     "febio_platform.projects",
     "febio_platform.simulation_setup",
     "febio_platform.results",
+    "febio_platform.simulation",
     "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",

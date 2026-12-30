@@ -1,7 +1,10 @@
 """Solver adapter: the only module allowed to call a solver (constitution Principle V).
 
 Interface contract: ``specs/001-backend-foundation/contracts/solver-adapter.md``, amended by
-spec 008 (``specs/008-febio-solver-runtime/contracts/solver-adapter.md``). The configured
+spec 008 (``specs/008-febio-solver-runtime/contracts/solver-adapter.md``) and spec 010
+(``write_model``, ``SolverResult.max_penetration_mm``). A caller describes a model with the
+solver-neutral :class:`ModelDescription` (``schemas.py``) and the adapter writes it in its own
+format, so only this package knows the solver's file formats (spec 010 research R2). The configured
 adapter runs FEBio (REQ-SR-016); the stub is only for tests that construct it. Only code in
 this package may start processes (Ruff ``banned-api``, REQ-BF-053). Operations are
 synchronous and are called from worker job handlers, never from HTTP request handlers
@@ -19,14 +22,39 @@ from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from febio_platform.core.config import Settings
+from febio_platform.solver_adapter.schemas import (
+    ContactDescription,
+    DeformablePart,
+    ElementBlock,
+    ElementType,
+    Fixation,
+    Force,
+    GroundedSprings,
+    LoadCurve,
+    Material,
+    ModelDescription,
+    NodalDisplacement,
+    OutputRequests,
+    RigidMotion,
+    RigidPart,
+    SolverSettings,
+    Step,
+    Surface,
+    SymmetryPlane,
+    Vec3,
+)
 
 
 class SolverError(Exception):
     """Base error for solver failures."""
 
 
-class _EndedRunError(SolverError):
-    """A run that ended without success; keeps its exit code and stderr tail (REQ-SR-078)."""
+class SolverRunError(SolverError):
+    """A run that stalled, timed out or was killed; keeps its exit code and stderr tail.
+
+    Base of :class:`SolverStalled`, :class:`SolverKilled` and :class:`SolverTimedOut`
+    (REQ-SR-078).
+    """
 
     def __init__(self, message: str, *, exit_code: int | None, error_output: str) -> None:
         super().__init__(message)
@@ -38,7 +66,7 @@ class SolverNotAvailable(SolverError):
     """The solver binary is missing, cannot be started, or is not the pinned version."""
 
 
-class SolverStalled(_EndedRunError):
+class SolverStalled(SolverRunError):
     """No time step converged for the stall timeout; the run was stopped (REQ-SR-034)."""
 
     job_error_code = "solver_stalled"
@@ -62,7 +90,7 @@ class SolverStalled(_EndedRunError):
         self.sim_time = sim_time
 
 
-class SolverKilled(_EndedRunError):
+class SolverKilled(SolverRunError):
     """The solver was killed from outside the adapter (REQ-SR-024)."""
 
     job_error_code = "solver_killed"
@@ -79,7 +107,7 @@ class SolverKilled(_EndedRunError):
         self.sim_time = sim_time
 
 
-class SolverTimedOut(_EndedRunError):
+class SolverTimedOut(SolverRunError):
     """The run reached its maximum run time (REQ-SR-030)."""
 
     job_error_code = "timeout"
@@ -159,6 +187,9 @@ class SolverResult:
     solver_version: str | None = None
     exit_code: int | None = None
     error_output: str = ""
+    #: Largest penetration of a deformable part into a rigid part (mm, positive), where the
+    #: model asked for the contact gap (spec 010 research R9).
+    max_penetration_mm: float | None = None
 
 
 OnPoll = Callable[[SolverProgress], None]
@@ -167,6 +198,14 @@ OnPoll = Callable[[SolverProgress], None]
 @runtime_checkable
 class SolverAdapter(Protocol):
     """Interface every solver implementation satisfies."""
+
+    def write_model(self, model: ModelDescription, model_dir: Path) -> None:
+        """Write the solver input for ``model`` into ``model_dir`` (spec 010 research R2).
+
+        Writes the same bytes for equal descriptions (REQ-RN-011). Raise ``SolverError`` if
+        the description cannot be written for this solver.
+        """
+        ...
 
     def prepare(self, model_dir: Path, options: Mapping[str, Any]) -> SolverInput:
         """Validate the model directory and options. Raise ``SolverError`` if invalid."""
@@ -204,6 +243,7 @@ from febio_platform.solver_adapter.internal.febio import (  # noqa: E402
     check_solver,
     smoke_model_path,
 )
+from febio_platform.solver_adapter.internal.processes import describe_exit  # noqa: E402
 from febio_platform.solver_adapter.internal.stub import StubSolverAdapter  # noqa: E402
 
 
@@ -213,7 +253,26 @@ def get_solver_adapter(settings: Settings) -> SolverAdapter:
 
 
 __all__ = [
+    "ContactDescription",
+    "DeformablePart",
+    "ElementBlock",
+    "ElementType",
     "FebioSolverAdapter",
+    "Fixation",
+    "Force",
+    "GroundedSprings",
+    "LoadCurve",
+    "Material",
+    "ModelDescription",
+    "NodalDisplacement",
+    "OutputRequests",
+    "RigidMotion",
+    "RigidPart",
+    "SolverSettings",
+    "Step",
+    "Surface",
+    "SymmetryPlane",
+    "Vec3",
     "OnPoll",
     "SolverAdapter",
     "SolverError",
@@ -223,11 +282,13 @@ __all__ = [
     "SolverProgress",
     "SolverResult",
     "SolverRun",
+    "SolverRunError",
     "SolverStalled",
     "SolverTimedOut",
     "StopReason",
     "StubSolverAdapter",
     "check_solver",
+    "describe_exit",
     "get_solver_adapter",
     "smoke_model_path",
 ]

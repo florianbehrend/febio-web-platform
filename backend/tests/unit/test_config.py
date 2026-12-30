@@ -164,3 +164,48 @@ def test_req_me_067_mesh_wait_must_exceed_runtime(
     with pytest.raises(SystemExit):
         load_settings_or_exit()
     assert "MESH_GENERATION_MAX_WAIT_SECONDS" in capsys.readouterr().err
+
+
+def test_req_rn_059_simulation_settings(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """REQ-RN-059: run time limits and the full 3D switch are platform settings (spec 010)."""
+    settings = Settings()  # type: ignore[call-arg]
+    assert settings.simulation_sector_max_runtime_seconds == 3600
+    assert settings.simulation_full3d_max_runtime_seconds == 21600
+    assert settings.simulation_check_max_runtime_seconds == 120
+    assert settings.simulation_full3d_enabled is False
+
+    monkeypatch.setenv("SIMULATION_SECTOR_MAX_RUNTIME_SECONDS", "1800")
+    monkeypatch.setenv("SIMULATION_FULL3D_ENABLED", "true")
+    settings = Settings()  # type: ignore[call-arg]
+    assert settings.simulation_sector_max_runtime_seconds == 1800
+    assert settings.simulation_full3d_enabled is True
+
+    for name in (
+        "SIMULATION_SECTOR_MAX_RUNTIME_SECONDS",
+        "SIMULATION_FULL3D_MAX_RUNTIME_SECONDS",
+        "SIMULATION_CHECK_MAX_RUNTIME_SECONDS",
+    ):
+        for value in ("0", "-5"):
+            monkeypatch.setenv(name, value)
+            with pytest.raises(SystemExit):
+                load_settings_or_exit()
+            assert name in capsys.readouterr().err
+        monkeypatch.delenv(name)
+
+
+def test_req_rn_059_run_time_limits_capped_by_the_job_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """REQ-RN-059, research R12: a run's limit is capped by the job ceiling, not refused."""
+    monkeypatch.setenv("JOB_MAX_RUNTIME_LIMIT_SECONDS", "3600")
+    monkeypatch.setenv("JOB_DEFAULT_MAX_RUNTIME_SECONDS", "600")
+    settings = Settings()  # type: ignore[call-arg]
+    assert settings.simulation_runtime_limit(full3d=True) == 3600
+    assert settings.simulation_runtime_limit(full3d=False) == 3600
+    monkeypatch.setenv("SIMULATION_SECTOR_MAX_RUNTIME_SECONDS", "1800")
+    assert Settings().simulation_runtime_limit(full3d=False) == 1800  # type: ignore[call-arg]
+    assert settings.simulation_check_runtime_limit == 120
+    monkeypatch.setenv("SIMULATION_CHECK_MAX_RUNTIME_SECONDS", "5000")
+    assert Settings().simulation_check_runtime_limit == 3600  # type: ignore[call-arg]

@@ -19,7 +19,6 @@ from febio_platform import jobs
 from febio_platform.core.db import session_scope
 from febio_platform.simulation import DEFAULT_SETTINGS, BuiltModel, ModelRefused, build_model
 from febio_platform.simulation.internal import repository as repo
-from febio_platform.simulation.internal import storage
 from febio_platform.simulation.internal.models import SimulationRun
 from febio_platform.simulation.internal.state import RunState, reason_text
 from febio_platform.solver_adapter import (

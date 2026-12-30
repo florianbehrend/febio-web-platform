@@ -211,7 +211,8 @@ def _facts(s: Session, attempts: Sequence[SimulationAttempt]) -> list[AttemptFac
             view = jobs.get_job(attempt.job_id)
             status, error, finished_at = view.status.value, view.error, view.finished_at
         except jobs.JobNotFound:
-            status, error, finished_at = "failed", None, None
+            # the attempt row is written just before its job is submitted
+            status, error, finished_at = "queued", None, None
         fact = AttemptFacts(
             number=attempt.number,
             kind=attempt.kind,

@@ -16,7 +16,7 @@ The solver adapter is the only module allowed to call a solver (constitution Pri
 | Name | Kind | Purpose |
 | --- | --- | --- |
 | `SolverAdapter` | Protocol | Interface every solver implementation satisfies. |
-| `SolverInput`, `SolverRun`, `SolverProgress`, `SolverResult` | dataclasses | See [spec 008 data-model.md](../../008-febio-solver-runtime/data-model.md). `SolverResult.max_penetration_mm: float \| None = None`: largest penetration of a deformable part into a rigid part, where the model asked for the contact gap (spec 010 research R9; filled from #104). |
+| `SolverInput`, `SolverRun`, `SolverProgress`, `SolverResult` | dataclasses | See [spec 008 data-model.md](../../008-febio-solver-runtime/data-model.md). `SolverResult.max_penetration_mm: float \| None = None`: largest penetration of a deformable part into a rigid part, where the model asked for the contact gap (spec 010 research R9; filled from #104). `SolverResult.time_steps: int \| None = None`: converged time steps (spec 010 REQ-RN-062). |
 | `ModelDescription` and its parts (`schemas.py`) | frozen dataclasses | Solver-neutral model: deformable parts (nodes, element blocks, material in the stored form of spec 003), rigid parts (surface facets, centre of mass, density), surfaces, symmetry planes, fixations, rigid motions, nodal displacements per step, grounded springs, forces, contacts, load curves, steps, `SolverSettings`, `OutputRequests` (spec 010 research R2, R9a). Units mm, N, MPa, s; node indices are 0-based and local to their part. |
 | `StopReason` | StrEnum | `time_limit`, `stall`, `killed`, `cancelled`, `aborted`. |
 | `SolverError` | exception | Base error. |

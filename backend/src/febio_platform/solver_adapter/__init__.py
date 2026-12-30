@@ -186,6 +186,8 @@ class SolverResult:
     #: Largest penetration of a deformable part into a rigid part (mm, positive), where the
     #: model asked for the contact gap (spec 010 research R9).
     max_penetration_mm: float | None = None
+    #: Converged time steps (spec 010 REQ-RN-062); ``None`` where the solver does not say.
+    time_steps: int | None = None
 
 
 OnPoll = Callable[[SolverProgress], None]

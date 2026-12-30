@@ -53,6 +53,7 @@ Pydantic models, so their canonical JSON is the fingerprint input.
 | `ModelDescription` (in `schemas.py`) | Solver-neutral: parts with nodes/elements or rigid outlines, materials in stored form (spec 003), contacts, symmetry planes, fixations, movements with load curves, steps, `RunSettings`, output requests of REQ-RN-066 (research R9a) |
 | `SolverAdapter.write_model(model, model_dir) -> None` | New protocol method; FEBio writes the `.feb` and converts materials (research R2, R11) |
 | `SolverResult.max_penetration_mm: float \| None` | Research R9 |
+| `SolverResult.time_steps: int \| None` | Converged time steps from the solver log (REQ-RN-062) |
 | `SolverProgress.sim_time` | Existing (spec 008); mapped to travel in `simulation` (research R8) |
 
 Amends spec 001's solver adapter contract (REQ-BF-054); the amendment lands with the first

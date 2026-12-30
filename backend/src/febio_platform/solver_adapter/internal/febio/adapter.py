@@ -402,6 +402,7 @@ class FebioSolverAdapter:
             max_penetration_mm=output.max_penetration_mm(
                 p for p in outputs if p.name.startswith(writer.GAP_FILE_PREFIX)
             ),
+            time_steps=state.converged_steps,
         )
         self._log_finished(r)
         return result

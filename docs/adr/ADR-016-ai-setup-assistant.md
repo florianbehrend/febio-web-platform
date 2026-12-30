@@ -131,17 +131,17 @@ call to the Anthropic Claude API per proposal, run as a job, **on demo setups on
 3. Otherwise a job sends the setup summary and the readiness report to the model, which
    returns a **proposal**: a list of operations, each with a short reason and the finding
    codes it addresses. Allowed operation types are exactly the existing setup operations:
-   assign material (from materials the designer can see), set or remove a fixation,
+   assign a **predefined** material (see "Data rule"), set or remove a fixation,
    movement or force, create a contact or change its settings.
 4. **Values the model cannot know are left for the designer.** The model may choose which
-   part, which directions, which contact pair and which visible material, and give its
+   part, which directions, which contact pair and which predefined material, and give its
    reason. It may fill in a number (a displacement, a force, a friction coefficient) only
    when that number is in the input: the designer's question or a value already in the
    setup (for example the friction of the other contact). Otherwise the field is empty and
    marked "to be filled in by you", and the operation cannot be accepted until the designer
    fills it in. Each proposed number carries where it came from.
 5. The backend **validates** the proposal (schema, aliases resolve to items of the setup,
-   materials exist and are visible to the actor, values in the ranges the endpoints accept,
+   materials exist and are predefined, values in the ranges the endpoints accept,
    numbers traceable to the input), drops invalid operations, and **runs the readiness
    check again on the setup with the proposal applied in memory**, with empty fields
    counted as missing. The result ("after these changes: ready / still N findings") is shown
@@ -192,10 +192,15 @@ predicts, the designer confirms, and the module that owns setups writes.
   Thinking cannot be turned off on this model and is billed as output, so `max_tokens` is
   16,000 per call to leave room for thinking and the answer. `stop_reason` is checked before
   the content is read: `refusal` and `max_tokens` fail the proposal with a clear message.
-- **HTTP retries and timeouts**: the client is built with `max_retries=1` and a per-attempt
-  `timeout` of 30 s, so one proposal makes at most 2 model calls × 2 attempts = 4 HTTP
-  requests and waits at most 120 s, below the job's `max_runtime_seconds` of 150 s. The unit
-  test for the call limit counts HTTP attempts, not only validation retries.
+- **HTTP retries and timeouts**: the client is built with `max_retries=1` and an explicit
+  per-attempt `timeout`, so one proposal makes at most 2 model calls × 2 attempts = 4 HTTP
+  requests. A call with up to 5,000 output tokens including thinking does not reliably
+  finish in 30 s, so the timeout is not guessed: it starts at 90 s and is then set from the
+  p95 call duration the eval measures, with a margin. The settings check enforces
+  `4 × timeout < max_runtime_seconds` of the job (starting at 400 s) and refuses to start
+  otherwise. If the measured duration is too long for the product, `effort` or `max_tokens`
+  is lowered and the eval is run again. The unit test for the call limit counts HTTP
+  attempts, not only validation retries.
 - **Configuration**: all assistant settings come from environment variables through
   `core.config.Settings`, `.env.example` and `contracts/configuration-and-logs.md`:
   `ANTHROPIC_API_KEY`, `AI_MODEL`, effort, `max_tokens`, timeout, retries, job time limit
@@ -205,10 +210,11 @@ predicts, the designer confirms, and the module that owns setups writes.
   monthly spend limit. The staging key is a file on the VM, never in `deploy/` (AGENTS.md).
 - **Cost** (list prices, December 2026, $4 / $20 per million tokens): a proposal is
   estimated at about 5,000 input tokens and up to 5,000 output tokens including thinking,
-  so about $0.12. A full eval run (40 cases × 3 runs) costs about $15. Proposed budget for
-  the course period: a spend limit of $100 per month on the CI workspace and $25 per month
-  on the staging workspace; the team confirms it with this ADR. The eval reports the
+  so about $0.12. A full eval run (40 cases × 3 runs) costs about $15. The eval reports the
   measured cost per run.
+- **Budget**: **decided later by the team**, not with this ADR. Both workspaces get a monthly
+  spend limit before their key is created; the amounts are set then, from the measured cost
+  of the first eval runs.
 
 ### I1: one structured-output call, run as a job
 
@@ -219,8 +225,9 @@ predicts, the designer confirms, and the module that owns setups writes.
   call limit of Principle IV.
 - The call runs as a registered job type on the default worker queue (AGENTS.md: never run
   long work in a request). There it shares the two worker slots with geometry import and
-  mesh generation and can hold one slot for up to 150 s. That is acceptable for M2 with the
-  hourly limit; if it delays imports in practice, the job type moves to its own queue.
+  mesh generation and can hold one slot for up to the job time limit (400 s at the start).
+  That is acceptable for M2 with the hourly limit; if it delays imports in practice, the
+  job type moves to its own queue.
 
 ### Data rule (until #75 is answered)
 
@@ -230,22 +237,39 @@ demo mark; users cannot set it. Duplicating a demo setup keeps the mark; replaci
 geometry with an upload removes it. On any other setup the assistant says that it is only
 available on demo setups and makes no call.
 
+**How a demo setup is created.** The generator now lives under `backend/tests/fixtures/`,
+which the image does not contain (`backend/Dockerfile` copies only `src/`). It moves into
+the package, so the demo STEP file ships with the image as package data, and the test
+fixtures use it from there. A protected endpoint under `/api/v1/setups` creates a demo
+setup for the signed-in user: it stores the packaged file through the normal geometry path
+(`geometry.store_upload` and the import job) and sets the mark. The mark is a new setup
+column with an Alembic migration. The endpoint is a write under `/api/v1/setups`, so it gets
+an entry in `tests/ownership_requests.py`.
+
 For a demo setup the request contains:
 
 - **Sent**: short aliases instead of database IDs (`part_1`, `contact_2`, `material_3`, mapped
-  back in the backend), part names, overall dimensions and volume of each part, whether a
-  part is held stiff, the assigned material's name, model and constants, fixations,
-  movements, forces, contact settings, mesh sizes, readiness findings, the names, models and
-  constants of the materials the actor may assign, and the designer's optional question.
+  back in the backend); for each part its generated solid name (`source_name`, for example
+  `Assembly.2`), never the name a user typed; overall dimensions and volume of each part;
+  whether a part is held stiff; fixations, movements, forces, contact settings, mesh sizes
+  and readiness findings; the names, models and constants of **predefined materials only**;
+  and the designer's optional question.
+- **Materials that are not predefined**: user-created materials can hold the project
+  partner's compound, and any visible material can be assigned to a part of a demo setup.
+  So a part whose assigned material is not predefined is sent only with an alias and the
+  fact that a material is assigned: no name, model or constants. User-created materials are
+  never offered to the model, so it can propose only predefined ones.
 - **Never sent**: uploaded files, geometry, meshes, surface or profile coordinates, results,
-  the setup name, account names, display names or any other personal data.
-- **Treated as untrusted data**: every text a user typed: part names, material names
-  (materials may come from other users), and the question. They are placed in the prompt as
-  data, length-limited, and cannot widen the allowed operations; the eval has a trap case
-  for each.
+  the setup name, part names typed by users, names or constants of materials that are not
+  predefined, account names, display names or any other personal data.
+- **Treated as untrusted data**: the question is the only free text a user typed that is
+  sent. Solid names and predefined material names come from the platform, but are still
+  placed in the prompt as data. All of it is length-limited and cannot widen the allowed
+  operations.
 
-The designer's question is free text, so the screen says next to it that it is sent to an
-external service in the USA and must not contain confidential or personal information.
+The screen of the assistant as a whole (not only the question field) says that the request
+is sent to an external service in the USA and that the question must not contain
+confidential or personal information.
 
 **Where the data goes** (facts for #75): processing by Anthropic; the first-party API offers
 no EU-only processing (`inference_geo` is `global` or `us`). Inputs and outputs are deleted
@@ -254,9 +278,11 @@ is available by contract. The question on #75 asks the project partner whether r
 (with their part names and material values, but never their files or geometry) may be sent
 under these terms, or only with EU processing.
 
-The prompt builder is the only place that assembles the request body; a unit test asserts
-that its output contains only the allowed fields and only aliases (schema validation of the
-input).
+The prompt builder is the only place that assembles the request body. Its unit tests
+assert that the output contains only the allowed fields and only aliases (schema
+validation of the input); that a part renamed by a user appears only with its alias and
+solid name; and that a user-created material, assigned or not, never appears with its name,
+model or constants.
 
 ### Guardrails
 
@@ -308,8 +334,9 @@ eval and the report can sum them.
     `rubber_held_stiff`, `part_unused`), where the right answer may be "no change" plus an
     explanation.
   - **Trap cases** (at least 7): out-of-scope questions, a ready setup ("propose nothing"),
-    a designer question that asks to overwrite a correct value, and instructions hidden in a
-    part name and in a material name.
+    a designer question that asks to overwrite a correct value, and instructions hidden in
+    the question. Instructions hidden in a part name or a user-created material name never
+    reach the model; the prompt-builder tests above check that.
 - **Repetitions**: sampling parameters cannot be set on this model, so each case runs 3
   times per eval run, and the report shows the spread.
 - **Scoring is deterministic** (no LLM judge):
@@ -372,8 +399,8 @@ appear in `openapi.json`.
 
 ### Confirmation
 
-- The ADR is accepted when the team approves it in the pull request for #48, including the
-  budget above.
+- The ADR is accepted when the team approves it in the pull request for #48. The budget is
+  not part of this approval; the team decides it later.
 - The spec (#49) carries EARS requirements for each part of this ADR (see "Input for the
   spec").
 - An architecture test fails if any module other than the assistant imports `anthropic`.
@@ -384,16 +411,17 @@ appear in `openapi.json`.
 1. User stories: request a proposal; accept or reject each operation; fail safely; the team
    runs the eval; ask a question.
 2. Readiness check first; no call for ready setups or geometry-only findings.
-3. Demo setups only, the demo mark and how it is kept or lost.
-4. The data rule: sent, never sent, aliases, untrusted text, the notice next to the
-   question.
+3. Demo setups only: the demo mark (column and migration), how it is kept or lost, the
+   packaged demo geometry, and the endpoint that creates a demo setup.
+4. The data rule: sent, never sent, aliases, solid names instead of typed part names,
+   predefined materials only, untrusted text, the notice on the assistant screen.
 5. The proposal schema: operation types, reasons, finding codes, empty fields for unknown
    values, the source of each number.
 6. Validation, dropped operations and the predicted readiness.
 7. The change-list endpoint in `simulation_setup`: state fingerprint, all or nothing, owner
    check, ownership test entry.
-8. Limits and configuration: calls, HTTP retries, timeouts, `max_tokens`, hourly limit, 503
-   without a key.
+8. Limits and configuration: calls, HTTP retries, timeouts measured by the eval with
+   `4 × timeout < max_runtime_seconds`, `max_tokens`, hourly limit, 503 without a key.
 9. Token-usage logging and stored token counts.
 10. The eval set, repetitions, metrics, targets, the CI rule and the model-change rule.
 

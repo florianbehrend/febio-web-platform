@@ -6,6 +6,7 @@ REQ-SR-036, REQ-SR-043. Tests that start the fake need Linux with GNU ``timeout`
 
 import multiprocessing
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -667,8 +668,9 @@ def test_req_sr_072_finished_logged_once_after_cancel(
     (event,) = _finished(log_capture)
     assert (event["outcome"], event["stop_reason"]) == ("cancelled", "cancelled")
     # REQ-SR-078: the end event names the signal, not only the code (review of #156).
-    assert event["exit_code"] in {-15, -9}
-    assert event["exit"] in {"ended by signal 15 (SIGTERM)", "ended by signal 9 (SIGKILL)"}
+    # GNU timeout gives -15 (or -9), uutils 124 (or 137) for the same stop (research R6).
+    assert event["exit_code"] in {-15, -9, processes.RC_TIME_LIMIT, *processes.RC_KILLED}
+    assert re.search(r"ended by signal (15 \(SIGTERM\)|9 \(SIGKILL\))$", str(event["exit"]))
 
 
 # -- plan Risks: preexec_fn only in a single-threaded process (review of #145) ------------
@@ -723,7 +725,7 @@ def test_req_sr_036_threaded_start_falls_back_without_preexec(
         (127, "exit code 127"),
         (-15, "ended by signal 15 (SIGTERM)"),
         (-9, "ended by signal 9 (SIGKILL)"),
-        (124, "exit code 124, time limit reached, ended by signal 15 (SIGTERM)"),
+        (124, "exit code 124, ended by signal 15 (SIGTERM)"),
         (137, "exit code 137, ended by signal 9 (SIGKILL)"),
         (-200, "ended by signal 200"),
         (None, "no exit code"),

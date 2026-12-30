@@ -9,7 +9,6 @@ expansion.
 import os
 import re
 import xml.etree.ElementTree as ET  # noqa: S405  (platform-generated input, see docstring)
-from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,13 +21,40 @@ ERROR_TERMINATION = "E R R O R   T E R M I N A T I O N"
 #: Banner line ``version 4.13.0.32ae206ff``; the match is ``4.13.0``.
 VERSION = re.compile(r"version\s+(\d+\.\d+(?:\.\d+)?)")
 
+#: Limits of the two excerpts (REQ-SR-014, REQ-SR-078). They go into the result, exceptions,
+#: a job's error message and log events, and a line of either file can have any length.
+#: 64 KiB hold 100 lines of 500 ASCII characters; lines of multi-byte characters fill the
+#: window sooner, so the excerpt then has fewer lines. The window is not larger because a
+#: job's result is limited to 64 KiB (spec 001 data-model.md).
 EXCERPT_LINES = 100
-
-#: Limits of the kept error output (REQ-SR-078): it goes into the result, exceptions and a log
-#: event, and a line of stderr can have any length.
+EXCERPT_READ_BYTES = 64 * 1024
 ERROR_LINES = 20
-ERROR_LINE_CHARS = 500
 ERROR_READ_BYTES = 16 * 1024
+LINE_CHARS = 500
+
+#: A line ends at a line feed, a carriage return or both, in the text and in the bytes.
+_LINE_END = re.compile(r"\r\n|\r|\n")
+_LINE_END_BYTES = re.compile(rb"\r\n|\r|\n")
+
+#: Control characters except the tab (C0, DEL and C1) become U+FFFD: a PostgreSQL text column
+#: does not accept NUL, and a terminal that shows a log obeys escape sequences. So do the
+#: line and paragraph separators (callers take the last line with ``str.splitlines``, which
+#: splits at them) and the bidi controls, which reorder the text where it is shown.
+_CONTROL_CHARACTERS = {
+    code: "\ufffd"
+    for code in (
+        *range(0x20),
+        *range(0x7F, 0xA0),
+        0x2028,
+        0x2029,
+        0x061C,
+        0x200E,
+        0x200F,
+        *range(0x202A, 0x202F),
+        *range(0x2066, 0x206A),
+    )
+    if code != 0x09
+}
 
 
 class InputError(ValueError):
@@ -127,14 +153,12 @@ class LogReader:
             state.last_message = stripped
 
 
-def excerpt(path: Path, lines: int = EXCERPT_LINES) -> str:
-    """The last ``lines`` non-blank lines of the log, ending with its final status line."""
-    try:
-        with path.open(encoding="utf-8", errors="replace") as handle:
-            tail = deque((line.rstrip() for line in handle if line.strip()), maxlen=lines)
-    except FileNotFoundError:
-        return ""
-    return "\n".join(tail)
+def excerpt(path: Path) -> str:
+    """The last non-blank lines of the log, limited in size, ending with its final status line.
+
+    REQ-SR-014. Reads only the end of the file, so the size of the file does not matter.
+    """
+    return _tail(path, EXCERPT_READ_BYTES, EXCERPT_LINES)
 
 
 def error_excerpt(path: Path) -> str:
@@ -142,22 +166,40 @@ def error_excerpt(path: Path) -> str:
 
     Reads only the end of the file, so the size of the file does not matter.
     """
+    return _tail(path, ERROR_READ_BYTES, ERROR_LINES)
+
+
+def _tail(path: Path, read_bytes: int, max_lines: int) -> str:
+    """At most ``max_lines`` non-blank lines from the last ``read_bytes`` of a text file.
+
+    A line that the read limit cut is dropped, unless nothing else is left. Each line is cut to
+    ``LINE_CHARS`` characters and its control characters are replaced.
+    """
     try:
         with path.open("rb") as handle:
-            start = max(0, handle.seek(0, os.SEEK_END) - ERROR_READ_BYTES)
-            handle.seek(start)
-            data = handle.read(ERROR_READ_BYTES)
+            start = max(0, handle.seek(0, os.SEEK_END) - read_bytes)
+            # One byte more than the window tells whether the window starts a line.
+            handle.seek(max(0, start - 1))
+            before = handle.read(1) if start > 0 else b"\n"
+            data = handle.read(read_bytes)
     except FileNotFoundError:
         return ""
-    lines = [
-        line.rstrip()
-        for line in data.decode("utf-8", errors="replace").splitlines()
-        if line.strip()
-    ]
-    if start > 0 and len(lines) > 1:
-        del lines[0]  # most likely without its beginning
-    return "\n".join(_cut(line) for line in lines[-ERROR_LINES:])
+    if before not in (b"\n", b"\r"):
+        # The window starts inside a line: drop that line's rest, on the bytes, so that a
+        # blank rest does not take the next, complete line with it. A window that starts
+        # between "\r" and "\n" begins with an empty line, which is filtered below.
+        parts = _LINE_END_BYTES.split(data, maxsplit=1)
+        if len(parts) == 2 and parts[1].strip():
+            data = parts[1]
+    # Not ``str.splitlines``: it also splits at control characters such as U+0085, which are
+    # replaced below instead.
+    text = data.decode("utf-8", errors="replace")
+    lines = [line.rstrip() for line in _LINE_END.split(text) if line.strip()]
+    return "\n".join(_cut(line) for line in lines[-max_lines:])
 
 
 def _cut(line: str) -> str:
-    return line if len(line) <= ERROR_LINE_CHARS else line[: ERROR_LINE_CHARS - 1] + "…"
+    """One line of an excerpt: no control, line-separator or bidi characters, at most
+    ``LINE_CHARS`` characters."""
+    line = line.translate(_CONTROL_CHARACTERS)
+    return line if len(line) <= LINE_CHARS else line[: LINE_CHARS - 1] + "…"

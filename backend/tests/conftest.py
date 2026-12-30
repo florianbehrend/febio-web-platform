@@ -181,6 +181,18 @@ def reference_model(name: str) -> Path:
     return path
 
 
+def reference_model_for_module(name: str) -> Path:
+    """Like :func:`reference_model`, for a module whose tests all need the model: skips the
+    whole module, before session fixtures such as the database are set up."""
+    path = REFERENCE_MODELS_DIR / name
+    if not path.is_file():
+        pytest.skip(
+            f"provided model {name} is not available (tests/fixtures/geometry/README.md)",
+            allow_module_level=True,
+        )
+    return path
+
+
 #: Deployment files as they are laid out on the staging VM (spec 005, data-model.md).
 DEPLOY_DIR = REPO_ROOT / "deploy"
 

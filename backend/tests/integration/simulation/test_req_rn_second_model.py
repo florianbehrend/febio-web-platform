@@ -18,12 +18,13 @@ from fastapi.testclient import TestClient
 from febio_platform.simulation import DEFAULT_SETTINGS, SHARP_CORNER_SETTINGS
 from febio_platform.simulation.internal import repository as repo
 from febio_platform.simulation.internal.state import RunState
-from tests.conftest import reference_model
+from tests.conftest import reference_model_for_module
 from tests.integration.simulation import solver_helpers as sh
 
 pytestmark = [pytest.mark.integration, pytest.mark.solver]
 
 netgen = pytest.importorskip("netgen")
+MODEL = reference_model_for_module("circular_model.stp")
 
 
 @pytest.fixture(autouse=True)
@@ -41,8 +42,7 @@ def test_req_rn_040_second_model_retry_finishes(
     """REQ-RN-040 to REQ-RN-042, SC-004 (retry path): attempt 1 with default settings ends
     early, the retry with the sharp-corner settings finishes, the run is marked "settings
     changed, not validated" and the largest penetration is recorded."""
-    path = reference_model("circular_model.stp")
-    setup_id, _parts = sh.enter_provided_model(api, run_jobs, path, friction)
+    setup_id, _parts = sh.enter_provided_model(api, run_jobs, MODEL, friction)
     run_id = sh.start_run(setup_id, DEFAULT_SETTINGS)
     run_jobs()  # attempt 1
     run_jobs()  # the retry

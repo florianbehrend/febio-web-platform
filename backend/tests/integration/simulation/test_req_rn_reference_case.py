@@ -21,12 +21,13 @@ from fastapi.testclient import TestClient
 from febio_platform.simulation import DEFAULT_SETTINGS
 from febio_platform.simulation.internal import repository as repo
 from febio_platform.simulation.internal.state import RunState
-from tests.conftest import reference_model
+from tests.conftest import reference_model_for_module
 from tests.integration.simulation import solver_helpers as sh
 
 pytestmark = [pytest.mark.integration, pytest.mark.solver]
 
 netgen = pytest.importorskip("netgen")
+MODEL = reference_model_for_module("oring_assembly.step")
 
 #: Spec "Reference Case": peak mounting force by friction (N), within 5 %.
 REFERENCE_PEAK_N = {0.01: 3.893, 0.05: 5.177}
@@ -47,8 +48,7 @@ def test_req_rn_065_reference_case_within_5_percent(
     """REQ-RN-065, REQ-RN-061, REQ-RN-063: the reference case finishes the full 4.0 mm with
     normal termination, its peak force is within 5 % of the reference, the penetration is
     recorded and the run is validated."""
-    path = reference_model("oring_assembly.step")
-    setup_id, _parts = sh.enter_provided_model(api, run_jobs, path, friction)
+    setup_id, _parts = sh.enter_provided_model(api, run_jobs, MODEL, friction)
     run_id = sh.start_run(setup_id, DEFAULT_SETTINGS)
     run_jobs()
 

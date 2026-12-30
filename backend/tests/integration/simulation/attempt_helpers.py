@@ -161,3 +161,14 @@ def scripted(
     monkeypatch.setattr(attempt_job, "make_adapter", lambda _settings: adapter)
     monkeypatch.setattr(attempt_job, "measure", lambda _snapshot, _info: cases.measurements())
     yield adapter
+
+
+@contextmanager
+def scripted_attempts(
+    monkeypatch: pytest.MonkeyPatch, *adapters: ScriptedAdapter
+) -> Iterator[tuple[ScriptedAdapter, ...]]:
+    """Attempt 1 uses the first adapter, attempt 2 the second, and so on."""
+    remaining = iter(adapters)
+    monkeypatch.setattr(attempt_job, "make_adapter", lambda _settings: next(remaining))
+    monkeypatch.setattr(attempt_job, "measure", lambda _snapshot, _info: cases.measurements())
+    yield adapters

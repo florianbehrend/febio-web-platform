@@ -246,8 +246,8 @@ def read_run(run_id: uuid.UUID) -> RunRecord | None:
         marks = [Mark.model_validate(m) for m in run.marks]
         last = attempts[-1] if attempts else None
         if state is RunState.INCOMPLETE and last is not None and last.outcome:
-            travels = [a.travel_reached_mm for a in attempts if a.travel_reached_mm is not None]
-            travel = max(travels) if travels and last.total_travel_mm is not None else None
+            # the last attempt: the run shows its settings and output (REQ-RN-047)
+            travel = last.travel_reached_mm if last.total_travel_mm is not None else None
             marks = [m for m in marks if m.code != "incomplete"]
             marks.append(incomplete_mark(travel, last.outcome))
         origin = str(last.settings.get("origin", run.settings_origin)) if last else ""

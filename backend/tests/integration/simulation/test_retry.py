@@ -18,7 +18,7 @@ from febio_platform.core.db import session_scope
 from febio_platform.simulation import SHARP_CORNER_SETTINGS, ModelRefused
 from febio_platform.simulation.internal import repository as repo
 from febio_platform.simulation.internal.models import SimulationRun
-from febio_platform.simulation.internal.state import RunState, reason_text
+from febio_platform.simulation.internal.state import RunState, incomplete_mark, reason_text
 from febio_platform.solver_adapter import SolverKilled, SolverStalled, SolverTimedOut
 from tests.integration.simulation import attempt_helpers as h
 
@@ -229,6 +229,26 @@ def test_req_rn_047_incomplete_reason_codes(
     assert record.attempts[-1].outcome == code
     [mark] = [m for m in record.marks if m.code == "incomplete"]
     assert reason_text(code) in mark.text
+
+
+def test_req_rn_047_incomplete_mark_describes_last_attempt(
+    api: TestClient, run_jobs: RunJobs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-RN-047: the mark names the travel and the reason of the last attempt, whose
+    settings and output the run shows, even where an earlier attempt got further."""
+    run_id = h.create_run(h.create_setup(api))
+    with h.scripted_attempts(
+        monkeypatch, h.ScriptedAdapter((0.25, 0.5, 0.8)), h.ScriptedAdapter((0.25, 0.65))
+    ):
+        run_jobs()
+        run_jobs()
+
+    record = _record(run_id)
+    first, retry = record.attempts
+    assert retry.travel_reached_mm is not None and first.travel_reached_mm is not None
+    assert 0 < retry.travel_reached_mm < first.travel_reached_mm
+    [mark] = [m for m in record.marks if m.code == "incomplete"]
+    assert mark == incomplete_mark(retry.travel_reached_mm, "ended_early")
 
 
 def test_cancel_during_retry_is_cancelled(

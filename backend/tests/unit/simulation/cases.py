@@ -72,7 +72,12 @@ def _part(part_id: uuid.UUID, name: str, material: MaterialValues, **loads: obje
     )
 
 
-def snapshot(friction: float = 0.05, *, housing_force: Force | None = None) -> SetupSnapshot:
+def snapshot(
+    friction: float = 0.05,
+    *,
+    housing_force: Force | None = None,
+    housing_movement: Movement | None = None,
+) -> SetupSnapshot:
     return SetupSnapshot(
         setup_id=SETUP,
         geometry_id=GEOMETRY,
@@ -83,7 +88,7 @@ def snapshot(friction: float = 0.05, *, housing_force: Force | None = None) -> S
                 HOUSING,
                 "Housing",
                 STEEL,
-                movement=Movement(dx_mm=0.0, dy_mm=-4.0, dz_mm=0.0),
+                movement=housing_movement or Movement(dx_mm=0.0, dy_mm=-4.0, dz_mm=0.0),
                 force=housing_force,
             ),
         ),

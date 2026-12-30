@@ -1,11 +1,13 @@
+import { DatePipe } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import type { ApiSchemas } from '../../../core/api/api-client';
-import { SetupStore } from '../setup.store';
-import { PARTS, SETUP_ID, readySetup } from '../testing/setup-fixtures';
-import { MeshStep, formatLimit } from './mesh-step';
+import { POLL_INTERVAL_MS, SetupStore } from '../setup.store';
+import { PARTS, SETUP_ID, othersSetup, readySetup } from '../testing/setup-fixtures';
+import { MeshStep, formatDuration, formatElapsed, formatLimit } from './mesh-step';
 
 const URL = `/api/v1/setups/${SETUP_ID}`;
 type Part = ApiSchemas['PartView'];
@@ -47,8 +49,26 @@ describe('formatLimit', () => {
   });
 });
 
+describe('formatElapsed', () => {
+  it('REQ-ME-064: the time since the start is shown in seconds, then minutes', () => {
+    expect(formatElapsed(-500)).toBe('0 s');
+    expect(formatElapsed(42_400)).toBe('42 s');
+    expect(formatElapsed(60_000)).toBe('1 min 0 s');
+    expect(formatElapsed(185_000)).toBe('3 min 5 s');
+  });
+
+  it('REQ-ME-030: the generation time is shown in ms, s with one decimal, then minutes', () => {
+    expect(formatDuration(850)).toBe('850 ms');
+    expect(formatDuration(999.4)).toBe('999 ms');
+    expect(formatDuration(999.5)).toBe('1 s'); // not "1000 ms"
+    expect(formatDuration(4200)).toBe('4.2 s');
+    expect(formatDuration(59_940)).toBe('59.9 s');
+    expect(formatDuration(125_000)).toBe('2 min 5 s');
+  });
+});
+
 describe('MeshStep', () => {
-  let fixture: ComponentFixture<MeshStep>;
+  let fixture: ComponentFixture<MeshStep> | undefined;
   let http: HttpTestingController;
   let store: SetupStore;
   let el: HTMLElement;
@@ -59,6 +79,7 @@ describe('MeshStep', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+        provideRouter([]),
         SetupStore,
       ],
     });
@@ -67,8 +88,13 @@ describe('MeshStep', () => {
   });
 
   afterEach(() => {
-    http.verify();
-    TestBed.resetTestingModule();
+    try {
+      fixture?.destroy();
+      TestBed.resetTestingModule();
+      http.verify();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   async function open(parts: Part[] = ALL) {
@@ -85,8 +111,8 @@ describe('MeshStep', () => {
 
   async function settle() {
     await new Promise((resolve) => setTimeout(resolve));
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await fixture!.whenStable();
+    fixture!.detectChanges();
   }
 
   function text(node: Element | null): string {
@@ -280,7 +306,7 @@ describe('MeshStep', () => {
     await type(0, '0.7');
     const first = await sent(partUrl(HOUSING));
     await type(2, '0.1'); // waits for the first save
-    fixture.destroy(); // the user goes on to another step
+    fixture!.destroy(); // the user goes on to another step
 
     first.flush({ ...HOUSING, max_mesh_size_mm: 0.7 });
     const second = await sent(partUrl(RING));
@@ -322,5 +348,569 @@ describe('MeshStep', () => {
     await settle();
     expect(store.selectedPartId()).toBe(SEATING.part_id);
     expect(rows().map((row) => row.classList.contains('selected'))).toEqual([false, true, false]);
+  });
+
+  it('REQ-ME-063: generate only when may_change and ready', async () => {
+    await open();
+    const generate = el.querySelector('.generation .actions button') as HTMLButtonElement;
+    expect(generate.disabled).toBe(false);
+
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(othersSetup({ parts: ALL }));
+    await settle();
+    expect(
+      (el.querySelector('.generation .actions button') as HTMLButtonElement | null)?.disabled ??
+        true,
+    ).toBe(true);
+  });
+
+  it('REQ-ME-064: polls while generating or while analysis is pending', async () => {
+    await open();
+    vi.useFakeTimers();
+
+    (el.querySelector('.generation .actions button') as HTMLButtonElement).click();
+    await Promise.resolve();
+    http.expectOne(`${URL}/mesh`).flush({
+      state: 'generating',
+      preview_available: false,
+      may_change: true,
+      parts: [],
+    });
+    await Promise.resolve();
+    http.expectOne(URL).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'generating',
+          preview_available: false,
+          may_change: true,
+          parts: [],
+        },
+      }),
+    );
+
+    http.expectNone(URL);
+    vi.advanceTimersByTime(POLL_INTERVAL_MS);
+    http.expectOne(URL).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'ready',
+          kind: 'sector',
+          sector_angle_deg: 3,
+          total_elements: 100,
+          total_nodes: 200,
+          preview_available: true,
+          may_change: true,
+          parts: [],
+        },
+      }),
+    );
+    fixture!.detectChanges();
+  });
+
+  it('REQ-ME-013: a refused start shows the reason and reads the setup again', async () => {
+    await open();
+    (el.querySelector('.generation .actions button') as HTMLButtonElement).click();
+    (await sent(`${URL}/mesh`)).flush(
+      {
+        status: 422,
+        title: 'Unprocessable Entity',
+        detail: 'Part O-Ring is not a solid of revolution about a common axis.',
+      },
+      { status: 422, statusText: 'Unprocessable Content' },
+    );
+    // The start may have submitted the geometry analysis again (REQ-ME-016).
+    (await sent(URL)).flush(readySetup({ parts: ALL }));
+    await settle();
+    expect(text(el.querySelector('.generation .refusal'))).toBe(
+      'Part O-Ring is not a solid of revolution about a common axis.',
+    );
+  });
+
+  it('REQ-ME-014: shows that the mesh is a sector and its angle', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'ready',
+          kind: 'sector',
+          sector_angle_deg: 3,
+          total_elements: 1200,
+          total_nodes: 900,
+          preview_available: true,
+          may_change: true,
+          parts: [],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation .status'))).toBe(
+      'Ready: 3° sector, 1200 elements, 900 nodes',
+    );
+  });
+
+  it('REQ-ME-064: shows the time since the generation was started', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-18T12:01:05Z'));
+    store.load(SETUP_ID);
+    http.expectOne(URL).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'generating',
+          started_at: '2026-12-18T12:00:00Z',
+          preview_available: false,
+          may_change: true,
+          parts: [],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    expect(text(el.querySelector('.generation .status'))).toBe('Generating for 1 min 5 s');
+    vi.advanceTimersByTime(1000);
+    http.expectOne(URL).flush(store.setup());
+    fixture.detectChanges();
+    expect(text(el.querySelector('.generation .status'))).toBe('Generating for 1 min 6 s');
+    // REQ-ME-065: the live region holds the state only, so it is not read out each second.
+    const live = el.querySelector('.generation .status [role="status"]');
+    expect(text(live)).toBe('Generating');
+    expect(live?.contains(el.querySelector('.generation .status .elapsed'))).toBe(false);
+  });
+
+  it('REQ-ME-064: polls while geometry analysis is pending and says so', async () => {
+    vi.useFakeTimers();
+    store.load(SETUP_ID);
+    http
+      .expectOne(URL)
+      .flush(
+        readySetup({ parts: ALL, geometry_analysis: { state: 'pending', failure_detail: null } }),
+      );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    expect(text(el.querySelector('.generation .analysis'))).toContain(
+      'The geometry analysis is not ready yet.',
+    );
+
+    http.expectNone(URL);
+    vi.advanceTimersByTime(POLL_INTERVAL_MS);
+    http
+      .expectOne(URL)
+      .flush(
+        readySetup({ parts: ALL, geometry_analysis: { state: 'ready', failure_detail: null } }),
+      );
+    fixture!.detectChanges();
+    expect(el.querySelector('.generation .analysis')).toBeNull();
+    vi.advanceTimersByTime(POLL_INTERVAL_MS);
+    http.expectNone(URL);
+  });
+
+  it('REQ-ME-016: a failed geometry analysis shows its reason, and a start retries it', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        geometry_analysis: { state: 'failed', failure_detail: 'The analysis did not finish.' },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation .analysis'))).toContain(
+      'The analysis did not finish.',
+    );
+    const generate = el.querySelector('.generation .actions button') as HTMLButtonElement;
+    expect(generate.disabled).toBe(false);
+    expect(text(el.querySelector('.generation .analysis'))).toContain(
+      'Generate mesh starts the analysis again.',
+    );
+  });
+
+  it('REQ-ME-030: shows totals and per-part stats when ready', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'ready',
+          kind: 'sector',
+          sector_angle_deg: 3,
+          total_elements: 1200,
+          total_nodes: 900,
+          preview_available: true,
+          may_change: true,
+          parts: [
+            {
+              part_id: RING.part_id,
+              part_name: 'O-Ring',
+              max_mesh_size_mm: 0.1,
+              element_count: 400,
+              node_count: 300,
+              element_types: { hex8: 400 },
+              quality_min: 0.5,
+              quality_mean: 0.7,
+              quality_below_threshold: 0,
+            },
+          ],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation'))).toContain('1200');
+    expect(text(el.querySelector('.generation'))).toContain('O-Ring');
+    expect(text(el.querySelector('.generation'))).toContain('sector');
+  });
+
+  it('REQ-ME-042: a part can be hidden and shown again in the mesh view', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: { state: 'ready', preview_available: true, may_change: true, parts: [] },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    store.setPreviewMode('mesh');
+    await settle();
+    const boxes = [...el.querySelectorAll<HTMLInputElement>('.visibility mat-checkbox input')];
+    expect(boxes.map((box) => box.checked)).toEqual([true, true, true]);
+    boxes[2].click();
+    await settle();
+    expect(store.hiddenBodyIds()).toEqual([RING.body_id]);
+    expect(boxes[2].checked).toBe(false);
+    boxes[2].click();
+    await settle();
+    expect(store.hiddenBodyIds()).toEqual([]);
+  });
+
+  it('REQ-ME-042: the part list for hiding is there whenever the mesh view is on, also while regenerating', async () => {
+    const mesh = (state: string) =>
+      readySetup({
+        parts: ALL,
+        mesh: { state, preview_available: true, may_change: true, parts: [] },
+      });
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(mesh('ready'));
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(el.querySelector('.visibility')).toBeNull(); // geometry view: the boxes would do nothing
+
+    store.setPreviewMode('mesh');
+    store.refresh();
+    (await sent(URL)).flush(mesh('generating'));
+    await settle();
+    expect(el.querySelectorAll('.visibility mat-checkbox')).toHaveLength(3);
+  });
+
+  it('REQ-ME-065: the actions are theme buttons, Generate mesh the main one', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'failed',
+          preview_available: false,
+          may_change: true,
+          failure_detail: 'Too thin.',
+          parts: [],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    const button = (name: string) =>
+      [...el.querySelectorAll('.generation button')].find((b) => text(b) === name);
+    expect(button('Generate mesh')?.hasAttribute('mat-flat-button')).toBe(true);
+    expect(button('Delete mesh')?.hasAttribute('mat-stroked-button')).toBe(true);
+    expect(button('Dismiss failure note')?.hasAttribute('mat-button')).toBe(true);
+  });
+
+  it('REQ-ME-030: a generation time of 0 ms is still shown', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'ready',
+          generated_at: '2026-12-18T12:00:00Z',
+          duration_ms: 0,
+          preview_available: true,
+          may_change: true,
+          parts: [],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation .made'))).toMatch(/ in 0 ms$/);
+  });
+
+  it('REQ-ME-030, REQ-ME-031: shows when and how fast the mesh was made, and per part its types, size used and quality', async () => {
+    const generatedAt = '2026-12-18T12:00:00Z';
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'ready',
+          kind: 'sector',
+          sector_angle_deg: 3,
+          generated_at: generatedAt,
+          duration_ms: 4200,
+          total_elements: 400,
+          total_nodes: 300,
+          preview_available: true,
+          may_change: true,
+          parts: [
+            {
+              part_id: RING.part_id,
+              part_name: 'O-Ring',
+              max_mesh_size_mm: 0.1,
+              element_count: 400,
+              node_count: 300,
+              element_types: { hex8: 380, penta6: 20 },
+              quality_min: 0.12,
+              quality_mean: 0.7,
+              quality_below_threshold: 3,
+            },
+          ],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation .made'))).toBe(
+      `Generated ${new DatePipe('en-US').transform(generatedAt, 'medium')} in 4.2 s`.replace(
+        /\s+/g,
+        ' ',
+      ),
+    );
+    const headers = [...el.querySelectorAll('.generation th')].map((th) => text(th));
+    expect(headers).toEqual([
+      'Part',
+      'Elements',
+      'Nodes',
+      'Element types',
+      'Maximum size used',
+      'Quality min / mean',
+      'Below threshold',
+    ]);
+    const cells = [...el.querySelectorAll('.generation tbody td')].map((td) => text(td));
+    expect(cells).toEqual([
+      'O-Ring',
+      '400',
+      '300',
+      'hex8 380, penta6 20',
+      '0.1 mm',
+      '0.12 / 0.70',
+      '3',
+    ]);
+  });
+
+  it('REQ-ME-032: a warning names each part with elements below the quality threshold', async () => {
+    const stats = (part: Part, below: number) => ({
+      part_id: part.part_id,
+      part_name: part.name,
+      max_mesh_size_mm: part.max_mesh_size_mm,
+      element_count: 100,
+      node_count: 80,
+      element_types: { hex8: 100 },
+      quality_min: 0.2,
+      quality_mean: 0.8,
+      quality_below_threshold: below,
+    });
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'ready',
+          preview_available: true,
+          may_change: true,
+          parts: [stats(HOUSING, 0), stats(SEATING, 1), stats(RING, 3)],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    const warning = el.querySelector('.generation .quality-warning');
+    expect(text(warning)).toBe(
+      'Seating (1) and O-Ring (3) have elements below the quality threshold. The mesh can still be used; a smaller maximum size may improve it.',
+    );
+    expect(text(el.querySelector('.generation .status'))).toContain('Ready');
+  });
+
+  it('REQ-ME-032: no quality warning when every element is above the threshold', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: { state: 'ready', preview_available: true, may_change: true, parts: [] },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(el.querySelector('.generation .quality-warning')).toBeNull();
+  });
+
+  it('REQ-ME-051: shows out_of_date reason', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'out_of_date',
+          preview_available: true,
+          may_change: true,
+          out_of_date_reason: 'An input of the mesh has changed.',
+          parts: [],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation'))).toContain('An input of the mesh has changed.');
+  });
+
+  it('REQ-ME-055: delete control when may_change', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'ready',
+          preview_available: true,
+          may_change: true,
+          total_elements: 10,
+          parts: [],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation .actions'))).toContain('Delete mesh');
+  });
+
+  it('REQ-ME-027: failure note vs error state', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'failed',
+          preview_available: false,
+          may_change: true,
+          failure_detail: 'Could not mesh part O-Ring.',
+          parts: [],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation [role="alert"]'))).toContain('Could not mesh');
+  });
+
+  it('REQ-ME-027: a failure next to a kept mesh is a neutral note, not an error', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'out_of_date',
+          preview_available: true,
+          may_change: true,
+          total_elements: 10,
+          failure_detail: 'Could not mesh part O-Ring.',
+          parts: [],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    const note = el.querySelector('.generation .failure');
+    expect(text(note)).toContain('Could not mesh part O-Ring.');
+    expect(note?.getAttribute('role')).toBe('status');
+    expect(note?.classList.contains('error')).toBe(false);
+    expect(el.querySelector('.generation [role="alert"]')).toBeNull();
+  });
+
+  it('REQ-ME-063: when the setup is not ready, the hint links to the readiness summary', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        readiness: {
+          ready: false,
+          findings: [
+            {
+              code: 'material_missing',
+              severity: 'blocking',
+              step: 'materials',
+              message: 'O-Ring has no material.',
+            },
+          ],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect((el.querySelector('.generation .actions button') as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    const link = el.querySelector<HTMLAnchorElement>('.generation .hint a');
+    expect(text(link)).toBe('readiness summary');
+    expect(link?.getAttribute('href')).toBe(`/setups/${SETUP_ID}/readiness`);
+  });
+
+  it('REQ-ME-063: someone who is not the owner is told why there is no Generate mesh', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(othersSetup({ parts: ALL }));
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(el.querySelector('.generation .actions')).toBeNull();
+    expect(text(el.querySelector('.generation .owner-only'))).toBe(
+      'Only the owner of this setup can generate, delete or dismiss its mesh.',
+    );
+  });
+
+  it('REQ-ME-024: dismiss control', async () => {
+    store.load(SETUP_ID);
+    (await sent(URL)).flush(
+      readySetup({
+        parts: ALL,
+        mesh: {
+          state: 'failed',
+          preview_available: false,
+          may_change: true,
+          failure_detail: 'Too thin.',
+          parts: [],
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(MeshStep);
+    el = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(text(el.querySelector('.generation'))).toContain('Dismiss');
   });
 });

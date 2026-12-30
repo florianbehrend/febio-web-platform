@@ -20,6 +20,8 @@ import {
   Box3,
   Color,
   DirectionalLight,
+  LineBasicMaterial,
+  LineSegments,
   Material,
   Mesh,
   MeshStandardMaterial,
@@ -40,11 +42,16 @@ import { Subscription } from 'rxjs';
 import { ApiClient } from '../../../core/api/api-client';
 import { ThemeService } from '../../../core/theme/theme.service';
 import {
+  PreviewSource,
   Rgb,
   bodyIdForObject,
   cameraDistance,
   highlightChange,
   isClick,
+  isShown,
+  pixelsToWorld,
+  previewSource,
+  samePreviewSource,
   viewerColors,
 } from './scene-logic';
 
@@ -54,6 +61,8 @@ export interface ViewerPart {
 }
 
 const FIELD_OF_VIEW_DEG = 40;
+/** How near the pointer an element edge of the mesh view counts as clicked. */
+const PICK_TOLERANCE_PX = 3;
 /** The direction the camera looks from after loading and after "Reset view". */
 const HOME_DIRECTION = new Vector3(1, 0.8, 1).normalize();
 /** Length of an axis of the indicator, in the units of its 64 × 64 SVG. */
@@ -117,6 +126,17 @@ const AXIS_LENGTH = 22;
 export class ModelViewer {
   /** The geometry to show, or null while the setup has none. */
   readonly geometryId = input<string | null>(null);
+  /** When set with ``previewMode`` ``mesh``, load the setup mesh edge preview (REQ-ME-040). */
+  readonly setupId = input<string | null>(null);
+  /**
+   * Changes when the mesh is regenerated or deleted so the preview reloads (REQ-ME-040).
+   * Typically ``generated_at`` or another mesh identity that changes on each write.
+   */
+  readonly meshPreviewKey = input<string | null>(null);
+  /** Geometry solids vs mesh surface edges (REQ-ME-040). */
+  readonly previewMode = input<'geometry' | 'mesh'>('geometry');
+  /** Body IDs hidden from the view (REQ-ME-042). */
+  readonly hiddenBodyIds = input<readonly string[]>([]);
   /** The parts of the geometry; a part is the node of the model named like its `body_id`. */
   readonly parts = input<ViewerPart[]>([]);
   readonly selectedBodyId = input<string | null>(null);
@@ -135,6 +155,12 @@ export class ModelViewer {
   /** The body that is highlighted on screen right now. */
   protected readonly shownBodyId = signal<string | null>(null);
   private readonly ready = signal(false);
+  /** Reloads on a new mesh only while the mesh is shown, so the geometry keeps its camera. */
+  private readonly source = computed(
+    () =>
+      previewSource(this.previewMode(), this.geometryId(), this.setupId(), this.meshPreviewKey()),
+    { equal: samePreviewSource },
+  );
   private readonly problem = signal<'none' | 'no-webgl' | 'load-failed'>('none');
 
   protected readonly label = computed(() => {
@@ -165,6 +191,8 @@ export class ModelViewer {
     roughness: 0.6,
     metalness: 0.05,
   });
+  private readonly lineMaterial = new LineBasicMaterial();
+  private readonly lineHighlightMaterial = new LineBasicMaterial();
   private model: Object3D | null = null;
   private bounds = new Sphere(new Vector3(), 1);
   private download: Subscription | null = null;
@@ -181,15 +209,21 @@ export class ModelViewer {
     afterNextRender(() => this.start());
 
     effect(() => {
-      const geometryId = this.geometryId();
+      const source = this.source();
       if (this.ready()) {
-        untracked(() => this.load(geometryId));
+        untracked(() => this.load(source));
       }
     });
     effect(() => {
       const next = this.selectedBodyId();
       if (this.loaded()) {
         untracked(() => this.highlight(next));
+      }
+    });
+    effect(() => {
+      const hidden = this.hiddenBodyIds();
+      if (this.loaded()) {
+        untracked(() => this.applyVisibility(hidden));
       }
     });
     effect(() => {
@@ -229,7 +263,11 @@ export class ModelViewer {
     );
     const raycaster = new Raycaster();
     raycaster.setFromCamera(point, this.camera);
-    const hit = raycaster.intersectObject(this.model, true)[0];
+    const distance = this.camera.position.distanceTo(this.controls?.target ?? this.bounds.center);
+    raycaster.params.Line = {
+      threshold: pixelsToWorld(PICK_TOLERANCE_PX, distance, FIELD_OF_VIEW_DEG, box.height),
+    };
+    const hit = raycaster.intersectObject(this.model, true).find((each) => isShown(each.object));
     const bodyIds = new Set(this.parts().map((part) => part.body_id));
     this.bodyPicked.emit(hit ? bodyIdForObject(hit.object, bodyIds) : null);
   }
@@ -256,22 +294,26 @@ export class ModelViewer {
 
   private stopObserving: () => void = () => undefined;
 
-  private load(geometryId: string | null): void {
+  private load(source: PreviewSource | null): void {
     this.download?.unsubscribe();
     this.download = null;
     this.removeModel();
     this.problem.set('none');
-    if (geometryId === null) {
+    if (source === null) {
       this.requestRender();
       return;
     }
-    this.download = this.api.getGeometryPreview(geometryId).subscribe({
+    const request =
+      source.kind === 'mesh'
+        ? this.api.getSetupMeshPreview(source.setupId)
+        : this.api.getGeometryPreview(source.geometryId);
+    this.download = request.subscribe({
       next: (data) =>
         new GLTFLoader().parse(
           data,
           '',
           (gltf) => {
-            if (!this.destroyed && this.geometryId() === geometryId) {
+            if (!this.destroyed && samePreviewSource(this.source(), source)) {
               this.show(gltf.scene);
             }
           },
@@ -286,6 +328,9 @@ export class ModelViewer {
       if (object instanceof Mesh) {
         disposeMaterial(object.material as Material | Material[]);
         object.material = this.baseMaterial;
+      } else if (object instanceof LineSegments) {
+        disposeMaterial(object.material as Material | Material[]);
+        object.material = this.lineMaterial;
       }
     });
     this.model = model;
@@ -293,13 +338,14 @@ export class ModelViewer {
     this.bounds = new Box3().setFromObject(model).getBoundingSphere(new Sphere());
     this.frameModel();
     this.loaded.set(true); // the selection effect highlights the selected part
+    this.applyVisibility(this.hiddenBodyIds());
   }
 
   private removeModel(): void {
     if (this.model) {
       this.scene.remove(this.model);
       this.model.traverse((object) => {
-        if (object instanceof Mesh) {
+        if (object instanceof Mesh || object instanceof LineSegments) {
           object.geometry.dispose();
         }
       });
@@ -312,20 +358,39 @@ export class ModelViewer {
   private highlight(next: string | null): void {
     const present = next !== null && this.model?.getObjectByName(next) ? next : null;
     const change = highlightChange(this.shownBodyId(), present);
-    this.setMaterial(change.base, this.baseMaterial);
-    this.setMaterial(change.highlight, this.highlightMaterial);
+    this.setMaterial(change.base, this.baseMaterial, this.lineMaterial);
+    this.setMaterial(change.highlight, this.highlightMaterial, this.lineHighlightMaterial);
     this.shownBodyId.set(present);
     this.requestRender();
   }
 
-  private setMaterial(bodyIds: string[], material: Material): void {
+  private setMaterial(bodyIds: string[], meshMaterial: Material, lineMaterial: Material): void {
     for (const bodyId of bodyIds) {
       this.model?.getObjectByName(bodyId)?.traverse((object) => {
         if (object instanceof Mesh) {
-          object.material = material;
+          object.material = meshMaterial;
+        } else if (object instanceof LineSegments) {
+          object.material = lineMaterial;
         }
       });
     }
+  }
+
+  private applyVisibility(hidden: readonly string[]): void {
+    const hide = new Set(hidden);
+    this.model?.traverse((object) => {
+      if (object.name && (object instanceof Mesh || object instanceof LineSegments)) {
+        object.visible = !hide.has(object.name);
+      }
+    });
+    // Also hide named group nodes used as part roots.
+    for (const part of this.parts()) {
+      const node = this.model?.getObjectByName(part.body_id);
+      if (node) {
+        node.visible = !hide.has(part.body_id);
+      }
+    }
+    this.requestRender();
   }
 
   /** Put the camera where the whole model is in view. The model itself is not touched. */
@@ -358,6 +423,8 @@ export class ModelViewer {
     this.scene.background = toColor(colors.background);
     this.baseMaterial.color = toColor(colors.part);
     this.highlightMaterial.color = toColor(colors.highlight);
+    this.lineMaterial.color = toColor(colors.part);
+    this.lineHighlightMaterial.color = toColor(colors.highlight);
     this.requestRender();
   }
 
@@ -414,6 +481,8 @@ export class ModelViewer {
     this.controls?.dispose();
     this.baseMaterial.dispose();
     this.highlightMaterial.dispose();
+    this.lineMaterial.dispose();
+    this.lineHighlightMaterial.dispose();
     this.renderer?.dispose();
     this.renderer?.forceContextLoss();
   }

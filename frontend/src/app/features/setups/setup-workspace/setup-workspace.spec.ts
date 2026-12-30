@@ -7,6 +7,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { ModelViewer } from '../model-viewer/model-viewer';
+import { SetupStore } from '../setup.store';
 import { NBR } from '../../materials/testing/material-fixtures';
 import {
   PARTS,
@@ -46,6 +47,7 @@ const NO_CONTACTS: Finding = {
 const NOT_READY = { ready: false, findings: [NO_MATERIAL, NO_FIXATION, NO_CONTACTS] };
 
 /** Stands in for the 3D preview, which needs WebGL. */
+// meshPreviewKey is bound so regenerate/delete reloads the mesh GLB (REQ-ME-040).
 @Component({
   selector: 'app-model-viewer',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -53,6 +55,10 @@ const NOT_READY = { ready: false, findings: [NO_MATERIAL, NO_FIXATION, NO_CONTAC
 })
 class ViewerStub {
   readonly geometryId = input<string | null>(null);
+  readonly setupId = input<string | null>(null);
+  readonly meshPreviewKey = input<string | null>(null);
+  readonly previewMode = input<'geometry' | 'mesh'>('geometry');
+  readonly hiddenBodyIds = input<readonly string[]>([]);
   readonly parts = input<unknown[]>([]);
   readonly selectedBodyId = input<string | null>(null);
   readonly bodyPicked = output<string | null>();
@@ -115,6 +121,154 @@ describe('SetupWorkspace', () => {
   function selectedRow(): string {
     return text(el.querySelector('[role="option"][aria-selected="true"] .part-name'));
   }
+
+  it('REQ-ME-040: meshPreviewKey follows generated_at so regenerate/delete reloads the preview', async () => {
+    const generatedAt = '2026-12-18T12:00:00Z';
+    await open(
+      'mesh',
+      readySetup({
+        mesh: {
+          state: 'ready',
+          kind: 'sector',
+          generated_at: generatedAt,
+          preview_available: true,
+          may_change: true,
+          parts: [],
+        },
+      }),
+    );
+    const viewer = harness.fixture.debugElement.query(
+      (node) => node.componentInstance instanceof ViewerStub,
+    );
+    expect(viewer?.componentInstance.meshPreviewKey()).toBe(generatedAt);
+  });
+
+  it('REQ-ME-040: the preview key follows generated_at only, not the mesh state', async () => {
+    const generatedAt = '2026-12-18T12:00:00Z';
+    const mesh = (state: string, generated_at?: string) =>
+      readySetup({
+        mesh: { state, generated_at, preview_available: true, may_change: true, parts: [] },
+      });
+    await open('mesh', mesh('ready', generatedAt));
+    const key = () =>
+      (
+        harness.fixture.debugElement.query((node) => node.componentInstance instanceof ViewerStub)
+          .componentInstance as ViewerStub
+      ).meshPreviewKey();
+    expect(key()).toBe(generatedAt);
+
+    // Out of date is the same mesh: same key, so no reload and no camera reset.
+    harness.fixture.debugElement
+      .query((node) => node.componentInstance instanceof SetupWorkspace)
+      .injector.get(SetupStore)
+      .refresh();
+    (await sent(URL)).flush(mesh('out_of_date', generatedAt));
+    await settle();
+    expect(key()).toBe(generatedAt);
+  });
+
+  it('REQ-ME-040: without generated_at the preview key is not the mesh state', async () => {
+    await open(
+      'mesh',
+      readySetup({
+        mesh: { state: 'generating', preview_available: false, may_change: true, parts: [] },
+      }),
+    );
+    const viewer = harness.fixture.debugElement.query(
+      (node) => node.componentInstance instanceof ViewerStub,
+    );
+    expect(viewer.componentInstance.meshPreviewKey()).toBeNull();
+    http.match(URL).forEach((poll) => poll.flush(readySetup()));
+  });
+
+  it('REQ-ME-040, REQ-ME-042: the mesh view and hidden parts apply only on the Mesh step', async () => {
+    await open(
+      'mesh',
+      readySetup({
+        mesh: { state: 'ready', preview_available: true, may_change: true, parts: [] },
+      }),
+    );
+    const viewer = () =>
+      harness.fixture.debugElement.query((node) => node.componentInstance instanceof ViewerStub)
+        .componentInstance as ViewerStub;
+    const store = harness.fixture.debugElement
+      .query((node) => node.componentInstance instanceof SetupWorkspace)
+      .injector.get(SetupStore);
+    store.setPreviewMode('mesh');
+    store.togglePartVisibility(PARTS[0].body_id);
+    harness.detectChanges();
+    expect([viewer().previewMode(), viewer().hiddenBodyIds()]).toEqual([
+      'mesh',
+      [PARTS[0].body_id],
+    ]);
+
+    await harness.navigateByUrl(`/setups/${SETUP_ID}/loads`, SetupWorkspace);
+    await settle();
+    expect([viewer().previewMode(), viewer().hiddenBodyIds()]).toEqual(['geometry', []]);
+
+    await harness.navigateByUrl(`/setups/${SETUP_ID}/mesh`, SetupWorkspace);
+    await settle();
+    expect([viewer().previewMode(), viewer().hiddenBodyIds()]).toEqual([
+      'mesh',
+      [PARTS[0].body_id],
+    ]);
+  });
+
+  it('REQ-ME-041: a part selected in the list is highlighted in the mesh view, and a pick there selects it in the list', async () => {
+    await open(
+      'mesh',
+      readySetup({
+        mesh: { state: 'ready', preview_available: true, may_change: true, parts: [] },
+      }),
+    );
+    const viewer = () =>
+      harness.fixture.debugElement.query((node) => node.componentInstance instanceof ViewerStub)
+        .componentInstance as ViewerStub;
+    harness.fixture.debugElement
+      .query((node) => node.componentInstance instanceof SetupWorkspace)
+      .injector.get(SetupStore)
+      .setPreviewMode('mesh');
+    harness.detectChanges();
+    expect(viewer().previewMode()).toBe('mesh');
+
+    el.querySelectorAll<HTMLElement>('[role="option"]')[1].click();
+    await settle();
+    expect(viewer().selectedBodyId()).toBe(PARTS[1].body_id);
+
+    viewer().bodyPicked.emit(PARTS[2].body_id);
+    await settle();
+    expect(selectedRow()).toBe(PARTS[2].name);
+    expect(viewer().selectedBodyId()).toBe(PARTS[2].body_id);
+  });
+
+  it('REQ-ME-043: the mesh view says that the mesh is out of date, also without a reason', async () => {
+    await open(
+      'mesh',
+      readySetup({
+        mesh: {
+          state: 'out_of_date',
+          out_of_date_reason: null,
+          preview_available: true,
+          may_change: true,
+          parts: [],
+        },
+      }),
+    );
+    const notice = el.querySelector('.preview-mode [role="status"]');
+    expect(text(notice)).toBe('The mesh is out of date.');
+  });
+
+  it('REQ-ME-044: a mesh too large for the view says so in words', async () => {
+    await open(
+      'mesh',
+      readySetup({
+        mesh: { state: 'out_of_date', preview_available: false, may_change: true, parts: [] },
+      }),
+    );
+    const mode = text(el.querySelector('.preview-mode'));
+    expect(mode).toContain('The mesh view is not available for a mesh of this size.');
+    expect(mode).not.toContain('REQ-');
+  });
 
   it('REQ-SI-086: the chip counts what is left to fix and leads to the Readiness step', async () => {
     await open('geometry', readySetup({ readiness: NOT_READY }));

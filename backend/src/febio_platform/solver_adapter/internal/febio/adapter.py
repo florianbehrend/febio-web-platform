@@ -59,8 +59,6 @@ _OUTCOMES = {
 SOLVER_ENVIRONMENT: tuple[str, ...] = ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR")
 #: The solver's stderr, in the run directory; not an output file (REQ-SR-078).
 STDERR_FILE = "solver-stderr.txt"
-#: Lines of stderr kept in the result.
-ERROR_OUTPUT_LINES = 20
 
 _OPTIONS = frozenset({"threads", "stall_timeout_seconds", "max_runtime_seconds"})
 
@@ -341,8 +339,8 @@ class FebioSolverAdapter:
 
     @staticmethod
     def _error_output(r: _Run) -> str:
-        """The last lines of the run's stderr (REQ-SR-078)."""
-        return febio_log.excerpt(r.run.work_dir / STDERR_FILE, ERROR_OUTPUT_LINES)
+        """The last lines of the run's stderr, limited in size (REQ-SR-078)."""
+        return febio_log.error_excerpt(r.run.work_dir / STDERR_FILE)
 
     @staticmethod
     def _outputs(r: _Run) -> list[Path]:

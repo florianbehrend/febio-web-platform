@@ -79,6 +79,8 @@ export class SetupStore {
     this.detail.set(null);
     this.selected.set(null);
     this.selectedContact.set(null);
+    this.hiddenBodyIds.set([]);
+    this.mode.set('geometry');
     this.state.set('loading');
     this.read(false);
   }
@@ -332,6 +334,9 @@ export class SetupStore {
   private show(setup: SetupDetail): void {
     this.detail.set(setup);
     this.state.set('loaded');
+    if (!setup.mesh?.preview_available) {
+      this.mode.set('geometry');
+    }
     if (!setup.parts.some((p) => p.part_id === this.selected())) {
       this.selected.set(null);
     }
@@ -339,9 +344,53 @@ export class SetupStore {
       this.selectedContact.set(null);
     }
     this.stopPolling();
-    if (setup.geometry_import?.status === 'processing') {
+    if (
+      setup.geometry_import?.status === 'processing' ||
+      setup.mesh?.state === 'generating' ||
+      setup.geometry_analysis?.state === 'pending'
+    ) {
       this.schedulePoll();
     }
+  }
+
+  /**
+   * Start mesh generation (REQ-ME-001); polls while generating or while geometry analysis
+   * is pending (REQ-ME-064).
+   */
+  async startMesh(): Promise<FormErrors | null> {
+    const refused = await this.change(this.api.startSetupMesh(this.id()), () => this.refresh());
+    if (refused && !refused.forbidden) {
+      // A refused start may have submitted the geometry analysis again (REQ-ME-016).
+      this.refresh();
+    }
+    return refused;
+  }
+
+  deleteMesh(): Promise<FormErrors | null> {
+    return this.change(this.api.deleteSetupMesh(this.id()), () => this.refresh());
+  }
+
+  dismissMeshFailure(): Promise<FormErrors | null> {
+    return this.change(this.api.dismissSetupMeshFailure(this.id()), () => this.refresh());
+  }
+
+  /** Body IDs hidden in the 3D mesh view (REQ-ME-042). */
+  readonly hiddenBodyIds = signal<readonly string[]>([]);
+
+  togglePartVisibility(bodyId: string): void {
+    const current = this.hiddenBodyIds();
+    this.hiddenBodyIds.set(
+      current.includes(bodyId) ? current.filter((id) => id !== bodyId) : [...current, bodyId],
+    );
+  }
+
+  /** Geometry solids vs mesh edges in the shared viewer (REQ-ME-040). */
+  private readonly mode = signal<'geometry' | 'mesh'>('geometry');
+  readonly previewMode = this.mode.asReadonly();
+
+  /** The mesh view only while the setup has a mesh preview to show. */
+  setPreviewMode(mode: 'geometry' | 'mesh'): void {
+    this.mode.set(mode === 'mesh' && this.detail()?.mesh?.preview_available ? 'mesh' : 'geometry');
   }
 
   private schedulePoll(): void {

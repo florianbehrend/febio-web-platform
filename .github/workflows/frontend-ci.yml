@@ -213,4 +213,4 @@ jobs:
           curl -fsS http://localhost:8080/some/deep/link | grep -q '<app-root'
       - name: Show container logs on failure
         if: failure()
-        run: docker logs febio-frontend
+        run: docker logs febio-frontend 2>/dev/null || echo "Container febio-frontend was not created."

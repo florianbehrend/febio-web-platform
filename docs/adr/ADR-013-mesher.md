@@ -166,7 +166,9 @@ at 0.2 mm (the split brings the first back to about 0.1 mm; the tet10 elements s
   both packages. With Netgen's, OCP can neither read nor write STEP and IGES, and writing
   IGES can crash the process. The mesher therefore calls `geometry.load_cad_kernel()` before
   it imports Netgen (spec 010 T045f, `tests/unit/test_mesher_load_order.py`), and the test
-  session loads OCP before any test module imports Netgen (`tests/conftest.py`).
+  session loads OCP before any test module imports Netgen (`tests/conftest.py`). Natively on
+  macOS (arm64, Netgen 6.2.2608), a process that has loaded both aborts while the interpreter
+  shuts down; in the Linux images (Docker), where the workers run, it exits normally.
 - Not decided here: meshing the steel parts. They are rigid surfaces in the wedge model
   (ADR-014), so they need a subdivided outline, not a mesher. If elastic steel parts are
   ever needed, Netgen's section mesh covers them too. Spec 009 still has to show that

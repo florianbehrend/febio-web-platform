@@ -114,6 +114,7 @@ class LogReader:
         self.state = LogState()
         self._offset = 0
         self._partial = ""
+        self._cut_line = False  # the line being read was longer than what is kept
         # Incremental, so that a character whose bytes arrive in two reads stays whole.
         self._decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
 
@@ -135,8 +136,7 @@ class LogReader:
         self.poll()
         self._feed(self._decoder.decode(b"", final=True))
         if self._partial:
-            self._read_line(self._partial)
-            self._partial = ""
+            self._end_line()
 
     def _feed(self, text: str) -> None:
         # A line ends as in the excerpts, also at a lone carriage return (a progress bar). A
@@ -144,17 +144,23 @@ class LogReader:
         *complete, rest = _LINE_END.split(text)
         for piece in complete:
             self._keep(piece)
-            self._read_line(self._partial)
-            self._partial = ""
+            self._end_line()
         self._keep(rest)
 
     def _keep(self, piece: str) -> None:
         """Add to the line being read, up to the kept length; the rest of a long line is dropped."""
         room = _KEPT_LINE_CHARS - len(self._partial)
+        if len(piece) > room:
+            self._cut_line = True
         if room > 0:
             self._partial += piece[:room]
 
-    def _read_line(self, line: str) -> None:
+    def _end_line(self) -> None:
+        self._read_line(self._partial, cut=self._cut_line)
+        self._partial = ""
+        self._cut_line = False
+
+    def _read_line(self, line: str, *, cut: bool = False) -> None:
         state = self.state
         stripped = line.strip()
         if not stripped:
@@ -167,15 +173,26 @@ class LogReader:
             except ValueError:
                 return
             state.converged_steps += 1
-            state.last_message = _cut(stripped)
+            state.last_message = _message(stripped, cut)
         elif NORMAL_TERMINATION in line:
             state.normal_termination = True
-            state.last_message = _cut(stripped)
+            state.last_message = _message(stripped, cut)
         elif ERROR_TERMINATION in line:
             state.error_termination = True
-            state.last_message = _cut(stripped)
+            state.last_message = _message(stripped, cut)
         elif "failed to converge" in line or "ERROR" in line:
-            state.last_message = _cut(stripped)
+            state.last_message = _message(stripped, cut)
+
+
+def _message(line: str, cut: bool) -> str:
+    """The progress message for a status line; ``cut`` if the reader kept only its start.
+
+    A cut line ends with the mark of ``_cut`` even where blanks at the cut were stripped.
+    """
+    text = _cut(line)
+    if cut and not text.endswith("…"):
+        text = text[: LINE_CHARS - 1] + "…"
+    return text
 
 
 def excerpt(path: Path) -> str:

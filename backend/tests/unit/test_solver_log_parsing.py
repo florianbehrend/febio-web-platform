@@ -331,3 +331,27 @@ def test_req_sr_012_incomplete_character_at_the_end_is_replaced(tmp_path: Path) 
     reader.finish()
     reader.finish()  # the adapter calls it once per reader of the result
     assert reader.state.last_message == "ERROR caf\ufffd"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        b"ERROR " + b"x" * 494 + b" " + b"y" * 100,  # the 501st character is a blank
+        b"ERROR " + b"x" * 400 + b" " * 200 + b"y" * 100,  # only blanks at the cut
+        b" " * 300 + b"ERROR " + b"x" * 400,  # blanks at the start take part of the room
+    ],
+)
+def test_req_sr_012_cut_progress_message_is_marked_whatever_is_at_the_cut(
+    tmp_path: Path, line: bytes
+) -> None:
+    """Review of #162: stripping blanks must not hide that the line was longer."""
+    message = _state_of(tmp_path, line + b"\n").last_message
+    assert message.startswith("ERROR x")
+    assert message.endswith("…")
+    assert len(message) <= febio_log.LINE_CHARS
+
+
+def test_req_sr_012_progress_message_of_a_whole_line_has_no_mark(tmp_path: Path) -> None:
+    state = _state_of(tmp_path, b"ERROR " + b"x" * 494 + b"   \nERROR short\n")
+    assert state.last_message == "ERROR short"
+    assert not _state_of(tmp_path, b"ERROR " + b"x" * 494 + b"\n").last_message.endswith("…")

@@ -131,7 +131,8 @@ after the other and show who changed the item.
 ### Tests first
 
 - [ ] T009 [P] [US1] [1] Integration tests in `backend/tests/integration/test_version_check.py`
-  for every operation of `ITEM_WRITE_REQUESTS` with `needs_version=True`:
+  for every operation of `OWNER_ONLY_REQUESTS` with `needs_version=True` (renamed to
+  `ITEM_WRITE_REQUESTS` in T057):
   `test_req_gr_052_every_item_write_without_if_match_is_428_and_changes_nothing`,
   `test_req_gr_053_every_item_write_with_an_old_version_is_412_and_changes_nothing`,
   `test_req_gr_123_every_write_operation_is_marked_for_the_version_check`
@@ -142,11 +143,13 @@ after the other and show who changed the item.
   `test_req_gr_055_outsider_without_if_match_gets_403_not_428`,
   `test_req_gr_054_mesh_operations_need_no_version_and_change_no_version_or_last_change`,
   `test_req_gr_054_create_copy_and_duplicate_need_no_version`,
-  `test_req_gr_050_material_version_is_the_etag_and_two_changes_on_one_version_refuse_the_second`
+  `test_req_gr_050_material_version_is_the_etag_and_two_changes_on_one_version_refuse_the_second`,
+  `test_req_gr_113_stale_change_writes_one_version_conflict_event_with_both_versions`,
+  `test_req_gr_113_missing_version_writes_one_version_missing_event`
 - [ ] T011 [P] [US1] [1] Integration tests in `backend/tests/integration/test_geometry_import.py`:
   `test_req_gr_051_import_raises_the_version_for_the_uploader_as_processing`,
   `test_req_gr_051_change_made_before_the_parts_arrived_is_refused`,
-  `test_req_gr_123_refused_upload_restores_the_version_when_no_change_came_between`
+  `test_req_gr_051_refused_upload_restores_the_version_when_no_change_came_between`
 - [ ] T012 [P] [US1] [1] Unit test in `backend/tests/unit/test_import_params.py`:
   `test_req_gr_051_import_params_without_requested_by_still_load` (jobs submitted before the
   deploy, research R7)
@@ -361,6 +364,8 @@ the owner deletes and shares; outsiders hear what they hear today.
   `test_req_gr_060_items_state_owned_may_change_may_delete_may_share_and_shared_with`,
   `test_req_gr_061_items_carry_last_changed_by_and_time`,
   `test_req_gr_091_member_starts_deletes_and_dismisses_the_mesh`,
+  `test_req_gr_090_owner_and_members_may_start_runs_outsiders_may_not` (calls `may_start_runs`
+  as owner, member, outsider and member of another group, whether or not run operations exist),
   `test_req_gr_112_refusal_event_states_member_and_need`
 - [ ] T047 [P] [US3] [2] Vitest in `frontend/src/app/features/shared/share-dialog/share-dialog.spec.ts`
   and `frontend/src/app/features/setups/setup-list/setup-list.spec.ts`:
@@ -428,9 +433,9 @@ every group write as manager, member and non-member, and fails for an undeclared
 ### Implementation
 
 - [ ] T057 [US5] [2] Restructure `backend/tests/ownership_requests.py` (research R12):
-  `ITEM_WRITE_REQUESTS` replaces `OWNER_ONLY_REQUESTS`, each entry with `expect: dict[Caller,
-  int]` for `Caller` = `OWNER`, `MEMBER`, `OUTSIDER`, `OTHER_GROUP_MEMBER` (an enum, see "Later
-  specs", 013) and `needs_version`; `GROUP_WRITE_REQUESTS` for `MANAGER`, `MEMBER`,
+  `ITEM_WRITE_REQUESTS` replaces `OWNER_ONLY_REQUESTS`; each entry keeps `needs_version` (T027)
+  and gains `expect: dict[Caller, int]` for `Caller` = `OWNER`, `MEMBER`, `OUTSIDER`,
+  `OTHER_GROUP_MEMBER` (an enum, see "Later specs", 013); `GROUP_WRITE_REQUESTS` for `MANAGER`, `MEMBER`,
   `NON_MEMBER`; `createGroup` joins `OPEN_TO_EVERY_USER`; rows for `shareSetup` and
   `unshareSetup`; the integration fixture in `backend/tests/integration/conftest.py` builds
   Anna's setup and material, "O-ring team" with Bert, a second group with Dora, Clara in no

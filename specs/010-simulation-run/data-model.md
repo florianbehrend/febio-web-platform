@@ -97,6 +97,7 @@ An attempt whose job failed with the time-limit code gets `outcome = timeout`,
 ```text
 {STORAGE_DIR}/runs/{run_id}/
   snapshot.json                 # SetupSnapshot (research R6)
+  mesh_info.json                # MeshInfo of the copy: kind, angle, axis, cut planes, fingerprint
   mesh/                         # copy from spec 009's mesh folder, unchanged format
   attempt-1/
     model/                      # written by the solver adapter (.feb lives here)

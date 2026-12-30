@@ -71,7 +71,7 @@ No open NEEDS CLARIFICATION items. All technical questions are resolved in
 | I | Feature starts as a Spec Kit spec | ✅ Pass | [spec.md](spec.md), issue #132, decisions of 2026-12-29 |
 | I | EARS requirements with unique REQ-IDs | ✅ Pass | `REQ-CH-001` … `REQ-CH-092` |
 | I | Commits, tests, PRs reference REQ-IDs | ✅ Pass (planned) | Test names start with the REQ-ID (`test_req_ch_006_unchanged_value_writes_no_entry`) |
-| I | Behaviour change updates the spec in the same PR | ⚠️ Action required | Spec 011: the note at "No history of changes" is in this PR; REQ-GR-053 (`changes_since`) and REQ-GR-075 ("Show what changed") are amended in PR A, and so is the condition of the upload rollback of spec 011 research R6 (no later history entry instead of an unchanged version, research R6). If PR 1 of spec 011 raises the version on unchanged saves, REQ-GR-051 is clarified in PR A (research R3) |
+| I | Behaviour change updates the spec in the same PR | ⚠️ Action required | Spec 011: the note at "No history of changes" is in this PR; REQ-GR-053 (`changes_since`) and REQ-GR-075 ("Show what changed") are amended in PR A, and so is the condition of the upload rollback of spec 011 research R6 (no later history entry instead of an unchanged version, research R6). REQ-GR-051 is clarified in PR A: a call that changes no stored data raises no version. `assignPartMaterial` raises it today on an unchanged call (research R3, T002, T012) |
 | II | Acceptance tests from EARS criteria, written first | ✅ Pass (planned) | Each story's tests precede its implementation in [tasks.md](tasks.md) and must fail first |
 | II | Coverage ≥ 70 % enforced by CI | ✅ Pass | Existing gates (REQ-CH-092) |
 | II | Reference-case tests for simulation features | N/A | No simulation feature |

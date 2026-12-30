@@ -58,7 +58,9 @@ to PR B.
   and adapt the tasks below
 - [ ] T002 [A] Check whether an unchanged save raises the version today; if it does, list the
   affected service functions in `backend/src/febio_platform/simulation_setup/internal/service.py`
-  and `backend/src/febio_platform/materials/internal/service.py` for T012 (research R3)
+  and `backend/src/febio_platform/materials/internal/service.py` for T012 (research R3).
+  `assign_material` is already known to: it rewrites the copy and calls `repo.touch` on every
+  call, also when the part already holds the current library values (REQ-CH-012)
 
 ---
 
@@ -110,8 +112,10 @@ to PR B.
   `backend/tests/ownership_requests.py`: the field codes the call records, or `NO_HISTORY` with
   a reason for `deleteSetup` and the mesh and run operations; `always_records=True` for
   `uploadSetupGeometry` only (research R12)
-- [ ] T012 [A] If T002 found any: make unchanged saves raise no version in the listed service
-  functions, and amend REQ-GR-051 in `specs/011-groups-and-shared-editing/spec.md`
+- [ ] T012 [A] Make unchanged saves raise no version in the service functions listed by T002,
+  at least `assign_material` (done with T019), and amend REQ-GR-051 in
+  `specs/011-groups-and-shared-editing/spec.md`: a call that changes no stored data raises no
+  version
 - [ ] T013 [A] Add `account_refs(session, ids)` to `backend/src/febio_platform/identity/__init__.py`
   if spec 011 added no equivalent (display name and active state, research R11)
 

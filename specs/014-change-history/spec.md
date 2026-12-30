@@ -230,7 +230,9 @@ for the upload, one for the finished import, one for the transfer and two for th
 - **REQ-CH-012**: When a user assigns, replaces or removes the material of a part, the entry
   shall name the part and the old and new material by name, and shall not list the material's
   parameters. When a part's material is replaced by the current library values of the same
-  material, the entry shall say that the values of that material were updated.
+  material, the entry shall say that the values of that material were updated. If the part
+  already holds the current library values of that material, then nothing changes and no entry
+  is stored (REQ-CH-006).
 - **REQ-CH-013**: When a user uploads a geometry file to a setup, the entry shall state the
   name of the uploaded file and, where the upload replaces a failed one that was still waiting,
   the name of that file. It shall not report the setup's geometry as changed, because the
@@ -343,9 +345,8 @@ for the upload, one for the finished import, one for the transfer and two for th
   version (REQ-GR-052), except deletions of the item itself, once with a changed value, and
   shall fail unless the item's history has exactly one new entry made by a request, with the
   new version and the acting account, and none after a refused call. Sent a second time with
-  the same values, an operation shall add no entry, except the operations that record every
-  accepted call (an upload, REQ-CH-013, and assigning the material a part already has,
-  REQ-CH-012), which shall add exactly one entry again.
+  the same values, an operation shall add no entry, except the upload, which records every
+  accepted call (REQ-CH-013) and shall add exactly one entry again.
 - **REQ-CH-091**: When CI runs and an operation of REQ-GR-052 has no declared history entry in
   the check of REQ-CH-090, CI shall fail and name the operation.
 - **REQ-CH-092**: When CI runs, the tests for this feature shall run with the existing gates:

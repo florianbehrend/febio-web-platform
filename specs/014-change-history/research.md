@@ -65,6 +65,11 @@ keep that apart:
   same file name); a finished import (`geometry.file` and `geometry.parts`, also when both are
   as before).
 
+`assign_material` writes the copy and calls `touch` on every call today, also when the part
+already holds the current values. With this feature it first compares the stored copy, the
+source material and its version with the library material. When all three are equal it changes
+nothing: no version, no entry (REQ-CH-006, REQ-CH-012).
+
 **Rationale**: REQ-CH-001 and REQ-CH-008 hold by construction: the version cannot rise without an
 entry, and both are in the transaction of the change. A service function that forgets the
 argument does not type-check, and one that changed data but built no change fails loudly
@@ -243,9 +248,9 @@ only add a copy. Sign-in names are never read.
 it. An integration test sends each request with a changed value and compares the item's history
 before and after; then sends it again unchanged and as an outsider and expects no new entry.
 An entry can declare `always_records=True` with the requirement that makes it record every
-accepted call: `uploadSetupGeometry` (REQ-CH-013) and `assignPartMaterial` with the material
-the part already has (REQ-CH-012). For these, the unchanged call expects exactly one new entry
-again; the outsider still expects none (REQ-CH-090).
+accepted call. Only `uploadSetupGeometry` does (REQ-CH-013): its unchanged call expects exactly
+one new entry again; the outsider still expects none (REQ-CH-090). `assignPartMaterial` does
+not: sent again while the library material is unchanged, it changes no stored data (R3).
 
 **Rationale**: REQ-CH-090, REQ-CH-091. It reuses the table that already lists every write
 operation (REQ-OW-061), so a new operation cannot be added without declaring its entry.

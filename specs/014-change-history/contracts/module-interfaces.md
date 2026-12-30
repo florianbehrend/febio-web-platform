@@ -63,4 +63,5 @@ features; these now record the `owner_transferred` entry (PR B).
 - Architecture test: no call of `repo.touch` without `changes`; no `UPDATE` on the history
   tables outside migrations; no `DELETE` outside migrations and `remove_upload_entry`.
 - `backend/tests/ownership_requests.py`: every entry of `ITEM_WRITE_REQUESTS` gains `history=`,
-  and `always_records=True` for the operations that record every accepted call (research R12).
+  and `always_records=True` for `uploadSetupGeometry`, which records every accepted call
+  (research R12).

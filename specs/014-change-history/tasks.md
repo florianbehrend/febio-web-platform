@@ -109,7 +109,7 @@ to PR B.
 - [ ] T011 [A] Add `history=` to every setup entry of `ITEM_WRITE_REQUESTS` in
   `backend/tests/ownership_requests.py`: the field codes the call records, or `NO_HISTORY` with
   a reason for `deleteSetup` and the mesh and run operations; `always_records=True` for
-  `uploadSetupGeometry` and `assignPartMaterial` (research R12)
+  `uploadSetupGeometry` only (research R12)
 - [ ] T012 [A] If T002 found any: make unchanged saves raise no version in the listed service
   functions, and amend REQ-GR-051 in `specs/011-groups-and-shared-editing/spec.md`
 - [ ] T013 [A] Add `account_refs(session, ids)` to `backend/src/febio_platform/identity/__init__.py`
@@ -137,12 +137,13 @@ to PR B.
   `test_req_ch_009_refused_change_writes_no_entry`,
   `test_req_ch_012_material_assignment_names_materials_not_parameters`,
   `test_req_ch_012_update_to_current_library_values_raises_the_version_and_writes_an_entry`,
+  `test_req_ch_012_assigning_an_unchanged_library_material_again_writes_no_entry`,
   `test_req_ch_010_movement_and_force_not_along_an_axis_are_recorded_as_vectors`,
   `test_req_ch_081_log_events_of_specs_006_and_011_are_unchanged`
 - [ ] T015 [P] [US1] [A] Integration test in
   `backend/tests/integration/test_history_per_operation.py`:
   `test_req_ch_090_every_setup_write_operation_records_exactly_its_declared_entry` (changed
-  value → one entry by a request; unchanged value → none, or one again for an operation with
+  value → one entry by a request; unchanged value → none, or one again for the upload with
   `always_records`; outsider → none)
 - [ ] T016 [P] [US1] [A] Integration tests for reading in
   `backend/tests/integration/test_setup_history.py`:
@@ -173,7 +174,9 @@ to PR B.
   one builder per input that returns `Change` objects with the field codes and subjects of
   [data-model.md](data-model.md) (`setup.name`, `part.name`, `part.mesh_size`, `part.material`,
   `part.material_values`, `part.fixation`, `part.movement`, `part.force`, `contact`,
-  `contact.friction`); whether an input changed is decided from the stored data (research R3)
+  `contact.friction`); whether an input changed is decided from the stored data (research R3).
+  `assign_material` in `service.py` changes nothing when the part already holds the current
+  values of that library material (REQ-CH-012)
 - [ ] T020 [US1] [A] In `backend/src/febio_platform/simulation_setup/internal/service.py`: pass
   the changes of T019 to `repo.touch` in every function that changes an input (rename, part
   name and mesh size, material assignment, fixation, movement, force, contacts); write the

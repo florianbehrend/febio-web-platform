@@ -54,7 +54,7 @@ Setups (REQ-CH-010, REQ-CH-012 to REQ-CH-015, REQ-CH-020 to REQ-CH-022):
 | `part.name` | `part` (old name) | string | `updatePart` |
 | `part.mesh_size` | `part` | number, unit `mm` | `updatePart` |
 | `part.material` | `part` | material names | `assignPartMaterial`, `removePartMaterial` |
-| `part.material_values` | `part`, `material` | versions of the library material the copy was taken from | `assignPartMaterial` with the material the part already has |
+| `part.material_values` | `part`, `material` | versions of the library material the copy was taken from | `assignPartMaterial` with the material the part already has, when its library values changed since the copy |
 | `part.fixation` | `part` | list of fixed directions | `setPartFixation`, `removePartFixation` |
 | `part.movement` | `part` | vector `{x, y, z}`, unit `mm` | `setPartMovement`, `removePartMovement` |
 | `part.force` | `part` | vector `{x, y, z}`, unit `N` | `setPartForce`, `removePartForce` |
@@ -73,8 +73,9 @@ in the frontend (REQ-CH-010, REQ-CH-091).
 The frontend shows a vector with the formatter of the input screen: as a direction and a size
 when it is along an axis, otherwise as its three components.
 
-`geometry.pending_file`, `geometry.file`, `geometry.parts` and `part.material_values` are
-written also when old and new are equal, because the stored data changed (research R3).
+`geometry.pending_file`, `geometry.file` and `geometry.parts` are written also when old and new
+are equal, because the stored data changed. `part.material_values` is written only when the
+copy in the part changed (research R3).
 
 ## Rules
 

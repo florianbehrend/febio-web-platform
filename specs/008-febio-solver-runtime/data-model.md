@@ -28,7 +28,7 @@ No new column for the queue: the queue is a property of the job type, not of the
 | --- | --- | --- |
 | `SolverInput` | `model_dir: Path`, `options: Mapping[str, Any]`, **new** `input_file: Path`, **new** `total_time: float` | filled by `prepare`; options: `threads`, `stall_timeout_seconds`, `max_runtime_seconds` |
 | `SolverRun` | `run_id: str`, `work_dir: Path` | unchanged; the adapter keeps process state in an internal table keyed by `run_id` |
-| `SolverProgress` | `fraction: float`, `sim_time: float \| None`, `message: str` | unchanged |
+| `SolverProgress` | `fraction: float`, `sim_time: float \| None`, `message: str` (≤ 500 characters, control characters replaced; REQ-SR-012) | unchanged |
 | `SolverResult` | `succeeded`, `output_files`, `log_excerpt`, **new** `sim_time: float \| None`, **new** `stop_reason: StopReason \| None`, **new** `solver_version: str \| None`, **new** `exit_code: int \| None`, **new** `error_output: str` (last ≤ 20 non-blank lines of the solver's stderr, ≤ 500 characters each, from its last 16 KiB; REQ-SR-078) | `succeeded` ⇔ normal termination ∧ exit 0 ∧ no stop reason |
 | `StopReason` | `time_limit`, `stall`, `killed`, `cancelled`, `aborted` | `StrEnum` |
 | `SolverError` | base exception | unchanged |

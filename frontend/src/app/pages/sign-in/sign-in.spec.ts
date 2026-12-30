@@ -30,6 +30,10 @@ describe('SignIn page', () => {
     harness = await RouterTestingHarness.create();
   });
 
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
   async function open(url = '/sign-in?returnUrl=%2Fprojects%2F42%3Ftab%3Da') {
     await harness.navigateByUrl(url, SignIn);
     return harness.routeNativeElement as HTMLElement;

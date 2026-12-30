@@ -37,6 +37,8 @@ import { ReadinessStep } from '../steps/readiness-step';
 /** Navigation state key set by "Back" and "Next" (REQ-SI-103). */
 const FOCUS_HEADING = 'focusHeading';
 
+const NOTHING_HIDDEN: readonly string[] = [];
+
 /**
  * One open setup: its name, the steps, the part list and the 3D preview
  * (contracts/ui-screens.md; REQ-SI-024 to REQ-SI-027, REQ-SI-086, REQ-SI-093 to REQ-SI-095,
@@ -96,6 +98,13 @@ export class SetupWorkspace {
   protected readonly next = computed(() => SETUP_STEPS[this.stepIndex() + 1] ?? null);
   private readonly stepIndex = computed(() =>
     SETUP_STEPS.findIndex((item) => item.id === this.step()),
+  );
+  /** Only the Mesh step has the controls of the mesh view, so only there does it apply. */
+  protected readonly previewMode = computed(() =>
+    this.step() === 'mesh' ? this.store.previewMode() : 'geometry',
+  );
+  protected readonly hiddenBodyIds = computed(() =>
+    this.step() === 'mesh' ? this.store.hiddenBodyIds() : NOTHING_HIDDEN,
   );
   /** Number of findings that keep the setup from being ready. */
   protected readonly toFix = computed(

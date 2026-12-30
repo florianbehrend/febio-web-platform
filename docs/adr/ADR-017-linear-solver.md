@@ -130,8 +130,8 @@ and a setting switches back to Skyline.**
 - **Threads**: `SOLVER_THREADS` stays 2 (spike 3: two threads instead of one save about a
   third of the time on the small model; four instead of two save a fifth on a large one).
 - **Symmetric stiffness** stays as it is. SuperLU_MT also solves non-symmetric matrices, but
-  spike 3 measured no difference for this case, and the setting is part of what spec 010
-  changes on a retry.
+  spike 3 measured no difference for this case, and Skyline, the fallback, needs a
+  symmetric matrix.
 - **The renumbering of #157 stays.** It is needed for Skyline and does no harm with
   SuperLU_MT, which orders the matrix itself.
 - **The element limit stays at 3,000.** Its reason in spec 009 was Skyline; with SuperLU_MT

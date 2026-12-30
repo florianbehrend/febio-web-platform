@@ -9,6 +9,7 @@ expansion.
 import codecs
 import os
 import re
+import threading
 import xml.etree.ElementTree as ET  # noqa: S405  (platform-generated input, see docstring)
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
@@ -35,6 +36,9 @@ LINE_CHARS = 500
 #: The reader of a running log takes the file in pieces of this size and keeps one character
 #: more than ``LINE_CHARS`` of a line, enough to see that the line was longer (REQ-SR-012).
 READ_CHUNK_BYTES = 64 * 1024
+#: Most of the log one ``LogReader.poll`` reads (REQ-SR-012, issue #168): a poll must return
+#: soon, because the stall, time-limit and cancel checks wait for it. The next poll carries on.
+POLL_READ_BYTES = 4 * 1024 * 1024
 _KEPT_LINE_CHARS = LINE_CHARS + 1
 
 #: A line ends at a line feed, a carriage return or both, in the text and in the bytes.
@@ -113,6 +117,9 @@ class LogReader:
     it (the adapter finishes the reader when it stops a run and again when it collects the
     result), so that line stays pending: when more of the log arrives, what ``finish`` took
     from it is undone and the line is read again as a whole.
+
+    One ``poll`` reads at most ``POLL_READ_BYTES``; ``finish`` reads to the end. ``poll`` and
+    ``finish`` may be called from different threads: a lock lets one of them read at a time.
     """
 
     def __init__(self, path: Path) -> None:
@@ -125,14 +132,34 @@ class LogReader:
         self._decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         # The state before ``finish`` read an unfinished last line; ``None`` if it read none.
         self._before_tail: LogState | None = None
+        self._lock = threading.Lock()
 
     def poll(self) -> int:
-        """Read new complete lines; return how many new converged steps were seen."""
+        """Read new complete lines, at most ``POLL_READ_BYTES`` of the log; return how many
+        new converged steps were seen."""
+        with self._lock:
+            return self._read(POLL_READ_BYTES)
+
+    def finish(self) -> None:
+        """Read everything, including a last line without a newline."""
+        with self._lock:
+            self._read(None)
+            self._read_tail()
+
+    def _read(self, limit: int | None) -> int:
         before = self.state.converged_steps
+        read = 0
         try:
             with self.path.open("rb") as handle:
                 handle.seek(self._offset)
-                while data := handle.read(READ_CHUNK_BYTES):
+                while limit is None or read < limit:
+                    size = (
+                        READ_CHUNK_BYTES if limit is None else min(READ_CHUNK_BYTES, limit - read)
+                    )
+                    data = handle.read(size)
+                    if not data:
+                        break
+                    read += len(data)
                     self._undo_tail()
                     self._offset += len(data)
                     self._feed(self._decoder.decode(data))
@@ -140,9 +167,7 @@ class LogReader:
             return 0
         return self.state.converged_steps - before
 
-    def finish(self) -> None:
-        """Read everything, including a last line without a newline."""
-        self.poll()
+    def _read_tail(self) -> None:
         if self._before_tail is not None:
             return  # nothing new since the last call
         pending_bytes, _ = self._decoder.getstate()

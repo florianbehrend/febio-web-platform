@@ -252,8 +252,13 @@ container status shows the solver worker as not running or unhealthy.
   simulation time reached, the fraction of the model's total simulation time, and the latest
   message from the solver's log. The message shall be at most 500 characters, with the
   characters of REQ-SR-014 replaced, and the memory the adapter uses to follow the log shall
-  not depend on the size of the log or the length of its lines.
-  *(Limits after the review of #155, issue #159.)*
+  not depend on the size of the log or the length of its lines. One report of progress shall
+  read at most 4 MiB of the log, so that a large or fast-growing log does not delay the
+  checks of REQ-SR-030 to REQ-SR-034 and a stop; the next report carries on where it ended.
+  Reading the log for a progress report and for a stop at the same time shall neither lose a
+  line nor read one twice.
+  *(Limits after the review of #155, issue #159; read limit and concurrent reading after the
+  review of #162, issue #168.)*
 - **REQ-SR-013**: When a run has ended, the solver adapter shall report it as successful only
   if the solver reported normal termination and exited without an error; otherwise as failed.
 - **REQ-SR-014**: When a run has ended, the solver adapter shall report the output files the

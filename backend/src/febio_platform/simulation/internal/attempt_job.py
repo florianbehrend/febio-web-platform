@@ -2,8 +2,9 @@
 
 contracts/module-interfaces.md "Job types": the run's snapshot and mesh copy → model
 description → solver input in ``attempt-N/model/`` → solve, recording the travel every 5 s →
-outputs kept in ``attempt-N/output/`` → outcome and metadata recorded. A stall, a kill or the
-time limit is recorded and then raised again, so the job fails with its code (REQ-SR-037).
+outputs kept in ``attempt-N/output/`` → outcome and metadata recorded → the retry with the
+sharp-corner settings submitted if due (REQ-RN-040). A stall, a kill or the time limit is
+recorded and then raised again, so the job fails with its code (REQ-SR-037).
 The handler never changes the job's status.
 """
 
@@ -13,6 +14,7 @@ from typing import Any
 
 import structlog
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy.orm import Session
 
 from febio_platform import jobs
 from febio_platform.core.config import Settings, get_settings
@@ -24,8 +26,9 @@ from febio_platform.simulation.internal.model_builder import BuiltModel, build_m
 from febio_platform.simulation.internal.models import SimulationAttempt
 from febio_platform.simulation.internal.progress import Progress, progress_at
 from febio_platform.simulation.internal.roles import ModelRefused
+from febio_platform.simulation.internal.settings import DEFAULT_SETTINGS, SHARP_CORNER_SETTINGS
 from febio_platform.simulation.internal.state import attempt_outcome, reason_text
-from febio_platform.simulation.schemas import RunSettings
+from febio_platform.simulation.schemas import RunSettings, SettingsOrigin
 from febio_platform.solver_adapter import (
     SolverAdapter,
     SolverError,
@@ -46,6 +49,8 @@ SIMULATION_ATTEMPT_JOB_TYPE = "simulation_attempt"
 POLL_SECONDS = 5.0
 #: Lines of the solver log kept with an attempt (REQ-SR-014).
 LOG_EXCERPT_LINES = 100
+#: Endings of a default attempt that lead to the retry (REQ-RN-040).
+RETRY_OUTCOMES = ("ended_early", "solver_stalled")
 #: Attempt fields logged with ``run_attempt_ended`` (contracts/configuration-and-logs.md).
 _ENDED_METADATA = ("nodes", "elements", "contact_pairs", "time_steps", "max_penetration_mm")
 
@@ -124,6 +129,7 @@ class _Attempt:
         self.progress = Progress(travel_mm=None, share=0.0)
         self.sim_time: float | None = None
         self.stop: StopReason | None = None
+        self.settings = DEFAULT_SETTINGS
 
     def progress_at(self, sim_time: float | None) -> Progress:
         if self.built is None:
@@ -184,7 +190,8 @@ class _Attempt:
         with session_scope() as s:
             recorded = repo.record_outcome(s, self.attempt_id, outcome=outcome, **fields)
             attempt = s.get(SimulationAttempt, self.attempt_id)
-            if recorded:
+            retry_due = recorded and self._retry_due(s, outcome)
+            if recorded and not retry_due:
                 repo.end_run(s, self.run_id)
             meta = {key: getattr(attempt, key, None) for key in _ENDED_METADATA}
         if not recorded:
@@ -202,7 +209,36 @@ class _Attempt:
             reason=reason,
             **meta,
         )
+        if retry_due:
+            self.submit_retry(reason)
         return {"outcome": outcome, "travel_reached_mm": self.progress.travel_mm}
+
+    def _retry_due(self, s: Session, outcome: str) -> bool:
+        """REQ-RN-040: an early end or a stall with default settings, retried only once."""
+        if outcome not in RETRY_OUTCOMES or self.settings.origin is not SettingsOrigin.DEFAULT:
+            return False
+        return all(a.kind != "retry" for a in repo.list_attempts(s, self.run_id))
+
+    def submit_retry(self, reason: str | None) -> None:
+        """Attempt ``retry`` with the sharp-corner settings; if it cannot be submitted, the
+        run ends with this attempt."""
+        try:
+            number = submit_attempt(self.run_id, kind="retry", settings=SHARP_CORNER_SETTINGS)
+        except Exception:
+            log.exception("run_retry_not_submitted", run_id=str(self.run_id))
+            with session_scope() as s:
+                repo.end_run(s, self.run_id)
+            return
+        log.info(
+            "run_retry_submitted",
+            setup_id=str(self.setup_id) if self.setup_id else None,
+            run_id=str(self.run_id),
+            attempt=number,
+            model_kind=self.model_kind,
+            settings_origin=SHARP_CORNER_SETTINGS.origin.value,
+            travel_reached_mm=self.progress.travel_mm,
+            reason=reason,
+        )
 
     def discard(self) -> dict[str, Any]:
         """The setup, and with it the run, was deleted: its files go too (REQ-RN-035)."""
@@ -224,6 +260,7 @@ def run_simulation_attempt(params: SimulationAttemptParams) -> dict[str, Any]:
         attempt.model_kind = run_row.model_kind
         cancelled = run_row.cancel_requested_at is not None
         run_settings = RunSettings.model_validate(attempt_row.settings)
+        attempt.settings = run_settings
     if cancelled:
         return attempt.finish("cancelled", reason=reason_text("cancelled"))
     log.info(

@@ -17,7 +17,13 @@ from sqlalchemy import update
 
 from febio_platform import jobs
 from febio_platform.core.db import session_scope
-from febio_platform.simulation import DEFAULT_SETTINGS, BuiltModel, ModelRefused, build_model
+from febio_platform.simulation import (
+    DEFAULT_SETTINGS,
+    SHARP_CORNER_SETTINGS,
+    BuiltModel,
+    ModelRefused,
+    build_model,
+)
 from febio_platform.simulation.internal import repository as repo
 from febio_platform.simulation.internal.models import SimulationRun
 from febio_platform.simulation.internal.state import RunState, reason_text
@@ -233,8 +239,9 @@ def test_req_rn_001_prepare_failed(
 def test_req_rn_031_normal_termination_short_of_the_travel(
     api: TestClient, run_jobs: RunJobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """REQ-RN-031, edge case: a normal termination before the full travel ended early."""
-    run_id = h.create_run(h.create_setup(api))
+    """REQ-RN-031, edge case: a normal termination before the full travel ended early.
+    Sharp-corner settings, so no retry follows (``test_retry.py``)."""
+    run_id = h.create_run(h.create_setup(api), SHARP_CORNER_SETTINGS)
     with h.scripted(monkeypatch, h.ScriptedAdapter((0.25, 0.5, 0.8))):
         run_jobs()
 
@@ -266,8 +273,8 @@ def test_req_rn_047_solver_stopped_by_the_runtime(
     code: str,
 ) -> None:
     """REQ-RN-047, REQ-SR-037: a stall, a kill or the time limit is recorded with its code,
-    and the job fails with that code."""
-    run_id = h.create_run(h.create_setup(api))
+    and the job fails with that code. Sharp-corner settings, so no retry follows."""
+    run_id = h.create_run(h.create_setup(api), SHARP_CORNER_SETTINGS)
     with h.scripted(monkeypatch, h.ScriptedAdapter((0.25, 0.6), error=error)):
         [job_id] = run_jobs()
 

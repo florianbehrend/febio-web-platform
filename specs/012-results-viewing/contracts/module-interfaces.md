@@ -45,16 +45,16 @@ tables; they are added in pull request 158 or the next pull request of spec 010 
 | `lock_run` | `(session, run_id) -> bool` | Takes the setup row lock that changes of a setup's runs take, then says whether the run still exists (REQ-RS-010) |
 | `lock_run_for_change` | `(session, setup_id, run_id, actor) -> None` | As `lock_run`, then the owner check of spec 006; raises the existing not-found and not-owner errors |
 | `on_run_final` | `(callback: Callable[[UUID], None]) -> None` | Registers a callback that `simulation` calls after the commit that makes a run final with no retry or repeat pending. Errors in a callback are logged and do not change the run |
-| `final_runs` | `(*, ended_after: datetime) -> list[UUID]` | For the sweep (research R6) |
+| `final_runs` | `(*, ended_after: datetime \| None) -> list[UUID]` | For the sweep: a 24 h window every 60 s, no window once a day (research R6) |
 
 ## Public surface of `results`
 
 | Symbol | Notes |
 |--------|-------|
 | `register()` | Registers the job type `result_read` and the callback `on_run_final`; called by the composition root, like `simulation.register_job_types()` |
-| `read_missing()` | Called by the scheduler every 60 s (research R6, R7) |
+| `read_missing()` | Called by the scheduler every 60 s: eligible runs without a row (R6) and every row with a token set (R7) |
 | `router` | Added with `identity.include_protected` |
-| `schemas.py` | `ResultView`, `CurveView`, `KeyValues`, `ComparisonView`, `ResultState` |
+| `schemas.py` | `ResultView` (with `can_read_again`, `reading_again`, `last_failure`), `CurveView`, `KeyValues`, `ComparisonView`, `ResultState` |
 
 Internal (`results/internal/`): `reading.py` (rules of R3 to R5, pure), `state.py`
 (`result_state`, pure), `compare.py` (pairing and differences, pure), `export.py` (CSV and

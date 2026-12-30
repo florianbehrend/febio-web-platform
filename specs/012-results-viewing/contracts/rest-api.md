@@ -37,6 +37,7 @@ does not change the setup's inputs (spec 011 REQ-GR-054).
   "state": "available",
   "reason_code": null, "reason": null,
   "reading_again": false,
+  "can_read_again": true,
   "last_failure": null,
   "read_at": "2026-12-20T10:31:12Z", "rules_version": 1,
   "model": {"kind": "sector", "sector_angle_deg": 5.0, "force_scale": 72.0,
@@ -66,13 +67,17 @@ does not change the setup's inputs (spec 011 REQ-GR-054).
   `travel_at_highest_mm`, `travel_reached_mm`, `total_travel_mm` (REQ-RS-032).
 - `reading_again` is true while an `available` result is read again; `last_failure`
   (`{"at", "reason_code", "reason"}`) names a later reading that failed (REQ-RS-009).
-- `can_read_again` (boolean) says whether the viewer may use `readRunResultAgain` now.
+- `can_read_again` (boolean) says whether `readRunResultAgain` would start a reading for this
+  viewer now: true only for a user who may change the setup, where the state allows it
+  (data-model.md, validation rules), and no reading is in progress. It is false while
+  `reading_again` is true or a first reading is under way.
 - `setup_name` is the setup's current name; the run's snapshot part names are used for parts.
 
 ## `readRunResultAgain` → 202
 
 Body: none. Answer: the `getRunResult` body after the request. 202 and no second reading
-while a reading is in progress. 409 Problem Details with `reason_code` for a run that cannot
+while a reading is in progress (a token is set). An eligible run without a row yet is started
+(research R6). 503 when the queue is unavailable; the token is then cleared again. 409 Problem Details with `reason_code` for a run that cannot
 be read (`not_ended`, `cancelled`, `no_converged_step`).
 
 ## `exportRunCurve` → 200 `text/csv; charset=utf-8`

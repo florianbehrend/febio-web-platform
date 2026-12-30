@@ -109,9 +109,14 @@ Each entry: decision, rationale, alternatives considered. Sources are specs 001,
      (`results.register()`, composition root). The callback submits the job.
   2. **Sweep.** The scheduler calls `results.read_missing()` every 60 s. It asks
      `simulation.final_runs(ended_after=now − 24 h)` and submits a job for every run that is
-     eligible and has no result row. This covers a callback lost to a crash between the
-     commit and the submission.
-  3. **Read again** (REQ-RS-009), from the API.
+     eligible and has no result row. Once a day, and at the first call after the scheduler
+     starts, it asks `final_runs(ended_after=None)`, with no time window, so a run whose
+     callback was lost while the scheduler was down for longer than 24 h is still found. The
+     24 h window only limits the cost of the frequent pass. The same call also checks the
+     readings in progress (R7).
+  3. **Read again** (REQ-RS-009), from the API. It starts a reading also for an eligible run
+     that has no row yet: the insert under `lock_run` with `ON CONFLICT DO NOTHING` cannot
+     start a second reading, so a user can recover such a run at once.
 
   Eligible means: final, not cancelled, and some step of step 2 converged (from the attempt's
   `travel_reached_mm > 0` or `sim_time_reached > t₂`); the reading confirms it from the files.
@@ -148,10 +153,19 @@ Each entry: decision, rationale, alternatives considered. Sources are specs 001,
   (REQ-RS-010). A job that finds the run gone stores nothing. The sweep does the same insert
   under the lock with `ON CONFLICT DO NOTHING`, so a callback and the sweep at once give one
   job.
-- **A job that dies**: the token holds the job id. A reading whose job ended without storing
-  (failed, lost) is recognised by `read_missing()` (job state from `jobs`), which clears the
-  token and records the failure (`reading_lost`), so the state cannot stay `being_read`
-  forever.
+- **A job that dies**: the token holds the job id. Every call of `read_missing()` selects
+  **every `run_result` row with `reading_token IS NOT NULL`**, whatever the run's age, and
+  clears the token under `lock_run` where its job (`jobs.get_job`) is final without having
+  stored, is unknown to `jobs` (`JobNotFound`), or where `reading_started_at` is older than
+  the job's max runtime of 300 s plus 60 s. It records the failure as `reading_lost`: a row
+  without an earlier result becomes `not_available`; an `available` row keeps its curves and
+  gets `failed_*` (REQ-RS-009). So no token outlives its job by more than about six minutes,
+  and the state cannot stay `being_read` or `reading_again` for good.
+- **A submission that fails**: `start_reading` sets the token and submits the job. If
+  `submit_job` raises (`QueueUnavailable`, REQ-BF-037), it clears the token again in a new
+  transaction, and "Read again" answers 503 as other operations do when the queue is down. A
+  token left behind by a crash between the two steps names a job unknown to `jobs`, which the
+  scan above clears.
 - **Deletion**: `run_result.run_id` references `simulation_run.id` with `ON DELETE CASCADE`
   (REQ-RS-010); no file of its own exists until the 3D view (R12).
 - **Alternatives**: A state column on `simulation_run`: rejected, it is `simulation`'s table.

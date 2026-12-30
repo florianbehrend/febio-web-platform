@@ -197,12 +197,21 @@ state rules, the job and its triggers.
   `test_req_rs_002_sweep_reads_a_run_whose_callback_was_lost`,
   `test_req_rs_002_sweep_never_reads_before_feature`,
   `test_req_rs_002_lost_reading_job_is_cleared_with_reading_lost`,
+  `test_req_rs_002_daily_pass_finds_a_lost_callback_older_than_24_h`,
+  `test_req_rs_009_lost_read_again_on_an_old_run_is_cleared_and_keeps_the_result`,
+  `test_req_rs_009_token_of_an_unknown_job_is_cleared`,
+  `test_req_rs_009_token_overdue_after_360_s_is_cleared`,
+  `test_req_rs_009_submit_failure_clears_the_token_and_answers_503`,
   `test_req_rs_103_one_log_event_per_reading_without_file_contents`
 - [ ] T020 [1] `backend/src/febio_platform/results/internal/jobs.py` and `service.py`:
   `start_reading(run_id, trigger)` (under `simulation.lock_run`: insert or set token, else
   nothing), the `result_read` handler (`run_output` → `read_step_values` with
   `results_max_step_values_bytes`, no lock → `read_curves` → `lock_run` → token check → store
-  or store failure or nothing → log `result_read`), `read_missing()`; register in
+  or store failure or nothing → log `result_read`; on `QueueUnavailable` clear the token and
+  raise 503), `read_missing()` (24 h window every 60 s, no window once a day and at the first
+  call; then every row with `reading_token IS NOT NULL`, whatever its age: clear under
+  `lock_run` where the job is final without storing, unknown, or older than 360 s, and record
+  `reading_lost`); register in
   `results/__init__.py` `register()` (job type on the general queue, 300 s, and
   `simulation.on_run_final`)
 - [ ] T021 [1] Composition root: call `results.register()` in `backend/src/febio_platform/app/`
@@ -238,6 +247,8 @@ key value; the result screen shows the same.
 - [ ] T024 [P] [US1] [1] Contract tests for read again:
   `test_req_rs_009_owner_reads_again_202_and_result_stays_available_meanwhile`,
   `test_req_rs_009_second_request_while_reading_starts_nothing`,
+  `test_req_rs_009_read_again_starts_reading_for_eligible_run_without_row`,
+  `test_req_rs_009_can_read_again_false_while_reading_and_for_other_users`,
   `test_req_rs_009_other_user_is_refused_403` (REQ-OW-021, after "not found", REQ-OW-023),
   `test_req_rs_009_failed_read_again_keeps_earlier_result_with_failure`,
   `test_req_rs_009_success_replaces_result_and_clears_failure`,
@@ -245,7 +256,8 @@ key value; the result screen shows the same.
 
 ### Implementation for User Story 1 (PR 1)
 
-- [ ] T025 [US1] [1] `backend/src/febio_platform/results/schemas.py`: `ResultView`, `CurveView`,
+- [ ] T025 [US1] [1] `backend/src/febio_platform/results/schemas.py`: `ResultView` (with
+  `reading_again`, `can_read_again`, `last_failure`), `CurveView`,
   `KeyValues` (finished and incomplete variants), `ModelView` with `statement` ("Force of the
   full ring, computed on a 5° sector." / "Full 3D model, not scaled."), `ResultState`,
   `can_read_again`

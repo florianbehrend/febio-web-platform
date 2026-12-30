@@ -20,7 +20,7 @@ Both must be positive integers; `Settings` refuses anything else at start-up.
 |-------|-------|--------|------|
 | `result_read` | info (warning for `not_available`) | `run_id`, `trigger` (`run_final`, `sweep`, `read_again`), `outcome` (`available`, `not_available`, `stored_nothing`), `reason_code`, `duration_ms`, `rules_version` | Every reading (REQ-RS-103) |
 | `result_read_requested` | info | `run_id`, `setup_id`, `account_id`, `started` (boolean) | "Read again" (REQ-RS-009) |
-| `result_reading_lost` | warning | `run_id`, `job_id` | The sweep clears a token whose job ended without storing |
+| `result_reading_lost` | warning | `run_id`, `job_id`, `cause` (`job_ended`, `job_unknown`, `overdue`) | `read_missing` clears a token whose job ended without storing, is unknown, or is overdue |
 | `result_callback_failed` | error | `run_id`, `error_type` | A callback of `on_run_final` raised (no message text, it may hold a path) |
 
 Never logged: contents of output files, user texts (setup, part names), paths outside

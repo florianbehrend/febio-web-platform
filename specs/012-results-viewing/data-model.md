@@ -95,7 +95,10 @@ request and keeps nothing.
   distinct runs → 400, reason names no run (REQ-RS-061); a malformed id → 400.
 - Curve export: `part` must be a driven part of the run's result, else 404 with the part
   named as unknown.
-- Read again: starts a reading where the API state is `available`, `not_available` or
-  `no_result` with reason `before_feature`. While a reading is in progress (`being_read`, or
-  a token set) it answers 202 with the current state and starts nothing. For every other
-  `no_result` it answers 409 with the reason (REQ-RS-009, REQ-RS-055).
+- Read again: starts a reading where the API state is `available`, `not_available`,
+  `no_result` with reason `before_feature`, or `being_read` for an eligible run that has no
+  row yet (research R6). Only where a token is set does it answer 202 with the current state
+  and start nothing. For every other `no_result` it answers 409 with the reason (REQ-RS-009,
+  REQ-RS-055).
+- A token is cleared by `read_missing()` within about six minutes of its job ending without
+  storing, whatever the run's age (research R7).

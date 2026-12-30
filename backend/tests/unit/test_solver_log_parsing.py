@@ -476,3 +476,37 @@ def test_req_sr_012_poll_and_finish_from_two_threads_read_every_line_once(
     reader.finish()
     assert not failures
     assert (reader.state.converged_steps, reader.state.sim_time) == (3000, 3000)
+
+
+def test_req_sr_034_reader_says_when_a_poll_stopped_at_the_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review of #169: the adapter must know that the reader is behind the log, so that it
+    does not take the unread part for a stall."""
+    monkeypatch.setattr(febio_log, "POLL_READ_BYTES", 4096)
+    reader = febio_log.LogReader(_log(tmp_path, b"x" * 10000 + b"\n"))
+    assert not reader.behind
+    reader.poll()
+    assert reader.behind
+    reader.poll()
+    assert reader.behind
+    reader.poll()  # the rest, less than the limit
+    assert not reader.behind
+    reader.poll()
+    assert not reader.behind
+
+
+def test_req_sr_034_reader_is_not_behind_after_finish_or_without_a_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(febio_log, "POLL_READ_BYTES", 4096)
+    path = _log(tmp_path, b"x" * 10000 + b"\n")
+    reader = febio_log.LogReader(path)
+    reader.poll()
+    reader.finish()
+    assert not reader.behind
+    reader = febio_log.LogReader(path)
+    reader.poll()
+    path.unlink()
+    reader.poll()
+    assert not reader.behind

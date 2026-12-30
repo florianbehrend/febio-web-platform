@@ -118,7 +118,9 @@ class LogReader:
     result), so that line stays pending: when more of the log arrives, what ``finish`` took
     from it is undone and the line is read again as a whole.
 
-    One ``poll`` reads at most ``POLL_READ_BYTES``; ``finish`` reads to the end. ``poll`` and
+    One ``poll`` reads at most ``POLL_READ_BYTES``; ``finish`` reads to the end. While
+    ``behind`` is true the last read stopped at that limit, so the state may be older than the
+    log: the adapter does not count that time towards a stall (REQ-SR-034). ``poll`` and
     ``finish`` may be called from different threads: a lock lets one of them read at a time.
     """
 
@@ -133,6 +135,8 @@ class LogReader:
         # The state before ``finish`` read an unfinished last line; ``None`` if it read none.
         self._before_tail: LogState | None = None
         self._lock = threading.Lock()
+        #: The last read stopped at its limit: there may be more of the log than was read.
+        self.behind = False
 
     def poll(self) -> int:
         """Read new complete lines, at most ``POLL_READ_BYTES`` of the log; return how many
@@ -164,7 +168,9 @@ class LogReader:
                     self._offset += len(data)
                     self._feed(self._decoder.decode(data))
         except FileNotFoundError:
+            self.behind = False
             return 0
+        self.behind = limit is not None and read >= limit
         return self.state.converged_steps - before
 
     def _read_tail(self) -> None:

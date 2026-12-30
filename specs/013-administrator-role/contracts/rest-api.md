@@ -28,7 +28,9 @@ are regenerated in each PR.
 Every operation needs the administrator role; otherwise 403 "not allowed" (REQ-AD-007).
 "Changes data" means: writes a record entry and a log event (REQ-AD-060, REQ-AD-064),
 also when the request is refused. The operations marked "no" write neither, also when they
-are refused (REQ-AD-068).
+are refused (REQ-AD-068). A grant, revoke, deactivation or reactivation of an account that is
+already in the asked state answers 200 with the account, writes no entry and logs
+`administration_action` with `outcome` `unchanged` (REQ-AD-069).
 
 | Operation | Method and path | Changes data | PR | Requirement |
 |-----------|-----------------|--------------|----|-------------|

@@ -241,9 +241,13 @@ def set_permanent_password(
 
 def deactivate(account_id: uuid.UUID, *, session: Session) -> AccountChange:
     """Refuse further sign-ins, end all sessions and take the administrator role away
-    (REQ-AU-024, REQ-AD-005). Raises ``LastAdministrator`` (REQ-AD-004)."""
+    (REQ-AU-024, REQ-AD-005). Raises ``LastAdministrator`` (REQ-AD-004). ``changed`` is False
+    for an account that already is deactivated (REQ-AD-069)."""
     _serialise_administrator_changes(session)
     account = _locked_account(session, account_id)
+    if not account.is_active:
+        # Its sessions ended and its role went with the deactivation (REQ-AD-069).
+        return AccountChange(account=to_record(account), changed=False)
     role_removed = account.is_administrator
     if role_removed:
         _require_another_administrator(session, account)
@@ -259,42 +263,49 @@ def deactivate(account_id: uuid.UUID, *, session: Session) -> AccountChange:
 
 def reactivate(account_id: uuid.UUID, *, session: Session) -> AccountChange:
     """Allow sign-in again. Sessions ended by the deactivation stay ended (REQ-AU-050) and
-    the administrator role does not come back (REQ-AD-005)."""
+    the administrator role does not come back (REQ-AD-005). ``changed`` is False for an
+    account that already is active (REQ-AD-069)."""
     _serialise_administrator_changes(session)
     account = _locked_account(session, account_id)
+    if account.is_active:
+        return AccountChange(account=to_record(account), changed=False)
     account.is_active = True
     account.updated_at = utc_now()
     session.flush()
     return AccountChange(account=to_record(account))
 
 
-def grant_administrator(account_id: uuid.UUID, *, session: Session) -> AccountRecord:
+def grant_administrator(account_id: uuid.UUID, *, session: Session) -> AccountChange:
     """Make an active account an administrator (REQ-AD-002, REQ-AD-003).
 
-    Raises ``AccountIdNotFound`` or ``AccountDeactivated``.
+    Raises ``AccountIdNotFound`` or ``AccountDeactivated``. ``changed`` is False for an
+    account that already is an administrator (REQ-AD-069).
     """
     _serialise_administrator_changes(session)
     account = _locked_account(session, account_id)
     if not account.is_active:
         raise AccountDeactivated
-    if not account.is_administrator:
-        account.is_administrator = True
-        account.updated_at = utc_now()
-        session.flush()
-    return to_record(account)
+    if account.is_administrator:
+        return AccountChange(account=to_record(account), changed=False)
+    account.is_administrator = True
+    account.updated_at = utc_now()
+    session.flush()
+    return AccountChange(account=to_record(account))
 
 
-def revoke_administrator(account_id: uuid.UUID, *, session: Session) -> AccountRecord:
+def revoke_administrator(account_id: uuid.UUID, *, session: Session) -> AccountChange:
     """Take the administrator role back (REQ-AD-003). Raises ``LastAdministrator`` when no
-    administrator would remain (REQ-AD-004)."""
+    administrator would remain (REQ-AD-004). ``changed`` is False for an account that is no
+    administrator (REQ-AD-069)."""
     _serialise_administrator_changes(session)
     account = _locked_account(session, account_id)
-    if account.is_administrator:
-        _require_another_administrator(session, account)
-        account.is_administrator = False
-        account.updated_at = utc_now()
-        session.flush()
-    return to_record(account)
+    if not account.is_administrator:
+        return AccountChange(account=to_record(account), changed=False)
+    _require_another_administrator(session, account)
+    account.is_administrator = False
+    account.updated_at = utc_now()
+    session.flush()
+    return AccountChange(account=to_record(account))
 
 
 def display_names(account_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, str]:

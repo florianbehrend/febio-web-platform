@@ -312,7 +312,10 @@ an administrator must be changed.
   change back
 - [x] T036 [US5] [1] Create `frontend/src/app/features/administration/record/` per
   [contracts/ui-screens.md](contracts/ui-screens.md), with the action and reason codes in words
-- [ ] T037 [US5] [1] Make T032–T033 pass
+- [x] T037 [US5] [1] Make T032–T033 pass
+- [x] T037a [US2] [US5] [1] Review of PR 1: a grant, revoke, deactivation or reactivation of an
+  account already in that state writes no entry and logs `unchanged` (REQ-AD-069); tests
+  `test_req_ad_069_*` in `test_administrator_role.py` and `test_account_commands.py` first
 
 **Checkpoint**: PR 1 is complete (US1, US2, US5).
 

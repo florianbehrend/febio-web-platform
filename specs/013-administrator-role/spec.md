@@ -405,6 +405,11 @@ too.
 - **REQ-AD-068**: Lists, the numbers asked before a transfer or a deletion, and reading the
   record shall write no entry in the administration record, also when such a request is
   refused.
+- **REQ-AD-069**: When an operation of REQ-AD-060 or a command of REQ-AD-065 grants or revokes
+  the administrator role, deactivates or reactivates an account that is already in the asked
+  state, the system shall answer as if the operation succeeded, shall write no entry in the
+  administration record, and shall write the log event of REQ-AD-064 or REQ-AU-063 with the
+  outcome `unchanged`.
 
 **Privacy**
 

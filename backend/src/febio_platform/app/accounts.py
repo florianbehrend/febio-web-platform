@@ -19,7 +19,9 @@ Spec 013 (contracts/accounts-cli.md): ``grant-admin`` names the first administra
 command runs in one transaction: it finds the account, calls the core function of ``identity``
 and writes the entry in the administration record with the actor "server command"
 (REQ-AD-065), then logs ``account_command`` after the commit, or with the refusal (research
-R11). No command may leave the platform without an active administrator (REQ-AD-004).
+R11). No command may leave the platform without an active administrator (REQ-AD-004). A command
+that finds the account already in the asked state writes no entry and logs the outcome
+``unchanged`` (REQ-AD-069).
 """
 
 import argparse
@@ -162,7 +164,8 @@ def format_account_table(records: Sequence[identity.AccountRecord]) -> str:
 def _account_command(action: str) -> Iterator[dict[str, object]]:
     """Log one ``account_command`` entry when the block ends (REQ-AU-063).
 
-    The block adds ``account_id`` and ``sessions_ended`` to the yielded fields once known.
+    The block adds ``account_id`` and ``sessions_ended`` to the yielded fields once known, and
+    ``outcome`` when it is not ``ok`` (``unchanged``, REQ-AD-069).
     Written after the transaction inside the block has committed, or with the refusal
     (research R11). Never a name (REQ-AU-061).
     """
@@ -172,7 +175,8 @@ def _account_command(action: str) -> Iterator[dict[str, object]]:
     except tuple(_OUTCOMES) as exc:
         log.warning("account_command", action=action, outcome=_OUTCOMES[type(exc)], **fields)
         raise
-    log.info("account_command", action=action, outcome="ok", **fields)
+    outcome = fields.pop("outcome", "ok")
+    log.info("account_command", action=action, outcome=outcome, **fields)
 
 
 def _record(
@@ -191,6 +195,13 @@ def _record(
         target_name=account.display_name,
         details=details,
     )
+
+
+def _changed(change: identity.AccountChange, fields: dict[str, object]) -> bool:
+    """Whether the command changed the account; if not, it writes no entry (REQ-AD-069)."""
+    if not change.changed:
+        fields["outcome"] = "unchanged"
+    return change.changed
 
 
 def _create(args: argparse.Namespace, stdin: TextIO) -> str:
@@ -237,12 +248,13 @@ def _deactivate(args: argparse.Namespace, _stdin: TextIO) -> str:
         account = _found(args, session, fields)
         change = identity.deactivate(account.account_id, session=session)
         fields["sessions_ended"] = change.sessions_ended
-        _record(
-            session,
-            "account_deactivated",
-            change.account,
-            {"sessions_ended": change.sessions_ended, "role_removed": change.role_removed},
-        )
+        if _changed(change, fields):
+            _record(
+                session,
+                "account_deactivated",
+                change.account,
+                {"sessions_ended": change.sessions_ended, "role_removed": change.role_removed},
+            )
     message = (
         f"Account {account.sign_in_name} deactivated; {_sessions_ended(change.sessions_ended)}"
     )
@@ -255,29 +267,31 @@ def _reactivate(args: argparse.Namespace, _stdin: TextIO) -> str:
     with _account_command("reactivate") as fields, session_scope() as session:
         account = _found(args, session, fields)
         change = identity.reactivate(account.account_id, session=session)
-        _record(session, "account_reactivated", change.account)
+        if _changed(change, fields):
+            _record(session, "account_reactivated", change.account)
+    # The same line when it already was active, as before spec 013 (REQ-AD-051).
     return f"Account {account.sign_in_name} reactivated."
 
 
 def _grant_admin(args: argparse.Namespace, _stdin: TextIO) -> str:
     with _account_command("grant_admin") as fields, session_scope() as session:
         account = _found(args, session, fields)
-        _record(
-            session,
-            "administrator_granted",
-            identity.grant_administrator(account.account_id, session=session),
-        )
+        change = identity.grant_administrator(account.account_id, session=session)
+        if _changed(change, fields):
+            _record(session, "administrator_granted", change.account)
+    if not change.changed:
+        return f"Account {account.sign_in_name} is already an administrator."
     return f"Account {account.sign_in_name} is now an administrator."
 
 
 def _revoke_admin(args: argparse.Namespace, _stdin: TextIO) -> str:
     with _account_command("revoke_admin") as fields, session_scope() as session:
         account = _found(args, session, fields)
-        _record(
-            session,
-            "administrator_revoked",
-            identity.revoke_administrator(account.account_id, session=session),
-        )
+        change = identity.revoke_administrator(account.account_id, session=session)
+        if _changed(change, fields):
+            _record(session, "administrator_revoked", change.account)
+    if not change.changed:
+        return f"Account {account.sign_in_name} is not an administrator."
     return f"Account {account.sign_in_name} is no longer an administrator."
 
 

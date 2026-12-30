@@ -364,3 +364,50 @@ def test_req_ad_012_two_administrators_resetting_each_other_do_not_deadlock(
         # each other (research R4: the rows are locked FOR NO KEY UPDATE).
         assert {first.status_code, second.status_code} <= {200, 401}
         assert 200 in (first.status_code, second.status_code)
+
+
+def test_req_ad_069_revoke_reactivate_deactivate_of_an_account_already_so_write_no_entry(
+    admin_api: TestClient, make_account: MakeAccount, log_capture: Log
+) -> None:
+    make_account()
+    anna = account_id_of(TEST_SIGN_IN_NAME)
+
+    def unchanged(path: str, action: str) -> dict[str, object]:
+        entries = len(record_entries())
+        log_capture.clear()
+        response = admin_api.request(
+            "DELETE" if path == "administrator" else "POST", account_url(anna, path)
+        )
+        assert response.status_code == 200, response.text
+        assert len(record_entries()) == entries
+        [event] = events(log_capture, "administration_action")
+        assert (event["action"], event["outcome"]) == (action, "unchanged")
+        assert event["log_level"] == "info"
+        body: dict[str, object] = response.json()
+        return body
+
+    # Anna is active and no administrator.
+    assert unchanged("administrator", "administrator_revoked")["is_administrator"] is False
+    assert unchanged("reactivate", "account_reactivated")["is_active"] is True
+    assert admin_api.post(account_url(anna, "deactivate")).status_code == 200
+    assert unchanged("deactivate", "account_deactivated")["is_active"] is False
+    assert [entry.action for entry in record_entries()] == ["account_deactivated"]
+
+
+def test_req_ad_069_granting_the_role_twice_writes_one_entry_and_logs_unchanged(
+    admin_api: TestClient, make_account: MakeAccount, log_capture: Log
+) -> None:
+    make_account()
+    anna = account_id_of(TEST_SIGN_IN_NAME)
+
+    first = admin_api.put(account_url(anna, "administrator"))
+    second = admin_api.put(account_url(anna, "administrator"))
+
+    assert (first.status_code, second.status_code) == (200, 200)
+    assert second.json()["is_administrator"] is True
+    assert [entry.action for entry in record_entries()] == ["administrator_granted"]
+    outcomes = [
+        (event["action"], event["outcome"])
+        for event in events(log_capture, "administration_action")
+    ]
+    assert outcomes == [("administrator_granted", "done"), ("administrator_granted", "unchanged")]

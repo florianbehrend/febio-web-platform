@@ -3,12 +3,13 @@
 Every operation that changes data runs in one transaction with its entry in the
 administration record (research R9) and writes one ``administration_action`` log event without
 any name (REQ-AD-064). A refused action is rolled back; its ``refused`` entry is written in a
-second, short transaction.
+second, short transaction. An operation that finds the account already in the asked state
+writes no entry and logs the outcome ``unchanged`` (REQ-AD-069).
 """
 
 import uuid
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import Any, NamedTuple
 
 import structlog
 from pydantic import SecretStr
@@ -24,8 +25,17 @@ from febio_platform.identity import AccountChange, AccountRecord, CurrentAccount
 
 log = structlog.get_logger(__name__)
 
-#: What a change returns: the account, and the numbers for the entry and the log event.
-Change = Callable[[Session], tuple[AccountRecord, Mapping[str, Any]]]
+
+class Outcome(NamedTuple):
+    """What a change did: the account, the numbers for the entry and the log event, and
+    whether anything changed (REQ-AD-069)."""
+
+    account: AccountRecord
+    details: Mapping[str, Any]
+    changed: bool = True
+
+
+Change = Callable[[Session], Outcome]
 
 
 def list_accounts() -> list[AccountRecord]:
@@ -43,7 +53,7 @@ def _log(
     details: Mapping[str, Any],
 ) -> None:
     """One ``administration_action`` entry: identifiers and numbers, no names (REQ-AD-064)."""
-    write = log.info if outcome == "done" else log.warning
+    write = log.warning if outcome == "refused" else log.info
     write(
         "administration_action",
         action=action,
@@ -96,7 +106,7 @@ def _perform(
     try:
         with session_scope() as session:
             try:
-                account, details = change(session)
+                account, details, changed = change(session)
             except identity.AccountIdNotFound:
                 raise errors.not_found() from None
             except identity.LastAdministrator:
@@ -107,23 +117,25 @@ def _perform(
                 raise errors.duplicate_sign_in_name() from None
             except identity.PasswordRuleViolation as exc:
                 raise errors.password_rule(exc.message) from None
-            add_entry(
-                session,
-                actor=actor,
-                action=action,
-                target_kind="account",
-                target_id=account.account_id,
-                target_name=account.display_name,
-                details=details,
-            )
+            if changed:
+                add_entry(
+                    session,
+                    actor=actor,
+                    action=action,
+                    target_kind="account",
+                    target_id=account.account_id,
+                    target_name=account.display_name,
+                    details=details,
+                )
     except Refused as refusal:
         raise _refuse(actor, action, target_id, target_name, refusal) from None
-    _log(actor, action, account.account_id, "done", None, details)
+    outcome = "done" if changed else "unchanged"
+    _log(actor, action, account.account_id, outcome, None, details if changed else {})
     return account
 
 
-def _of_change(change: AccountChange, *keys: str) -> tuple[AccountRecord, dict[str, Any]]:
-    return change.account, {key: getattr(change, key) for key in keys}
+def _of_change(change: AccountChange, *keys: str) -> Outcome:
+    return Outcome(change.account, {key: getattr(change, key) for key in keys}, change.changed)
 
 
 def _not_own_account(
@@ -139,11 +151,11 @@ def create_account(
 ) -> AccountRecord:
     """Create an account with a temporary password (REQ-AD-011, REQ-AD-020)."""
 
-    def change(session: Session) -> tuple[AccountRecord, dict[str, Any]]:
+    def change(session: Session) -> Outcome:
         account = identity.add_account(
             sign_in_name, display_name, password, session=session, temporary=True
         )
-        return account, {}
+        return Outcome(account, {})
 
     try:
         return _perform(actor, "account_created", change, target_name=display_name)
@@ -169,7 +181,7 @@ def set_temporary_password(
         "You cannot set a temporary password for your own account. Change your password instead.",
     )
 
-    def change(session: Session) -> tuple[AccountRecord, dict[str, Any]]:
+    def change(session: Session) -> Outcome:
         return _of_change(
             identity.set_temporary_password(account_id, password, session=session),
             "sessions_ended",
@@ -184,7 +196,7 @@ def deactivate_account(actor: CurrentAccount, account_id: uuid.UUID) -> AccountR
     action = "account_deactivated"
     _not_own_account(actor, action, account_id, "You cannot deactivate your own account.")
 
-    def change(session: Session) -> tuple[AccountRecord, dict[str, Any]]:
+    def change(session: Session) -> Outcome:
         return _of_change(
             identity.deactivate(account_id, session=session), "sessions_ended", "role_removed"
         )
@@ -195,7 +207,7 @@ def deactivate_account(actor: CurrentAccount, account_id: uuid.UUID) -> AccountR
 def reactivate_account(actor: CurrentAccount, account_id: uuid.UUID) -> AccountRecord:
     """Reactivate an account; the role does not come back (REQ-AD-013, REQ-AD-005)."""
 
-    def change(session: Session) -> tuple[AccountRecord, dict[str, Any]]:
+    def change(session: Session) -> Outcome:
         return _of_change(identity.reactivate(account_id, session=session))
 
     return _perform(actor, "account_reactivated", change, target_id=account_id)
@@ -204,8 +216,8 @@ def reactivate_account(actor: CurrentAccount, account_id: uuid.UUID) -> AccountR
 def grant_administrator(actor: CurrentAccount, account_id: uuid.UUID) -> AccountRecord:
     """Give the administrator role to an active account (REQ-AD-003)."""
 
-    def change(session: Session) -> tuple[AccountRecord, dict[str, Any]]:
-        return identity.grant_administrator(account_id, session=session), {}
+    def change(session: Session) -> Outcome:
+        return _of_change(identity.grant_administrator(account_id, session=session))
 
     return _perform(actor, "administrator_granted", change, target_id=account_id)
 
@@ -214,7 +226,7 @@ def revoke_administrator(actor: CurrentAccount, account_id: uuid.UUID) -> Accoun
     """Take the role back, also from the own account, unless no administrator would remain
     (REQ-AD-003, REQ-AD-004)."""
 
-    def change(session: Session) -> tuple[AccountRecord, dict[str, Any]]:
-        return identity.revoke_administrator(account_id, session=session), {}
+    def change(session: Session) -> Outcome:
+        return _of_change(identity.revoke_administrator(account_id, session=session))
 
     return _perform(actor, "administrator_revoked", change, target_id=account_id)

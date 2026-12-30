@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from febio_platform.app.accounts import main
 from febio_platform.app.main import create_app
 from tests.conftest import make_settings
+from tests.integration.administration_helpers import record_entries
 from tests.integration.conftest import (
     NEW_TEST_PASSWORD,
     OTHER_TEST_PASSWORD,
@@ -308,3 +309,37 @@ def test_req_ad_051_existing_account_commands_keep_their_output_and_exit_codes(
         "Error: No account with the sign-in name nobody@example.com exists.\n"
     )
     assert _run(["list", "--unknown"]) == 2
+
+
+def test_req_ad_069_commands_on_an_account_already_so_exit_0_and_write_no_entry(
+    make_account: MakeAccount, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_account()
+    name = ["--sign-in-name", TEST_SIGN_IN_NAME]
+
+    def unchanged(command: str, exit_code: int = 0) -> str:
+        entries = len(record_entries())
+        assert _run([command, *name]) == exit_code
+        captured = capsys.readouterr()
+        assert len(record_entries()) == entries
+        assert '"outcome": "unchanged"' in captured.err  # account_command
+        return captured.out
+
+    assert unchanged("revoke-admin") == "Account anna@example.com is not an administrator.\n"
+    assert unchanged("reactivate") == "Account anna@example.com reactivated.\n"  # REQ-AD-051
+    assert _run(["grant-admin", *name]) == 0
+    capsys.readouterr()
+    assert unchanged("grant-admin") == "Account anna@example.com is already an administrator.\n"
+    # A second administrator, so that Anna may lose the role (REQ-AD-004).
+    make_account(sign_in_name="bert@example.com", password=OTHER_TEST_PASSWORD, display_name="Bert")
+    assert _run(["grant-admin", "--sign-in-name", "bert@example.com"]) == 0
+    assert _run(["revoke-admin", *name]) == 0
+    assert _run(["deactivate", *name]) == 0
+    capsys.readouterr()
+    assert unchanged("deactivate") == "Account anna@example.com deactivated; 0 sessions ended.\n"
+    assert [entry.action for entry in record_entries()] == [
+        "administrator_granted",
+        "administrator_granted",
+        "administrator_revoked",
+        "account_deactivated",
+    ]

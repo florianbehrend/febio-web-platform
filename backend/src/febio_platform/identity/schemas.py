@@ -107,6 +107,8 @@ class AccountChange(BaseModel):
     sessions_ended: int = 0
     #: A deactivation took the administrator role away (REQ-AD-005).
     role_removed: bool = False
+    #: False when the account already was in the asked state: no record entry (REQ-AD-069).
+    changed: bool = True
 
 
 class AccountRef(BaseModel):

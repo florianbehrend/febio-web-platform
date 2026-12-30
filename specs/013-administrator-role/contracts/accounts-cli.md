@@ -14,6 +14,12 @@ Both print one line with the outcome, write one structured log event `account_co
 action and outcome (REQ-AU-063) and one record entry with the actor "server command"
 (REQ-AD-065).
 
+When the account already is in the asked state, `grant-admin` prints "Account NAME is already an
+administrator.", `revoke-admin` prints "Account NAME is not an administrator.", and both exit
+0. `deactivate` and `reactivate` keep their output and exit codes. In all four cases the
+command writes no record entry and logs `account_command` with the outcome `unchanged`
+(REQ-AD-069).
+
 ## Changed commands
 
 - `list`: one more column, `administrator` (`yes` or `no`) (REQ-AD-002).

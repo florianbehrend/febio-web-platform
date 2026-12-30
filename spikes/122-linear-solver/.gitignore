@@ -1,0 +1,3 @@
+# models and solver output are generated from partner geometry and stay local (AGENTS.md rule 8)
+runs/
+__pycache__/

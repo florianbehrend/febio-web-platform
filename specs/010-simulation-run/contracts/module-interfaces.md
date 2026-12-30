@@ -64,7 +64,7 @@ pull request of this feature.
 |--------|-------|
 | `build_model(snapshot, mesh_info, mesh_parts, measurements, settings) -> BuiltModel` | Pure: the `ModelDescription` plus marks, automatic changes, sharp corners, force scale, start of step 2, total travel, interferences and model size (#103) |
 | `measure_geometry(snapshot, mesh_info) -> GeometryMeasurements` | Outlines, interferences, axial plays and approaches from `geometry`; job handlers only (#103) |
-| `assign_roles`, `ModelRefused` | Roles of ADR-014 (rigid, deformable, seats, moving parts, contacts); `ModelRefused.code` such as `no_deformable_part`, `overlap_full3d`, `movement_across_axis`, `force_across_axis` (#103) |
+| `assign_roles`, `ModelRefused` | Roles of ADR-014 (rigid, deformable, seats, moving parts, contacts); `ModelRefused.code` such as `no_deformable_part`, `overlap_full3d`, `movement_across_axis`, `force_across_axis`, `force_without_effect` (#103, #163) |
 | `RunSettings`, `SettingsOrigin`, `DEFAULT_SETTINGS`, `SHARP_CORNER_SETTINGS`, `user_settings` | Research R10, REQ-RN-041, REQ-RN-044 (#103) |
 | `register_job_types()` | `simulation_check` (general queue), `simulation_attempt` (solver queue, REQ-SR-025) |
 | `router` | Added with `identity.include_protected` |

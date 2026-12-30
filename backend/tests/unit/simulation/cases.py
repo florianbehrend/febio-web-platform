@@ -77,12 +77,13 @@ def snapshot(
     *,
     housing_force: Force | None = None,
     housing_movement: Movement | None = None,
+    seal_force: Force | None = None,
 ) -> SetupSnapshot:
     return SetupSnapshot(
         setup_id=SETUP,
         geometry_id=GEOMETRY,
         parts=(
-            _part(SEAL, "O-Ring", YEOH),
+            _part(SEAL, "O-Ring", YEOH, force=seal_force),
             _part(SEAT, "Seating", STEEL, fixation=Fixation(x=True, y=True, z=True)),
             _part(
                 HOUSING,

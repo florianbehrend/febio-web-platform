@@ -320,6 +320,9 @@ refusal.
   is refused as a duplicate (REQ-RN-024, REQ-RN-037).
 - The setup has a force on a part instead of a prescribed movement: the travel is then not
   known in advance, and progress is shown as the share of the simulation time.
+- A part has both a prescribed movement and a force, or a force in a direction in which it is
+  fixed: the run is refused and the reason names the part (REQ-RN-018). The user removes the
+  force or releases the part.
 
 ## Requirements *(mandatory)*
 
@@ -351,6 +354,7 @@ referenced by the tests, commits and pull requests that implement them.
   its part, and each force to its part, with the directions and sizes of spec 003; a part
   with a prescribed movement shall move by exactly that vector, in the second step
   (REQ-RN-009). In a sector model, movements and forces act along the axis only (REQ-RN-017).
+  A force in a direction in which its part is held is refused (REQ-RN-018).
 - **REQ-RN-007**: The system shall define a contact with friction for each contact of the setup
   (REQ-SI-060), and for no other pair of parts.
 - **REQ-RN-008**: Where the mesh is a sector and the sections of the two parts of a contact
@@ -375,8 +379,9 @@ referenced by the tests, commits and pull requests that implement them.
   inputs in the background, before showing the start confirmation: for sharp corners of rigid
   parts that a deformable part can reach during the movement, using a fixed, repeatable rule
   stated in the plan; where the mesh is full 3D, for contact partners that overlap at the
-  start (REQ-RN-015); for a setup without a deformable part (REQ-RN-004); and, where the
-  mesh is a sector, for movements and forces across the axis (REQ-RN-017).
+  start (REQ-RN-015); for a setup without a deformable part (REQ-RN-004); where the mesh is
+  a sector, for movements and forces across the axis (REQ-RN-017); and for forces that
+  cannot act (REQ-RN-018).
 - **REQ-RN-014**: Where the mesh is full 3D, the system shall generate the input without
   symmetry and without an interference step, and mark the result "full 3D, not validated";
   where the mesh contains tetrahedral elements, the mark shall add that they can overestimate
@@ -394,6 +399,15 @@ referenced by the tests, commits and pull requests that implement them.
   take forces along the axis, naming the part. A sector stands for the whole ring, so a
   movement or force across the axis has no meaning in it. A full 3D model takes the whole
   vector (REQ-RN-006).
+- **REQ-RN-018**: If a force of the setup has a component larger than 1e-6 N in a direction in
+  which its part is held, then the system shall refuse to start the run with the reason that
+  the force cannot act, naming the part. A part with a prescribed movement is held in every
+  direction, and a part with a fixation in the fixed directions. The solver would ignore such
+  a force, and the result would look as if it had been applied. A force in a direction in
+  which the part is free is applied (REQ-RN-006). A held-stiff part that touches no deformable
+  part is left out of the model and listed in the automatic changes; a force on it is not
+  refused. This check runs before the one of REQ-RN-017, so an oblique force on a held part is
+  refused once, with the reason that settles it.
 
 **Starting a run**
 

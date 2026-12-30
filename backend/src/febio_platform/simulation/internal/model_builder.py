@@ -65,6 +65,8 @@ FRICTION_RAMP_MIN = 0.02
 #: Largest component across the axis (mm or N) a movement or force of a sector model may have
 #: (REQ-RN-017); anything larger is a deliberate input, not rounding.
 ACROSS_AXIS_TOLERANCE = 1e-6
+#: Largest force component (N) in a held direction that still counts as rounding (REQ-RN-018).
+HELD_FORCE_TOLERANCE = 1e-6
 #: Time steps of step 2 when the setup has forces only (no travel to divide).
 FORCE_ONLY_TIME_STEPS = 20
 #: Angular segments of a rigid surface in a full 3D model (3° each).
@@ -263,13 +265,18 @@ class _Builder:
                 "sector model.",
             )
         self.roles: Roles = assign_roles(snapshot, interferences)
+        self.names = {p.part_id: self._unique_name(p) for p in snapshot.parts}
+        #: The contact outline of each held-stiff part; None for a part that touches no
+        #: deformable part and is left out of the model.
+        self.contact_runs = {p.part_id: self._contact_runs(p) for p in self.roles.rigid}
+        # REQ-RN-018 first: its reason settles an oblique force on a held part at once.
+        self._refuse_forces_without_effect()
         if self.sector:
             self._refuse_across_axis()
         self.marks: list[Mark] = list(self.roles.marks)
         self.changes: list[str] = []
         self.curves: dict[str, sa.LoadCurve] = {}
         self.surface_of: dict[UUID, str] = {}
-        self.names = {p.part_id: self._unique_name(p) for p in snapshot.parts}
         self.direction = travel_direction(self.roles.movers, mesh_info.axis)
         self.total_travel = max(
             (math.dist((0, 0, 0), self._movement(p)) for p in self.roles.movers), default=0.0
@@ -288,14 +295,40 @@ class _Builder:
             if m is not None and across((m.dx_mm, m.dy_mm, m.dz_mm)) > ACROSS_AXIS_TOLERANCE:
                 raise ModelRefused(
                     "movement_across_axis",
-                    f"The movement of {part.name} is not along the axis. A sector model can "
-                    "only move parts along the axis.",
+                    f"The movement of {self.names[part.part_id]} is not along the axis. A sector "
+                    "model can only move parts along the axis.",
                 )
             if f is not None and across((f.fx_n, f.fy_n, f.fz_n)) > ACROSS_AXIS_TOLERANCE:
                 raise ModelRefused(
                     "force_across_axis",
-                    f"The force on {part.name} is not along the axis. A sector model can only "
-                    "take forces along the axis.",
+                    f"The force on {self.names[part.part_id]} is not along the axis. A sector "
+                    "model can only take forces along the axis.",
+                )
+
+    def _refuse_forces_without_effect(self) -> None:
+        """REQ-RN-018: a force in a direction in which its part is held cannot act.
+
+        A held-stiff part that is left out of the model is skipped: its force is not written,
+        and the part is listed in the changes.
+        """
+        for part in self.snapshot.parts:
+            force, fixation = part.force, part.fixation
+            if force is None or self._left_out(part):
+                continue
+            components = (force.fx_n, force.fy_n, force.fz_n)
+            if part.movement is not None:
+                held, why = (True, True, True), "has a prescribed movement"
+            elif fixation is not None:
+                held, why = (fixation.x, fixation.y, fixation.z), "is fixed in that direction"
+            else:
+                continue
+            if any(
+                h and abs(c) > HELD_FORCE_TOLERANCE for h, c in zip(held, components, strict=True)
+            ):
+                raise ModelRefused(
+                    "force_without_effect",
+                    f"The force on {self.names[part.part_id]} cannot act, because the part {why}. "
+                    "Remove the force, or release the part in the direction of the force.",
                 )
 
     def _unique_name(self, part: PartSnapshot) -> str:
@@ -399,18 +432,25 @@ class _Builder:
                 reach.append((outline.centroid, REACH_SIZES * self._size(outline) + travel))
         return reach
 
-    def rigid(self, part: PartSnapshot) -> tuple[sa.RigidPart, sa.Surface] | None:
+    def _contact_runs(self, part: PartSnapshot) -> list[list[tuple[float, float]]] | None:
+        """The parts of a held-stiff part's outline within reach of a contact, or None."""
         reach = self._reach(part)
         if not reach:
             return None
-        outline = self._outline(part.part_id)
-        points = list(outline.points)
+        points = list(self._outline(part.part_id).points)
         if self.settings.corner_radius_mm > 0:
             points = round_corners(points, self.settings.corner_radius_mm, closed=True)
         points = subdivide(points, self.settings.segment_length_mm, closed=True)
-        runs = near_runs(points, reach)
-        if not runs:
+        return near_runs(points, reach) or None
+
+    def _left_out(self, part: PartSnapshot) -> bool:
+        return part.part_id in self.contact_runs and self.contact_runs[part.part_id] is None
+
+    def rigid(self, part: PartSnapshot) -> tuple[sa.RigidPart, sa.Surface] | None:
+        runs = self.contact_runs[part.part_id]
+        if runs is None:
             return None
+        outline = self._outline(part.part_id)
         shift = self._fit_shift(part)
         offset = _scale(self.frame.radial(self.alpha / 2), -shift)
         if self.sector:

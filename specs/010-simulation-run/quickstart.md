@@ -35,7 +35,7 @@ cd ../frontend && npx playwright test run-step   # screens and axe
 | 5 | Change the friction to 0.05, start again | New run; run 1 shows "setup changed since" | REQ-RN-033 |
 | 6 | Cancel a running run | "cancelled"; `docker compose exec solver-worker ps` shows no FEBio process | REQ-RN-034, REQ-SR-033 |
 | 7a | Run the second example model through "Check and start" | Dialog warns about the housing's corner (lead-in too small); run ends "finished" on attempt 1 with mark "settings changed, not validated" | REQ-RN-021, REQ-RN-042, SC-004 |
-| 7b | Run the second example model with default settings (`uv run pytest -m e2e -k req_rn_040_second_model`) | Attempt 1 stops, run shows "retrying", ends "finished" with mark "settings changed, not validated" | REQ-RN-040 to REQ-RN-042, SC-004 |
+| 7b | Run the second example model with default settings (`uv run pytest -m "integration and solver" -k req_rn_040_second_model`, in the backend image) | Attempt 1 stops, run shows "retrying", ends "finished" with mark "settings changed, not validated" | REQ-RN-040 to REQ-RN-042, SC-004 |
 | 8 | Force a second failure (e.g. a largest step of 0.1 mm on the second model via rerun) | "incomplete" with travel, reason, log; change-settings form with three fields | REQ-RN-043, REQ-RN-044 |
 | 9 | As another user, open the setup | Runs visible, no buttons; API write calls give 403 | REQ-RN-050 |
 | 10 | Start a run of a full 3D case with the default configuration | Refused: "this geometry cannot be simulated yet" | REQ-RN-016 |

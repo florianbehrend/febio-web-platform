@@ -6,6 +6,7 @@ uploaded; it is still parsed with the standard library's expat parser, which ref
 expansion.
 """
 
+import os
 import re
 import xml.etree.ElementTree as ET  # noqa: S405  (platform-generated input, see docstring)
 from collections import deque
@@ -22,6 +23,12 @@ ERROR_TERMINATION = "E R R O R   T E R M I N A T I O N"
 VERSION = re.compile(r"version\s+(\d+\.\d+(?:\.\d+)?)")
 
 EXCERPT_LINES = 100
+
+#: Limits of the kept error output (REQ-SR-078): it goes into the result, exceptions and a log
+#: event, and a line of stderr can have any length.
+ERROR_LINES = 20
+ERROR_LINE_CHARS = 500
+ERROR_READ_BYTES = 16 * 1024
 
 
 class InputError(ValueError):
@@ -128,3 +135,29 @@ def excerpt(path: Path, lines: int = EXCERPT_LINES) -> str:
     except FileNotFoundError:
         return ""
     return "\n".join(tail)
+
+
+def error_excerpt(path: Path) -> str:
+    """The last non-blank lines of the solver's stderr, limited in size (REQ-SR-078).
+
+    Reads only the end of the file, so the size of the file does not matter.
+    """
+    try:
+        with path.open("rb") as handle:
+            start = max(0, handle.seek(0, os.SEEK_END) - ERROR_READ_BYTES)
+            handle.seek(start)
+            data = handle.read(ERROR_READ_BYTES)
+    except FileNotFoundError:
+        return ""
+    lines = [
+        line.rstrip()
+        for line in data.decode("utf-8", errors="replace").splitlines()
+        if line.strip()
+    ]
+    if start > 0 and len(lines) > 1:
+        del lines[0]  # most likely without its beginning
+    return "\n".join(_cut(line) for line in lines[-ERROR_LINES:])
+
+
+def _cut(line: str) -> str:
+    return line if len(line) <= ERROR_LINE_CHARS else line[: ERROR_LINE_CHARS - 1] + "…"

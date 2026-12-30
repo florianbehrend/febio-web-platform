@@ -76,3 +76,43 @@ def test_req_sr_014_excerpt_ends_with_status_line() -> None:
     lines = text.splitlines()
     assert len(lines) <= 100
     assert lines[-1].strip() == "N O R M A L   T E R M I N A T I O N"
+
+
+def _stderr(tmp_path: Path, content: bytes) -> Path:
+    path = tmp_path / "solver-stderr.txt"
+    path.write_bytes(content)
+    return path
+
+
+def test_req_sr_078_error_excerpt_keeps_last_20_non_blank_lines(tmp_path: Path) -> None:
+    path = _stderr(tmp_path, b"".join(b"line %d\n\n" % i for i in range(30)))
+    assert febio_log.error_excerpt(path).splitlines() == [f"line {i}" for i in range(10, 30)]
+
+
+def test_req_sr_078_error_excerpt_cuts_long_lines(tmp_path: Path) -> None:
+    """Review of #146: a line had no limit, so it reached the log event in full."""
+    path = _stderr(tmp_path, b"short\n" + b"x" * 501 + b"\n" + b"y" * 500 + b"\n")
+    lines = febio_log.error_excerpt(path).splitlines()
+    assert lines == ["short", "x" * 499 + "…", "y" * 500]
+
+
+def test_req_sr_078_error_excerpt_drops_the_line_cut_by_the_read_limit(tmp_path: Path) -> None:
+    path = _stderr(tmp_path, b"a" * 20_000 + b"\nlast message\n")
+    assert febio_log.error_excerpt(path) == "last message"
+
+
+@pytest.mark.parametrize("end", [b"", b"\n", b"\n\n"])
+def test_req_sr_078_error_excerpt_of_one_huge_line_is_bounded(tmp_path: Path, end: bytes) -> None:
+    path = _stderr(tmp_path, b"z" * 1_000_000 + end)
+    assert febio_log.error_excerpt(path) == "z" * 499 + "…"
+
+
+def test_req_sr_078_error_excerpt_survives_a_cut_character(tmp_path: Path) -> None:
+    path = _stderr(tmp_path, "ü".encode() * 10_000 + b"x")  # the read starts inside an "ü"
+    text = febio_log.error_excerpt(path)
+    assert len(text) == 500
+
+
+def test_req_sr_078_error_excerpt_of_missing_or_empty_file_is_empty(tmp_path: Path) -> None:
+    assert febio_log.error_excerpt(tmp_path / "missing.txt") == ""
+    assert febio_log.error_excerpt(_stderr(tmp_path, b"")) == ""

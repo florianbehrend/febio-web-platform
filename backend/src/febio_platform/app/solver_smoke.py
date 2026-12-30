@@ -28,7 +28,7 @@ from febio_platform.app.solver_jobs import SOLVER_QUEUE, solver_options
 from febio_platform.core.config import Settings, get_settings, load_settings_or_exit
 from febio_platform.core.logging import configure_logging
 from febio_platform.jobs import JobHandlerError, JobStatus, JobView
-from febio_platform.solver_adapter import get_solver_adapter, smoke_model_path
+from febio_platform.solver_adapter import describe_exit, get_solver_adapter, smoke_model_path
 
 JOB_TYPE = "solver_smoke"
 #: Exact large-deformation reaction force of the smoke model (REQ-SR-062).
@@ -82,9 +82,8 @@ def run_solver_smoke(params: SolverSmokeParams) -> Mapping[str, Any]:
         result = adapter.wait(adapter.run(solver_input))
         if not result.succeeded:
             last = (result.log_excerpt or result.error_output).splitlines()[-1:] or ["no log"]
-            raise JobHandlerError(
-                f"the solver did not end normally (exit code {result.exit_code}): {last[0].strip()}"
-            )
+            how = describe_exit(result.exit_code)
+            raise JobHandlerError(f"the solver did not end normally ({how}): {last[0].strip()}")
         force = read_reaction_force(run_dir / "cube_rz.txt")
     finally:
         shutil.rmtree(run_dir, ignore_errors=True)

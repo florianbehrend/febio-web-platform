@@ -31,10 +31,10 @@ from febio_platform.solver_adapter import (
     SolverProgress,
     SolverResult,
     SolverRun,
+    SolverRunError,
     SolverStalled,
     SolverTimedOut,
     StopReason,
-    _EndedRunError,
 )
 from febio_platform.solver_adapter.internal import febio_log, processes
 from febio_platform.solver_adapter.internal.febio import output, writer
@@ -372,6 +372,7 @@ class FebioSolverAdapter:
             outcome=outcome,
             stop_reason=None if stop_reason is None else stop_reason.value,
             exit_code=r.process.returncode,
+            exit=processes.describe_exit(r.process.returncode),  # signal by name (REQ-SR-078)
             run_seconds=round(r.ended_at - r.started_at, 3),
             sim_time=state.sim_time,
             output_bytes=output_bytes,
@@ -406,8 +407,8 @@ class FebioSolverAdapter:
 
 
 def _check_reason(message: str, exit_code: int | None, error_output: str | None) -> str:
-    """The startup check's reason with exit code and last stderr line (REQ-SR-078)."""
-    reason = f"{message} (exit code {exit_code})"
+    """The startup check's reason with how the solver exited and its last stderr line."""
+    reason = f"{message} ({processes.describe_exit(exit_code)})"
     if error_output:
         reason += f": {error_output.splitlines()[-1].strip()}"
     return reason
@@ -453,7 +454,7 @@ def check_solver(settings: Settings, *, version_file: Path = VERSION_FILE) -> st
             )
     except SolverError as exc:
         reason = str(exc)
-        if isinstance(exc, _EndedRunError):  # stalled, timed out or killed (REQ-SR-078)
+        if isinstance(exc, SolverRunError):  # stalled, timed out or killed (REQ-SR-078)
             error_output = exc.error_output or None
             reason = _check_reason(reason, exc.exit_code, error_output)
         log.error("solver_check_failed", reason=reason, error_output=error_output)

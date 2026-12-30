@@ -49,8 +49,12 @@ class SolverError(Exception):
     """Base error for solver failures."""
 
 
-class _EndedRunError(SolverError):
-    """A run that ended without success; keeps its exit code and stderr tail (REQ-SR-078)."""
+class SolverRunError(SolverError):
+    """A run that stalled, timed out or was killed; keeps its exit code and stderr tail.
+
+    Base of :class:`SolverStalled`, :class:`SolverKilled` and :class:`SolverTimedOut`
+    (REQ-SR-078).
+    """
 
     def __init__(self, message: str, *, exit_code: int | None, error_output: str) -> None:
         super().__init__(message)
@@ -62,7 +66,7 @@ class SolverNotAvailable(SolverError):
     """The solver binary is missing, cannot be started, or is not the pinned version."""
 
 
-class SolverStalled(_EndedRunError):
+class SolverStalled(SolverRunError):
     """No time step converged for the stall timeout; the run was stopped (REQ-SR-034)."""
 
     job_error_code = "solver_stalled"
@@ -86,7 +90,7 @@ class SolverStalled(_EndedRunError):
         self.sim_time = sim_time
 
 
-class SolverKilled(_EndedRunError):
+class SolverKilled(SolverRunError):
     """The solver was killed from outside the adapter (REQ-SR-024)."""
 
     job_error_code = "solver_killed"
@@ -103,7 +107,7 @@ class SolverKilled(_EndedRunError):
         self.sim_time = sim_time
 
 
-class SolverTimedOut(_EndedRunError):
+class SolverTimedOut(SolverRunError):
     """The run reached its maximum run time (REQ-SR-030)."""
 
     job_error_code = "timeout"
@@ -239,6 +243,7 @@ from febio_platform.solver_adapter.internal.febio import (  # noqa: E402
     check_solver,
     smoke_model_path,
 )
+from febio_platform.solver_adapter.internal.processes import describe_exit  # noqa: E402
 from febio_platform.solver_adapter.internal.stub import StubSolverAdapter  # noqa: E402
 
 
@@ -277,11 +282,13 @@ __all__ = [
     "SolverProgress",
     "SolverResult",
     "SolverRun",
+    "SolverRunError",
     "SolverStalled",
     "SolverTimedOut",
     "StopReason",
     "StubSolverAdapter",
     "check_solver",
+    "describe_exit",
     "get_solver_adapter",
     "smoke_model_path",
 ]

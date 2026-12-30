@@ -20,9 +20,10 @@ The solver adapter is the only module allowed to call a solver (constitution Pri
 | `ModelDescription` and its parts (`schemas.py`) | frozen dataclasses | Solver-neutral model: deformable parts (nodes, element blocks, material in the stored form of spec 003), rigid parts (surface facets, centre of mass, density), surfaces, symmetry planes, fixations, rigid motions, nodal displacements per step, grounded springs, forces, contacts, load curves, steps, `SolverSettings`, `OutputRequests` (spec 010 research R2, R9a). Units mm, N, MPa, s; node indices are 0-based and local to their part. |
 | `StopReason` | StrEnum | `time_limit`, `stall`, `killed`, `cancelled`, `aborted`. |
 | `SolverError` | exception | Base error. |
-| `SolverNotAvailable`, `SolverStalled`, `SolverKilled`, `SolverTimedOut` | exceptions | Subclasses of `SolverError`. The last three carry `job_error_code` (`solver_stalled`, `solver_killed`, `timeout`), which the jobs module records when a handler lets them propagate, and the run's `exit_code` and `error_output` (REQ-SR-078). |
+| `SolverNotAvailable`, `SolverRunError`, `SolverStalled`, `SolverKilled`, `SolverTimedOut` | exceptions | Subclasses of `SolverError`. `SolverStalled`, `SolverKilled` and `SolverTimedOut` are subclasses of `SolverRunError` and carry `job_error_code` (`solver_stalled`, `solver_killed`, `timeout`), which the jobs module records when a handler lets them propagate, and the run's `exit_code` and `error_output` (REQ-SR-078). |
 | `StubSolverAdapter` | class | Fixed-result implementation, **only for tests that construct it** (REQ-SR-016). |
 | `get_solver_adapter(settings)` | function | Returns the FEBio adapter, always. |
+| `describe_exit(code) -> str` | function | `exit code N`, or the signal by name when a signal ended the run, also behind the `timeout` wrapper's codes 124 (`SIGTERM`) and 137 (`SIGKILL`) (REQ-SR-078). |
 | `check_solver(settings) -> str` | function | Runs the packaged smoke model; returns the solver version or raises `SolverNotAvailable` (REQ-SR-054). |
 | `smoke_model_path() -> Path` | function | Path of the packaged smoke model (REQ-SR-063). |
 

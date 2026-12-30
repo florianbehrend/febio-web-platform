@@ -12,7 +12,13 @@ from febio_platform.app import solver_smoke
 from febio_platform.core.config import Settings
 from febio_platform.jobs import JobErrorCode, JobHandlerError, JobStatus
 from febio_platform.jobs.schemas import JobError, JobView
-from febio_platform.solver_adapter import SolverNotAvailable, check_solver
+from febio_platform.solver_adapter import (
+    SolverInput,
+    SolverNotAvailable,
+    SolverResult,
+    SolverRun,
+    check_solver,
+)
 from febio_platform.solver_adapter.internal import febio_log
 from febio_platform.solver_adapter.internal.febio import adapter as febio
 from tests.unit.conftest import needs_linux
@@ -92,7 +98,8 @@ def test_req_sr_078_check_solver_reports_error_output_of_stalled_solver(
     monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
     monkeypatch.setattr(febio, "CHECK_STALL_TIMEOUT_SECONDS", 0.5)
     with pytest.raises(
-        SolverNotAvailable, match=r"stopped making progress.*exit code -?\d+.*stuck after step 1"
+        SolverNotAvailable,
+        match=r"stopped making progress.*by signal \d+ \(SIG(TERM|KILL)\).*stuck after step 1",
     ):
         check_solver(fake_solver_settings, version_file=version_file)
     [event] = [e for e in log_capture if e["event"] == "solver_check_failed"]
@@ -153,6 +160,28 @@ def test_req_sr_078_handler_names_exit_code_and_stderr(
     monkeypatch.setattr(solver_smoke, "get_settings", lambda: fake_solver_settings)
     monkeypatch.setenv("FAKE_FEBIO_MODE", "no_start")
     with pytest.raises(JobHandlerError, match=r"exit code 127.*libfecore\.so"):
+        solver_smoke.run_solver_smoke(solver_smoke.SolverSmokeParams())
+
+
+class _SignalledAdapter:
+    """An adapter whose run a signal ended (review of #156)."""
+
+    def prepare(self, model_dir: Path, options: object) -> SolverInput:
+        return SolverInput(model_dir=model_dir)
+
+    def run(self, solver_input: SolverInput) -> SolverRun:
+        return SolverRun(run_id="r", work_dir=solver_input.model_dir)
+
+    def wait(self, run: SolverRun) -> SolverResult:
+        return SolverResult(False, [], "", exit_code=-15, error_output="fake: terminated")
+
+
+def test_req_sr_078_smoke_job_names_signal(
+    fake_solver_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(solver_smoke, "get_settings", lambda: fake_solver_settings)
+    monkeypatch.setattr(solver_smoke, "get_solver_adapter", lambda settings: _SignalledAdapter())
+    with pytest.raises(JobHandlerError, match=r"ended by signal 15 \(SIGTERM\).*fake: terminated"):
         solver_smoke.run_solver_smoke(solver_smoke.SolverSmokeParams())
 
 

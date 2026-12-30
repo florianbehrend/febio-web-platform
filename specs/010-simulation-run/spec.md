@@ -89,6 +89,23 @@ issue #97 (scope of the wedge model).
 - The run step says that the mesh size of a held-stiff part has no effect (REQ-RN-067), and
   file sizes are recorded, logged and shown (REQ-RN-062).
 
+### Analysis of the sharp-corner path (2026-12-30)
+
+- The corner check finds the second example model's housing corner (0.130 mm inside the
+  seal's band, #117), so a run started through the start confirmation uses the sharp-corner
+  settings from its first attempt and is not retried. SC-004 therefore covers both ways the
+  settings are reached: after the corner warning, and by the automatic retry of a run with
+  default settings.
+- Only rigid parts with a prescribed movement are checked for corners: the seal slides over
+  them, while a seat touches the seal from the start through the interference fit
+  (REQ-RN-013).
+- A corner counts as reachable only when it lies at least 0.02 mm inside the seal's band, so
+  that the reference case, whose lead-in opens 3 µm outside it, does not get a warning from a
+  change of a few µm in its sections (research R4).
+- The sharp-corner settings include two-pass contact, as measured in #117; it changes the
+  force by 4 to 6 % on the second model, so the result names it (REQ-RN-041, REQ-RN-042).
+- An attempt that could not be prepared is not retried (REQ-RN-040).
+
 ## User Scenarios & Testing *(mandatory)*
 
 The user is the product designer of spec 003: they know the component but are not a
@@ -199,9 +216,11 @@ the run as incomplete.
 **Why this priority**: The second example model fails with the default settings (#117).
 Without a retry and a partial result, the designer gets nothing from such a setup.
 
-**Independent Test**: Run the second example model and check that the first attempt stops,
-the retry runs automatically and its result names the changes; force a second failure and
-check that the user can change the settings or leave the run as incomplete.
+**Independent Test**: Start the second example model and check that the start confirmation
+warns about the corner and the run finishes on its first attempt with the sharp-corner
+settings. Run its input with default settings and check that the first attempt stops, the
+retry runs automatically and its result names the changes. Force a second failure and check
+that the user can change the settings or leave the run as incomplete.
 
 **Acceptance Scenarios**:
 
@@ -373,8 +392,8 @@ referenced by the tests, commits and pull requests that implement them.
   mark the run's result "not validated: contact between two deformable parts".
 - **REQ-RN-013**: When the user asks to start a run, the system shall check the setup's current
   inputs in the background, before showing the start confirmation: for sharp corners of rigid
-  parts that a deformable part can reach during the movement, using a fixed, repeatable rule
-  stated in the plan; where the mesh is full 3D, for contact partners that overlap at the
+  parts with a prescribed movement that a deformable part can reach during the movement,
+  using a fixed, repeatable rule stated in the plan (research R4); where the mesh is full 3D, for contact partners that overlap at the
   start (REQ-RN-015); and for a setup without a deformable part (REQ-RN-004).
 - **REQ-RN-014**: Where the mesh is full 3D, the system shall generate the input without
   symmetry and without an interference step, and mark the result "full 3D, not validated";
@@ -451,15 +470,16 @@ referenced by the tests, commits and pull requests that implement them.
 - **REQ-RN-040**: If an attempt with default settings ends without reaching the full travel
   because the solver ended early or stalled (`solver_stalled`, REQ-SR-037), then the system
   shall show the run as "retrying" and solve it once more with the sharp-corner settings. An
-  attempt that was cancelled, reached the time limit (`timeout`), was killed (`solver_killed`)
-  or lost its worker (`worker_lost`, REQ-RN-048) shall not lead to this retry.
+  attempt that was cancelled, reached the time limit (`timeout`), was killed (`solver_killed`),
+  lost its worker (`worker_lost`, REQ-RN-048) or could not be prepared (`prepare_failed`)
+  shall not lead to this retry.
 - **REQ-RN-041**: The sharp-corner settings shall round sharp corners of rigid parts by
-  0.1 mm, divide rigid profiles into segments of at most 0.03 mm, and use a contact penalty of
-  100, as measured in #117.
+  0.1 mm, divide rigid profiles into segments of at most 0.03 mm, use two-pass contact and a
+  contact penalty of 100, as measured in #117.
 - **REQ-RN-042**: The result of an attempt with the sharp-corner settings shall name each
-  change ("corners rounded by 0.1 mm, softer contact") and be marked "settings changed, not
-  validated"; the system shall record the largest penetration of a deformable part into a
-  rigid part for it.
+  change ("corners rounded by 0.1 mm, finer rigid profiles, two-pass contact, softer
+  contact") and be marked "settings changed, not validated"; the system shall record the
+  largest penetration of a deformable part into a rigid part for it.
 - **REQ-RN-043**: When the last attempt of a run ends early and no retry follows, the system
   shall show the run as "incomplete" or "failed" (REQ-RN-031) with the travel reached, the
   reason and the log excerpt, and shall offer the owner two choices: change settings and run
@@ -608,7 +628,10 @@ Expected outcome for this feature, with default settings and a 3° sector mesh:
   "finished" within 15 minutes of being started.
 - **SC-003**: A run start is confirmed within 2 seconds in 100 % of the acceptance tests.
 - **SC-004**: The second example model, which stops with default settings (#117), ends
-  "finished" after the automatic retry, without any input from the user.
+  "finished" with the sharp-corner settings, without any input from the user beyond
+  confirming the start: started through the start confirmation, its first attempt uses them
+  after the corner warning (REQ-RN-021); started with default settings, the automatic retry
+  uses them (REQ-RN-040).
 - **SC-005**: Every run that is not validated shows at least one mark that says why, in 100 %
   of the acceptance tests.
 - **SC-006**: A designer who has not used the feature before can start a run of the reference

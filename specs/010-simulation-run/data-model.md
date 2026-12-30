@@ -87,9 +87,10 @@ A check is **current** when its `snapshot_fingerprint` equals the setup's curren
 | `incomplete` | Last attempt ended without `normal`, and some attempt has `travel_reached_mm > 0` (or `sim_time_reached > 0`) |
 | `failed` | Last attempt ended without `normal`, and no attempt converged a step; or its job failed before the solver started |
 
-An attempt whose job failed with the time-limit code gets `outcome = ended_early`,
+An attempt whose job failed with the time-limit code gets `outcome = timeout`,
 `reason = "time limit reached"` when the run is read; a lost worker gives
-`reason = "worker stopped"`.
+`outcome = worker_lost`, `reason = "worker stopped"`. Only `ended_early` and
+`solver_stalled` after default settings lead to the retry (REQ-RN-040).
 
 ## Files on disk
 

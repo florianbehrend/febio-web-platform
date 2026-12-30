@@ -13,7 +13,8 @@ A new step **Run** after the Mesh step (spec 009) in the Back/Next flow (REQ-SI-
   when the setup is not ready or the mesh is not ready (REQ-RN-020). Pressing it starts the
   check and shows "Checking the setup…" until it is done.
 - **Start dialog** (REQ-RN-022): lists readiness warnings, the full 3D warning (REQ-RN-023)
-  and each sharp corner with its part (REQ-RN-021). A refusal from the check replaces the
+  and each sharp corner with its part and the sentence "The lead-in of this part may be too
+  small; the run will round its sharp corners and is not validated." (REQ-RN-021). A refusal from the check replaces the
   start button with the reason, including the refusal of a full 3D mesh while full 3D runs are
   switched off (REQ-RN-016). Buttons: "Start run" and "Cancel". Focus starts on the first
   warning.

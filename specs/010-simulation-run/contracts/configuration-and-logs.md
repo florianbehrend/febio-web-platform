@@ -22,7 +22,7 @@ All four are also listed in the project-wide `contracts/configuration-and-logs.m
 | `run_refused` | `setup_id`, `account_id`, `reason_code` |
 | `run_attempt_started` | `run_id`, `attempt`, `settings` |
 | `run_attempt_ended` | `run_id`, `attempt`, `outcome`, `travel_reached_mm`, `run_time_s`, `time_steps`, `nodes`, `elements`, `contact_pairs`, `max_penetration_mm`, `files_bytes`, `reason` |
-| `run_retry_submitted` | `run_id` |
+| `run_retry_submitted` | `setup_id`, `run_id`, `attempt`, `model_kind`, `settings_origin`, `travel_reached_mm`, `reason` (of the attempt that ended early) |
 | `run_attempt_repeated` | `run_id`, `attempt`, `repeat_of` (after `worker_lost`, REQ-RN-048) |
 | `run_cancelled` | `run_id`, `account_id` |
 | `run_deleted` | `run_id`, `account_id` |

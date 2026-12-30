@@ -64,6 +64,16 @@ sharp-corner study (#117).
   The result is stored per setup together with the fingerprint of the inputs it was computed
   from (R6). Starting a run requires a check for the current fingerprint and an explicit
   `confirmed: true` (REQ-RN-013, REQ-RN-027).
+- **The corner rule (REQ-RN-013)**: a corner of the outline of a rigid part with a prescribed
+  movement is *sharp* when the angle between its two profile segments, inside the part, is
+  below 160°. It is *reachable* when it lies at least 0.02 mm inside the radial band of the
+  seal stretched over its seat, and ahead of the seal within the travel plus the seal's axial
+  size. The 0.02 mm margin keeps the result stable: the reference assembly's lead-in opens
+  3 µm outside the band (spike 2), so without a margin a change of a few µm in the sections
+  would warn on the reference and stop it from being validated; the second example model's
+  corner lies 0.130 mm inside the band (#117). Only moving parts are checked: the seal slides
+  over them, while a seat touches the seal from the start through the interference fit and
+  is not passed over.
 - **Rationale**: The check reads CAD geometry, which must never happen in a request (AGENTS:
   uploaded files are parsed only in jobs), but the user must see its warnings before the run
   starts (REQ-RN-021 to REQ-RN-023). Keeping it separate from the run keeps the run states of
@@ -117,7 +127,8 @@ sharp-corner study (#117).
 ## R7 Run state
 
 - **Decision**: Stored per run: `cancel_requested`, and per attempt the outcome
-  (`normal`, `ended_early`, `no_step`, `prepare_failed`) with travel reached. The API state is
+  (`normal`, `ended_early`, `prepare_failed`, or a code the system set, see data-model.md)
+  with travel reached; "no step converged" is derived from the travel reached. The API state is
   derived: `waiting` (latest attempt's job queued), `running` (first attempt running),
   `retrying` (retry attempt queued or running), `finished`, `incomplete`, `failed`,
   `cancelled` (REQ-RN-031). A repeat after `worker_lost` keeps the state of the attempt it

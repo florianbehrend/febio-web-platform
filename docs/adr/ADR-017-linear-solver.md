@@ -82,10 +82,16 @@ Why SuperLU_MT is faster, from FEBio's own counts:
 | O-ring 0.06 mm | Skyline | 350 | 2,476 | 587 ms |
 | O-ring 0.06 mm | SuperLU_MT | 236 | 1,923 | 137 ms |
 
-- One factorisation is 2 to 4 times cheaper, and SuperLU_MT needs fewer of them: with
-  Skyline about twice as many time steps are taken. Spike 3 saw the same and found more
-  failed steps that were retried with a smaller step; why Skyline's steps fail more often was
-  not investigated.
+- One factorisation is about 2 to 4 times cheaper (1.8 to 4.3 in the table), and SuperLU_MT
+  needs fewer of them: Skyline takes 1.5 to 2.2 times as many time steps (about twice as
+  many on the reference mesh, 1.5 times at the element limit). Spike 3 saw the same and
+  found more failed steps that were retried with a smaller step; why Skyline's steps fail
+  more often was not investigated.
+- One value is not explained: on the same reference mesh Skyline took 57 ms per
+  factorisation at friction 0.01 and 30 ms at 0.05, while SuperLU_MT took 16 and 17 ms. The
+  matrix is the same size in both cases, so the 57 ms may be a disturbed run; it was not
+  repeated. Without it the gain per factorisation on the reference mesh is about 1.8 times,
+  and the upper end of "2 to 4" rests on the 0.01 run and the 0.06 mm model.
 - The renumbering changed the picture below about 3,000 equations (minutes instead of "does
   not finish"), but not the trend: at the platform's own element limit Skyline needs 26
   minutes and SuperLU_MT 5.
@@ -125,7 +131,8 @@ and a setting switches back to Skyline.**
   same file.
 - **Choosing the solver**: a new setting `SOLVER_LINEAR_SOLVER` with the values `superlu_mt`
   (default) and `skyline`. The adapter writes FEBio's configuration file next to the model
-  and passes it with `-cnf`; for SuperLU_MT it sets `nprocs` to `SOLVER_THREADS`. The model
+  and passes it with `-cnf`; for SuperLU_MT it sets `nprocs` to the run's `threads` option,
+  which defaults to `SOLVER_THREADS`. The model
   input stays the same for both solvers, so a run can be repeated with the other one.
 - **Threads**: `SOLVER_THREADS` stays 2 (spike 3: two threads instead of one save about a
   third of the time on the small model; four instead of two save a fifth on a large one).
@@ -135,25 +142,46 @@ and a setting switches back to Skyline.**
 - **The renumbering of #157 stays.** It is needed for Skyline and does no harm with
   SuperLU_MT, which orders the matrix itself.
 - **The element limit stays at 3,000.** Its reason in spec 009 was Skyline; with SuperLU_MT
-  the limit is set by run time and memory instead (5 minutes and 0.5 GB at the limit). Raising
-  it is a separate decision that needs these two measured on staging first.
+  the limit is set by run time and memory instead (5 minutes and 0.5 GB at the limit in the
+  measured run). Raising it is a separate decision that needs these two measured on staging
+  first.
 
 ### What has to be solved with it: memory
 
 With SuperLU_MT the peak memory is 4 times that of Skyline and grows with the number of
-factorisations (spike 3: about 0.24 MB each on its medium model). At the element limit a run
-needs 0.5 GB, which fits the worker. A run of 24,000 equations had reached 1.5 GB when it
-was stopped.
+factorisations (spike 3: about 0.24 MB each on its medium model). The measured run at the
+element limit needed 0.5 GB, and a run of 24,000 equations had reached 1.5 GB when it was
+stopped.
 
-The likely cause is in FEBio's wrapper: `NumCore/SuperLU_MT.cpp` at the pinned commit calls
-`StatAlloc` in every `Factor()`, and the matching `StatFree` in `Destroy()` is commented
-out. This was read in the source for this ADR; it has **not** been confirmed with a patched
-build.
+**Cause.** FEBio's wrapper (`NumCore/SuperLU_MT.cpp` at the pinned commit) calls
+`pdgstrf_init` in every `Factor()` but never the matching `pxgstrf_finalize`: the line in
+`Destroy()` is commented out, and it names `pdgstrf_finalize`, which SuperLU_MT 4.1.0
+declares but does not define, so it would not link. What leaks is what `pdgstrf_init`
+allocates: the elimination tree, the two arrays next to it and the permuted matrix `AC`.
+The missing `StatFree`, also commented out, is not the main cause: without `PROFILE`, which
+is not defined by default, `StatAlloc` does not allocate the per-equation statistics. A
+review of this ADR repeated FEBio's call sequence against SuperLU_MT 4.1.0 in a small C
+program (synthetic matrix, 80 factorisations): the heap grew by 60 kB per factorisation at
+2,580 equations and 160 kB at 7,560, by the same with `StatFree` added, and by nothing with
+`StatFree` and `pxgstrf_finalize`. This tested the library calls, not FEBio itself.
 
-Until it is confirmed and patched, the element limit keeps a run inside the worker's memory.
-A run that needs more than the worker's memory limit is stopped by that limit and its job
-fails (ADR-015, "Limits"); the API runs in another container. How such a job is reported
-was not tried.
+**The element limit does not bound it**, because the growth depends on how many
+factorisations a run needs, not only on the model. The 0.06 mm model at the limit reached
+538 MB after 1,923 factorisations in 5:23; at about 0.16 MB for each further one it would
+reach the staging worker's 3 GB after about 17,000 factorisations, or about 48 minutes. A
+sector run may take 60 minutes, so a run that converges badly could reach the memory limit
+first.
+
+**Therefore the patch is part of the decision**: the image build applies a small patch to
+FEBio's wrapper that calls `pxgstrf_finalize` (and `StatFree`) for the previous
+factorisation before a new one and in `Destroy()`. SuperLU_MT does not become the default
+before a run of the patched FEBio build shows that the memory no longer grows with the
+number of factorisations (follow-up 1).
+
+A run that still needs more than the worker's memory limit is stopped by that limit and its
+job fails (ADR-015, "Limits"); the API runs in another container. Spec 008 defines how it is
+reported: `failed` with the error code `solver_killed` and a reason that names the memory
+limit as the likely cause (REQ-SR-024, REQ-SR-037). This was not tried with SuperLU_MT.
 
 ### Consequences
 
@@ -168,8 +196,8 @@ was not tried.
 - Bad, because the image gets a second component built from source that FEBio's own build
   instructions do not cover. In the spike it added 2 MB to the image; the compile time was
   not recorded, and the build was made on arm64 only.
-- Bad, because a run needs about 4 times the memory, and the growth per factorisation is an
-  unfixed defect in a third-party wrapper.
+- Bad, because a run needs about 4 times the memory, and the growth per factorisation is a
+  defect in a third-party wrapper that the image has to patch until FEBio fixes it.
 - Bad, because every recorded reference result and run time was made with Skyline and has to
   be made again.
 - Neutral: the choice does not make ADR-014's full 3D model practical. Spike 3 measured 46
@@ -195,13 +223,13 @@ was not tried.
 - Good, because it needs the least memory.
 - Bad, because the largest model the platform accepts takes 26 minutes, and anything above
   the element limit is out of reach.
-- Bad, because twice as many time steps are needed, so more runs come close to the stall
-  timeout.
+- Bad, because 1.5 to 2 times as many time steps are needed (about twice on the reference
+  mesh, 1.5 times at the element limit), so more runs come close to the stall timeout.
 
 ### B. SuperLU_MT only
 
 - Good, because there is one solver to test.
-- Bad, because there is no way back without a new image if the memory growth or a build
+- Bad, because there is no way back without a new image if the patched wrapper or a build
   problem on x86-64 turns out worse than measured. Skyline is part of FEBio and costs
   nothing to keep.
 
@@ -217,7 +245,10 @@ was not tried.
 Not verified:
 
 - the build and the run times on x86-64 and on the staging VM (2 vCPU);
-- the cause of the memory growth, and whether a patched wrapper removes it;
+- whether the patch removes the memory growth in FEBio itself: the review tested only the
+  library calls;
+- why Skyline's time per factorisation on the reference mesh is 57 ms at friction 0.01 and
+  30 ms at 0.05 (not repeated);
 - why Skyline needs more time steps, and why its end-of-travel force differs on one model;
 - other cases than the O-ring reference, and friction values other than 0.01 and 0.05;
 - one run per case on one machine: the times are indications, not benchmarks.
@@ -227,13 +258,20 @@ Not verified:
 1. Implement it under a change to spec 008: the build, the setting (`Settings`,
    `.env.example`, `contracts/configuration-and-logs.md`), the configuration file, the tests
    under "Confirmation", and the comments and requirements that name Skyline (spec 008,
-   spec 009's reason for the element limit, `writer.py`, `backend/Dockerfile`).
+   spec 009's reason for the element limit, `writer.py`, `backend/Dockerfile`). It includes:
+   - the patch to `NumCore/SuperLU_MT.cpp` (`pxgstrf_finalize` and `StatFree`), applied in
+     the image build and confirmed by a run of the patched build in which the memory no
+     longer grows with the number of factorisations, before SuperLU_MT becomes the default;
+   - the configuration file is the adapter's own, like the input and the stderr file:
+     `_outputs()` in the adapter must leave it out, or it is reported as an output
+     (REQ-SR-014);
+   - `nprocs` follows the run's `threads` option, not only `SOLVER_THREADS`.
 2. Run the reference results of spec 010 again and record their times (`tasks.md`, "Reference
    results"); measure time and memory at the element limit on staging for #94.
-3. Confirm the memory growth with a patched wrapper; if it is the cause, carry the patch in
-   the image build and report it to the FEBio project.
+3. Report the missing `pxgstrf_finalize` to the FEBio project with the patch, and drop the
+   patch from the image once a FEBio release contains the fix.
 
 **Revisit this decision** when the x86-64 build fails or the staging measurements disagree
-with these; when the memory growth cannot be bounded for the models the platform accepts;
+with these; when the patch does not stop the memory growth in FEBio;
 when the element limit is to be raised; or when FEBio changes its SuperLU_MT wrapper or its
 build.

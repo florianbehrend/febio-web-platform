@@ -36,7 +36,9 @@
   and V make them requirements. The provider and model are only in Assumptions and ADR-016.
 - No clarification markers: the open choices (use case, provider, data rule) were decided
   for ADR-016 on 2026-12-29. The limits (500 characters, 20 per hour, 24 hours, 60 seconds,
+  90 seconds per request, 400 seconds per proposal,
   USD 20 per eval run) are starting values that `/speckit-clarify` or the review can change.
 - 2026-12-29: revised after the review of pull request 148 (Clarifications): demo setups only, numbers the model cannot derive left for the designer, accepted operations applied by `simulation_setup`. Re-validated; all items still pass.
 - 2026-12-30: revised after the second review of pull request 148 (Clarifications): only predefined materials and generated solid names are sent, notice on the whole assistant screen, demo geometry ships with the platform, time limit per request from the measured duration (REQ-AI-044), budget decided later. Re-validated; all items still pass.
 - 2026-12-30: third review of pull request 148: readiness findings sent as code, severity, step and alias without their text; predefined decided by the assigned copy's source (REQ-AI-017). Re-validated; all items still pass.
+- 2026-12-30: revised after the review of pull request 149: friction example above 1, operations checked together (REQ-AI-038), proposal closed after apply (REQ-AI-039), time limits with values (REQ-AI-044 to REQ-AI-046). Re-validated; all items still pass.

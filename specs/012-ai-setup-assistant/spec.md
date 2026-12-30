@@ -56,6 +56,17 @@ targets, feature off without a key." (abridged; the full text is in issue #49 an
   severity, step and the alias of their part or contact, because their text contains the
   typed part name and the material's name.
 
+### Session 2026-12-30 (review of pull request 149)
+
+- Q: Can a proposal be accepted in several steps? → A: No. Accepting applies the accepted
+  operations once and closes the proposal; operations still open can no longer be
+  accepted, and the designer can ask for a new proposal.
+- Q: How are two operations that conflict with each other caught? → A: The operations are
+  checked together, in order, by the same rules as manual changes, before the proposal is
+  shown; an operation that conflicts with an earlier one is dropped.
+- Q: What is the time limit of one proposal? → A: 400 seconds from the start of its
+  preparation (ADR-016), set by the operator.
+
 ## User Scenarios & Testing *(mandatory)*
 
 The users are the product designers at the project partner ("designer" below), who are not
@@ -144,6 +155,9 @@ manual change, and that the rejected one leaves no trace in the setup.
 6. **Given** an operation that was applied, **When** the designer looks at the setup,
    **Then** the change looks exactly like the same change made by hand, and the designer can
    undo it by hand.
+7. **Given** a proposal from which operations have been applied, **When** the designer tries
+   to accept another of its operations, **Then** it is refused, and the designer is offered
+   a new proposal.
 
 ---
 
@@ -216,15 +230,15 @@ scoring itself.
 
 ### User Story 5 - Ask a question with the request (Priority: P3)
 
-Clara's demo setup is ready, but the readiness summary warns that the friction is high. She
-asks "Is 0.3 friction realistic for this seal?" The assistant explains the warning in plain
-language and, if appropriate, proposes changing the friction of the existing contacts with
-the value left for her to fill in, which she can accept or ignore.
+Clara's demo setup is ready, but the readiness summary warns that the friction is high
+(above 1). She asks "Is 1.5 friction realistic for this seal?" The assistant explains the
+warning in plain language and, if appropriate, proposes changing the friction of the
+existing contacts with the value left for her to fill in, which she can accept or ignore.
 
 **Why this priority**: Warnings and questions add value once the main flow works, but a
 setup can be completed without them.
 
-**Independent Test**: Take a demo setup with friction 0.3, ask the question, and check that
+**Independent Test**: Take a demo setup with friction 1.5, ask the question, and check that
 the answer addresses the friction warning, proposes at most a change of the friction of the
 existing contacts with an empty value, and changes nothing until accepted.
 
@@ -258,8 +272,8 @@ existing contacts with an empty value, and changes nothing until accepted.
 - The proposal resolves some but not all blocking findings: it is shown with "still N
   findings" and the remaining ones listed.
 - Two operations of one proposal conflict (for example, fixing and moving the same part in
-  the same direction): the in-memory readiness check reports the conflict, and accepting
-  both is refused as a manual change would be.
+  the same direction): the operations are checked together before the proposal is shown,
+  and the later one is dropped and counted (REQ-AI-038).
 - A proposed material is deleted or becomes invisible before it is accepted: applying is
   refused with that reason; the designer can accept the other operations without it.
 - A user renames a part of a demo setup or creates a material with text that looks like
@@ -396,6 +410,15 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   the documented API for any client, not only the assistant, and the assistant's own part of
   the platform shall never change a setup.
 
+- **REQ-AI-038**: Before a proposal is shown, the system shall apply its remaining
+  operations in memory, in order, through the same rules as the matching manual changes,
+  and shall drop every operation that one of these rules refuses after the earlier ones
+  (for example, a movement in a direction in which the part is already fixed), counting it
+  among the dropped operations of REQ-AI-025.
+- **REQ-AI-039**: When accepted operations of a proposal have been applied, the system shall
+  close the proposal; operations still open shall stay recorded as open and can no longer
+  be accepted.
+
 **Availability and limits**
 
 - **REQ-AI-040**: If the platform is not configured with access to the language model, then
@@ -410,8 +433,13 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   the effort level, the tokens per call, the time limits, the retries and the proposals per
   hour through configuration, without a code change.
 - **REQ-AI-044**: The system shall limit the time of each request to the language model's
-  service, set from the call duration the evaluation measures, and shall refuse to start if
-  four such requests together could exceed the time limit of one proposal.
+  service; the operator sets this limit from the call duration the evaluation measures,
+  starting at 90 seconds.
+- **REQ-AI-045**: If a proposal is not finished within 400 seconds after its preparation
+  starts, then the system shall fail it with a message that the time limit was reached.
+- **REQ-AI-046**: If the configured time limit per request multiplied by four exceeds the
+  time limit of one proposal, then the backend shall not start and shall log a configuration
+  error that names both values.
 
 **Token-usage logging**
 
@@ -467,9 +495,9 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
 - **Demo setup**: a setup with the platform's demo mark (REQ-AI-008, REQ-AI-009).
 - **Proposal**: one request for help on one setup. Has the requester, the setup and a
   fingerprint of the setup's state when it was prepared, the optional question, a status
-  (queued, running, finished, failed, expired), the readiness report before, the predicted
-  readiness after, an explanation, the number of dropped operations, the token counts, and
-  its creation time.
+  (queued, running, finished, failed, applied, expired), the readiness report before, the
+  predicted readiness after, an explanation, the number of dropped operations, the token
+  counts, and its creation time.
 - **Proposed operation**: one suggested change within a proposal. Has a type (REQ-AI-020),
   the part or contact it targets, the new values (each empty or with its source), a reason,
   the finding codes it addresses, and a decision (open, accepted, rejected).
@@ -516,8 +544,13 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   only needs an update of the assistant's instructions and the eval set.
 - Removing a fixation, movement or force, and changing contact settings, already exist as
   manual operations; the assistant adds no operation that a designer cannot do by hand.
+- Whether a part is held stiff follows from its fixations and movements (spec 003), so the
+  blocking finding `no_deformable_part` is fixed by removing a fixation or a movement, an
+  operation of REQ-AI-020. Repair cases with this finding count towards the "setups ready"
+  target.
 - The limits (500 characters per question, 20 proposals per hour, 24 hours validity, 60
-  seconds target, USD 20 per eval run) are starting values; the operator can change the
+  seconds target, 90 seconds per request, 400 seconds per proposal, USD 20 per eval run) are
+  starting values; the operator can change the
   runtime limits (REQ-AI-043).
 - The monthly budget for the language model is decided later by the team (ADR-016). Each
   key gets a spend limit before it is created.

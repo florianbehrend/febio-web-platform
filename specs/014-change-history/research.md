@@ -83,8 +83,16 @@ feature changes that and its tests.
 ## R4 Entries that do not raise the version
 
 **Decision**: A second function `repo.record(item, kind, actor, source, changes)` inserts an entry
-with the item's current version. It is used for: sharing and taking a sharing back, ownership
-transfer, a failed geometry import, and the "history starts here" entry.
+with the item's current version. It is used for: the first entry of a new item (`created`,
+`duplicated`, `copied`, at version 1), sharing and taking a sharing back, ownership transfer, a
+failed geometry import, and the "history starts here" entry. It refuses an empty `changes`
+except for the kinds `created` and `baseline`, which have none. A first entry is never written
+through `touch`, which would raise the first version to 2.
+
+A transfer locks the selected items (`SELECT … FOR UPDATE`, in the order of their ids) and reads
+each item's owner under that lock, so two transfers at the same time record "A → B" and then
+"B → C". An item that already has the new owner is left as it is and gets no entry
+(REQ-CH-020).
 
 **Rationale**: REQ-GR-026 and the state table of spec 011 say that sharing and transfer never
 raise the version; REQ-CH-016 lists these entries.
@@ -127,11 +135,20 @@ equal file names and part counts (R3).
 version first and submits the import job afterwards; when the queue is unavailable (503), a
 second transaction resets the pending file and restores the earlier version, provided no other
 change came in between. That same step deletes the entry of the refused upload, by the `seq`
-that `touch` returned, and only under the same condition. It is the one place that deletes a
-single entry (REQ-CH-009, REQ-CH-051); the architecture test names it as the only exception.
-Without it the entry would stay, and the next change would write a second entry with the same
-version. When another change did come in between, the version is not restored and the entry
-stays, followed by the usual entry of that change.
+that `touch` returned. It is the one place that deletes a single entry (REQ-CH-009,
+REQ-CH-051); the architecture test names it as the only exception. Without it the entry would
+stay, and the next change would write a second entry with the same version.
+
+"No other change came in between" means: the upload's entry is still the item's latest entry
+(no entry with a higher `seq`). Comparing the version alone is not enough, because a sharing or
+a transfer (R4) records an entry without raising the version. Example: the upload sets version
+6 and writes entry 100, a sharing writes entry 101 at version 6, then the queue answers 503.
+With the version check alone, the version would go back to 5 while entry 101 says 6, and the
+next change would write version 6 a second time. So `remove_upload_entry(setup, seq)` deletes
+the entry only while no later entry exists and returns whether it did; the step restores the
+version only then. PR A uses this condition in place of the version comparison of spec 011.
+When any entry came in between, the version is not restored and the upload's entry stays,
+followed by the entries that came after it.
 
 **A failed import.** The entry is written by the import job where it catches the failure of the
 import itself (`GeometryImportError` and the errors of writing the parts). A lost worker and a
@@ -184,16 +201,23 @@ in this order:
    group, in the order of their ids;
 2. the lock on the group row (spec 011, research R9);
 3. every `record(session, group_id, group_name, actor_id | None)`: the feature reads the
-   sharings again and records one `unshared` entry per item with the item's version, which the
-   lock of step 1 keeps current;
+   sharings again, locks every item it finds (`FOR UPDATE`, in the order of their ids; the rows
+   of step 1 are already held) and records one `unshared` entry per item with the item's
+   version, which the lock keeps current;
 4. the deletion of the group.
 
 **Lock order**: items first, then the group, the same order as sharing an item (which locks the
 item and then refers to the group). If the deletion locked the group first and the items in
 the callbacks, a deletion and a sharing at the same moment could each hold one lock and wait
-for the other. An item that is shared with the group between step 1 and step 2 is not locked;
-its sharing waits for the group row and fails when the group is gone, so it never needs an
-`unshared` entry.
+for the other.
+
+A sharing waits for the group row only while its transaction is open. A sharing that commits
+between step 1 and step 2 is therefore not blocked, and its item was not locked in step 1. Step
+3 finds it, because it reads the sharings after the group lock, and locks it before recording.
+Locking an item after the group cannot deadlock here: the only change that holds an item lock
+and then waits for the group row is a sharing that adds a new sharing with this group, and the
+item is already shared with it. A sharing that has not committed by step 2 waits for the group
+row and fails when the group is gone, so it needs no entry.
 
 **Rationale**: REQ-CH-022. Today the sharings disappear by cascade, so no feature code runs.
 `groups` is below the features and cannot call them; a registered callback keeps that direction,
@@ -218,6 +242,10 @@ only add a copy. Sign-in names are never read.
 (deletions of the item, mesh and run operations). A contract test fails for an entry without
 it. An integration test sends each request with a changed value and compares the item's history
 before and after; then sends it again unchanged and as an outsider and expects no new entry.
+An entry can declare `always_records=True` with the requirement that makes it record every
+accepted call: `uploadSetupGeometry` (REQ-CH-013) and `assignPartMaterial` with the material
+the part already has (REQ-CH-012). For these, the unchanged call expects exactly one new entry
+again; the outsider still expects none (REQ-CH-090).
 
 **Rationale**: REQ-CH-090, REQ-CH-091. It reuses the table that already lists every write
 operation (REQ-OW-061), so a new operation cannot be added without declaring its entry.

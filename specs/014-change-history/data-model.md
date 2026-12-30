@@ -25,8 +25,8 @@ As `setup_history`, with `material_id` FK `material.id` `ON DELETE CASCADE`. Pre
 materials never get a row (REQ-CH-044).
 
 No table has an update path in the code. Rows leave by the cascade, and in one more case: the
-step that takes a refused upload back deletes the entry of that upload (REQ-CH-009,
-REQ-CH-051, research R6).
+step that takes a refused upload back deletes the entry of that upload while it is still the
+item's latest entry (REQ-CH-009, REQ-CH-051, research R6).
 
 ## A change (`changes[]`)
 
@@ -80,7 +80,8 @@ written also when old and new are equal, because the stored data changed (resear
 
 - A `changed` entry has at least one change and a version one above the previous entry that
   raised the version.
-- `created`, `duplicated` and `copied` are the first entry of an item, with version 1.
+- `created`, `duplicated` and `copied` are the first entry of an item, with version 1, written
+  with `repo.record` (research R4), never with `touch`.
 - `baseline` is the first entry of an item that existed before the migration (research R7).
 - Entries of kind `shared`, `unshared`, `owner_transferred`, `geometry_import_failed` and
   `baseline` carry the item's current version and do not change it.

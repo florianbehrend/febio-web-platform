@@ -146,11 +146,11 @@ for the upload, one for the finished import, one for the transfer and two for th
 4. **Given** the import failed, **When** the history is shown, **Then** an entry says that the
    import of the named file failed, and the setup's geometry and parts are not reported as
    changed.
-7. **Given** a failed upload, **When** Bert removes it from the setup (REQ-SI-105), **Then** one
+5. **Given** a failed upload, **When** Bert removes it from the setup (REQ-SI-105), **Then** one
    entry says that the uploaded file was removed, with its file name.
-5. **Given** ownership was transferred, **When** the history is shown, **Then** one entry names
+6. **Given** ownership was transferred, **When** the history is shown, **Then** one entry names
    the old and the new owner by display name and says that an administrator did it.
-6. **Given** the setup was shared with a group or a sharing was taken back, **When** the history
+7. **Given** the setup was shared with a group or a sharing was taken back, **When** the history
    is shown, **Then** one entry names the group and the acting account, with the version
    unchanged (REQ-GR-026).
 
@@ -214,7 +214,10 @@ for the upload, one for the finished import, one for the transfer and two for th
   without the other.
 - **REQ-CH-009**: If a change is refused, then the system shall store no entry. If the system
   takes an upload back because its processing could not be started, then it shall remove the
-  entry of that upload together with the upload, so that a refused upload leaves no entry.
+  entry of that upload together with the upload, so that a refused upload leaves no entry. It
+  shall do so, and restore the earlier version, only while the upload's entry is still the
+  item's latest entry; if any entry was stored since, also one that does not raise the version
+  (REQ-CH-020, REQ-CH-021), then the upload's entry and the version stay.
 
 **Inputs covered**
 
@@ -244,20 +247,23 @@ for the upload, one for the finished import, one for the transfer and two for th
   recorded, then the system shall store one entry that says so and names the file, marked "by
   processing". A processing that ends without reporting (a lost worker, a time limit, or the
   waiting limit of an upload) gets no entry; the setup shows that state as before.
-- **REQ-CH-017**: When a user removes a failed upload from a setup (REQ-SI-105), the system
-  shall store one entry that names the removed file. If there was no failed upload to remove,
-  then nothing changes and no entry is stored (REQ-CH-006).
 - **REQ-CH-016**: The system shall store no entry for mesh generation, for simulation runs, or
   for anything else that the version of REQ-GR-050 does not cover. The only entries that do
   not come with a new version are those of REQ-CH-015, REQ-CH-020 to REQ-CH-022 and REQ-CH-030;
   they carry the item's current version.
+- **REQ-CH-017**: When a user removes a failed upload from a setup (REQ-SI-105), the system
+  shall store one entry that names the removed file. If there was no failed upload to remove,
+  then nothing changes and no entry is stored (REQ-CH-006).
 
 **Ownership and sharing**
 
 - **REQ-CH-020**: When ownership of an item is transferred (REQ-OW-040), the system shall store
   one entry with the old and the new owner by display name, marked as made by an administrator,
   with the item's version unchanged. The entry names no account when the server command did
-  it, and the administrator's account when an administrator did it in the app (spec 013).
+  it, and the administrator's account when an administrator did it in the app (spec 013). If
+  the item already has the new owner, then its ownership does not change and no entry is
+  stored. The old owner is the one the item has when the transfer applies to it, so two
+  transfers at the same time are recorded one after the other.
 - **REQ-CH-021**: When an item is shared with a group or a sharing is taken back, the system
   shall store one entry with the group's name and the acting account, with the item's version
   unchanged (REQ-GR-026). Where an administrator did it, the entry shall be marked as made
@@ -311,8 +317,8 @@ for the upload, one for the finished import, one for the transfer and two for th
   its changes as "input: old value → new value" in words, with units.
 - **REQ-CH-072**: The history shall load further entries when the user asks for them, and shall
   say when the oldest entry is reached.
-- **REQ-CH-073**: While an item has only the entry "created" or "history starts here", the
-  history shall say that there are no changes yet.
+- **REQ-CH-073**: While an item has only its first entry ("created", "duplicated from",
+  "copied from" or "history starts here"), the history shall say that there are no changes yet.
 - **REQ-CH-074**: If a change is refused under REQ-GR-053, then the screen of REQ-GR-075 shall
   offer "Show what changed" and list the entries made since the version the screen holds
   (REQ-CH-041).
@@ -336,7 +342,10 @@ for the upload, one for the finished import, one for the transfer and two for th
 - **REQ-CH-090**: When CI runs, an automated check shall send every operation that must name a
   version (REQ-GR-052), except deletions of the item itself, once with a changed value, and
   shall fail unless the item's history has exactly one new entry made by a request, with the
-  new version and the acting account, and none after a refused call.
+  new version and the acting account, and none after a refused call. Sent a second time with
+  the same values, an operation shall add no entry, except the operations that record every
+  accepted call (an upload, REQ-CH-013, and assigning the material a part already has,
+  REQ-CH-012), which shall add exactly one entry again.
 - **REQ-CH-091**: When CI runs and an operation of REQ-GR-052 has no declared history entry in
   the check of REQ-CH-090, CI shall fail and name the operation.
 - **REQ-CH-092**: When CI runs, the tests for this feature shall run with the existing gates:

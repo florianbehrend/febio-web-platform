@@ -36,7 +36,7 @@ Wording per kind:
 States (REQ-CH-072, REQ-CH-073, REQ-CH-077):
 
 - Loading: a progress indicator with the text "Loading history".
-- Only `created` or `baseline`: "No changes yet."
+- Only the first entry (`created`, `duplicated`, `copied` or `baseline`): "No changes yet."
 - More entries: a button "Show older changes"; after the last page "This is the oldest entry."
 - Failure: "The history could not be loaded." with "Try again"; the item stays usable.
 - A `field` code the frontend does not know is shown as the code (research R13).

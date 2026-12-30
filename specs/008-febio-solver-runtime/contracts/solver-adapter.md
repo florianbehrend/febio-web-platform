@@ -7,6 +7,9 @@ REQ-SR-076; REQ-BF-053 to REQ-BF-055
 This file is the target state. The implementation pull request copies it over spec 001's
 contract (REQ-SR-076) and adds a line "Amended by spec 008".
 
+Spec 010 amends the contract further (`ModelDescription`, `write_model`,
+`SolverResult.max_penetration_mm`, research R2); spec 001's contract holds the current state.
+
 ## Public surface
 
 | Name | Kind | Purpose |

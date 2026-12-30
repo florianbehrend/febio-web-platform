@@ -19,7 +19,8 @@ from febio_platform.solver_adapter import (
     SolverRun,
     check_solver,
 )
-from febio_platform.solver_adapter.internal import febio, febio_log
+from febio_platform.solver_adapter.internal import febio_log
+from febio_platform.solver_adapter.internal.febio import adapter as febio
 from tests.unit.conftest import needs_linux
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "febio"

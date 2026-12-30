@@ -162,7 +162,9 @@ sharp-corner study (#117).
   Newton, displacement tolerance 0.001, energy tolerance 0.01, minimum residual 1e-6 N, time
   stepper with halving cutbacks, largest step 0.05 mm travel, sliding-elastic contact with
   penalty 500, single pass, rigid profiles divided into segments of at most 0.05 mm,
-  friction ramp from 0.01, sector angle as meshed. Sharp-corner settings (REQ-RN-041): corner
+  friction ramp from 0.01, sector angle as meshed. The ramp runs from the start of the second
+  step to half of the travel before the moving part touches the seal, at most 30 % and at
+  least 2 % of that step (30 %, as in spike 2, where the travel before contact is not known). Sharp-corner settings (REQ-RN-041): corner
   radius 0.1 mm, segments at most 0.03 mm, penalty 100, two-pass contact. User-changed runs
   (REQ-RN-044) keep the sharp-corner values for everything except the three fields.
 - **Rationale**: These are the measured values; ADR-014 and #117. Two-pass contact is part of

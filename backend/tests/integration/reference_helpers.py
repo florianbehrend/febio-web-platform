@@ -49,10 +49,15 @@ def enter_reference_case(
     run_jobs: Callable[[], list[uuid.UUID]],
     friction: float = 0.05,
     name: str = "O-ring reference",
+    file_name: str = "assembly.step",
 ) -> tuple[str, dict[str, str]]:
-    """Create the setup and enter every input; returns the setup ID and part IDs by name."""
+    """Create the setup and enter every input; returns the setup ID and part IDs by name.
+
+    ``file_name`` may name another generated assembly with the same overall sizes, such as
+    the groove assembly with an interference fit (spec 010).
+    """
     setup_id = create_setup(api, name)
-    assert upload(api, setup_id, fixture_file("assembly.step")).status_code == 202
+    assert upload(api, setup_id, fixture_file(file_name)).status_code == 202
     run_jobs()
     run_jobs()  # geometry_revolution_analysis submitted after take-over (REQ-ME-016)
     parts = name_parts_by_size(api, setup_id)

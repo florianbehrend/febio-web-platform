@@ -2,18 +2,22 @@
 
 **Module**: `febio_platform.solver_adapter` | **Requirements**: REQ-BF-053 to REQ-BF-055;
 spec 008: REQ-SR-010 to REQ-SR-019, REQ-SR-024, REQ-SR-026, REQ-SR-027, REQ-SR-030 to
-REQ-SR-036, REQ-SR-043, REQ-SR-054, REQ-SR-076
+REQ-SR-036, REQ-SR-043, REQ-SR-054, REQ-SR-076; spec 010: REQ-RN-001, REQ-RN-002, REQ-RN-011,
+REQ-RN-063, REQ-RN-066
 
 Amended by spec 008 (FEBio solver runtime): the FEBio implementation, `wait`, `started`,
-`stop`, `StopReason` and the solver exceptions. The solver adapter is the only module allowed
-to call a solver (constitution Principle V).
+`stop`, `StopReason` and the solver exceptions. Amended by spec 010 (running a simulation,
+research R2): the solver-neutral `ModelDescription`, `write_model` and
+`SolverResult.max_penetration_mm`, so that only the adapter knows the solver's file formats.
+The solver adapter is the only module allowed to call a solver (constitution Principle V).
 
 ## Public surface
 
 | Name | Kind | Purpose |
 | --- | --- | --- |
 | `SolverAdapter` | Protocol | Interface every solver implementation satisfies. |
-| `SolverInput`, `SolverRun`, `SolverProgress`, `SolverResult` | dataclasses | See [spec 008 data-model.md](../../008-febio-solver-runtime/data-model.md). |
+| `SolverInput`, `SolverRun`, `SolverProgress`, `SolverResult` | dataclasses | See [spec 008 data-model.md](../../008-febio-solver-runtime/data-model.md). `SolverResult.max_penetration_mm: float \| None = None`: largest penetration of a deformable part into a rigid part, where the model asked for the contact gap (spec 010 research R9; filled from #104). |
+| `ModelDescription` and its parts (`schemas.py`) | frozen dataclasses | Solver-neutral model: deformable parts (nodes, element blocks, material in the stored form of spec 003), rigid parts (surface facets, centre of mass, density), surfaces, symmetry planes, fixations, rigid motions, nodal displacements per step, grounded springs, forces, contacts, load curves, steps, `SolverSettings`, `OutputRequests` (spec 010 research R2, R9a). Units mm, N, MPa, s; node indices are 0-based and local to their part. |
 | `StopReason` | StrEnum | `time_limit`, `stall`, `killed`, `cancelled`, `aborted`. |
 | `SolverError` | exception | Base error. |
 | `SolverNotAvailable`, `SolverRunError`, `SolverStalled`, `SolverKilled`, `SolverTimedOut` | exceptions | Subclasses of `SolverError`. `SolverStalled`, `SolverKilled` and `SolverTimedOut` are subclasses of `SolverRunError` and carry `job_error_code` (`solver_stalled`, `solver_killed`, `timeout`), which the jobs module records when a handler lets them propagate, and the run's `exit_code` and `error_output` (REQ-SR-078). |
@@ -29,6 +33,7 @@ All synchronous; called from worker job handlers, never from HTTP request handle
 
 | Operation | Behaviour |
 | --- | --- |
+| `write_model(model, model_dir) -> None` | Writes the solver input for `model` into `model_dir` (FEBio: `model.feb`, materials converted as spec 003 research R11). Equal descriptions give byte-identical files (REQ-RN-011). Raises `SolverError` if the description cannot be written. The stub writes `model.json`, the description as canonical JSON, for handler tests. |
 | `prepare(model_dir, options) -> SolverInput` | Validates the directory (exactly one `.feb`) and the options, reads the total simulation time. Raises `SolverError` naming the problem; starts nothing (REQ-SR-010, 043). |
 | `run(solver_input) -> SolverRun` | Ends left-over solver processes, then starts the solver in its own process group with the configured threads and returns **at once** (REQ-SR-011, 018, 076). The solver gets only `PATH`, `HOME`, `LANG`, `LC_ALL`, `TZ`, `TMPDIR`, `LD_LIBRARY_PATH` (`<executable>/../lib` if it exists) and the OpenMP variables (REQ-SR-077). Raises `SolverNotAvailable` if the binary is missing or not executable (REQ-SR-017). |
 | `progress(run) -> SolverProgress` | Simulation time reached, fraction of total time, latest log message (REQ-SR-012). Callable while running and after. Applies the stall timeout: raises `SolverStalled` (run already stopped) for callers with their own loop (REQ-SR-034). |
@@ -52,8 +57,8 @@ All synchronous; called from worker job handlers, never from HTTP request handle
 Use `wait`, or `started` around your own polling loop. A bare `run` is for tests only: without
 `wait` or `started`, nothing stops the solver when the handler is interrupted.
 
-Spec 010 adds `write_model(model, model_dir)` and `SolverResult.max_penetration_mm` in its
-first pull request; they do not change the operations above.
+A handler that solves a model it built calls `write_model`, then `prepare` on the same
+directory (spec 010).
 
 ## Stub behaviour
 

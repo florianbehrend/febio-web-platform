@@ -29,7 +29,7 @@ from febio_platform.solver_adapter import (
     StopReason,
 )
 from febio_platform.solver_adapter.internal import processes
-from febio_platform.solver_adapter.internal.febio import FebioSolverAdapter
+from febio_platform.solver_adapter.internal.febio.adapter import FebioSolverAdapter
 from tests.unit.conftest import FAKE_FEBIO, needs_linux
 
 FAKE_NAME = FAKE_FEBIO.name

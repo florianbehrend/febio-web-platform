@@ -13,6 +13,7 @@ MODULES = [
     "projects",
     "geometry",
     "simulation_setup",
+    "simulation",
     "results",
     "identity",
     "materials",

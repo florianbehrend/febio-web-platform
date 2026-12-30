@@ -11,9 +11,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace
-from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeTorus
-from OCP.gp import gp_Ax2, gp_Dir, gp_Pln, gp_Pnt
+from OCP.BRepBuilderAPI import (
+    BRepBuilderAPI_MakeEdge,
+    BRepBuilderAPI_MakeFace,
+    BRepBuilderAPI_MakePolygon,
+)
+from OCP.BRepPrimAPI import (
+    BRepPrimAPI_MakeBox,
+    BRepPrimAPI_MakeCylinder,
+    BRepPrimAPI_MakeRevol,
+    BRepPrimAPI_MakeTorus,
+)
+from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pln, gp_Pnt
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.IGESControl import IGESControl_Writer
 from OCP.Interface import Interface_Static
@@ -35,6 +44,8 @@ NOT_STEP_NAME = "not_step_content.stp"
 PARASOLID_NAME = "parasolid.x_t"
 MIXED_STEP_NAME = "mixed_ring_and_box.step"
 FAR_RINGS_STEP_NAME = "far_apart_rings.step"
+GROOVE_STEP_NAME = "groove_assembly.step"
+SHARP_GROOVE_STEP_NAME = "groove_sharp_assembly.step"
 
 
 @dataclass(frozen=True)
@@ -72,6 +83,41 @@ def _solids() -> list[TopoDS_Shape]:
     return [
         _ring(9.0, 10.92, 4.48, 0.0),
         _ring(3.0, 8.645, 4.0, 5.0),
+        BRepPrimAPI_MakeTorus(_axis(10.0), 8.2, 0.75).Shape(),
+    ]
+
+
+# A seal in a groove with an interference fit (spec 010). Solids of revolution about the y axis,
+# built from (r, y) profiles with the overall sizes of the provided O-ring assembly, not its
+# profiles: the O-ring (centre radius 8.2 mm, section radius 0.75 mm) sits on a groove floor at
+# r = 7.57 mm, so it overlaps the seating by 0.120 mm; the flank below it is 0.25 mm away. The
+# housing (bore 8.75 mm) moves 4 mm along -y over it. Its 15° lead-in opens at r = 9.2 mm,
+# outside the stretched seal (at most 8.95 + 0.12 = 9.07 mm); the sharp variant has no lead-in.
+GROOVE_INTERFERENCE_MM = 0.12
+GROOVE_AXIAL_PLAY_MM = 0.25
+GROOVE_LEAD_IN_DEG = 15.0
+GROOVE_BODY_NAMES = ("Housing", "Seating", "O-Ring")
+_SEATING_PROFILE = ((3.0, 5.0), (8.645, 5.0), (8.645, 9.0), (7.57, 9.0), (7.57, 13.0), (3.0, 13.0))
+_LEAD_IN_TOP = 11.5 + (9.2 - 8.75) / math.tan(math.radians(GROOVE_LEAD_IN_DEG))
+_HOUSING_PROFILE = ((9.2, 11.5), (10.92, 11.5), (10.92, 16.0), (8.75, 16.0), (8.75, _LEAD_IN_TOP))
+_SHARP_HOUSING_PROFILE = ((8.75, 11.5), (10.92, 11.5), (10.92, 16.0), (8.75, 16.0))
+
+
+def _revolved(profile: tuple[tuple[float, float], ...]) -> TopoDS_Shape:
+    """A solid of revolution about the y axis from a closed (r, y) polygon in the x-y plane."""
+    polygon = BRepBuilderAPI_MakePolygon()
+    for r, y in profile:
+        polygon.Add(gp_Pnt(r, y, 0.0))
+    polygon.Close()
+    face = BRepBuilderAPI_MakeFace(polygon.Wire()).Face()
+    return BRepPrimAPI_MakeRevol(face, gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0))).Shape()
+
+
+def groove_solids(*, sharp: bool = False) -> list[TopoDS_Shape]:
+    """Housing, seating and O-ring of the groove assembly, in file order."""
+    return [
+        _revolved(_SHARP_HOUSING_PROFILE if sharp else _HOUSING_PROFILE),
+        _revolved(_SEATING_PROFILE),
         BRepPrimAPI_MakeTorus(_axis(10.0), 8.2, 0.75).Shape(),
     ]
 
@@ -157,4 +203,7 @@ def generate(directory: Path) -> Path:
         [_ring(3.0, 5.0, 10.0, 0.0), _ring(3.0, 5.0, 10.0, 1000.0)],
         directory / FAR_RINGS_STEP_NAME,
     )
+    for name, sharp in ((GROOVE_STEP_NAME, False), (SHARP_GROOVE_STEP_NAME, True)):
+        _write_step(groove_solids(sharp=sharp), directory / name)
+        _name_step_solids(directory / name, list(GROOVE_BODY_NAMES))
     return directory

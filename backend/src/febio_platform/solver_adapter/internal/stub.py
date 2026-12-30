@@ -3,6 +3,8 @@
 Performs no computation.
 """
 
+import dataclasses
+import json
 import uuid
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -10,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from febio_platform.solver_adapter import (
+    ModelDescription,
     OnPoll,
     SolverError,
     SolverInput,
@@ -19,9 +22,18 @@ from febio_platform.solver_adapter import (
     StopReason,
 )
 
+#: The file ``write_model`` writes: the description as canonical JSON (spec 010, T009).
+STUB_MODEL_FILE = "model.json"
+
 
 class StubSolverAdapter:
     """Implements ``SolverAdapter`` with the fixed behaviour in contracts/solver-adapter.md."""
+
+    def write_model(self, model: ModelDescription, model_dir: Path) -> None:
+        """Write ``model.json`` so that tests can inspect what a handler built."""
+        model_dir.mkdir(parents=True, exist_ok=True)
+        text = json.dumps(dataclasses.asdict(model), sort_keys=True, separators=(",", ":"))
+        (model_dir / STUB_MODEL_FILE).write_text(text + "\n", encoding="utf-8")
 
     def prepare(self, model_dir: Path, options: Mapping[str, Any]) -> SolverInput:
         if not model_dir.is_dir():

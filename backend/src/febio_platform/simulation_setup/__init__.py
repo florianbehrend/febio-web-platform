@@ -15,6 +15,10 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
 - :func:`submit_missing_revolution_analyses` starts analysis for ready geometries whose
   stored revolution result is still missing (called when a worker starts);
 - :func:`reconcile_pending_mesh_generations` records failed pending mesh jobs (worker start);
+- :func:`snapshot_setup`, :func:`copy_mesh` and :func:`load_mesh_part` give a run what it
+  copies at its start (spec 010, REQ-RN-030): the setup's inputs with material values, and
+  the mesh files with :class:`MeshInfo`; ``copy_mesh`` raises :class:`MeshNotReady`;
+  :func:`snapshot_and_copy_mesh` takes both under one setup lock;
 - ``router`` serves ``/api/v1/setups…`` (setups, duplicate, readiness, geometry upload,
   parts, materials of parts, loads, contacts); ``UPLOAD_PATH_PATTERN`` and
   :func:`upload_too_large_detail` let the composition root limit the upload's request body.
@@ -37,15 +41,43 @@ from febio_platform.simulation_setup.internal.mesh_service import (
 )
 from febio_platform.simulation_setup.internal.readiness import evaluate_readiness
 from febio_platform.simulation_setup.internal.service import get_setup, transfer_setups
+from febio_platform.simulation_setup.internal.snapshot import (
+    MeshNotReady,
+    copy_mesh,
+    load_mesh_part,
+    snapshot_and_copy_mesh,
+    snapshot_setup,
+)
 from febio_platform.simulation_setup.router import (
     UPLOAD_PATH_PATTERN,
     router,
     upload_too_large_detail,
 )
+from febio_platform.simulation_setup.schemas import (
+    ContactSnapshot,
+    MaterialValues,
+    MeshInfo,
+    MeshPart,
+    MeshPartInfo,
+    PartSnapshot,
+    SetupSnapshot,
+)
 
 __all__ = [
     "UPLOAD_PATH_PATTERN",
+    "ContactSnapshot",
+    "MaterialValues",
+    "MeshInfo",
+    "MeshNotReady",
+    "MeshPart",
+    "MeshPartInfo",
+    "PartSnapshot",
     "SetupNotFound",
+    "SetupSnapshot",
+    "copy_mesh",
+    "load_mesh_part",
+    "snapshot_and_copy_mesh",
+    "snapshot_setup",
     "evaluate_readiness",
     "get_setup",
     "register_job_types",

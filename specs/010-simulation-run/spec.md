@@ -404,7 +404,10 @@ referenced by the tests, commits and pull requests that implement them.
   the force cannot act, naming the part. A part with a prescribed movement is held in every
   direction, and a part with a fixation in the fixed directions. The solver would ignore such
   a force, and the result would look as if it had been applied. A force in a direction in
-  which the part is free is applied (REQ-RN-006).
+  which the part is free is applied (REQ-RN-006). A held-stiff part that touches no deformable
+  part is left out of the model and listed in the automatic changes; a force on it is not
+  refused. This check runs before the one of REQ-RN-017, so an oblique force on a held part is
+  refused once, with the reason that settles it.
 
 **Starting a run**
 

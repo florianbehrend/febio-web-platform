@@ -256,8 +256,10 @@ container status shows the solver worker as not running or unhealthy.
 - **REQ-SR-014**: When a run has ended, the solver adapter shall report the output files the
   run wrote and an excerpt of the solver's log (at most 100 lines of at most 500 characters
   each, read from the last 64 KiB), which includes the solver's final status message or error.
-  In this excerpt and in the error output of REQ-SR-078, the adapter shall drop a first line
-  only when the read limit cut it, and shall replace control characters other than the tab.
+  The read limit counts bytes, so lines of multi-byte characters can give fewer than 100
+  lines. In this excerpt and in the error output of REQ-SR-078, the adapter shall drop a
+  first line only when the read limit cut it, and shall replace control characters other
+  than the tab, Unicode line and paragraph separators and bidirectional control characters.
   *(Limits on size and control characters after the review of #153, issue #154.)*
 - **REQ-SR-015**: If a run is collected before it has ended, then the solver adapter shall
   raise a solver error (as the stub does, spec 001 contract).

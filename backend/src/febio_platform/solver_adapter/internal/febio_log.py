@@ -23,7 +23,9 @@ VERSION = re.compile(r"version\s+(\d+\.\d+(?:\.\d+)?)")
 
 #: Limits of the two excerpts (REQ-SR-014, REQ-SR-078). They go into the result, exceptions,
 #: a job's error message and log events, and a line of either file can have any length.
-#: 64 KiB hold 100 lines of 500 ASCII characters.
+#: 64 KiB hold 100 lines of 500 ASCII characters; lines of multi-byte characters fill the
+#: window sooner, so the excerpt then has fewer lines. The window is not larger because a
+#: job's result is limited to 64 KiB (spec 001 data-model.md).
 EXCERPT_LINES = 100
 EXCERPT_READ_BYTES = 64 * 1024
 ERROR_LINES = 20
@@ -35,9 +37,23 @@ _LINE_END = re.compile(r"\r\n|\r|\n")
 _LINE_END_BYTES = re.compile(rb"\r\n|\r|\n")
 
 #: Control characters except the tab (C0, DEL and C1) become U+FFFD: a PostgreSQL text column
-#: does not accept NUL, and a terminal that shows a log obeys escape sequences.
+#: does not accept NUL, and a terminal that shows a log obeys escape sequences. So do the
+#: line and paragraph separators (callers take the last line with ``str.splitlines``, which
+#: splits at them) and the bidi controls, which reorder the text where it is shown.
 _CONTROL_CHARACTERS = {
-    code: "\ufffd" for code in (*range(0x20), *range(0x7F, 0xA0)) if code != 0x09
+    code: "\ufffd"
+    for code in (
+        *range(0x20),
+        *range(0x7F, 0xA0),
+        0x2028,
+        0x2029,
+        0x061C,
+        0x200E,
+        0x200F,
+        *range(0x202A, 0x202F),
+        *range(0x2066, 0x206A),
+    )
+    if code != 0x09
 }
 
 
@@ -183,6 +199,7 @@ def _tail(path: Path, read_bytes: int, max_lines: int) -> str:
 
 
 def _cut(line: str) -> str:
-    """One line of an excerpt: no control characters, at most ``LINE_CHARS`` characters."""
+    """One line of an excerpt: no control, line-separator or bidi characters, at most
+    ``LINE_CHARS`` characters."""
     line = line.translate(_CONTROL_CHARACTERS)
     return line if len(line) <= LINE_CHARS else line[: LINE_CHARS - 1] + "…"

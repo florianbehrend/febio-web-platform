@@ -79,8 +79,10 @@ with a note that operators leave it at `febio4`.
   FEBio 4.13.0 output of the smoke model and of the same cube compressed by 150 %.
 - **Log excerpt** (REQ-SR-014): the last 100 non-blank lines of the log, always including
   the final status line or the last error line, read after the process ends. Only the last
-  64 KiB are read (enough for 100 lines of 500 ASCII characters), a line is cut to 500
-  characters, and control characters other than the tab become U+FFFD: the last line reaches
+  64 KiB are read (enough for 100 lines of 500 ASCII characters; fewer lines of multi-byte
+  text, because a job's result is itself limited to 64 KiB), a line is cut to 500
+  characters, and control characters other than the tab, U+2028, U+2029 and the bidi
+  controls become U+FFFD: the last line reaches
   a job's error message and a log event, and PostgreSQL text does not accept NUL (issue #154).
   The error output (REQ-SR-078) is read the same way from the last 16 KiB.
 - **Output files**: every regular file in the run directory except the input, sorted.

@@ -213,3 +213,32 @@ def test_req_sr_014_req_sr_078_line_cut_by_the_read_limit_is_dropped(
 ) -> None:
     path = _log(tmp_path, b"a" * (read_bytes + 4_000) + end + b"last message\n")
     assert excerpt(path) == "last message"
+
+
+@pytest.mark.parametrize("excerpt", [febio_log.excerpt, febio_log.error_excerpt])
+@pytest.mark.parametrize(
+    "character",
+    ["\u2028", "\u2029", "\u200e", "\u200f", "\u202a", "\u202e", "\u2066", "\u2069"],
+)
+def test_req_sr_014_req_sr_078_excerpts_replace_line_separators_and_bidi_controls(
+    tmp_path: Path, excerpt: Callable[[Path], str], character: str
+) -> None:
+    """Review of #155: callers take the last line with ``str.splitlines``, which also splits
+    at U+2028 and U+2029, and a bidi control reverses the text where it is shown."""
+    path = _log(tmp_path, f"Error termination{character}detail\n".encode())
+    text = excerpt(path)
+    assert text == "Error termination\ufffddetail"
+    assert text.splitlines() == [text]
+
+
+def test_req_sr_014_excerpt_of_multi_byte_text_has_fewer_lines(tmp_path: Path) -> None:
+    """Review of #155: the read limit counts bytes, so full lines of 3-byte characters give
+    fewer than 100 lines; each one is complete and the last line of the log is the last."""
+    line = "\u4e2d" * febio_log.LINE_CHARS
+    path = _log(tmp_path, "".join(f"{line}\n" for _ in range(200)).encode() + b"last\n")
+    lines = febio_log.excerpt(path).splitlines()
+    per_line = len(line.encode()) + 1
+    assert len(lines) == (febio_log.EXCERPT_READ_BYTES - len(b"last\n")) // per_line + 1
+    assert len(lines) < febio_log.EXCERPT_LINES
+    assert lines[-1] == "last"
+    assert all(entry == line for entry in lines[:-1])

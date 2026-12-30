@@ -76,7 +76,9 @@ TETRAHEDRA = Mark(
     text="tetrahedral elements can overestimate the force considerably",
 )
 SETTINGS_CHANGED = Mark(code="settings_changed", text="settings changed, not validated")
-SHARP_CORNER_CHANGE = "corners rounded by 0.1 mm, softer contact"
+SHARP_CORNER_CHANGE = (
+    "corners rounded by 0.1 mm, finer rigid profiles, two-pass contact, softer contact"
+)
 
 # FEBio's (and the usual) face lists: outward for a positively oriented element.
 _FACES: dict[str, tuple[tuple[int, ...], ...]] = {

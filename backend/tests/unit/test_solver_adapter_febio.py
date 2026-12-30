@@ -22,6 +22,7 @@ from febio_platform.solver_adapter import (
     SolverKilled,
     SolverNotAvailable,
     SolverProgress,
+    SolverRunError,
     SolverStalled,
     SolverTimedOut,
     StopReason,
@@ -387,6 +388,7 @@ def test_req_sr_024_external_sigkill_raises_solver_killed(
     assert caught.value.sim_time == pytest.approx(0.2)
     # REQ-SR-078: the exception keeps what a killed run left (review of #146).
     assert caught.value.exit_code in processes.RC_KILLED
+    assert isinstance(caught.value, SolverRunError)  # public base (review of #146)
     assert caught.value.error_output == "fake: stuck after step 1"
 
 
@@ -708,3 +710,21 @@ def test_req_sr_036_threaded_start_falls_back_without_preexec(
         helper.join()
     warnings = [e for e in log_capture if e["event"] == "solver_start_without_child_setup"]
     assert warnings and warnings[0]["threads"] == 2
+
+
+@pytest.mark.parametrize(
+    ("code", "text"),
+    [
+        (0, "exit code 0"),
+        (127, "exit code 127"),
+        (-15, "ended by signal 15 (SIGTERM)"),
+        (-9, "ended by signal 9 (SIGKILL)"),
+        (124, "exit code 124, ended by signal 15 (SIGTERM)"),
+        (137, "exit code 137, ended by signal 9 (SIGKILL)"),
+        (-200, "ended by signal 200"),
+        (None, "no exit code"),
+    ],
+)
+def test_req_sr_078_exit_described_as_signal(code: int | None, text: str) -> None:
+    """A signal is named, also behind the timeout wrapper's 124 and 137 (review of #156)."""
+    assert processes.describe_exit(code) == text

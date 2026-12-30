@@ -91,7 +91,8 @@ def test_req_sr_078_check_solver_reports_error_output_of_stalled_solver(
     monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
     monkeypatch.setattr(febio, "CHECK_STALL_TIMEOUT_SECONDS", 0.5)
     with pytest.raises(
-        SolverNotAvailable, match=r"stopped making progress.*exit code -?\d+.*stuck after step 1"
+        SolverNotAvailable,
+        match=r"stopped making progress.*by signal \d+ \(SIG(TERM|KILL)\).*stuck after step 1",
     ):
         check_solver(fake_solver_settings, version_file=version_file)
     [event] = [e for e in log_capture if e["event"] == "solver_check_failed"]

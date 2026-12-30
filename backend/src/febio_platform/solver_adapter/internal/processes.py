@@ -54,6 +54,27 @@ _PR_SET_PDEATHSIG = 1
 _IS_LINUX = sys.platform.startswith("linux")
 
 
+def describe_exit(code: int | None) -> str:
+    """How the solver exited, naming the signal when a signal ended it (REQ-SR-078).
+
+    A negative return code is the signal itself. The ``timeout`` wrapper does not re-raise
+    the signal: 124 means its child obeyed ``SIGTERM``, 137 that it ended by ``SIGKILL``.
+    """
+    if code is None:
+        return "no exit code"
+    if code < 0:
+        try:
+            name = f" ({signal.Signals(-code).name})"
+        except ValueError:
+            name = ""
+        return f"ended by signal {-code}{name}"
+    if code == RC_TIME_LIMIT:
+        return f"exit code {code}, ended by signal {signal.SIGTERM.value} (SIGTERM)"
+    if code in RC_KILLED:
+        return f"exit code {code}, ended by signal {signal.SIGKILL.value} (SIGKILL)"
+    return f"exit code {code}"
+
+
 class StartError(OSError):
     """The solver or the ``timeout`` wrapper cannot be started."""
 

@@ -8,6 +8,9 @@ informed: Course supervisors
 
 # ADR-015: Build FEBio 4.13 from source into the backend image; run it in its own solver worker
 
+> The linear solver and the build options of "O1" are amended by
+> [ADR-017](ADR-017-linear-solver.md) (proposed).
+
 ## Context and Problem Statement
 
 The platform must run FEBio to simulate O-ring mounting. Today `solver_adapter` contains only

@@ -221,4 +221,6 @@ Caddy ·
 [ADR-014](docs/adr/ADR-014-idealisation-and-model-generation.md) sector wedge idealisation
 (rigid steel outlines out of scope for mesh generation) ·
 [ADR-015](docs/adr/ADR-015-febio-solver-image.md) FEBio 4.13 from source in the backend image,
-own solver worker
+own solver worker ·
+[ADR-017](docs/adr/ADR-017-linear-solver.md) SuperLU_MT as the default linear solver, Skyline
+behind a setting (proposed; amends ADR-015)

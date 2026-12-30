@@ -237,7 +237,7 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
 - [x] T022 [P] [US1] Unit tests in `backend/tests/unit/test_mesher_hex.py` (fixture section BREP
   or synthetic): trisplit → all hex8; reject wrong element types; record longest section
   edge after the split against 1.25× size (R2, R5)
-- [ ] T023 [P] [US1] Frontend unit tests in
+- [x] T023 [P] [US1] Frontend unit tests in
   `frontend/src/app/features/setups/steps/mesh-step.spec.ts`:
   `REQ-ME-063: generate only when may_change and ready`;
   `REQ-ME-064: polls while generating or while analysis is pending`;
@@ -283,7 +283,7 @@ until ready; assert sector 3°, three part stats, edge/volume rules; reload keep
 - [x] T031 [US1] Wire router endpoints `startSetupMesh` / `getSetupMesh` to service; Problem
   Details for 403/404/409/422/503; embed `mesh` on `getSetup`; regenerate OpenAPI +
   `schema.d.ts`
-- [ ] T032 [US1] Update Mesh step UI in
+- [x] T032 [US1] Update Mesh step UI in
   `frontend/src/app/features/setups/steps/mesh-step.{ts,html,scss}` and `setup.store.ts`:
   generate button, generating elapsed time, stats table, sector angle, analysis pending
   or failed state (REQ-ME-014, 016, 063, 064);
@@ -311,22 +311,22 @@ O-Ring; edges visible.
   `backend/tests/integration/test_mesh_preview.py`
 - [x] T035 [P] [US2] Unit tests for edge extraction in
   `backend/tests/unit/test_mesh_preview.py`
-- [ ] T036 [P] [US2] Frontend tests:
+- [x] T036 [P] [US2] Frontend tests:
   `REQ-ME-040: mesh view toggle loads preview`;
   `REQ-ME-041: part list selection highlights mesh part`;
   `REQ-ME-042: hide part removes it from view`;
   `REQ-ME-043: out_of_date banner` (fixture state);
   `REQ-ME-044: message when preview_available false` in mesh-step / viewer specs
-- [ ] T037 [P] [US2] Playwright (+ axe) in `frontend/e2e/` for mesh view keyboard/part list
+- [x] T037 [P] [US2] Playwright (+ axe) in `frontend/e2e/` for mesh view keyboard/part list
   alternative (REQ-ME-065) with API stubbed mesh ready
 
 ### Implementation for User Story 2
 
 - [x] T038 [US2] Implement `mesh_preview.py`: build edge glTF; set `preview_available` from
   `MESH_VIEW_SURFACE_ELEMENT_LIMIT` (R11); `open_mesh_preview` + router GET
-- [ ] T039 [US2] Extend three.js viewer (ADR-008) for mesh edges mode and part visibility /
+- [x] T039 [US2] Extend three.js viewer (ADR-008) for mesh edges mode and part visibility /
   highlight; wire Mesh step (contracts/ui-screens.md)
-- [ ] T040 [US2] Make T034–T037 pass
+- [x] T040 [US2] Make T034–T037 pass
 
 **Checkpoint**: Designer can inspect the reference mesh in 3D.
 
@@ -352,7 +352,7 @@ duplicate has no mesh.
   `test_req_me_056_duplicate_has_no_mesh`;
   `test_req_me_057_input_change_during_generate_finishes_out_of_date`;
   `test_req_me_025_delete_while_generating_conflict`
-- [ ] T042 [P] [US3] Frontend:
+- [x] T042 [P] [US3] Frontend:
   `REQ-ME-051: shows out_of_date reason`;
   `REQ-ME-055: delete control when may_change`
 
@@ -386,7 +386,7 @@ or note; dismiss clears note.
   `test_req_me_022_wait_exceeded_fails_with_readable_reason`;
   `test_req_me_024_dismiss_clears_failure`;
   `test_req_me_023_internal_failure_generic_message_details_in_log`
-- [ ] T046 [P] [US4] Frontend:
+- [x] T046 [P] [US4] Frontend:
   `REQ-ME-027: failure note vs error state`;
   `REQ-ME-024: dismiss control`
 

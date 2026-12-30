@@ -32,6 +32,58 @@ export function bodyIdForObject(
   return null;
 }
 
+interface ShownNode {
+  visible: boolean;
+  parent: ShownNode | null;
+}
+
+/**
+ * Whether a node is drawn: it and every ancestor are visible. The three.js raycaster also
+ * hits hidden objects, so a pick checks this (REQ-ME-042).
+ */
+export function isShown(object: ShownNode | null): boolean {
+  if (!object) {
+    return false;
+  }
+  for (let node: ShownNode | null = object; node; node = node.parent) {
+    if (!node.visible) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** What the viewer shows: the solids of a geometry, or the mesh edges of a setup (REQ-ME-040). */
+export type PreviewSource =
+  | { kind: 'geometry'; geometryId: string }
+  | { kind: 'mesh'; setupId: string; meshKey: string | null };
+
+export function previewSource(
+  mode: 'geometry' | 'mesh',
+  geometryId: string | null,
+  setupId: string | null,
+  meshKey: string | null,
+): PreviewSource | null {
+  if (mode === 'mesh') {
+    return setupId === null ? null : { kind: 'mesh', setupId, meshKey };
+  }
+  return geometryId === null ? null : { kind: 'geometry', geometryId };
+}
+
+/** Equal sources need no new download; a new mesh changes only the mesh source. */
+export function samePreviewSource(a: PreviewSource | null, b: PreviewSource | null): boolean {
+  if (a === null || b === null) {
+    return a === b;
+  }
+  if (a.kind === 'geometry' && b.kind === 'geometry') {
+    return a.geometryId === b.geometryId;
+  }
+  if (a.kind === 'mesh' && b.kind === 'mesh') {
+    return a.setupId === b.setupId && a.meshKey === b.meshKey;
+  }
+  return false;
+}
+
 /** Which bodies get the highlight material and which return to the base material. */
 export function highlightChange(
   previous: string | null,
@@ -57,6 +109,21 @@ export function cameraDistance(radius: number, verticalFovDeg: number, aspect: n
   const vertical = (verticalFovDeg * Math.PI) / 180 / 2;
   const half = aspect >= 1 ? vertical : Math.atan(Math.tan(vertical) * aspect);
   return Math.max(radius, 1e-6) / Math.sin(half);
+}
+
+/**
+ * The length in model units (mm) that `pixels` cover at `distance` from a perspective camera.
+ * three.js counts a line as hit within 1 unit of the ray by default, which is more than a
+ * thin part is wide, so the mesh view picks edges within a few pixels instead (REQ-ME-041).
+ */
+export function pixelsToWorld(
+  pixels: number,
+  distance: number,
+  verticalFovDeg: number,
+  viewportHeightPx: number,
+): number {
+  const visibleHeight = 2 * distance * Math.tan((verticalFovDeg * Math.PI) / 180 / 2);
+  return (pixels * visibleHeight) / Math.max(viewportHeightPx, 1);
 }
 
 /** Reads a colour as a browser reports it for a computed style. Alpha is ignored. */

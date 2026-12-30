@@ -100,11 +100,11 @@ No solver event contains model or result file contents (REQ-SR-072).
 | Event | Level | Written by | Extra fields | Requirement |
 |---|---|---|---|---|
 | `solver_check_ok` | `info` | solver-worker | `solver_version`, `seconds` | REQ-SR-054 |
-| `solver_check_failed` | `error` | solver-worker | `reason`, `error_output` (last ≤ 20 lines of the solver's stderr, or null) | REQ-SR-054, REQ-SR-078 |
+| `solver_check_failed` | `error` | solver-worker | `reason`, `error_output` (last ≤ 20 lines of the solver's stderr, ≤ 500 characters each, or null) | REQ-SR-054, REQ-SR-078 |
 | `solver_leftover_killed` | `warning` | solver-worker | `pids` | REQ-SR-036 |
 | `solver_start_without_child_setup` | `warning` | solver-worker | `threads` (more than one, so no parent-death signal and OOM score for this run) | REQ-SR-036 |
 | `solver_run_started` | `info` | solver-worker | `job_id` (context), `run_id`, `solver_version`, `threads`, `stall_timeout_seconds`, `max_runtime_seconds` | REQ-SR-072 |
-| `solver_run_finished` | `info` | solver-worker | once per run, however it ended; `job_id` (context), `run_id`, `outcome` (`succeeded`, `failed`, `stalled`, `killed`, `timed_out`, `aborted`, `cancelled`), `stop_reason`, `exit_code`, `run_seconds`, `sim_time`, `output_bytes`, `error_output` (last ≤ 20 stderr lines when the run did not succeed, else null; REQ-SR-078) | REQ-SR-072 |
+| `solver_run_finished` | `info` | solver-worker | once per run, however it ended; `job_id` (context), `run_id`, `outcome` (`succeeded`, `failed`, `stalled`, `killed`, `timed_out`, `aborted`, `cancelled`), `stop_reason`, `exit_code`, `run_seconds`, `sim_time`, `output_bytes`, `error_output` (last ≤ 20 stderr lines of ≤ 500 characters when the run did not succeed, else null; REQ-SR-078) | REQ-SR-072 |
 
 ### Authentication events (spec 004)
 

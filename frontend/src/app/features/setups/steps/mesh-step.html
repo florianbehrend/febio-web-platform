@@ -42,4 +42,138 @@
       </li>
     }
   </ul>
+
+  <section class="generation" aria-label="Mesh generation">
+    <h3>Finite-element mesh</h3>
+    @if (analysis(); as a) {
+      @if (a.state === 'pending') {
+        <p class="analysis note" role="status">
+          The geometry analysis is not ready yet. This page updates when it has finished.
+        </p>
+      } @else if (a.state === 'failed') {
+        <p class="analysis error" role="alert">
+          {{ a.failure_detail || 'The geometry analysis failed.' }}
+          @if (!store.readOnly()) {
+            Generate mesh starts the analysis again.
+          }
+        </p>
+      }
+    }
+    @if (mesh(); as m) {
+      <p class="status">
+        <span role="status">{{ status() }}</span>
+        @if (elapsed(); as time) {
+          <span class="elapsed"> for {{ time }}</span>
+        }
+      </p>
+      @if (m.generated_at && m.state !== 'generating') {
+        <p class="made">
+          Generated {{ m.generated_at | date: 'medium' }}
+          @if (duration(); as time) {
+            in {{ time }}
+          }
+        </p>
+      }
+      @if (m.out_of_date_reason) {
+        <p class="note" role="status">{{ m.out_of_date_reason }}</p>
+      }
+      @if (m.failure_detail) {
+        @if (m.state === 'failed') {
+          <p class="failure error" role="alert">{{ m.failure_detail }}</p>
+        } @else {
+          <p class="failure note" role="status">
+            The last generation failed: {{ m.failure_detail }} The mesh shown is the previous one.
+          </p>
+        }
+        @if (!store.readOnly()) {
+          <button mat-button type="button" (click)="dismissFailure()">Dismiss failure note</button>
+        }
+      }
+      @if (m.parts?.length) {
+        <div class="stats" role="region" aria-label="Per-part statistics" tabindex="0">
+          <table>
+            <caption>
+              Per-part statistics
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Part</th>
+                <th scope="col">Elements</th>
+                <th scope="col">Nodes</th>
+                <th scope="col">Element types</th>
+                <th scope="col">Maximum size used</th>
+                <th scope="col">Quality min / mean</th>
+                <th scope="col">Below threshold</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of m.parts ?? []; track row.part_id) {
+                <tr>
+                  <td>{{ row.part_name || row.part_id }}</td>
+                  <td>{{ row.element_count }}</td>
+                  <td>{{ row.node_count }}</td>
+                  <td>{{ elementTypes(row) }}</td>
+                  <td>{{ row.max_mesh_size_mm }} mm</td>
+                  <td>
+                    {{ row.quality_min | number: '1.2-2' }} /
+                    {{ row.quality_mean | number: '1.2-2' }}
+                  </td>
+                  <td>{{ row.quality_below_threshold }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      @if (qualityWarning(); as warning) {
+        <p class="quality-warning note" role="status">{{ warning }}</p>
+      }
+    } @else {
+      <p class="status">No mesh yet.</p>
+    }
+    @if (!store.readOnly()) {
+      <div class="actions">
+        <button mat-flat-button type="button" (click)="generate()" [disabled]="!canGenerate()">
+          Generate mesh
+        </button>
+        @if (mesh()) {
+          <button
+            mat-stroked-button
+            type="button"
+            (click)="removeMesh()"
+            [disabled]="mesh()?.state === 'generating'"
+          >
+            Delete mesh
+          </button>
+        }
+      </div>
+      @if (refusal(); as message) {
+        <p class="refusal error" role="alert">{{ message }}</p>
+      }
+    }
+    @if (store.readOnly()) {
+      <p class="owner-only hint">
+        Only the owner of this setup can generate, delete or dismiss its mesh.
+      </p>
+    } @else if (!canGenerate() && mesh()?.state !== 'generating') {
+      <p class="hint">
+        Generate is offered when the setup is ready for simulation. See the
+        <a [routerLink]="['/setups', store.setup()?.setup_id, 'readiness']">readiness summary</a>
+        for what is left to fix.
+      </p>
+    }
+    @if (store.previewMode() === 'mesh') {
+      <ul class="visibility" aria-label="Part visibility in mesh view">
+        @for (part of store.parts(); track part.part_id) {
+          <li>
+            <mat-checkbox
+              [checked]="!store.hiddenBodyIds().includes(part.body_id)"
+              (change)="store.togglePartVisibility(part.body_id)"
+              >Show {{ part.name }}</mat-checkbox
+            >
+          </li>
+        }
+      </ul>
+    }
+  </section>
 </section>

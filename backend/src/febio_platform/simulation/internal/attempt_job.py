@@ -4,8 +4,9 @@ contracts/module-interfaces.md "Job types": the run's snapshot and mesh copy →
 description → solver input in ``attempt-N/model/`` → solve, recording the travel every 5 s →
 outputs kept in ``attempt-N/output/`` → outcome and metadata recorded → the retry with the
 sharp-corner settings submitted if due (REQ-RN-040). A stall, a kill or the time limit is
-recorded and then raised again, so the job fails with its code (REQ-SR-037).
-The handler never changes the job's status.
+recorded and then raised again, so the job fails with its code (REQ-SR-037); any other
+error is recorded as ``platform_error`` with what the solver wrote, and raised again
+(REQ-RN-039). The handler never changes the job's status.
 """
 
 import time
@@ -49,6 +50,9 @@ SIMULATION_ATTEMPT_JOB_TYPE = "simulation_attempt"
 POLL_SECONDS = 5.0
 #: Lines of the solver log kept with an attempt (REQ-SR-014).
 LOG_EXCERPT_LINES = 100
+#: Time left after the solver's own limit to stop it, keep its output and end the run before
+#: the job's limit fires (REQ-RN-038): a poll, the adapter's stop and moving the files.
+FINISH_MARGIN_SECONDS = 60
 #: Endings of a default attempt that lead to the retry (REQ-RN-040).
 RETRY_OUTCOMES = ("ended_early", "solver_stalled")
 #: Attempt fields logged with ``run_attempt_ended`` (contracts/configuration-and-logs.md).
@@ -103,12 +107,13 @@ def submit_attempt(
     return number
 
 
-def _options(settings: Settings, *, full3d: bool) -> dict[str, Any]:
+def _options(settings: Settings, *, full3d: bool, used_seconds: float) -> dict[str, Any]:
+    """The solver's limit is what is left of the job's, less the margin (REQ-RN-038)."""
+    limit = jobs.current_job_max_runtime() or settings.simulation_runtime_limit(full3d=full3d)
     return {
         "threads": settings.solver_threads,
         "stall_timeout_seconds": settings.solver_stall_timeout_seconds,
-        "max_runtime_seconds": jobs.current_job_max_runtime()
-        or settings.simulation_runtime_limit(full3d=full3d),
+        "max_runtime_seconds": max(1, int(limit - used_seconds - FINISH_MARGIN_SECONDS)),
     }
 
 
@@ -130,6 +135,9 @@ class _Attempt:
         self.sim_time: float | None = None
         self.stop: StopReason | None = None
         self.settings = DEFAULT_SETTINGS
+        self.solver_run: SolverRun | None = None
+        self.solve_started: float | None = None
+        self.ended = False
 
     def progress_at(self, sim_time: float | None) -> Progress:
         if self.built is None:
@@ -170,6 +178,7 @@ class _Attempt:
         run_time_s: float | None = None,
     ) -> dict[str, Any]:
         """Keep the outputs, record the outcome and end the run; log ``run_attempt_ended``."""
+        self.ended = True
         output_dir = storage.output_dir(self.run_id, self.number)
         if result is not None:
             storage.keep_outputs(result.output_files, output_dir)
@@ -213,6 +222,26 @@ class _Attempt:
             self.submit_retry(reason)
         return {"outcome": outcome, "travel_reached_mm": self.progress.travel_mm}
 
+    def fail(self, adapter: SolverAdapter, exc: BaseException) -> None:
+        """REQ-RN-039: keep what the solver wrote and record ``platform_error``; the job's
+        own code, such as its time limit, wins when the run is read (research R7)."""
+        result: SolverResult | None = None
+        if self.solver_run is not None:
+            try:
+                result = adapter.collect_results(self.solver_run)
+            except Exception:
+                result = None
+        run_time_s = None
+        if self.solve_started is not None:
+            run_time_s = time.monotonic() - self.solve_started
+        detail = str(exc) or type(exc).__name__
+        self.finish(
+            "platform_error",
+            reason=reason_text("platform_error", detail),
+            result=result,
+            run_time_s=run_time_s,
+        )
+
     def _retry_due(self, s: Session, outcome: str) -> bool:
         """REQ-RN-040: an early end or a stall with default settings, retried only once."""
         if outcome not in RETRY_OUTCOMES or self.settings.origin is not SettingsOrigin.DEFAULT:
@@ -250,6 +279,7 @@ class _Attempt:
 def run_simulation_attempt(params: SimulationAttemptParams) -> dict[str, Any]:
     """Handler of ``simulation_attempt`` (T041)."""
     settings = get_settings()
+    begun = time.monotonic()
     with session_scope() as s:
         attempt_row = repo.get_attempt(s, params.run_id, params.attempt)
         run_row = repo.get_run(s, params.run_id)
@@ -271,16 +301,36 @@ def run_simulation_attempt(params: SimulationAttemptParams) -> dict[str, Any]:
     )
 
     adapter = make_adapter(settings)
-    model_dir = storage.model_dir(params.run_id, params.attempt)
     try:
-        snapshot, info, parts = storage.load_inputs(params.run_id)
+        return _prepare_and_solve(attempt, adapter, settings, begun)
+    except Exception as exc:
+        if not attempt.ended:
+            try:
+                attempt.fail(adapter, exc)
+            except Exception:
+                log.exception(
+                    "run_attempt_not_recorded", run_id=str(params.run_id), attempt=params.attempt
+                )
+        raise
+
+
+def _prepare_and_solve(
+    attempt: _Attempt, adapter: SolverAdapter, settings: Settings, begun: float
+) -> dict[str, Any]:
+    run_settings = attempt.settings
+    model_dir = storage.model_dir(attempt.run_id, attempt.number)
+    try:
+        snapshot, info, parts = storage.load_inputs(attempt.run_id)
         built = build_model(snapshot, info, parts, measure(snapshot, info), run_settings)
         attempt.built = built
         attempt.progress = attempt.progress_at(None)
         adapter.write_model(built.model, model_dir)
-        solver_input = adapter.prepare(
-            model_dir, _options(settings, full3d=attempt.model_kind == "full3d")
+        options = _options(
+            settings,
+            full3d=attempt.model_kind == "full3d",
+            used_seconds=time.monotonic() - begun,
         )
+        solver_input = adapter.prepare(model_dir, options)
     except ModelRefused as exc:
         return attempt.finish("prepare_failed", reason=reason_text("prepare_failed", exc.reason))
     except SolverError as exc:
@@ -299,12 +349,12 @@ def run_simulation_attempt(params: SimulationAttemptParams) -> dict[str, Any]:
             total_travel_mm=built.total_travel_mm if built.total_travel_mm > 0 else None,
             automatic_changes=list(built.automatic_changes),
         )
-        marked = repo.get_run(s, params.run_id)
+        marked = repo.get_run(s, attempt.run_id)
         if marked is not None:
             repo.add_marks(marked, built.marks)
 
-    started = time.monotonic()
-    run = adapter.run(solver_input)
+    started = attempt.solve_started = time.monotonic()
+    run = attempt.solver_run = adapter.run(solver_input)
     try:
         result = adapter.wait(
             run,

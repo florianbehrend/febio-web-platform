@@ -100,6 +100,39 @@ def test_req_rn_031_derived_state(
     assert derive_state(attempts, cancel_requested=cancel) is state
 
 
+def test_req_rn_034_cancel_after_normal_end_is_finished() -> None:
+    """REQ-RN-034: a cancel that arrives after the last poll of a solve that then ends
+    normally leaves the run finished; any other last attempt makes it cancelled."""
+    normal = _attempt(outcome="normal", travel=4.0, sim_time=2.0)
+    assert derive_state([normal], cancel_requested=True) is RunState.FINISHED
+    early = _attempt(outcome="ended_early", travel=1.7, sim_time=1.4)
+    assert derive_state([normal, early], cancel_requested=True) is RunState.CANCELLED
+    assert derive_state([early, normal], cancel_requested=True) is RunState.FINISHED
+
+
+@pytest.mark.parametrize(
+    ("travel", "sim_time", "state"),
+    [(2.0, 1.5, RunState.INCOMPLETE), (None, None, RunState.FAILED)],
+)
+def test_req_rn_039_platform_error(
+    travel: float | None, sim_time: float | None, state: RunState
+) -> None:
+    """REQ-RN-039: an error of the platform is its own outcome; settings can be changed."""
+    attempt = _attempt(
+        outcome="platform_error",
+        job_status="failed",
+        job_error_code="job_error",
+        travel=travel,
+        sim_time=sim_time,
+    )
+    assert effective_outcome(attempt) == "platform_error"
+    assert derive_state([attempt], cancel_requested=False) is state
+    assert can_change_settings(state, "platform_error")
+    assert reason_text("platform_error", "disk full") == (
+        "an error in the platform stopped the attempt: disk full"
+    )
+
+
 def test_req_rn_031_normal_termination_before_full_travel_is_a_failure() -> None:
     """REQ-RN-031, edge case: normal termination short of the full travel ended early."""
     assert attempt_outcome(succeeded=True, share=1.0) == "normal"

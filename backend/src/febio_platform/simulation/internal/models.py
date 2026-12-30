@@ -42,6 +42,7 @@ OUTCOMES = (
     "worker_lost",
     "cancelled",
     "prepare_failed",
+    "platform_error",
 )
 
 

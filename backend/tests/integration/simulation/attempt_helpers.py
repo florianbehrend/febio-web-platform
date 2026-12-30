@@ -46,7 +46,8 @@ class ScriptedAdapter(StubSolverAdapter):
     """Reports the given shares of the simulation time, one per poll, then ends.
 
     ``during(i)`` runs after the handler has seen the ``i``-th progress; ``error`` is raised
-    at the end instead of returning a result (a stall, a kill or the time limit).
+    at the end instead of returning a result (a stall, a kill or the time limit). What the
+    solver wrote so far is what ``collect_results`` returns after ``wait`` was left.
     """
 
     def __init__(
@@ -66,6 +67,7 @@ class ScriptedAdapter(StubSolverAdapter):
         self.poll_seconds: float | None = None
         self.stops: list[StopReason] = []
         self.models: list[ModelDescription] = []
+        self.written: SolverResult | None = None
 
     def write_model(self, model: ModelDescription, model_dir: Path) -> None:
         super().write_model(model, model_dir)
@@ -95,12 +97,19 @@ class ScriptedAdapter(StubSolverAdapter):
                 break
             steps += 1
             sim_time = share * self.total_time
+            self.written = self._write(run, sim_time, steps)
             if on_poll is not None:
                 on_poll(SolverProgress(fraction=share, sim_time=sim_time, message=""))
             if self.during is not None:
                 self.during(i)
         if self.error is not None:
             raise self.error
+        return self._write(run, sim_time, steps)
+
+    def collect_results(self, run: SolverRun) -> SolverResult:
+        return self.written if self.written is not None else super().collect_results(run)
+
+    def _write(self, run: SolverRun, sim_time: float | None, steps: int) -> SolverResult:
         outputs = []
         for name, size in (("model.xplt", 300), ("rigid_force.txt", 120), ("gap_seal.txt", 80)):
             path = run.work_dir / name

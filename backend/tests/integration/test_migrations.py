@@ -1,6 +1,7 @@
 """Migrations apply, roll back, and block startup on failure (REQ-BF-021 to REQ-BF-023)."""
 
 import shutil
+import uuid
 from pathlib import Path
 
 import pytest
@@ -21,7 +22,7 @@ BROKEN_REVISION = '''"""broken on purpose"""
 from alembic import op
 
 revision = "9999"
-down_revision = "0016"
+down_revision = "0017"
 branch_labels = None
 depends_on = None
 
@@ -381,6 +382,7 @@ def test_req_rn_031_simulation_tables(migrated_database: None) -> None:
         "worker_lost",
         "cancelled",
         "prepare_failed",
+        "platform_error",
     ):
         assert value in attempt_checks
 
@@ -390,3 +392,50 @@ def test_req_rn_031_simulation_tables(migrated_database: None) -> None:
     command.upgrade(cfg, "head")
     get_engine().dispose()
     assert tables <= set(inspect(get_engine()).get_table_names())
+
+
+def _attempt_checks() -> str:
+    checks = inspect(get_engine()).get_check_constraints("simulation_attempt")
+    return " ".join(c["sqltext"] for c in checks)
+
+
+def test_req_rn_039_platform_error_outcome_round_trips(migrated_database: None) -> None:
+    """REQ-RN-039: 0017 adds ``platform_error``; its downgrade turns it into ``ended_early``."""
+    cfg = alembic_config()
+    assert "platform_error" in _attempt_checks()
+    setup_id, run_id = uuid.uuid4(), uuid.uuid4()
+    with get_engine().begin() as conn:
+        conn.execute(text("INSERT INTO setup (id, name) VALUES (:id, 'r')"), {"id": setup_id})
+        conn.execute(
+            text(
+                "INSERT INTO simulation_run (id, setup_id, started_by, started_at, fingerprint, "
+                "snapshot_fingerprint, model_kind, has_tetrahedra, settings_origin, settings, "
+                "storage_key) VALUES (:run, :setup, gen_random_uuid(), now(), repeat('f', 64), "
+                "repeat('s', 64), 'sector', false, 'default', '{}', 'runs/x')"
+            ),
+            {"run": run_id, "setup": setup_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO simulation_attempt (id, run_id, number, kind, job_id, settings, "
+                "outcome) VALUES (gen_random_uuid(), :run, 1, 'first', gen_random_uuid(), '{}', "
+                "'platform_error')"
+            ),
+            {"run": run_id},
+        )
+    try:
+        command.downgrade(cfg, "0016")
+        get_engine().dispose()
+        assert "platform_error" not in _attempt_checks()
+        with get_engine().begin() as conn:
+            outcomes = conn.execute(
+                text("SELECT outcome FROM simulation_attempt WHERE run_id = :run"),
+                {"run": run_id},
+            ).all()
+        assert outcomes == [("ended_early",)]
+    finally:
+        command.upgrade(cfg, "head")
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            conn.execute(text("DELETE FROM setup WHERE id = :id"), {"id": setup_id})
+    assert "platform_error" in _attempt_checks()

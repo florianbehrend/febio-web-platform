@@ -25,6 +25,7 @@ _REASONS = {
         "you can start the run again"
     ),
     "prepare_failed": "the input could not be prepared",
+    "platform_error": "an error in the platform stopped the attempt",
     "cancelled": "cancelled by the user",
 }
 
@@ -89,6 +90,9 @@ def _converged(attempt: AttemptFacts) -> bool:
 def derive_state(attempts: Sequence[AttemptFacts], *, cancel_requested: bool) -> RunState:
     """REQ-RN-031; ``attempts`` in the order of their numbers."""
     if cancel_requested:
+        # a solve that ended normally before the stop took effect stays finished (REQ-RN-034)
+        if attempts and effective_outcome(attempts[-1]) == "normal":
+            return RunState.FINISHED
         return RunState.CANCELLED
     if not attempts:
         return RunState.WAITING

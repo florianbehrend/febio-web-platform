@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 from fastapi.testclient import TestClient
 from sqlalchemy import update
 
@@ -24,6 +25,7 @@ from febio_platform.simulation import (
     ModelRefused,
     build_model,
 )
+from febio_platform.simulation.internal import attempt_job
 from febio_platform.simulation.internal import repository as repo
 from febio_platform.simulation.internal.models import SimulationRun
 from febio_platform.simulation.internal.state import RunState, reason_text
@@ -93,10 +95,106 @@ def test_req_rn_032_outputs_kept(
     assert attempt.max_penetration_mm == pytest.approx(h.PENETRATION_MM)
     assert attempt.automatic_changes == []
     assert record.run.ended_at is not None
-    # the solver gets the run's time limit and the platform's thread count (REQ-RN-038)
-    assert adapter.options["max_runtime_seconds"] == 3600
     assert adapter.options["threads"] == 2
     assert record.validated
+
+
+def test_req_rn_038_solver_limit_leaves_time_to_keep_output(
+    api: TestClient, run_jobs: RunJobs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-RN-038: the solver gets the job's limit less the time used and the margin, so the
+    adapter's own limit ends the solve before the job's."""
+    h.create_run(h.create_setup(api))
+    with h.scripted(monkeypatch, h.ScriptedAdapter()) as adapter:
+        run_jobs()
+
+    limit = 3600 - attempt_job.FINISH_MARGIN_SECONDS
+    assert limit - 5 <= adapter.options["max_runtime_seconds"] <= limit
+
+
+def test_req_rn_038_job_time_limit_keeps_output_and_ends_run(
+    api: TestClient,
+    run_jobs: RunJobs,
+    storage_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """REQ-RN-038, REQ-RN-032: should the job's own limit fire during the solve, what the
+    solver wrote is kept, the run ends, and the attempt reads as ``timeout``."""
+    run_id = h.create_run(h.create_setup(api))
+
+    def soft_limit(i: int) -> None:
+        if i == 2:
+            raise SoftTimeLimitExceeded()
+
+    with h.scripted(monkeypatch, h.ScriptedAdapter(during=soft_limit)):
+        [job_id] = run_jobs()
+
+    view = jobs.get_job(job_id)
+    assert view.error is not None and view.error.code.value == "timeout"
+    record = _record(run_id)
+    [attempt] = record.attempts
+    assert attempt.outcome == "timeout"
+    assert attempt.reason == reason_text("timeout")
+    assert record.state is RunState.INCOMPLETE
+    assert attempt.travel_reached_mm is not None and attempt.travel_reached_mm > 0
+    output = storage_dir / "runs" / str(run_id) / "attempt-1" / "output"
+    assert sorted(p.name for p in output.iterdir())
+    assert record.run.ended_at is not None
+
+
+def test_req_rn_039_platform_error_during_solve(
+    api: TestClient,
+    run_jobs: RunJobs,
+    storage_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """REQ-RN-039: another error during the solve is its own outcome, not "could not be
+    prepared": the output is kept, the run ends incomplete, settings can be changed and no
+    retry follows."""
+    run_id = h.create_run(h.create_setup(api))
+
+    def disk_full(i: int) -> None:
+        if i == 2:
+            raise OSError("disk full")
+
+    with h.scripted_attempts(monkeypatch, h.ScriptedAdapter(during=disk_full)):
+        [job_id] = run_jobs()
+        assert run_jobs() == []
+
+    assert jobs.get_job(job_id).status is jobs.JobStatus.FAILED
+    record = _record(run_id)
+    [attempt] = record.attempts
+    assert attempt.outcome == "platform_error"
+    assert attempt.reason == reason_text("platform_error", "disk full")
+    assert attempt.travel_reached_mm is not None and attempt.travel_reached_mm > 0
+    assert record.state is RunState.INCOMPLETE
+    assert record.can_change_settings
+    output = storage_dir / "runs" / str(run_id) / "attempt-1" / "output"
+    assert sorted(p.name for p in output.iterdir())
+    assert record.run.ended_at is not None
+
+
+def test_req_rn_039_platform_error_before_solve(
+    api: TestClient, run_jobs: RunJobs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-RN-039: an error of the platform while the input is written fails the run with
+    ``platform_error``; the run ends."""
+    run_id = h.create_run(h.create_setup(api))
+    adapter = h.ScriptedAdapter()
+
+    def no_space(*_args: object) -> None:
+        raise OSError("no space left on device")
+
+    with h.scripted(monkeypatch, adapter):
+        monkeypatch.setattr(adapter, "write_model", no_space)
+        run_jobs()
+
+    record = _record(run_id)
+    [attempt] = record.attempts
+    assert attempt.outcome == "platform_error"
+    assert attempt.reason == reason_text("platform_error", "no space left on device")
+    assert record.state is RunState.FAILED
+    assert record.run.ended_at is not None
 
 
 def test_req_rn_062_model_size_and_file_size_recorded(
@@ -268,6 +366,7 @@ def test_req_rn_031_normal_termination_short_of_the_travel(
 def test_req_rn_047_solver_stopped_by_the_runtime(
     api: TestClient,
     run_jobs: RunJobs,
+    storage_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     error: Exception,
     code: str,
@@ -287,6 +386,10 @@ def test_req_rn_047_solver_stopped_by_the_runtime(
     assert attempt.reason == reason_text(code)
     assert attempt.travel_reached_mm is not None and attempt.travel_reached_mm > 0
     assert record.state is RunState.INCOMPLETE
+    # REQ-RN-032: what the solver wrote before it was stopped stays with the run
+    output = storage_dir / "runs" / str(run_id) / "attempt-1" / "output"
+    assert sorted(p.name for p in output.iterdir())
+    assert record.run.ended_at is not None
 
 
 def test_req_rn_058_attempt_log_events(

@@ -65,6 +65,8 @@ FRICTION_RAMP_MIN = 0.02
 #: Largest component across the axis (mm or N) a movement or force of a sector model may have
 #: (REQ-RN-017); anything larger is a deliberate input, not rounding.
 ACROSS_AXIS_TOLERANCE = 1e-6
+#: Largest force component (N) in a held direction that still counts as rounding (REQ-RN-018).
+HELD_FORCE_TOLERANCE = 1e-6
 #: Time steps of step 2 when the setup has forces only (no travel to divide).
 FORCE_ONLY_TIME_STEPS = 20
 #: Angular segments of a rigid surface in a full 3D model (3° each).
@@ -265,6 +267,7 @@ class _Builder:
         self.roles: Roles = assign_roles(snapshot, interferences)
         if self.sector:
             self._refuse_across_axis()
+        self._refuse_forces_without_effect()
         self.marks: list[Mark] = list(self.roles.marks)
         self.changes: list[str] = []
         self.curves: dict[str, sa.LoadCurve] = {}
@@ -296,6 +299,28 @@ class _Builder:
                     "force_across_axis",
                     f"The force on {part.name} is not along the axis. A sector model can only "
                     "take forces along the axis.",
+                )
+
+    def _refuse_forces_without_effect(self) -> None:
+        """REQ-RN-018: a force in a direction in which its part is held cannot act."""
+        for part in self.snapshot.parts:
+            force, fixation = part.force, part.fixation
+            if force is None:
+                continue
+            components = (force.fx_n, force.fy_n, force.fz_n)
+            if part.movement is not None:
+                held, why = (True, True, True), "has a prescribed movement"
+            elif fixation is not None:
+                held, why = (fixation.x, fixation.y, fixation.z), "is fixed in that direction"
+            else:
+                continue
+            if any(
+                h and abs(c) > HELD_FORCE_TOLERANCE for h, c in zip(held, components, strict=True)
+            ):
+                raise ModelRefused(
+                    "force_without_effect",
+                    f"The force on {part.name} cannot act, because the part {why}. Remove the "
+                    "force, or release the part in the direction of the force.",
                 )
 
     def _unique_name(self, part: PartSnapshot) -> str:

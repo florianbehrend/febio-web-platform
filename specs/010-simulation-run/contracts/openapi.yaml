@@ -10,7 +10,7 @@ paths:
   /api/v1/setups/{setupId}/run-check:
     post:
       operationId: startRunCheck
-      summary: Check a setup before a run (REQ-RN-013, REQ-RN-015, REQ-RN-017, REQ-RN-021 to REQ-RN-023)
+      summary: Check a setup before a run (REQ-RN-013, REQ-RN-015, REQ-RN-017, REQ-RN-018, REQ-RN-021 to REQ-RN-023)
       description: Starts a `simulation_check` job for the setup's current inputs. Owner only.
       responses:
         "202": { description: Check queued, content: { application/json: { schema: { $ref: "#/components/schemas/RunCheck" } } } }

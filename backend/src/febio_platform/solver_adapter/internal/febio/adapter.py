@@ -227,7 +227,9 @@ class FebioSolverAdapter:
     def progress(self, run: SolverRun) -> SolverProgress:
         """Simulation time reached and latest message; applies the stall timeout (REQ-SR-034)."""
         r = self._get(run)
-        if r.reader.poll():
+        # A poll that stopped at its read limit has not seen the end of the log: a step may
+        # have converged in the unread part, so that time is not a stall (REQ-SR-034).
+        if r.reader.poll() or r.reader.behind:
             r.last_step_at = time.monotonic()
         if r.stop_reason is not StopReason.STALL and (
             not r.ended and time.monotonic() - r.last_step_at >= r.stall_timeout

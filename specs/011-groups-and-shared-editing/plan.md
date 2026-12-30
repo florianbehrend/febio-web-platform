@@ -4,7 +4,7 @@
 
 **Input**: Feature specification from `specs/011-groups-and-shared-editing/spec.md`
 
-**Status**: Draft, awaiting human approval of spec and plan (Principle III)
+**Status**: Approved (2026-12-21, review of pull request 133)
 
 ## Summary
 
@@ -54,7 +54,7 @@ request, not per item.
 sign-in names in responses or logs; outsider refusals byte-identical to spec 006 (SC-003).
 
 **Scale/Scope**: tens of accounts, a handful of groups, hundreds of items. 18 existing write
-operations gain `If-Match`; 10 new operations (1 accounts, 7 groups, 2 setup sharing) in PR 2 and
+operations gain `If-Match`; 11 new operations (1 accounts, 8 groups, 2 setup sharing) in PR 2 and
 2 in PR 3; 3 migrations; 1 new module; 1 new command; 2 new screens, 1 new dialog type, 3
 screens changed.
 
@@ -74,9 +74,9 @@ No open NEEDS CLARIFICATION items. All technical questions are resolved in
 | II | Acceptance tests from EARS criteria, written first | ✅ Pass (planned) | Each story's tests precede its implementation in tasks.md and must fail first |
 | II | Coverage ≥ 70 % enforced by CI | ✅ Pass | Existing gates (REQ-GR-124) |
 | II | Reference-case tests for simulation features | N/A | No simulation feature |
-| III | Humans approve spec and plan | ⏳ Pending | This PR asks for approval of spec and plan |
+| III | Humans approve spec and plan | ✅ Pass | Approved in the review of pull request 133 (2026-12-21); tasks in the pull request for #181 |
 | III | Independent reviewer agent; same-repo branch | ✅ Pass (at PR time) | Branch in this repository; Claude Code Review and Copilot |
-| III | AGENTS.md consistent with the constitution | ⚠️ Action required | "Module rules": the `groups` layer. "Backend rules": `lock_*_for_change(…, need=, expected_version=)`; writes read `If-Match`; the four-caller table in `ownership_requests.py`; `repo.touch(setup, actor)`. "Commands": the `groups` command (PR 1 and PR 2) |
+| III | AGENTS.md consistent with the constitution | ⚠️ Action required | "Module rules": the `groups` layer. "Backend rules": `lock_*_for_change(…, need=, expected_version=)`; writes read `If-Match`; the four-caller table in `ownership_requests.py`; `repo.touch(setup, actor)`. "Commands": the `groups` command (PR 2) |
 | IV | AI features | N/A | No AI features |
 | V | Modular monolith with separated modules | ✅ Pass | New module `groups` below the features (R1), with a `forbidden` contract for `groups.internal` and a layers entry; features use only its public surface; sharing tables stay in their feature (R2) |
 | V | FEBio only through the solver adapter | ✅ Pass | Untouched; runs only receive a rule (R14) |
@@ -111,7 +111,7 @@ specs/011-groups-and-shared-editing/
 │   ├── configuration-and-logs.md    # New log events
 │   └── ui-screens.md                # Conflict banner, share dialog, groups screens
 ├── checklists/requirements.md       # Spec quality checklist
-└── tasks.md                         # Phase 2 (/speckit-tasks, not created here)
+└── tasks.md                         # Phase 2: tasks per PR (#181)
 ```
 
 ### Source Code (repository root)

@@ -5,7 +5,7 @@ simulation runs; the branch keeps its first name)
 
 **Created**: 2026-12-18
 
-**Status**: Draft
+**Status**: Approved (2026-12-21, review of pull request 133)
 
 **Input**: User description: "Issue #91: groups of accounts. A setup or a material can be shared
 with a group, and the members of that group may edit it, not only its owner. Builds on spec 006

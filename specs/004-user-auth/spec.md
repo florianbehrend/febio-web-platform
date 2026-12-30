@@ -455,7 +455,8 @@ MUST be referenced by commits, tests and pull requests (Principle I).
 - **One kind of user.** Every signed-in user may do everything the API offers, except where
   spec 006 limits changes to the owner. The administrator role exists only as access to the
   account commands on the server, not as a role in the app. Roles and permissions are out of
-  scope.
+  scope. *Amended by spec 013: accounts can have the administrator role in the app, and a
+  password set by an administrator in the app is temporary (REQ-AD-001, REQ-AD-020).*
 - **Ownership** (replaced by spec 006 for setups and materials): every signed-in user sees
   all setups and materials, but only the owner may change or delete them. Jobs stay visible
   to every signed-in user.

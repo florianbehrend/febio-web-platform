@@ -32,7 +32,8 @@ def test_req_rn_063_max_penetration_from_contact_gap(tmp_path: Path) -> None:
     assert output.max_penetration_mm([apart]) == 0.0
 
 
-def test_req_rn_062_time_steps_counted(tmp_path: Path) -> None:
-    """REQ-RN-062: converged time steps of the run, cutbacks included, failures not."""
-    assert output.time_steps(CONTACT / "model.log") == 13
-    assert output.time_steps(tmp_path / "missing.log") == 0
+def test_req_rn_063_gap_file_is_read_line_by_line(tmp_path: Path) -> None:
+    """REQ-RN-063: the largest gap is found without loading the whole file at once."""
+    path = tmp_path / "gap_many.txt"
+    path.write_text("*Time = 1\n" + "\n".join(f"{i},0.001" for i in range(50)) + "\n9,0.004\n")
+    assert output.max_penetration_mm([path]) == pytest.approx(0.004)

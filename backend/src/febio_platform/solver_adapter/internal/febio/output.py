@@ -9,32 +9,25 @@ value is positive where the surface penetrates its partner and zero or negative 
 from collections.abc import Iterable
 from pathlib import Path
 
-from febio_platform.solver_adapter.internal import febio_log
-
 
 def max_penetration_mm(gap_files: Iterable[Path]) -> float | None:
-    """The largest contact gap over all files and steps, at least 0; ``None`` without data."""
+    """The largest contact gap over all files and steps, at least 0; ``None`` without data.
+
+    Read line by line: a full 3D run's gap file holds one line per facet for every step.
+    """
     largest: float | None = None
     for path in gap_files:
         try:
-            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            with path.open(encoding="utf-8", errors="replace") as lines:
+                for raw in lines:
+                    line = raw.strip()
+                    if not line or line.startswith("*"):
+                        continue
+                    try:
+                        value = float(line.split(",")[1])
+                    except (IndexError, ValueError):
+                        continue
+                    largest = value if largest is None else max(largest, value)
         except OSError:
             continue
-        for line in lines:
-            if not line or line.startswith("*"):
-                continue
-            try:
-                value = float(line.split(",")[1])
-            except (IndexError, ValueError):
-                continue
-            largest = value if largest is None else max(largest, value)
     return None if largest is None else max(largest, 0.0)
-
-
-def time_steps(log_file: Path) -> int:
-    """Converged time steps in FEBio's log (a failed step is not counted)."""
-    try:
-        text = log_file.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return 0
-    return len(febio_log.CONVERGED.findall(text))

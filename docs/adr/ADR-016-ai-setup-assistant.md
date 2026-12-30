@@ -251,17 +251,28 @@ For a demo setup the request contains:
 - **Sent**: short aliases instead of database IDs (`part_1`, `contact_2`, `material_3`, mapped
   back in the backend); for each part its generated solid name (`source_name`, for example
   `Assembly.2`), never the name a user typed; overall dimensions and volume of each part;
-  whether a part is held stiff; fixations, movements, forces, contact settings, mesh sizes
-  and readiness findings; the names, models and constants of **predefined materials only**;
-  and the designer's optional question.
+  whether a part is held stiff; fixations, movements, forces, contact settings and mesh
+  sizes (numbers, directions and aliases; they hold no text a user typed); the readiness
+  findings; the names, models and constants of **predefined materials only**; and the
+  designer's optional question.
+- **Readiness findings**: each finding is sent as its `code`, `severity`, `step` and the
+  alias of its part or contact, **never its `message`**. The messages are built from the
+  part name a user typed and from the assigned material's name and constants
+  (`simulation_setup/internal/readiness.py`). The system prompt explains what each code
+  means. A `material_warning` on a part whose material is not predefined is sent as its
+  code and the part's alias only.
 - **Materials that are not predefined**: user-created materials can hold the project
   partner's compound, and any visible material can be assigned to a part of a demo setup.
+  An assigned material is a per-setup copy that records its source material; predefined
+  materials cannot be changed (REQ-SI-037), so an assigned material counts as predefined
+  exactly when its source is a predefined material.
   So a part whose assigned material is not predefined is sent only with an alias and the
   fact that a material is assigned: no name, model or constants. User-created materials are
   never offered to the model, so it can propose only predefined ones.
 - **Never sent**: uploaded files, geometry, meshes, surface or profile coordinates, results,
   the setup name, part names typed by users, names or constants of materials that are not
-  predefined, account names, display names or any other personal data.
+  predefined, the text (`message`) of readiness findings, account names, display names or
+  any other personal data.
 - **Treated as untrusted data**: the question is the only free text a user typed that is
   sent. Solid names and predefined material names come from the platform, but are still
   placed in the prompt as data. All of it is length-limited and cannot widen the allowed
@@ -281,8 +292,9 @@ under these terms, or only with EU processing.
 The prompt builder is the only place that assembles the request body. Its unit tests
 assert that the output contains only the allowed fields and only aliases (schema
 validation of the input); that a part renamed by a user appears only with its alias and
-solid name; and that a user-created material, assigned or not, never appears with its name,
-model or constants.
+solid name, also in its findings (a renamed part with `material_missing`); that a
+user-created material, assigned or not, never appears with its name, model or constants,
+also not through a `material_warning`; and that no finding `message` appears at all.
 
 ### Guardrails
 
@@ -414,7 +426,9 @@ appear in `openapi.json`.
 3. Demo setups only: the demo mark (column and migration), how it is kept or lost, the
    packaged demo geometry, and the endpoint that creates a demo setup.
 4. The data rule: sent, never sent, aliases, solid names instead of typed part names,
-   predefined materials only, untrusted text, the notice on the assistant screen.
+   predefined materials only (decided by the assigned copy's source material), findings as
+   code, severity, step and alias without their message, untrusted text, the notice on the
+   assistant screen.
 5. The proposal schema: operation types, reasons, finding codes, empty fields for unknown
    values, the source of each number.
 6. Validation, dropped operations and the predicted readiness.

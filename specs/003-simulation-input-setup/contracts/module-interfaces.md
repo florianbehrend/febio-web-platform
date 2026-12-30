@@ -62,6 +62,7 @@ discriminated check), so the same rules apply to the API and to internal callers
 | `export_body_brep` | `(geometry_id: UUID, body_id: UUID, dest: Path) -> None` | Writes one ready solid as BREP for meshing (spec 009). Raises `GeometryNotFound` or `GeometryError`. |
 | `export_section_brep` | `(geometry_id, body_id, axis_name, origin, dest) -> None` | Half-plane section BREP of one body (spec 009 sector path). |
 | `export_section_breps` | `(geometry_id, cuts, axis_name, origin) -> None` | Section BREPs for several bodies, reading the CAD file once. |
+| `load_cad_kernel` | `() -> None` | Loads the CAD kernel into the process. The mesher calls it before it imports Netgen, whose own Open CASCADE would otherwise serve OCP too, which then cannot read or write STEP and IGES (ADR-013, spec 010 T045f). |
 | `analyse_revolution` | `(geometry_id: UUID) -> None` | Worker: CAD surface samples (0.05 mm) and 1 % revolved volume; stores per-solid analysis or `analysis_failure_detail`. Does not fail the import. `geometry` does not import `jobs`. |
 | `get_revolution_analysis` | `(geometry_id: UUID) -> dict` | Stored analysis only (`state` `pending` / `ready` / `failed`, bodies, job id). Never opens the CAD file. |
 | `set_analysis_job_id` | `(geometry_id: UUID, job_id: UUID) -> None` | Records the one active or last analysis job. Does not clear a stored failure reason. |

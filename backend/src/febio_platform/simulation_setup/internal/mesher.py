@@ -11,9 +11,21 @@ import math
 from pathlib import Path
 from typing import Any
 
+from febio_platform import geometry
+
 # Sector triangles start at twice the requested size (R2). If Netgen produces a section
 # whose split/revolved edges overshoot the 1.25× acceptance limit (R5), retry more finely.
 SECTOR_TRIANGLE_SIZE_FACTORS = (2.0, 1.5, 1.25, 1.0, 0.75, 0.5)
+
+
+def _netgen() -> tuple[Any, Any]:
+    """Netgen's ``MeshingParameters`` and ``OCCGeometry``, imported after the CAD kernel so
+    that OCP keeps its own Open CASCADE (``geometry.load_cad_kernel``)."""
+    geometry.load_cad_kernel()
+    from netgen.meshing import MeshingParameters
+    from netgen.occ import OCCGeometry
+
+    return MeshingParameters, OCCGeometry
 
 
 def mesh_section_to_hex8(
@@ -24,8 +36,7 @@ def mesh_section_to_hex8(
     origin: tuple[float, float, float],
 ) -> dict[str, Any]:
     """Mesh a planar section and revolve it into one layer of hex8 (REQ-ME-005, REQ-ME-013)."""
-    from netgen.meshing import MeshingParameters
-    from netgen.occ import OCCGeometry
+    MeshingParameters, OCCGeometry = _netgen()  # noqa: N806
 
     from febio_platform.simulation_setup.internal.mesh_stats import max_edge_ok
 

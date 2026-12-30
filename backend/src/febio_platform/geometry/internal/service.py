@@ -4,6 +4,7 @@ Who may write and delete a geometry's files is fixed in data-model.md ("Files"):
 decides, the worker finishes under a row lock, and a delete removes the row before the files.
 """
 
+import importlib
 import time
 import uuid
 from datetime import UTC, datetime
@@ -479,6 +480,15 @@ def distances_to_section_outline(
         return cad_kernel.distances_to_section_outline_mm(section_brep, points)
     except KernelError as exc:
         raise GeometryError(str(exc)) from exc
+
+
+def load_cad_kernel() -> None:
+    """Load the CAD kernel into this process; call it before importing Netgen (ADR-013).
+
+    Netgen ships its own Open CASCADE libraries and whichever copy loads first serves both;
+    with Netgen's, the CAD kernel can neither read nor write STEP and IGES.
+    """
+    importlib.import_module("febio_platform.geometry.internal.cad_kernel")
 
 
 def export_section_brep(

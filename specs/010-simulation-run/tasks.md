@@ -222,7 +222,7 @@ retries automatically and ends "finished" with the mark "settings changed, not v
 - [x] T045c [US2] REQ-RN-039: first `test_req_rn_039_platform_error_during_solve` (an `OSError` in `on_poll` at 75 %: outcome `platform_error`, output kept, run incomplete and ended, settings can be changed, no retry), then a handler path that collects, records `platform_error` and raises again; migration `0017_attempt_platform_error.py` adds the code to `ck_simulation_attempt_outcome`.
 - [x] T045d [US4] REQ-RN-047: first `test_req_rn_047_incomplete_mark_describes_last_attempt` (attempt 1 ends early further than the retry: the mark names the retry's travel and reason), then `read_run` takes the last attempt's travel.
 - [x] T045e [US3] REQ-RN-034: first `test_req_rn_034_cancel_after_normal_end_is_finished` (unit, `derive_state`), then `derive_state`.
-- [ ] T045f [US2] ADR-013: `geometry.load_cad_kernel()` called by the mesher before it imports Netgen, so OCP's Open CASCADE always loads first; `test_req_me_013_netgen_after_cad_kernel_keeps_cad_files_readable` (fresh process). `solver_helpers.py` takes `YEOH` from `reference_helpers.py`, not from a test module.
+- [x] T045f [US2] ADR-013: `geometry.load_cad_kernel()` called by the mesher before it imports Netgen, so OCP's Open CASCADE always loads first; `test_req_me_013_netgen_after_cad_kernel_keeps_cad_files_readable` (fresh process). `solver_helpers.py` takes `YEOH` from `reference_helpers.py`, not from a test module.
 
 **Checkpoint (PR 2 done)**: PR description lists REQ-RN-031, REQ-RN-032, REQ-RN-034 (handler
 side), REQ-RN-035 (handler side), REQ-RN-040 to REQ-RN-043, REQ-RN-047, REQ-RN-053 (data),

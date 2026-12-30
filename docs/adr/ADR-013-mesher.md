@@ -162,6 +162,11 @@ at 0.2 mm (the split brings the first back to about 0.1 mm; the tet10 elements s
   suffer from it.
 - New library: this ADR is the record that AGENTS.md rule 6 requires. The import belongs in
   one internal file, like `OCP` in `cad_kernel.py` (ADR-006, ADR-007).
+- Bad: Netgen ships its own Open CASCADE libraries, and whichever copy loads first serves
+  both packages. With Netgen's, OCP can neither read nor write STEP and IGES, and writing
+  IGES can crash the process. The mesher therefore calls `geometry.load_cad_kernel()` before
+  it imports Netgen (spec 010 T045f, `tests/unit/test_mesher_load_order.py`), and the test
+  session loads OCP before any test module imports Netgen (`tests/conftest.py`).
 - Not decided here: meshing the steel parts. They are rigid surfaces in the wedge model
   (ADR-014), so they need a subdivided outline, not a mesher. If elastic steel parts are
   ever needed, Netgen's section mesh covers them too. Spec 009 still has to show that

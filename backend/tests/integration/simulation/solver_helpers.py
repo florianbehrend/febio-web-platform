@@ -25,8 +25,7 @@ from febio_platform.simulation.internal import attempt_job, storage
 from febio_platform.simulation.internal import repository as repo
 from febio_platform.simulation_setup import copy_mesh, snapshot_setup
 from tests.conftest import make_settings
-from tests.integration.reference_helpers import enter_reference_case, ok
-from tests.integration.test_simulation_input import YEOH
+from tests.integration.reference_helpers import YEOH, enter_reference_case, ok
 
 #: Fixed, so the run time and the result do not depend on the machine (spec "Reference Case").
 SOLVER_THREADS = "2"

@@ -35,6 +35,7 @@
   (REQ-AI-040) and structured log events (REQ-AI-050), because constitution Principles IV
   and V make them requirements. The provider and model are only in Assumptions and ADR-016.
 - No clarification markers: the open choices (use case, provider, data rule) were decided
-  for ADR-016 on 2026-12-29. The limits (500 characters, 20 per hour, 24 hours, 30 seconds,
+  for ADR-016 on 2026-12-29. The limits (500 characters, 20 per hour, 24 hours, 60 seconds,
   USD 20 per eval run) are starting values that `/speckit-clarify` or the review can change.
 - 2026-12-29: revised after the review of pull request 148 (Clarifications): demo setups only, numbers the model cannot derive left for the designer, accepted operations applied by `simulation_setup`. Re-validated; all items still pass.
+- 2026-12-30: revised after the second review of pull request 148 (Clarifications): only predefined materials and generated solid names are sent, notice on the whole assistant screen, demo geometry ships with the platform, time limit per request from the measured duration (REQ-AI-044), budget decided later. Re-validated; all items still pass.

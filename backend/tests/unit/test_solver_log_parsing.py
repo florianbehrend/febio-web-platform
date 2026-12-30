@@ -338,7 +338,7 @@ def test_req_sr_012_incomplete_character_at_the_end_is_replaced(tmp_path: Path) 
     [
         b"ERROR " + b"x" * 494 + b" " + b"y" * 100,  # the 501st character is a blank
         b"ERROR " + b"x" * 400 + b" " * 200 + b"y" * 100,  # only blanks at the cut
-        b" " * 300 + b"ERROR " + b"x" * 400,  # blanks at the start take part of the room
+        b" " * 300 + b"ERROR " + b"x" * 600,  # blanks at the start are not kept
     ],
 )
 def test_req_sr_012_cut_progress_message_is_marked_whatever_is_at_the_cut(
@@ -349,6 +349,56 @@ def test_req_sr_012_cut_progress_message_is_marked_whatever_is_at_the_cut(
     assert message.startswith("ERROR x")
     assert message.endswith("…")
     assert len(message) <= febio_log.LINE_CHARS
+
+
+def test_req_sr_012_blanks_at_the_start_take_no_room(tmp_path: Path) -> None:
+    """Review of #162: a status line behind many blanks is still read whole."""
+    state = _state_of(tmp_path, b" " * 600 + b"converged at time : 0.125\n")
+    assert (state.sim_time, state.converged_steps) == (0.125, 1)
+    assert state.last_message == "converged at time : 0.125"
+
+
+def test_req_sr_012_time_cut_by_the_line_limit_is_not_used(tmp_path: Path) -> None:
+    """Review of #162: where the limit cuts the number ("0.125" kept as "0.1"), the step
+    counts, but the simulation time stays what the line before gave."""
+    cut = b"x" * 478 + b"converged at time : 0.125\n"
+    state = _state_of(tmp_path, b"converged at time : 0.05\n" + cut)
+    assert (state.sim_time, state.converged_steps) == (0.05, 2)
+
+
+def test_req_sr_012_character_split_between_two_finishes_is_kept(tmp_path: Path) -> None:
+    """Review of #162: the adapter finishes the reader when it stops the run and again when
+    it collects the result; FEBio may write in between."""
+    path = _log(tmp_path, b"ERROR caf\xc3")
+    reader = febio_log.LogReader(path)
+    reader.finish()
+    assert reader.state.last_message == "ERROR caf\ufffd"
+    with path.open("ab") as handle:
+        handle.write(b"\xa9 au lait\nERROR last\xe2\x80")
+    reader.finish()
+    assert reader.state.last_message == "ERROR last\ufffd"
+    with path.open("ab") as handle:
+        handle.write(b"\xa6\n")
+    assert reader.poll() == 0
+    assert reader.state.last_message == "ERROR last…"
+
+
+def test_req_sr_012_unfinished_line_is_counted_once(tmp_path: Path) -> None:
+    """Review of #162: a status line without its line end is read by ``finish``, and not a
+    second time when the line end arrives or ``finish`` is called again."""
+    path = _log(tmp_path, b"converged at time : 0.5")
+    reader = febio_log.LogReader(path)
+    reader.finish()
+    reader.finish()
+    assert (reader.state.sim_time, reader.state.converged_steps) == (0.5, 1)
+    with path.open("ab") as handle:
+        handle.write(b"5\n N O R M A L   T E R M I N A T I O N")
+    assert reader.poll() == 0  # the same step, now with its whole time
+    reader.finish()
+    state = reader.state
+    assert (state.sim_time, state.converged_steps, state.normal_termination) == (0.55, 1, True)
+    assert reader.poll() == 0
+    assert reader.state.normal_termination
 
 
 def test_req_sr_012_progress_message_of_a_whole_line_has_no_mark(tmp_path: Path) -> None:

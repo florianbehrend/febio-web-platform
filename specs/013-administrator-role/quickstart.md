@@ -40,8 +40,9 @@ $A list                                  # carla: administrator yes
    back."
 9. **Record (REQ-AD-060, 065, 068)**: "Record" lists the administrator's actions of steps 2, 4,
    6, 7 and 8 with actor, action, target and outcome, the refused ones with their reason, and
-   the commands of the prerequisites and of step 7 as "Server command". Steps 3 and 5 are not
-   administrator actions and have no entry. Opening lists added no entries. No entry contains
+   the commands of the prerequisites as "Server command". The two commands of step 7 are
+   refused, change nothing and have no entry (REQ-AD-065 records changes). Steps 3 and 5 are
+   not administrator actions and have no entry. Opening lists added no entries. No entry contains
    a password.
 
 ## PR 2 — ownership

@@ -20,7 +20,16 @@ printf '%s\n' "$PASSWORD" | docker compose exec -T api python -m febio_platform.
 | `set-password` | `--sign-in-name NAME` [`--password-stdin`] | Replaces the password and ends all of the account's sessions |
 | `deactivate` | `--sign-in-name NAME` | Deactivates the account and ends all of its sessions |
 | `reactivate` | `--sign-in-name NAME` | Reactivates the account (old sessions stay ended) |
+| `grant-admin` | `--sign-in-name NAME` | Makes an active account an administrator (spec 013, REQ-AD-002) |
+| `revoke-admin` | `--sign-in-name NAME` | Takes the administrator role back |
 | `list` | — | Prints one line per account (see below) |
+
+Changes of spec 013 ([accounts-cli.md](../../013-administrator-role/contracts/accounts-cli.md)):
+`deactivate` also takes the administrator role away and says so; `deactivate` and
+`revoke-admin` refuse the last active administrator (REQ-AD-004); a password set with
+`set-password` is not temporary and clears "must change password" (REQ-AD-024); every
+change writes one entry in the administration record with the actor "server command"
+(REQ-AD-065).
 
 ## Password input (REQ-AU-053)
 
@@ -36,7 +45,8 @@ printf '%s\n' "$PASSWORD" | docker compose exec -T api python -m febio_platform.
 - Success messages name the account and, for `set-password` and `deactivate`, the number of
   sessions ended: `Account anna@example.com deactivated; 2 sessions ended.`
 - `list` prints a fixed-width table with the columns `SIGN-IN NAME`, `DISPLAY NAME`,
-  `STATUS` (`active` / `deactivated`), `CREATED` and `LAST SIGN-IN` (ISO 8601 UTC, or `never`).
+  `STATUS` (`active` / `deactivated`), `CREATED`, `LAST SIGN-IN` (ISO 8601 UTC, or `never`)
+  and `ADMINISTRATOR` (`yes` / `no`, spec 013).
   It contains no password data (REQ-AU-054).
 - Errors go to stderr as one line: `Error: <message>`. Messages for password rules are the
   rule messages from [data-model.md](../data-model.md).
@@ -46,7 +56,7 @@ printf '%s\n' "$PASSWORD" | docker compose exec -T api python -m febio_platform.
 | Code | Meaning |
 |---|---|
 | 0 | Success |
-| 1 | Rejected input: duplicate name, unknown account, rule violation, prompt mismatch |
+| 1 | Rejected input: duplicate name, unknown account, rule violation, prompt mismatch, the last active administrator, `grant-admin` for a deactivated account |
 | 2 | Usage or configuration error (unknown option, missing `DATABASE_URL`, no terminal for the prompt) |
 | 3 | Database unreachable |
 

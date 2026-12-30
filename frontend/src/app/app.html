@@ -1,9 +1,13 @@
 <mat-toolbar class="app-header">
   <a class="app-title" routerLink="/">FEBio Web Platform</a>
-  @if (auth.account()) {
+  <!-- A user who must change the password gets no other page (REQ-AD-085). -->
+  @if (auth.account() && !auth.mustChangePassword()) {
     <nav class="app-nav" aria-label="Main">
       <a routerLink="/setups" routerLinkActive="current">Setups</a>
       <a routerLink="/materials" routerLinkActive="current">Materials</a>
+      @if (auth.isAdministrator()) {
+        <a routerLink="/administration" routerLinkActive="current">Administration</a>
+      }
     </nav>
   }
   <span class="spacer"></span>
@@ -12,5 +16,12 @@
 </mat-toolbar>
 
 <main class="app-main">
+  <!-- An alert that enters the page with its text is announced (REQ-AD-088). -->
+  @if (auth.roleTakenBack()) {
+    <p class="app-notice" role="alert">
+      <span>{{ roleTakenBack }}</span>
+      <button mat-button type="button" (click)="auth.dismissRoleTakenBack()">Dismiss</button>
+    </p>
+  }
   <router-outlet />
 </main>

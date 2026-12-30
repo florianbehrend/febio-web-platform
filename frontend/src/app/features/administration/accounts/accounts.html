@@ -1,0 +1,124 @@
+<header class="head">
+  <h2>Accounts</h2>
+  <button mat-flat-button type="button" (click)="create()">
+    <mat-icon aria-hidden="true">add</mat-icon>
+    Create account
+  </button>
+</header>
+
+<!-- What was done, or why not; one line for both, as only one of them has text. -->
+<div class="notes">
+  <p class="done" role="status">{{ done() }}</p>
+  <p class="message" role="alert">
+    @if (failed()) {
+      The accounts could not be loaded.
+      <button mat-button type="button" (click)="load()">Try again</button>
+    } @else {
+      {{ message() }}
+    }
+  </p>
+</div>
+
+@if (rows(); as rows) {
+  <div class="table-scroll">
+    <table>
+      <caption class="visually-hidden">
+        Accounts
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Display name</th>
+          <th scope="col">Sign-in name</th>
+          <th scope="col">State</th>
+          <th scope="col">Administrator</th>
+          <th scope="col">Must change password</th>
+          <th scope="col">Created</th>
+          <th scope="col">Last sign-in</th>
+          <th scope="col"><span class="visually-hidden">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows; track row.account.account_id) {
+          @let account = row.account;
+          <tr [class.deactivated]="!account.is_active">
+            <th scope="row">
+              <span class="name">{{ account.display_name }}</span>
+              @if (row.own) {
+                <span class="label">you</span>
+              }
+            </th>
+            <td>{{ account.sign_in_name }}</td>
+            <td>{{ account.is_active ? 'Active' : 'Deactivated' }}</td>
+            <td>{{ account.is_administrator ? 'Yes' : 'No' }}</td>
+            <td>
+              @if (!account.must_change_password) {
+                No
+              } @else if (account.temporary_password_expires_at; as until) {
+                Yes, by
+                <time [attr.datetime]="until">{{ until | date: 'mediumDate' }}</time>
+              } @else {
+                Yes
+              }
+            </td>
+            <td>
+              <time [attr.datetime]="account.created_at">{{
+                account.created_at | date: 'mediumDate'
+              }}</time>
+            </td>
+            <td>
+              @if (account.last_sign_in_at; as last) {
+                <time [attr.datetime]="last">{{ last | date: 'MMM d, y, h:mm a' }}</time>
+              } @else {
+                Never
+              }
+            </td>
+            <td class="actions">
+              <button
+                mat-icon-button
+                type="button"
+                #trigger="matMenuTrigger"
+                [matMenuTriggerFor]="menu"
+                [attr.aria-label]="'Actions for ' + account.display_name"
+              >
+                <mat-icon aria-hidden="true">more_vert</mat-icon>
+              </button>
+              <mat-menu #menu="matMenu" xPosition="before">
+                <ng-template matMenuContent>
+                  @for (action of row.actions; track action.label; let index = $index) {
+                    <!--
+                      A refused action stays in the menu and can be reached with the keyboard,
+                      so its reason is read out as its description (REQ-AD-082).
+                    -->
+                    <button
+                      mat-menu-item
+                      type="button"
+                      class="action"
+                      [disabled]="!!action.refused"
+                      disabledInteractive
+                      [attr.aria-describedby]="
+                        action.refused ? 'reason-' + account.account_id + '-' + index : null
+                      "
+                      (click)="runAction(action, trigger)"
+                    >
+                      <span class="action-label">{{ action.label }}</span>
+                      @if (action.refused; as reason) {
+                        <span
+                          class="reason"
+                          aria-hidden="true"
+                          [id]="'reason-' + account.account_id + '-' + index"
+                          >{{ reason }}</span
+                        >
+                      }
+                    </button>
+                  }
+                </ng-template>
+              </mat-menu>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+} @else if (!failed()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading accounts" />
+}

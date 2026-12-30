@@ -3,6 +3,7 @@ REQ-AU-054)."""
 
 import io
 import re
+import uuid
 from datetime import UTC, datetime
 
 import pytest
@@ -18,6 +19,8 @@ COMMANDS = {
     "set-password": ["set-password", "--sign-in-name", "a@example.com"],
     "deactivate": ["deactivate", "--sign-in-name", "a@example.com"],
     "reactivate": ["reactivate", "--sign-in-name", "a@example.com"],
+    "grant-admin": ["grant-admin", "--sign-in-name", "a@example.com"],
+    "revoke-admin": ["revoke-admin", "--sign-in-name", "a@example.com"],
     "list": ["list"],
 }
 
@@ -73,31 +76,40 @@ def test_req_au_054_list_prints_columns_without_password_data(
 ) -> None:
     records = [
         identity.AccountRecord(
+            account_id=uuid.UUID(int=1),
             sign_in_name="anna@example.com",
             display_name="Anna Example",
             is_active=True,
+            is_administrator=True,
+            must_change_password=False,
+            temporary_password_set_at=None,
             created_at=datetime(2026, 12, 1, 9, 30, tzinfo=UTC),
             last_sign_in_at=datetime(2026, 12, 2, 10, 0, 5, tzinfo=UTC),
         ),
         identity.AccountRecord(
+            account_id=uuid.UUID(int=2),
             sign_in_name="bert.with.a.long.name@example.com",
             display_name="Bert",
             is_active=False,
+            is_administrator=False,
+            must_change_password=False,
+            temporary_password_set_at=None,
             created_at=datetime(2026, 12, 1, 9, 45, tzinfo=UTC),
             last_sign_in_at=None,
         ),
     ]
-    monkeypatch.setattr(identity, "list_accounts", lambda: records)
+    monkeypatch.setattr(identity, "account_records", lambda *, session: records)
     assert accounts.main(["list"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert [re.split(r"\s{2,}", line.strip()) for line in lines] == [
-        ["SIGN-IN NAME", "DISPLAY NAME", "STATUS", "CREATED", "LAST SIGN-IN"],
+        ["SIGN-IN NAME", "DISPLAY NAME", "STATUS", "CREATED", "LAST SIGN-IN", "ADMINISTRATOR"],
         [
             "anna@example.com",
             "Anna Example",
             "active",
             "2026-12-01T09:30:00Z",
             "2026-12-02T10:00:05Z",
+            "yes",
         ],
         [
             "bert.with.a.long.name@example.com",
@@ -105,19 +117,22 @@ def test_req_au_054_list_prints_columns_without_password_data(
             "deactivated",
             "2026-12-01T09:45:00Z",
             "never",
+            "no",
         ],
     ]
     header, anna, bert = lines
     assert anna.index("active") == bert.index("deactivated") == header.index("STATUS")
     assert anna.index("2026-12-02") == bert.index("never") == header.index("LAST SIGN-IN")
+    # REQ-AD-002: the list shows which accounts are administrators.
+    assert anna.index("yes") == bert.index("no") == header.index("ADMINISTRATOR")
     assert "argon2" not in "\n".join(lines)
 
 
 def test_req_au_054_list_without_accounts_prints_the_header(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(identity, "list_accounts", lambda: [])
+    monkeypatch.setattr(identity, "account_records", lambda *, session: [])
     assert accounts.main(["list"]) == 0
     assert capsys.readouterr().out == (
-        "SIGN-IN NAME  DISPLAY NAME  STATUS  CREATED  LAST SIGN-IN\n"
+        "SIGN-IN NAME  DISPLAY NAME  STATUS  CREATED  LAST SIGN-IN  ADMINISTRATOR\n"
     )

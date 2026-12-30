@@ -156,7 +156,15 @@ def test_req_au_015_get_session_returns_only_account_and_expiry() -> None:
     response = client.get(SESSION)
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"account", "expires_at", "idle_timeout_seconds"}
+    # Spec 013 adds the two states of REQ-AD-008; still no password or session data.
+    assert set(body) == {
+        "account",
+        "expires_at",
+        "idle_timeout_seconds",
+        "is_administrator",
+        "must_change_password",
+    }
+    assert (body["is_administrator"], body["must_change_password"]) == (False, False)
     assert body["account"] == {"sign_in_name": TEST_SIGN_IN_NAME, "display_name": "Anna Example"}
     assert datetime.fromisoformat(body["expires_at"]) == _row(secret).expires_at
     assert body["idle_timeout_seconds"] == 28800

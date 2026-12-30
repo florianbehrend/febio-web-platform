@@ -76,8 +76,9 @@ No administrator operation lies under `/setups` or `/materials` (research R13).
   materials}], without_owner: {setups, materials}}`.
 - `adminListGroups`: the group view of spec 011 plus `has_active_manager`.
 - `adminPreviewGroupDeletion`, `adminDeleteGroup`: `{setups: n, materials: n}` (sharings lost).
-- `adminListRecord`: `{entries: [{created_at, actor_kind, actor_name, action, target_kind,
-  target_name, details, outcome, reason}], next_cursor}`; `limit` 1–200, default 50.
+- `adminListRecord`: `{entries: [{entry_id, created_at, actor_kind, actor_name, action,
+  target_kind, target_name, details, outcome, reason}], next_cursor}`; `limit` 1–200, default
+  50. `next_cursor` is an opaque string, null on the last page.
 
 ### Refusals
 

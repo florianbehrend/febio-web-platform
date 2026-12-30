@@ -128,6 +128,86 @@ describe('AuthService', () => {
     await expect(result).rejects.toMatchObject({ status: 403 });
   });
 
+  it('REQ-AD-008: the session exposes is_administrator and must_change_password', async () => {
+    expect([auth.isAdministrator(), auth.mustChangePassword()]).toEqual([false, false]);
+    const loaded = auth.loadSession();
+    http
+      .expectOne(SESSION_URL)
+      .flush({ ...SESSION, is_administrator: true, must_change_password: false });
+    await loaded;
+    expect([auth.isAdministrator(), auth.mustChangePassword()]).toEqual([true, false]);
+
+    // Signing in reads them too; reading the session again follows a changed role.
+    const signedIn = auth.signIn('anna@example.com', 'a-long-password-1');
+    http
+      .expectOne(SESSION_URL)
+      .flush({ ...SESSION, is_administrator: false, must_change_password: true });
+    await signedIn;
+    expect([auth.isAdministrator(), auth.mustChangePassword()]).toEqual([false, true]);
+
+    auth.clear();
+    expect([auth.isAdministrator(), auth.mustChangePassword()]).toEqual([false, false]);
+  });
+
+  it('REQ-AD-008: an answer without the two facts counts as "no"', async () => {
+    await signedIn();
+    expect([auth.isAdministrator(), auth.mustChangePassword()]).toEqual([false, false]);
+  });
+
+  it('REQ-AD-085: a successful password change removes "must change password"', async () => {
+    const loaded = auth.loadSession();
+    http
+      .expectOne(SESSION_URL)
+      .flush({ ...SESSION, is_administrator: false, must_change_password: true });
+    await loaded;
+    const changed = auth.changePassword('temporary-password-1', 'new-password-12');
+    http.expectOne('/api/v1/auth/password').flush(null, { status: 204, statusText: 'No Content' });
+    await changed;
+    expect(auth.mustChangePassword()).toBe(false);
+  });
+
+  it('REQ-AD-085: a refused password change keeps "must change password"', async () => {
+    auth.passwordChangeRequired();
+    const changed = auth.changePassword('temporary-password-1', 'temporary-password-1');
+    http.expectOne('/api/v1/auth/password').flush(problem(422), { status: 422, statusText: 'UE' });
+    await expect(changed).rejects.toMatchObject({ status: 422 });
+    expect(auth.mustChangePassword()).toBe(true);
+  });
+
+  it('REQ-AD-088: a taken-back role is noted, the link goes and the session is read again', async () => {
+    const loaded = auth.loadSession();
+    http
+      .expectOne(SESSION_URL)
+      .flush({ ...SESSION, is_administrator: true, must_change_password: false });
+    await loaded;
+
+    auth.administratorRoleTakenBack();
+    expect(auth.isAdministrator()).toBe(false);
+    expect(auth.roleTakenBack()).toBe(true);
+    http
+      .expectOne(SESSION_URL)
+      .flush({ ...SESSION, is_administrator: false, must_change_password: false });
+
+    auth.dismissRoleTakenBack();
+    expect(auth.roleTakenBack()).toBe(false);
+  });
+
+  it('REQ-AD-088: signing out forgets the role, the mark and the note', async () => {
+    const loaded = auth.loadSession();
+    http
+      .expectOne(SESSION_URL)
+      .flush({ ...SESSION, is_administrator: true, must_change_password: true });
+    await loaded;
+    const out = auth.signOut();
+    http.expectOne(SESSION_URL).flush(null, { status: 204, statusText: 'No Content' });
+    await out;
+    expect([auth.isAdministrator(), auth.mustChangePassword(), auth.roleTakenBack()]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
   it('REQ-AU-032: clear forgets the account', async () => {
     const result = auth.loadSession();
     http.expectOne(SESSION_URL).flush(SESSION);

@@ -22,7 +22,11 @@ from febio_platform.simulation_setup.internal import service
 from febio_platform.simulation_setup.internal.errors import NotSetupOwner
 from febio_platform.simulation_setup.internal.models import Setup
 from febio_platform.simulation_setup.schemas import Fixation
-from tests.integration.conftest import TEST_SIGN_IN_NAME, ClientAs
+from tests.integration.conftest import (
+    TEST_SIGN_IN_NAME,
+    ClientAs,
+    deactivate_account,
+)
 from tests.integration.geometry_helpers import count, create_setup, get_setup
 
 pytestmark = pytest.mark.integration
@@ -188,7 +192,7 @@ def test_req_ow_044_deactivated_owner_keeps_name_and_items_are_read_only(
     bert = client_as("bert@example.com", BERT)
     setup_id = owned_setup["setup_id"]
 
-    identity.deactivate_account(TEST_SIGN_IN_NAME)
+    deactivate_account(TEST_SIGN_IN_NAME)
 
     assert _ownership(get_setup(bert, setup_id)) == (ANNA, False)
     assert bert.patch(f"/api/v1/setups/{setup_id}", json={"name": "x"}).status_code == 403

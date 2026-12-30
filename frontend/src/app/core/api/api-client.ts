@@ -254,10 +254,86 @@ export class ApiClient {
       { shore_a: shoreA },
     );
   }
+
+  // ---- Administration (spec 013): every call needs the administrator role (REQ-AD-007) ----
+
+  /** `adminListAccounts`: all accounts with their state, ordered by sign-in name (REQ-AD-010). */
+  adminListAccounts(): Observable<ApiSchemas['AdminAccountView'][]> {
+    return this.http.get<ApiSchemas['AdminAccountView'][]>(ADMIN_ACCOUNTS_PATH);
+  }
+
+  /** `adminCreateAccount`: 409 for a sign-in name in use, 422 for a broken rule (REQ-AD-011). */
+  adminCreateAccount(
+    body: ApiSchemas['AdminCreateAccountRequest'],
+  ): Observable<ApiSchemas['AdminAccountView']> {
+    return this.http.post<ApiSchemas['AdminAccountView']>(ADMIN_ACCOUNTS_PATH, body);
+  }
+
+  /** `adminSetTemporaryPassword`: ends the account's sessions; 409 for the own account (REQ-AD-012). */
+  adminSetTemporaryPassword(
+    accountId: string,
+    body: ApiSchemas['AdminTemporaryPasswordRequest'],
+  ): Observable<ApiSchemas['AdminAccountView']> {
+    return this.http.put<ApiSchemas['AdminAccountView']>(
+      `${adminAccountPath(accountId)}/temporary-password`,
+      body,
+    );
+  }
+
+  /** `adminDeactivateAccount`: 409 for the own account and the last administrator (REQ-AD-013). */
+  adminDeactivateAccount(accountId: string): Observable<ApiSchemas['AdminAccountView']> {
+    return this.http.post<ApiSchemas['AdminAccountView']>(
+      `${adminAccountPath(accountId)}/deactivate`,
+      null,
+    );
+  }
+
+  adminReactivateAccount(accountId: string): Observable<ApiSchemas['AdminAccountView']> {
+    return this.http.post<ApiSchemas['AdminAccountView']>(
+      `${adminAccountPath(accountId)}/reactivate`,
+      null,
+    );
+  }
+
+  /** `adminGrantAdministrator`: 409 for a deactivated account (REQ-AD-003). */
+  adminGrantAdministrator(accountId: string): Observable<ApiSchemas['AdminAccountView']> {
+    return this.http.put<ApiSchemas['AdminAccountView']>(
+      `${adminAccountPath(accountId)}/administrator`,
+      null,
+    );
+  }
+
+  /** `adminRevokeAdministrator`: 409 when no active administrator would remain (REQ-AD-004). */
+  adminRevokeAdministrator(accountId: string): Observable<ApiSchemas['AdminAccountView']> {
+    return this.http.delete<ApiSchemas['AdminAccountView']>(
+      `${adminAccountPath(accountId)}/administrator`,
+    );
+  }
+
+  /**
+   * `adminListRecord`: one page of the administration record, newest first. `cursor` is the
+   * `next_cursor` of the page before (REQ-AD-062).
+   */
+  adminListRecord(cursor?: string | null): Observable<ApiSchemas['RecordPage']> {
+    return this.http.get<ApiSchemas['RecordPage']>(`${ADMIN_PATH}/record`, {
+      params: cursor ? { cursor } : {},
+    });
+  }
 }
 
 const SETUPS_PATH = '/api/v1/setups';
 const MATERIALS_PATH = '/api/v1/materials';
+const ADMIN_PATH = '/api/v1/admin';
+const ADMIN_ACCOUNTS_PATH = `${ADMIN_PATH}/accounts`;
+
+function adminAccountPath(accountId: string): string {
+  return `${ADMIN_ACCOUNTS_PATH}/${encodeURIComponent(accountId)}`;
+}
+
+/** True for the URL of an Administration operation (spec 013), as this client requests it. */
+export function isAdminPath(url: string): boolean {
+  return url.startsWith(`${ADMIN_PATH}/`);
+}
 
 /**
  * IDs can come from the page URL, which the router decodes, so they are encoded here:

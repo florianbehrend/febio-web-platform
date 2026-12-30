@@ -1,0 +1,44 @@
+.administration {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+
+  // The whole page section is one card (REQ-DL-004, REQ-DL-005).
+  padding: var(--app-space-5);
+  border: 1px solid var(--app-card-line);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--app-card);
+  box-shadow: var(--app-card-shadow);
+}
+
+h1 {
+  margin: 0;
+  font: var(--mat-sys-headline-medium);
+}
+
+.parts {
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--app-space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  a {
+    display: block;
+    padding: var(--app-space-2) var(--app-space-3);
+    color: var(--mat-sys-on-surface);
+    font: var(--mat-sys-label-large);
+    text-decoration: none;
+  }
+
+  // The open part: teal text and a teal bar below it, not the colour alone (REQ-DL-012).
+  a.current {
+    box-shadow: inset 0 -3px 0 var(--mat-sys-primary);
+    color: var(--mat-sys-primary);
+  }
+}

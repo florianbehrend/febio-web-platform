@@ -10,6 +10,7 @@ import structlog
 from alembic import context
 from sqlalchemy import create_engine
 
+import febio_platform.administration.internal.models  # noqa: F401  (administration_record)
 import febio_platform.geometry.internal.models  # noqa: F401  (geometry, geometry_body)
 import febio_platform.identity.internal.models  # noqa: F401  (registers the identity tables)
 import febio_platform.jobs.internal.models  # noqa: F401  (registers the job table)

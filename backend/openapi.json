@@ -26,6 +26,146 @@
         "title": "AccountView",
         "type": "object"
       },
+      "AdminAccountView": {
+        "description": "An account as an administrator sees it (REQ-AD-010).\n\nSign-in names appear only here, in answers to administrators (REQ-AD-070).",
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display_name": {
+            "examples": [
+              "Dan Example"
+            ],
+            "title": "Display Name",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_administrator": {
+            "title": "Is Administrator",
+            "type": "boolean"
+          },
+          "last_sign_in_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sign In At"
+          },
+          "must_change_password": {
+            "title": "Must Change Password",
+            "type": "boolean"
+          },
+          "sign_in_name": {
+            "examples": [
+              "dan@example.com"
+            ],
+            "title": "Sign In Name",
+            "type": "string"
+          },
+          "temporary_password_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the temporary password stops signing in; null without a temporary password (REQ-AD-023).",
+            "title": "Temporary Password Expires At"
+          }
+        },
+        "required": [
+          "account_id",
+          "sign_in_name",
+          "display_name",
+          "is_active",
+          "is_administrator",
+          "must_change_password",
+          "temporary_password_expires_at",
+          "created_at",
+          "last_sign_in_at"
+        ],
+        "title": "AdminAccountView",
+        "type": "object"
+      },
+      "AdminCreateAccountRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``adminCreateAccount`` (REQ-AD-011). Field errors never echo the values.",
+        "properties": {
+          "display_name": {
+            "examples": [
+              "Dan Example"
+            ],
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "sign_in_name": {
+            "description": "Stored trimmed and lower-cased; must be unique (REQ-AU-004).",
+            "examples": [
+              "dan@example.com"
+            ],
+            "maxLength": 254,
+            "minLength": 1,
+            "title": "Sign In Name",
+            "type": "string"
+          },
+          "temporary_password": {
+            "description": "Must meet the password rules (REQ-AU-052). The account must change it at the first sign-in (REQ-AD-020). Never returned (REQ-AD-016).",
+            "format": "password",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Temporary Password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "sign_in_name",
+          "display_name",
+          "temporary_password"
+        ],
+        "title": "AdminCreateAccountRequest",
+        "type": "object"
+      },
+      "AdminTemporaryPasswordRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``adminSetTemporaryPassword`` (REQ-AD-012).",
+        "properties": {
+          "temporary_password": {
+            "description": "Must meet the password rules (REQ-AU-052). Never returned (REQ-AD-016).",
+            "format": "password",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Temporary Password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "temporary_password"
+        ],
+        "title": "AdminTemporaryPasswordRequest",
+        "type": "object"
+      },
       "Body_uploadSetupGeometry": {
         "properties": {
           "file": {
@@ -1522,6 +1662,17 @@
       "Problem": {
         "description": "RFC 9457 Problem Details.",
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "detail": {
             "anyOf": [
               {
@@ -1598,6 +1749,133 @@
         "title": "ReadinessReport",
         "type": "object"
       },
+      "RecordEntryView": {
+        "description": "One entry of the administration record (REQ-AD-060, REQ-AD-061).",
+        "properties": {
+          "action": {
+            "examples": [
+              "account_deactivated"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_kind": {
+            "description": "`administrator` or `server_command` (REQ-AD-065).",
+            "title": "Actor Kind",
+            "type": "string"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Display name at the time; null for a server command.",
+            "title": "Actor Name"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "description": "Numbers and second names of the action, for example `sessions_ended`.",
+            "title": "Details",
+            "type": "object"
+          },
+          "entry_id": {
+            "title": "Entry Id",
+            "type": "integer"
+          },
+          "outcome": {
+            "description": "`done` or `refused`.",
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reason code of a refused action; null for `done`.",
+            "examples": [
+              "last_administrator"
+            ],
+            "title": "Reason"
+          },
+          "target_kind": {
+            "examples": [
+              "account"
+            ],
+            "title": "Target Kind",
+            "type": "string"
+          },
+          "target_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name at the time of the action (REQ-AD-061).",
+            "title": "Target Name"
+          }
+        },
+        "required": [
+          "entry_id",
+          "created_at",
+          "actor_kind",
+          "actor_name",
+          "action",
+          "target_kind",
+          "target_name",
+          "details",
+          "outcome",
+          "reason"
+        ],
+        "title": "RecordEntryView",
+        "type": "object"
+      },
+      "RecordPage": {
+        "description": "One page of the administration record, newest first (REQ-AD-062).",
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/RecordEntryView"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass it as `cursor` for the next, older page; null on the last page.",
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "entries",
+          "next_cursor"
+        ],
+        "title": "RecordPage",
+        "type": "object"
+      },
       "SessionView": {
         "description": "The current session (sign-in response and ``GET /api/v1/auth/session``).",
         "properties": {
@@ -1617,12 +1895,24 @@
             "minimum": 1.0,
             "title": "Idle Timeout Seconds",
             "type": "integer"
+          },
+          "is_administrator": {
+            "description": "Whether the account has the administrator role (spec 013, REQ-AD-008).",
+            "title": "Is Administrator",
+            "type": "boolean"
+          },
+          "must_change_password": {
+            "description": "The password was set by an administrator. Until it is changed, every other protected operation answers 403 with the code password_change_required (REQ-AD-021).",
+            "title": "Must Change Password",
+            "type": "boolean"
           }
         },
         "required": [
           "account",
           "expires_at",
-          "idle_timeout_seconds"
+          "idle_timeout_seconds",
+          "is_administrator",
+          "must_change_password"
         ],
         "title": "SessionView",
         "type": "object"
@@ -1954,6 +2244,17 @@
       "ValidationProblem": {
         "description": "Problem Details with the list of invalid fields.",
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "detail": {
             "anyOf": [
               {
@@ -2069,9 +2370,815 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/accounts": {
+      "get": {
+        "description": "All accounts ordered by sign-in name, with their state and no password data (REQ-AD-010). Needs the administrator role; every other user gets 403 \"Not allowed\" (REQ-AD-007). Writes no record entry (REQ-AD-068).",
+        "operationId": "adminListAccounts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminAccountView"
+                  },
+                  "title": "Response Adminlistaccounts",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "List all accounts",
+        "tags": [
+          "administration"
+        ]
+      },
+      "post": {
+        "description": "Creates an active account that is not an administrator. The account must change the password at its first sign-in (REQ-AD-011, REQ-AD-020). Needs the administrator role; every other user gets 403 \"Not allowed\" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).",
+        "operationId": "adminCreateAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCreateAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAccountView"
+                }
+              }
+            },
+            "description": "The account was created."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Create an account with a temporary password",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v1/admin/accounts/{account_id}/administrator": {
+      "delete": {
+        "description": "Takes effect at the account's next request (REQ-AD-003, REQ-AD-006). Refused with 409 when no active administrator would remain (REQ-AD-004). Needs the administrator role; every other user gets 403 \"Not allowed\" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).",
+        "operationId": "adminRevokeAdministrator",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAccountView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Take the administrator role back",
+        "tags": [
+          "administration"
+        ]
+      },
+      "put": {
+        "description": "Takes effect at the account's next request (REQ-AD-003, REQ-AD-006). Refused with 409 for a deactivated account. Needs the administrator role; every other user gets 403 \"Not allowed\" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).",
+        "operationId": "adminGrantAdministrator",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAccountView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Give an account the administrator role",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v1/admin/accounts/{account_id}/deactivate": {
+      "post": {
+        "description": "The account can no longer sign in, its sessions end and it loses the administrator role (REQ-AD-013, REQ-AD-005). Refused with 409 for the administrator's own account (REQ-AD-014) and when no active administrator would remain (REQ-AD-004). Needs the administrator role; every other user gets 403 \"Not allowed\" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).",
+        "operationId": "adminDeactivateAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAccountView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Deactivate another account",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v1/admin/accounts/{account_id}/reactivate": {
+      "post": {
+        "description": "The account can sign in again. Its old sessions stay ended and the administrator role does not come back (REQ-AD-013, REQ-AD-005). Needs the administrator role; every other user gets 403 \"Not allowed\" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).",
+        "operationId": "adminReactivateAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAccountView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Reactivate a deactivated account",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v1/admin/accounts/{account_id}/temporary-password": {
+      "put": {
+        "description": "Replaces the password, ends all sessions of the account and marks it \"must change password\" (REQ-AD-012, REQ-AD-020). Refused with 409 for the administrator's own account (REQ-AD-014). Needs the administrator role; every other user gets 403 \"Not allowed\" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).",
+        "operationId": "adminSetTemporaryPassword",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminTemporaryPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAccountView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Set a temporary password for another account",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v1/admin/record": {
+      "get": {
+        "description": "What administrators and server commands did, newest first, in pages (REQ-AD-062). There is no operation that changes or deletes an entry (REQ-AD-063). Needs the administrator role; every other user gets 403 \"Not allowed\" (REQ-AD-007). Writes no record entry (REQ-AD-068).",
+        "operationId": "adminListRecord",
+        "parameters": [
+          {
+            "description": "Entries per page.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Entries per page.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`next_cursor` of the page before.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{1,18}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor` of the page before.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Read the administration record",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
     "/api/v1/auth/password": {
       "post": {
-        "description": "Replaces the password, ends all other sessions of the account and keeps the current one (REQ-AU-028). A wrong current password changes nothing and returns 403, not 401, so the frontend does not treat it as an ended session (REQ-AU-029).",
+        "description": "Replaces the password, ends all other sessions of the account and keeps the current one (REQ-AU-028). A wrong current password changes nothing and returns 403, not 401, so the frontend does not treat it as an ended session (REQ-AU-029). For an account whose password was set by an administrator, the change removes \"must change password\", and the new password must differ from the temporary one (REQ-AD-022).",
         "operationId": "changePassword",
         "requestBody": {
           "content": {
@@ -2218,7 +3325,7 @@
         ]
       },
       "get": {
-        "description": "Used by the frontend to find out whether the user is signed in (REQ-AU-015).",
+        "description": "Used by the frontend to find out whether the user is signed in (REQ-AU-015), whether they are an administrator and whether they must change their password (REQ-AD-008).",
         "operationId": "getSession",
         "responses": {
           "200": {
@@ -2258,7 +3365,7 @@
         ]
       },
       "post": {
-        "description": "Public. On success, sets the `febio_session` cookie (HttpOnly, SameSite=Strict, Path=/api, Secure unless SESSION_COOKIE_SECURE=false) and returns the session. Unknown sign-in name, wrong password and deactivated account all return the identical 401 response (REQ-AU-002, REQ-AU-003). Cross-site requests are refused with 403 (REQ-AU-014).",
+        "description": "Public. On success, sets the `febio_session` cookie (HttpOnly, SameSite=Strict, Path=/api, Secure unless SESSION_COOKIE_SECURE=false) and returns the session. Unknown sign-in name, wrong password and deactivated account all return the identical 401 response (REQ-AU-002, REQ-AU-003), and so does a temporary password that was not replaced in time (REQ-AD-023). Cross-site requests are refused with 403 (REQ-AU-014).",
         "operationId": "signIn",
         "requestBody": {
           "content": {

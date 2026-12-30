@@ -50,6 +50,12 @@ targets, feature off without a key." (abridged; the full text is in issue #49 an
   the time limit of the proposal.
 - Q: What is the monthly budget? → A: Decided later by the team, not in this spec.
 
+### Session 2026-12-30 (third review of pull request 148)
+
+- Q: May the text of readiness findings be sent? → A: No. Findings are sent as code,
+  severity, step and the alias of their part or contact, because their text contains the
+  typed part name and the material's name.
+
 ## User Scenarios & Testing *(mandatory)*
 
 The users are the product designers at the project partner ("designer" below), who are not
@@ -313,12 +319,13 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   for parts, contacts and materials instead of their identifiers, the generated solid name
   of each part, the overall dimensions and volume of each part, whether a part is held
   stiff, fixations, movements, forces, contacts and their settings, mesh sizes, the
-  readiness findings, the names, models and constants of predefined materials, and the
-  user's question.
+  readiness findings as code, severity, step and the alias of their part or contact, the
+  names, models and constants of predefined materials, and the user's question.
 - **REQ-AI-011**: The system shall never send to the language model uploaded files,
   geometry, meshes, surface or profile coordinates, results, the setup's name, part names
-  typed by users, the name, model or constants of a material that is not predefined,
-  identifiers, account names, display names or other personal data.
+  typed by users, the name, model or constants of a material that is not predefined, the
+  text of readiness findings, identifiers, account names, display names or other personal
+  data.
 - **REQ-AI-012**: The system shall send the user's question, the solid names and the
   predefined material names as data that cannot change the assistant's instructions or the
   operations it may propose.
@@ -330,7 +337,10 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   personal information.
 - **REQ-AI-016**: If a part of the setup has a material that is not predefined, then the
   system shall send that part with an alias and the fact that a material is assigned, and
-  nothing else about the material.
+  nothing else about the material; a material warning on that part shall be sent as its
+  code and the part's alias only.
+- **REQ-AI-017**: The system shall treat a material assigned to a part as predefined only
+  when the material it was copied from is a predefined material.
 
 **What a proposal contains**
 
@@ -483,7 +493,8 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   user accepted.
 - **SC-005**: In 100 % of the acceptance tests, the data sent to the language model contains
   only the fields allowed by REQ-AI-010, comes only from demo setups, and never contains a
-  part name typed by a user or a material that is not predefined.
+  part name typed by a user, a material that is not predefined, or the text of a readiness
+  finding.
 - **SC-006**: With access to the language model switched off, 100 % of the acceptance tests
   of the other features still pass.
 - **SC-007**: One full run of the evaluation costs less than USD 20, and the team can state
@@ -498,7 +509,7 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   cannot derive left for the designer, accepted operations applied by the module that owns
   setups. If the ADR changes, this spec changes with it.
 - The demo-only rule holds until the project partner answers #75. If they allow real setups,
-  REQ-AI-001, REQ-AI-008 to REQ-AI-016 and SC-005 are revised in a new pull request.
+  REQ-AI-001, REQ-AI-008 to REQ-AI-017 and SC-005 are revised in a new pull request.
 - "May change a setup" follows spec 006 and, once merged, spec 011 (groups and shared
   editing); this spec adds no new permission rule.
 - The readiness check of spec 003 and its finding codes are stable; a new finding code

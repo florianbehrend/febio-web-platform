@@ -39,3 +39,4 @@
   USD 20 per eval run) are starting values that `/speckit-clarify` or the review can change.
 - 2026-12-29: revised after the review of pull request 148 (Clarifications): demo setups only, numbers the model cannot derive left for the designer, accepted operations applied by `simulation_setup`. Re-validated; all items still pass.
 - 2026-12-30: revised after the second review of pull request 148 (Clarifications): only predefined materials and generated solid names are sent, notice on the whole assistant screen, demo geometry ships with the platform, time limit per request from the measured duration (REQ-AI-044), budget decided later. Re-validated; all items still pass.
+- 2026-12-30: third review of pull request 148: readiness findings sent as code, severity, step and alias without their text; predefined decided by the assigned copy's source (REQ-AI-017). Re-validated; all items still pass.

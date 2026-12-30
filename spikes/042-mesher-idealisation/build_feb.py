@@ -118,9 +118,10 @@ def near_runs(outline, centre, reach):
 
 def build(case: dict, mesh: dict, mu: float, material: str, k: float, ramp: bool, hmax: float,
           symmetric: bool = True, fillet: float = 0.0, contact: dict | None = None,
-          max_step: float = 0.05) -> tuple[str, dict]:
+          max_step: float = 0.05, layers: int = 1) -> tuple[str, dict]:
     contact = {"penalty": 500.0, "laugon": 0, "tolerance": 0.2, "two_pass": 0, **(contact or {})}
     alpha = math.radians(case["wedge_deg"])
+    dth = alpha / layers  # one layer of elements per dth around the axis (spike 122: layers > 1)
     sign = case["travel_sign"]
     rc, yc, rad = case["seal"]["rc"], case["seal"]["yc"], case["seal"]["r"]
     nodes: list[tuple[float, float, float]] = []
@@ -159,21 +160,24 @@ def build(case: dict, mesh: dict, mu: float, material: str, k: float, ramp: bool
                     edge_count[(min(a, b), max(a, b))] = edge_count.get((min(a, b), max(a, b)), 0) + 1
         for kind, conn in mesh["elements"].items():
             target = {"quad4": "hex8", "tri3": "penta6"}[kind]
-            for el in conn:
-                bot = [node(xyz(pts[i][0], pts[i][1], 0.0)) for i in el]
-                top = [node(xyz(pts[i][0], pts[i][1], alpha)) for i in el]
+            for el, layer in ((el, layer) for el in conn for layer in range(layers)):
+                t0, t1 = layer * dth, (layer + 1) * dth
+                bot = [node(xyz(pts[i][0], pts[i][1], t0)) for i in el]
+                top = [node(xyz(pts[i][0], pts[i][1], t1)) for i in el]
                 e = cross(sub(P(bot[1]), P(bot[0])), sub(P(bot[-1]), P(bot[0])))
                 blocks.setdefault(target, []).append(bot + top if dot(e, sub(P(top[0]), P(bot[0]))) > 0 else top + bot)
-                sym.append(oriented(top, (-math.sin(alpha), 0.0, math.cos(alpha))))
+                if layer == layers - 1:
+                    sym.append(oriented(top, (-math.sin(alpha), 0.0, math.cos(alpha))))
                 cx = sum(pts[i][0] for i in el) / len(el)
                 cy = sum(pts[i][1] for i in el) / len(el)
                 for a, b in zip(el, el[1:] + el[:1]):
                     if edge_count[(min(a, b), max(a, b))] == 1:
                         pa, pb = pts[a], pts[b]
-                        f = [node(xyz(pa[0], pa[1], 0)), node(xyz(pb[0], pb[1], 0)),
-                             node(xyz(pb[0], pb[1], alpha)), node(xyz(pa[0], pa[1], alpha))]
+                        f = [node(xyz(pa[0], pa[1], t0)), node(xyz(pb[0], pb[1], t0)),
+                             node(xyz(pb[0], pb[1], t1)), node(xyz(pa[0], pa[1], t1))]
                         rm, ym = (pa[0] + pb[0]) / 2 - cx, (pa[1] + pb[1]) / 2 - cy
-                        outer.append(oriented(f, (rm * math.cos(alpha / 2), ym, rm * math.sin(alpha / 2))))
+                        tm = (t0 + t1) / 2
+                        outer.append(oriented(f, (rm * math.cos(tm), ym, rm * math.sin(tm))))
     else:
         ids = [node(p) for p in mesh["nodes"]]
         face_count: dict[tuple[int, ...], list] = {}
@@ -214,16 +218,18 @@ def build(case: dict, mesh: dict, mu: float, material: str, k: float, ramp: bool
     core = [i + 1 for i, p in enumerate(nodes)
             if abs(math.hypot(p[0], p[2]) - rc) <= a_core and abs(p[1] - yc) <= a_core]
 
-    # ---- rigid shells on the profiles near the seal, one wedge angle beyond each plane
+    # ---- rigid shells on the profiles near the seal, one layer (dth) beyond each cut plane.
+    # With one layer that is one wedge angle. The seal's nodes stay between the cut planes
+    # (symmetry conditions), so the shells cover them for any number of layers.
     def shells(outline, shift, reach):
         bis = (math.cos(alpha / 2), 0.0, math.sin(alpha / 2))
-        th = [-alpha, 0.0, alpha, 2 * alpha]
+        th = [j * dth for j in range(-1, layers + 2)]  # one layer beyond each cut plane
         quads = []
         for run in near_runs(outline, (rc, yc), reach):
             pts = subdivide(round_corners(run, fillet) if fillet else run, hmax)
             for (r0, y0), (r1, y1) in zip(pts, pts[1:]):
                 n2 = (-(y1 - y0), r1 - r0)
-                for j in range(3):
+                for j in range(len(th) - 1):
                     def nd(r, y, t):
                         x = xyz(r, y, t)
                         return node((x[0] - shift * bis[0], x[1], x[2] - shift * bis[2]))
@@ -381,6 +387,8 @@ def main() -> None:
     ap.add_argument("--no-ramp", action="store_true", help="full friction from the start")
     ap.add_argument("--non-symmetric", action="store_true", help="non-symmetric stiffness (needs Pardiso)")
     ap.add_argument("--wedge", type=float, help="wedge angle in degrees (2D section meshes only)")
+    ap.add_argument("--layers", type=int, default=1,
+                    help="element layers around the axis (2D section meshes only, spike 122)")
     ap.add_argument("--fillet", type=float, default=0.0, help="round sharp corners of the rigid profiles (mm)")
     ap.add_argument("--hmax", type=float, default=0.2, help="rigid profile segment length")
     ap.add_argument("--penalty", type=float, default=500.0, help="contact penalty")
@@ -392,6 +400,10 @@ def main() -> None:
     args = ap.parse_args()
     case = json.loads((args.local / "case.json").read_text())
     mesh = json.loads((args.local / f"mesh_{args.mesh}.json").read_text())
+    if args.layers < 1:
+        ap.error("--layers must be at least 1")
+    if args.layers != 1 and mesh["dim"] != 2:
+        ap.error("--layers needs a 2D section mesh; a 3D mesh has its layers built in")
     if args.wedge:
         assert mesh["dim"] == 2, "a 3D mesh has its wedge angle built in"
         case["wedge_deg"] = args.wedge
@@ -400,11 +412,11 @@ def main() -> None:
               f"{corner['overlap']:.3f} mm inside its radial band: the lead-in is too small for this seal")
     text, info = build(case, mesh, args.mu, args.material, args.k, not args.no_ramp, args.hmax, not args.non_symmetric,
                        args.fillet, {"penalty": args.penalty, "laugon": int(args.laugon), "two_pass": int(args.two_pass)},
-                       args.max_step)
+                       args.max_step, args.layers)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "model.feb").write_text(text)
     (args.out / "info.json").write_text(json.dumps({"mesh": args.mesh, "mu": args.mu, "material": args.material,
-                                                     "k": args.k, "wedge_deg": case["wedge_deg"],
+                                                     "k": args.k, "wedge_deg": case["wedge_deg"], "layers": args.layers,
                                                      "mover_com_y": case["mover"]["com_y"], "fillet": args.fillet,
                                                      "hmax": args.hmax, "penalty": args.penalty,
                                                      "laugon": args.laugon, "two_pass": args.two_pass,

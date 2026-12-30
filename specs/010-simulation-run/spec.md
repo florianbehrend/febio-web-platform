@@ -369,7 +369,7 @@ referenced by the tests, commits and pull requests that implement them.
 - **REQ-RN-006**: The system shall apply each fixation and prescribed movement of the setup to
   its part, and each force to its part, with the directions and sizes of spec 003; a part
   with a prescribed movement shall move by exactly that vector, in the second step
-  (REQ-RN-009).
+  (REQ-RN-009). In a sector model, movements and forces act along the axis only (REQ-RN-017).
 - **REQ-RN-007**: The system shall define a contact with friction for each contact of the setup
   (REQ-SI-060), and for no other pair of parts.
 - **REQ-RN-008**: Where the mesh is a sector and the sections of the two parts of a contact
@@ -393,8 +393,10 @@ referenced by the tests, commits and pull requests that implement them.
 - **REQ-RN-013**: When the user asks to start a run, the system shall check the setup's current
   inputs in the background, before showing the start confirmation: for sharp corners of rigid
   parts with a prescribed movement that a deformable part can reach during the movement,
-  using a fixed, repeatable rule stated in the plan (research R4); where the mesh is full 3D, for contact partners that overlap at the
-  start (REQ-RN-015); and for a setup without a deformable part (REQ-RN-004).
+  using a fixed, repeatable rule stated in the plan (research R4); where the mesh is full 3D,
+  for contact partners that overlap at the start (REQ-RN-015); for a setup without a
+  deformable part (REQ-RN-004); and, where the mesh is a sector, for movements and forces
+  across the axis (REQ-RN-017).
 - **REQ-RN-014**: Where the mesh is full 3D, the system shall generate the input without
   symmetry and without an interference step, and mark the result "full 3D, not validated";
   where the mesh contains tetrahedral elements, the mark shall add that they can overestimate
@@ -406,6 +408,12 @@ referenced by the tests, commits and pull requests that implement them.
   3D runs on (REQ-RN-059; off by default), then the system shall refuse to start the run with
   the reason that this geometry cannot be simulated yet, because only parts that are bodies of
   revolution about one common axis are supported, and shall not show the full 3D warning.
+- **REQ-RN-017**: If the mesh is a sector and a prescribed movement or a force of the setup has
+  a component across the axis of revolution larger than 1e-6 mm or 1e-6 N, then the system
+  shall refuse to start the run with the reason that a sector model can only move parts and
+  take forces along the axis, naming the part. A sector stands for the whole ring, so a
+  movement or force across the axis has no meaning in it. A full 3D model takes the whole
+  vector (REQ-RN-006).
 
 **Starting a run**
 

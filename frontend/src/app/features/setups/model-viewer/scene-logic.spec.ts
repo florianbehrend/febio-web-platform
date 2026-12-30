@@ -3,7 +3,11 @@ import {
   cameraDistance,
   highlightChange,
   isClick,
+  isShown,
   parseCssColor,
+  pixelsToWorld,
+  previewSource,
+  samePreviewSource,
   viewerColors,
 } from './scene-logic';
 
@@ -17,6 +21,47 @@ describe('viewer logic without a GPU (REQ-SI-025)', () => {
     expect(bodyIdForObject(node, bodies)).toBe('body-2');
     expect(bodyIdForObject(scene, bodies)).toBeNull();
     expect(bodyIdForObject(null, bodies)).toBeNull();
+  });
+
+  it('REQ-ME-040: a new mesh reloads only the mesh view, not the geometry', () => {
+    const geometry = previewSource('geometry', 'g1', 's1', 'mesh-v1');
+    expect(geometry).toEqual({ kind: 'geometry', geometryId: 'g1' });
+    expect(samePreviewSource(geometry, previewSource('geometry', 'g1', 's1', 'mesh-v2'))).toBe(
+      true,
+    );
+    expect(samePreviewSource(geometry, previewSource('geometry', 'g2', 's1', 'mesh-v1'))).toBe(
+      false,
+    );
+
+    const mesh = previewSource('mesh', 'g1', 's1', 'mesh-v1');
+    expect(mesh).toEqual({ kind: 'mesh', setupId: 's1', meshKey: 'mesh-v1' });
+    expect(samePreviewSource(mesh, previewSource('mesh', 'g1', 's1', 'mesh-v2'))).toBe(false);
+    expect(samePreviewSource(mesh, previewSource('mesh', 'g2', 's1', 'mesh-v1'))).toBe(true);
+    expect(samePreviewSource(mesh, geometry)).toBe(false);
+
+    expect(previewSource('geometry', null, 's1', null)).toBeNull();
+    expect(previewSource('mesh', 'g1', null, null)).toBeNull();
+    expect(samePreviewSource(null, null)).toBe(true);
+    expect(samePreviewSource(null, geometry)).toBe(false);
+  });
+
+  it('REQ-ME-041: an edge counts as picked only within a few pixels, far below 1 mm up close', () => {
+    // 45° view, 50 mm away, 500 px high: 41.4 mm are visible, so 3 px are about 0.25 mm.
+    expect(pixelsToWorld(3, 50, 45, 500)).toBeCloseTo(0.2485, 4);
+    expect(pixelsToWorld(3, 50, 45, 500)).toBeLessThan(1.8 / 2); // well inside an O-ring section
+    // Twice as far, twice the size; a canvas of no height does not divide by zero.
+    expect(pixelsToWorld(3, 100, 45, 500)).toBeCloseTo(2 * pixelsToWorld(3, 50, 45, 500), 9);
+    expect(Number.isFinite(pixelsToWorld(3, 50, 45, 0))).toBe(true);
+  });
+
+  it('REQ-ME-042: a hidden part, or a node inside one, cannot be picked', () => {
+    const scene = { visible: true, parent: null };
+    const hiddenPart = { visible: false, parent: scene };
+    const shownPart = { visible: true, parent: scene };
+    expect(isShown({ visible: true, parent: hiddenPart })).toBe(false);
+    expect(isShown(hiddenPart)).toBe(false);
+    expect(isShown({ visible: true, parent: shownPart })).toBe(true);
+    expect(isShown(null)).toBe(false);
   });
 
   it('highlightChange names the meshes that change their material', () => {

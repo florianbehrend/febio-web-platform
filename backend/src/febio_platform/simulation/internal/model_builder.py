@@ -63,6 +63,9 @@ STEP1_TIME_STEPS = 40
 #: Share of step 2 over which friction ramps up, at most and at least.
 FRICTION_RAMP_MAX = 0.3
 FRICTION_RAMP_MIN = 0.02
+#: Largest component across the axis (mm or N) a movement or force of a sector model may have
+#: (REQ-RN-017); anything larger is a deliberate input, not rounding.
+ACROSS_AXIS_TOLERANCE = 1e-6
 #: Time steps of step 2 when the setup has forces only (no travel to divide).
 FORCE_ONLY_TIME_STEPS = 20
 #: Angular segments of a rigid surface in a full 3D model (3° each).
@@ -268,6 +271,8 @@ class _Builder:
                 "sector model.",
             )
         self.roles: Roles = assign_roles(snapshot, interferences)
+        if self.sector:
+            self._refuse_across_axis()
         self.marks: list[Mark] = list(self.roles.marks)
         self.changes: list[str] = []
         self.curves: dict[str, sa.LoadCurve] = {}
@@ -277,6 +282,29 @@ class _Builder:
         self.total_travel = max(
             (math.dist((0, 0, 0), self._movement(p)) for p in self.roles.movers), default=0.0
         )
+
+    def _refuse_across_axis(self) -> None:
+        """REQ-RN-017: a sector model can only move and push parts along its axis."""
+        axis = self.mesh_info.axis.vector
+
+        def across(v: Vec3) -> float:
+            along = _dot(v, axis)
+            return math.dist(v, _scale(axis, along))
+
+        for part in self.snapshot.parts:
+            m, f = part.movement, part.force
+            if m is not None and across((m.dx_mm, m.dy_mm, m.dz_mm)) > ACROSS_AXIS_TOLERANCE:
+                raise ModelRefused(
+                    "movement_across_axis",
+                    f"The movement of {part.name} is not along the axis. A sector model can "
+                    "only move parts along the axis.",
+                )
+            if f is not None and across((f.fx_n, f.fy_n, f.fz_n)) > ACROSS_AXIS_TOLERANCE:
+                raise ModelRefused(
+                    "force_across_axis",
+                    f"The force on {part.name} is not along the axis. A sector model can only "
+                    "take forces along the axis.",
+                )
 
     def _unique_name(self, part: PartSnapshot) -> str:
         same = [p for p in self.snapshot.parts if p.name == part.name]

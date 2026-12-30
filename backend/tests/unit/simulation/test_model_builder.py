@@ -17,7 +17,7 @@ from febio_platform.simulation import (
     user_settings,
 )
 from febio_platform.simulation_setup import MeshPart
-from febio_platform.simulation_setup.schemas import Force
+from febio_platform.simulation_setup.schemas import Force, Movement
 from tests.unit.simulation import cases
 
 ALPHA = math.radians(cases.ANGLE_DEG)
@@ -113,6 +113,57 @@ def test_req_rn_006_force_applied_to_part() -> None:
     assert force.part_id == str(cases.HOUSING)
     assert force.vector == pytest.approx((0.0, -0.1, 0.0))
     assert built.model.curve(force.curve_id).value(1.0) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("dx", "dy", "dz"),
+    [(2.0, 0.0, 0.0), (0.0, 0.0, 3.0), (0.5, -4.0, 0.0)],
+    ids=["radial", "tangential", "oblique"],
+)
+def test_req_rn_017_sector_movement_across_axis_refused(dx: float, dy: float, dz: float) -> None:
+    """REQ-RN-017: in a sector model (axis y) a movement may only be along the axis."""
+    snapshot = cases.snapshot(housing_movement=Movement(dx_mm=dx, dy_mm=dy, dz_mm=dz))
+    with pytest.raises(ModelRefused) as caught:
+        _build(snapshot=snapshot)
+    assert caught.value.code == "movement_across_axis"
+    assert "Housing" in caught.value.reason
+    assert "along the axis" in caught.value.reason
+
+
+def test_req_rn_017_moving_seat_across_axis_refused() -> None:
+    """REQ-RN-017: a seat with interference that moves outward is refused, not a solver error."""
+    base = cases.snapshot()
+    parts = tuple(
+        p.model_copy(update={"movement": Movement(dx_mm=1.0, dy_mm=0.0, dz_mm=0.0)})
+        if p.part_id == cases.SEAT
+        else p
+        for p in base.parts
+    )
+    with pytest.raises(ModelRefused) as caught:
+        _build(snapshot=base.model_copy(update={"parts": parts}))
+    assert caught.value.code == "movement_across_axis"
+    assert "Seating" in caught.value.reason
+
+
+def test_req_rn_017_sector_force_across_axis_refused() -> None:
+    """REQ-RN-017: in a sector model a force may only act along the axis."""
+    snapshot = cases.snapshot(housing_force=Force(fx_n=5.0, fy_n=-12.0, fz_n=0.0))
+    with pytest.raises(ModelRefused) as caught:
+        _build(snapshot=snapshot)
+    assert caught.value.code == "force_across_axis"
+    assert "Housing" in caught.value.reason
+
+
+def test_req_rn_017_full3d_movement_across_axis_allowed() -> None:
+    """REQ-RN-017 applies to sector models only: a full 3D model takes the whole vector."""
+    snapshot = cases.snapshot(housing_movement=Movement(dx_mm=0.5, dy_mm=-4.0, dz_mm=0.0))
+    built = _build(
+        snapshot=snapshot,
+        mesh_info=cases.mesh_info("full3d"),
+        measurements=cases.without_interference(cases.measurements()),
+    )
+    [movement] = [m for m in built.model.rigid_motions if m.part_id == str(cases.HOUSING)]
+    assert movement.displacement == (0.5, -4.0, 0.0)
 
 
 def test_req_rn_008_rigid_starts_moved_inward() -> None:

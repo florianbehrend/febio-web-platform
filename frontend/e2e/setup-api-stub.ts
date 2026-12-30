@@ -148,6 +148,20 @@ function contactView(contact: Contact) {
   };
 }
 
+/** Mesh view stub (spec 009). */
+export interface MeshStub {
+  state: string;
+  kind?: string | null;
+  sector_angle_deg?: number | null;
+  total_elements?: number | null;
+  total_nodes?: number | null;
+  preview_available: boolean;
+  may_change: boolean;
+  out_of_date_reason?: string | null;
+  failure_detail?: string | null;
+  parts: unknown[];
+}
+
 interface State {
   setupId: string;
   exists: boolean;
@@ -166,6 +180,10 @@ interface State {
   owner: string | null;
   /** The signed-in user owns the setup and may change it (REQ-OW-014). */
   mine: boolean;
+  /** Current mesh, if any (spec 009). */
+  mesh: MeshStub | null;
+  /** When set, a mesh start is refused with this reason (REQ-ME-013). */
+  meshRefusal: string | null;
 }
 
 function newParts(): Part[] {
@@ -353,6 +371,9 @@ function detail(state: State) {
     parts: state.hasGeometry ? state.parts.map((part) => partView(state, part)) : [],
     contacts: state.hasGeometry ? state.contacts.map(contactView) : [],
     readiness: readiness(state),
+    // Revolution analysis of the geometry (REQ-ME-016); the stubbed geometry is analysed.
+    geometry_analysis: state.hasGeometry ? { state: 'ready', failure_detail: null } : null,
+    mesh: state.mesh,
     created_at: '2026-12-03T10:00:00Z',
     updated_at: now,
     ...ownership(state),
@@ -461,6 +482,8 @@ export async function stubSetupApi(
     contacts: [],
     owner: viewer,
     mine: true,
+    mesh: null,
+    meshRefusal: null,
     ...initial,
   };
 
@@ -555,9 +578,10 @@ export async function stubSetupApi(
       // The copy belongs to whoever made it (REQ-OW-003).
       owner: viewer,
       mine: true,
-      // A failed upload is not copied.
+      // A failed upload is not copied; mesh is never copied (REQ-ME-056).
       pendingFile: null,
       failure: null,
+      mesh: null,
       uploads: [],
       parts: structuredClone(source.parts).map((part) => ({
         ...part,
@@ -911,6 +935,77 @@ export async function stubSetupApi(
     return shoreA >= 30 && shoreA <= 90
       ? route.fulfill({ json: estimate(shoreA) })
       : route.fulfill(validationProblem('body.shore_a', 'Enter a Shore A hardness from 30 to 90.'));
+  });
+
+  // After setups/* so mesh paths are not treated as a setup id (Playwright LIFO).
+  await page.route('**/api/v1/setups/*/mesh/preview', (route) => {
+    const setup = setupOf(route);
+    if (!setup?.mesh?.preview_available) {
+      return route.fulfill(problem(404, 'Not Found', 'No mesh preview is available.'));
+    }
+    return route.fulfill({ contentType: 'model/gltf-binary', body: PREVIEW });
+  });
+
+  await page.route('**/api/v1/setups/*/mesh/failure', (route) => {
+    const setup = setupOf(route);
+    if (!setup) {
+      return noSetup(route);
+    }
+    if (route.request().method() !== 'DELETE') {
+      return route.fulfill(problem(405, 'Method Not Allowed', 'Unsupported.'));
+    }
+    if (setup.mesh?.state === 'generating') {
+      return route.fulfill(problem(409, 'Conflict', 'A mesh is being generated for this setup.'));
+    }
+    if (setup.mesh) {
+      setup.mesh = { ...setup.mesh, failure_detail: null };
+    }
+    return route.fulfill({ status: 204 });
+  });
+
+  await page.route('**/api/v1/setups/*/mesh', (route) => {
+    const setup = setupOf(route);
+    if (!setup) {
+      return noSetup(route);
+    }
+    const method = route.request().method();
+    if (method === 'GET') {
+      return route.fulfill({ json: setup.mesh });
+    }
+    if (method === 'DELETE') {
+      setup.mesh = null;
+      return route.fulfill({ status: 204 });
+    }
+    if (method === 'POST') {
+      if (!readiness(setup).ready) {
+        return route.fulfill(problem(409, 'Conflict', 'The setup must be ready.'));
+      }
+      if (setup.meshRefusal) {
+        return route.fulfill(problem(422, 'Unprocessable Entity', setup.meshRefusal));
+      }
+      setup.mesh = {
+        state: 'ready',
+        kind: 'sector',
+        sector_angle_deg: 3,
+        total_elements: 1200,
+        total_nodes: 900,
+        preview_available: true,
+        may_change: ownership(setup).may_change,
+        parts: setup.parts.map((part) => ({
+          part_id: part.part_id,
+          part_name: part.name,
+          max_mesh_size_mm: part.max_mesh_size_mm,
+          element_count: 400,
+          node_count: 300,
+          element_types: { hex8: 400 },
+          quality_min: 0.5,
+          quality_mean: 0.7,
+          quality_below_threshold: 0,
+        })),
+      };
+      return route.fulfill({ status: 202, json: setup.mesh });
+    }
+    return route.fulfill(problem(405, 'Method Not Allowed', 'Unsupported.'));
   });
 
   return { state, setups };

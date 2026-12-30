@@ -254,8 +254,13 @@ container status shows the solver worker as not running or unhealthy.
 - **REQ-SR-013**: When a run has ended, the solver adapter shall report it as successful only
   if the solver reported normal termination and exited without an error; otherwise as failed.
 - **REQ-SR-014**: When a run has ended, the solver adapter shall report the output files the
-  run wrote and an excerpt of the solver's log of at most 100 lines, which includes the
-  solver's final status message or error.
+  run wrote and an excerpt of the solver's log (at most 100 lines of at most 500 characters
+  each, read from the last 64 KiB), which includes the solver's final status message or error.
+  The read limit counts bytes, so lines of multi-byte characters can give fewer than 100
+  lines. In this excerpt and in the error output of REQ-SR-078, the adapter shall drop a
+  first line only when the read limit cut it, and shall replace control characters other
+  than the tab, Unicode line and paragraph separators and bidirectional control characters.
+  *(Limits on size and control characters after the review of #153, issue #154.)*
 - **REQ-SR-015**: If a run is collected before it has ended, then the solver adapter shall
   raise a solver error (as the stub does, spec 001 contract).
 - **REQ-SR-016**: The configured solver adapter shall be the FEBio adapter in every
@@ -272,12 +277,17 @@ container status shows the solver worker as not running or unhealthy.
   library path and its thread settings), and never with the backend's database or broker
   address or its secrets. *(Added after the review of #145.)*
 - **REQ-SR-078**: When a run has ended, the solver adapter shall report the solver's exit code
-  and the last lines, at most 20, of its error output, also when it reports the run as
+  and the last lines of its error output (at most 20 lines of at most 500 characters each, read
+  from the last 16 KiB), also when it reports the run as
   stalled, timed out or killed (REQ-SR-024, REQ-SR-030, REQ-SR-034), and shall log that error
   output with the run's end event (REQ-SR-072) when the run did not succeed. If the startup
   check (REQ-SR-054) fails because the solver did not end the smoke model normally, or
-  stalled, timed out or was killed, then the reason it reports shall include both.
-  *(Added after the reviews of #145 and #146.)*
+  stalled, timed out or was killed, then the reason it reports shall include both. If a
+  signal ended the solver, directly or through the time-limit wrapper, then the solver
+  adapter shall report that signal by name, not only as an exit code, in the run's end
+  event, the startup check's reason and the smoke job's error.
+  *(Added after the reviews of #145 and #146; limits on size and signals by name after the
+  review of #146.)*
 
 **Separate solver worker**
 

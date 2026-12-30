@@ -20,9 +20,10 @@ The solver adapter is the only module allowed to call a solver (constitution Pri
 | `ModelDescription` and its parts (`schemas.py`) | frozen dataclasses | Solver-neutral model: deformable parts (nodes, element blocks, material in the stored form of spec 003), rigid parts (surface facets, centre of mass, density), surfaces, symmetry planes, fixations, rigid motions, nodal displacements per step, grounded springs, forces, contacts, load curves, steps, `SolverSettings`, `OutputRequests` (spec 010 research R2, R9a). Units mm, N, MPa, s; node indices are 0-based and local to their part. |
 | `StopReason` | StrEnum | `time_limit`, `stall`, `killed`, `cancelled`, `aborted`. |
 | `SolverError` | exception | Base error. |
-| `SolverNotAvailable`, `SolverStalled`, `SolverKilled`, `SolverTimedOut` | exceptions | Subclasses of `SolverError`. The last three carry `job_error_code` (`solver_stalled`, `solver_killed`, `timeout`), which the jobs module records when a handler lets them propagate, and the run's `exit_code` and `error_output` (REQ-SR-078). |
+| `SolverNotAvailable`, `SolverRunError`, `SolverStalled`, `SolverKilled`, `SolverTimedOut` | exceptions | Subclasses of `SolverError`. `SolverStalled`, `SolverKilled` and `SolverTimedOut` are subclasses of `SolverRunError` and carry `job_error_code` (`solver_stalled`, `solver_killed`, `timeout`), which the jobs module records when a handler lets them propagate, and the run's `exit_code` and `error_output` (REQ-SR-078). |
 | `StubSolverAdapter` | class | Fixed-result implementation, **only for tests that construct it** (REQ-SR-016). |
 | `get_solver_adapter(settings)` | function | Returns the FEBio adapter, always. |
+| `describe_exit(code) -> str` | function | `exit code N`, or the signal by name when a signal ended the run, also behind the `timeout` wrapper's codes 124 (`SIGTERM`) and 137 (`SIGKILL`) (REQ-SR-078). |
 | `check_solver(settings) -> str` | function | Runs the packaged smoke model; returns the solver version or raises `SolverNotAvailable` (REQ-SR-054). |
 | `smoke_model_path() -> Path` | function | Path of the packaged smoke model (REQ-SR-063). |
 
@@ -39,7 +40,7 @@ All synchronous; called from worker job handlers, never from HTTP request handle
 | `wait(run, *, on_poll=None, poll_seconds=1.0) -> SolverResult` | Blocks until the run ends, calling `on_poll(progress)` on every poll; `on_poll` may call `stop(run, CANCELLED)`. Applies the stall timeout (REQ-SR-034). If left by any exception, stops the run before re-raising (REQ-SR-031). Raises `SolverStalled`, `SolverKilled`, `SolverTimedOut`; otherwise returns the result, successful or not. Never stops a run because of projected progress (REQ-SR-035). |
 | `started(solver_input)` | Context manager: `run` on entry; on exit by any path, stops the run if still active (REQ-SR-031). For callers that poll `progress` themselves. |
 | `stop(run, reason) -> None` | `SIGTERM` to the process group, `SIGKILL` after 10 s; idempotent (REQ-SR-030 to 033). |
-| `collect_results(run) -> SolverResult` | Outcome, output files, log excerpt of at most 100 lines (REQ-SR-013, 014), exit code and the last ≤ 20 lines of the solver's stderr, which goes to `solver-stderr.txt` in the run directory and is not an output file (REQ-SR-078). Raises `SolverError` if the run has not ended (REQ-SR-015). |
+| `collect_results(run) -> SolverResult` | Outcome, output files, log excerpt of at most 100 lines (≤ 500 characters each, from the last 64 KiB of the log, so fewer lines of multi-byte text; REQ-SR-013, 014), exit code and the last ≤ 20 lines of the solver's stderr (≤ 500 characters each, from its last 16 KiB; control characters other than the tab, line and paragraph separators and bidi controls are replaced in both), which goes to `solver-stderr.txt` in the run directory and is not an output file (REQ-SR-078). Raises `SolverError` if the run has not ended (REQ-SR-015). |
 
 ## Process guarantees (FEBio adapter)
 

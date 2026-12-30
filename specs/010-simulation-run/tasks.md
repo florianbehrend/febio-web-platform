@@ -158,8 +158,12 @@ changing behaviour:
    renumbering the reference case had 4.8 times the non-zeros and did not finish in 50
    minutes; with it, it finishes in 2 to 5 minutes.
 10. T027: the plot file is written for every converged time step (REQ-RN-066). The spike's
-   The spike's axial springs, which hold a seal without changing its force, are part of
-   the model description (`GroundedSprings`).
+   axial springs, which hold a seal without changing its force, are part of the model
+   description (`GroundedSprings`).
+11. T024, human review of #157: REQ-RN-017 is new. A sector model refuses a movement or a
+   force across the axis (`movement_across_axis`, `force_across_axis`) instead of writing it.
+   Before, a radial or tangential movement was written without a mark, and a moving seat
+   with interference ended in a `SolverError`.
 
 ---
 

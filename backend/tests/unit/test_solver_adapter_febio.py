@@ -6,6 +6,7 @@ REQ-SR-036, REQ-SR-043. Tests that start the fake need Linux with GNU ``timeout`
 
 import multiprocessing
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -22,6 +23,7 @@ from febio_platform.solver_adapter import (
     SolverKilled,
     SolverNotAvailable,
     SolverProgress,
+    SolverRunError,
     SolverStalled,
     SolverTimedOut,
     StopReason,
@@ -230,6 +232,22 @@ def test_req_sr_078_error_output_and_exit_code_when_solver_does_not_start(
 
 
 @needs_linux
+def test_req_sr_078_huge_stderr_line_is_limited_in_result_and_log(
+    adapter: FebioSolverAdapter,
+    model_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    log_capture: list[dict[str, object]],
+) -> None:
+    """Review of #146: one line of any length went into the result and the log event."""
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "no_start")
+    monkeypatch.setenv("FAKE_FEBIO_STDERR_CHARS", "1000000")
+    result = adapter.wait(adapter.run(adapter.prepare(model_dir, {})), poll_seconds=0.05)
+    assert result.error_output == "x" * 499 + "…"
+    (event,) = _finished(log_capture)
+    assert event["error_output"] == result.error_output
+
+
+@needs_linux
 def test_req_sr_076_run_returns_at_once(
     adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -291,6 +309,7 @@ def test_req_sr_072_run_events_logged_without_contents(
     finished = events["solver_run_finished"]
     assert finished["outcome"] == "succeeded"
     assert finished["stop_reason"] is None
+    assert finished["exit"] == "exit code 0"
     assert {"run_seconds", "sim_time", "output_bytes"} <= set(finished)
     text = repr(log_capture)
     assert "converged at time" not in text
@@ -371,6 +390,7 @@ def test_req_sr_024_external_sigkill_raises_solver_killed(
     assert caught.value.sim_time == pytest.approx(0.2)
     # REQ-SR-078: the exception keeps what a killed run left (review of #146).
     assert caught.value.exit_code in processes.RC_KILLED
+    assert isinstance(caught.value, SolverRunError)  # public base (review of #146)
     assert caught.value.error_output == "fake: stuck after step 1"
 
 
@@ -647,6 +667,10 @@ def test_req_sr_072_finished_logged_once_after_cancel(
     adapter.collect_results(run)
     (event,) = _finished(log_capture)
     assert (event["outcome"], event["stop_reason"]) == ("cancelled", "cancelled")
+    # REQ-SR-078: the end event names the signal, not only the code (review of #156).
+    # GNU timeout gives -15 (or -9), uutils 124 (or 137) for the same stop (research R6).
+    assert event["exit_code"] in {-15, -9, processes.RC_TIME_LIMIT, *processes.RC_KILLED}
+    assert re.search(r"ended by signal (15 \(SIGTERM\)|9 \(SIGKILL\))$", str(event["exit"]))
 
 
 # -- plan Risks: preexec_fn only in a single-threaded process (review of #145) ------------
@@ -704,3 +728,21 @@ def test_req_rn_063_result_holds_max_penetration(
     monkeypatch.setenv("FAKE_FEBIO_GAP", "0.0037")
     result = adapter.wait(adapter.run(adapter.prepare(model_dir, {})), poll_seconds=0.05)
     assert result.max_penetration_mm == pytest.approx(0.0037)
+
+
+@pytest.mark.parametrize(
+    ("code", "text"),
+    [
+        (0, "exit code 0"),
+        (127, "exit code 127"),
+        (-15, "ended by signal 15 (SIGTERM)"),
+        (-9, "ended by signal 9 (SIGKILL)"),
+        (124, "exit code 124, ended by signal 15 (SIGTERM)"),
+        (137, "exit code 137, ended by signal 9 (SIGKILL)"),
+        (-200, "ended by signal 200"),
+        (None, "no exit code"),
+    ],
+)
+def test_req_sr_078_exit_described_as_signal(code: int | None, text: str) -> None:
+    """A signal is named, also behind the timeout wrapper's 124 and 137 (review of #156)."""
+    assert processes.describe_exit(code) == text

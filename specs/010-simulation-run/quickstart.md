@@ -40,6 +40,7 @@ cd ../frontend && npx playwright test run-step   # screens and axe
 | 9 | As another user, open the setup | Runs visible, no buttons; API write calls give 403 | REQ-RN-050 |
 | 10 | Start a run of a full 3D case with the default configuration | Refused: "this geometry cannot be simulated yet" | REQ-RN-016 |
 | 11 | Set `SIMULATION_FULL3D_ENABLED=true`, restart, start a full 3D case whose parts do not touch | Dialog shows the full 3D warning with the configured maximum | REQ-RN-023, REQ-RN-059 |
+| 12 | Give the moving part of the reference case a movement of (1, -4, 0) mm and start a run | Refused before the dialog: "The movement of Housing is not along the axis" | REQ-RN-017 |
 
 ## Reference results (Principle II)
 

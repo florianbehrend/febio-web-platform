@@ -180,12 +180,22 @@ order:
    worker's limit" (REQ-SR-024);
 5. anything else → a normal end, judged by REQ-SR-013.
 
-Recorded in the image (GNU coreutils `timeout` 9.7, `--signal=TERM --kill-after=2s`): limit
-fired and child obeyed `SIGTERM` → 124; limit fired and child ignored `SIGTERM` → 137; child
-SIGKILLed from outside before the limit → 137; `timeout` itself sent `SIGTERM` (the adapter's
-own `stop`) → 143 in a shell, −15 through `Popen`; `timeout` itself SIGKILLed → −9. So 137
-really is ambiguous and the elapsed-time rule above decides. The fake solver has one test per
-case.
+Recorded through `Popen`, as the adapter sees them, with `--signal=TERM --kill-after`, for
+GNU coreutils `timeout` 9.7 (the worker image) and uutils `timeout` 0.10 (the Ubuntu 26.04
+CI runner):
+
+| Case | GNU 9.7 | uutils 0.10 |
+| --- | --- | --- |
+| the adapter's own `stop` (`SIGTERM` to the process group) | −15 | 124 |
+| limit fired, child obeyed `SIGTERM` | 124 | 124 |
+| limit fired, child ignored `SIGTERM` | −9 | 137 |
+| child SIGKILLed from outside before the limit | −9 | −9 |
+| child ended by another signal (SIGSEGV) | −11 | −11 |
+
+A shell shows −9 as 137 and −15 as 143. So 124 alone does not mean the time limit (rule 1
+decides first), and 137 or −9 really is ambiguous, so the elapsed-time rule above decides.
+*(Corrected after the review of #156: the first note gave the shell's codes for GNU and left
+out uutils.)* The fake solver has one test per case.
 
 **The error code travels with the exception.** The adapter does not import `jobs` (the
 layers contract keeps them independent), so its exceptions carry a plain attribute

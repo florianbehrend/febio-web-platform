@@ -24,7 +24,8 @@ own account." / "The platform needs at least one active administrator.").
 
 - "Create account": sign-in name, display name, temporary password, with the password rules
   below the field. On success: "Account created. Tell <name> the temporary password; they must
-  change it within 7 days."
+  change it by <date>." The date is `temporary_password_expires_at` of the answer, so it follows
+  the configured period (REQ-AD-023).
 - Password fields hide the input and offer "Show"; the value is cleared when the dialog closes
   and is never shown again.
 - Confirmations: "Deactivate <name>? Their sessions end and they can no longer sign in." (adds
@@ -40,7 +41,8 @@ own account." / "The platform needs at least one active administrator.").
   get the owner Anna." and "Transfer"; afterwards "Transferred 4 setups and 2 materials."
 - Setup screen and material library: for an administrator the menu of an item whose owner is
   deactivated or missing has "Transfer ownership…", which opens the same dialog for that one
-  item. Items of active owners do not offer it.
+  item. Items of active owners do not offer it (`owner_is_active`, REQ-AD-036). The list of new
+  owners leaves out the administrator's own account (REQ-AD-035).
 
 ## Groups — PR 3 (REQ-AD-087)
 
@@ -48,7 +50,8 @@ own account." / "The platform needs at least one active administrator.").
 - "Name a manager…" only for marked groups: choose an active member.
 - "Delete group…": "3 setups and 1 material will no longer be shared with <group>."
 - For an item whose owner is deactivated, the "Share" dialog of spec 011 is available to an
-  administrator, with the note "The owner is deactivated. You act as an administrator."
+  administrator, with the note "The owner is deactivated. You act as an administrator." It does
+  not offer the groups of which the administrator is a member (REQ-AD-046).
 
 ## Record — PR 1 (REQ-AD-062)
 

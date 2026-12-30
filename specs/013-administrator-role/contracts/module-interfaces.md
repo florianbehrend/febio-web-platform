@@ -70,7 +70,12 @@ feature layer; `MODULES` in `backend/tests/architecture/test_module_layout.py` g
   keyword `actor: uuid.UUID | None = None`, the administrator who acts in the app. They do not
   use it yet; spec 014 writes it into the history entry of the transfer (REQ-CH-020). The
   command passes nothing. New: `owner_state(session, item_kind, item_id)` (active, deactivated,
-  none, or predefined) for the check of REQ-AD-030. Also new:
+  none, or predefined) for the check of REQ-AD-030. It reads the owner's account row with
+  `with_for_update(read=True)` (`FOR SHARE`), as `account_is_active` does for the target, and
+  so does the check of a source account. A reactivation of the owner (`FOR NO KEY UPDATE`)
+  then waits until the transfer or the sharing has ended, so that no item of an account that
+  is active again changes its owner (REQ-AD-030, REQ-AD-032). Two transfers do not block each
+  other. The setup and material views gain `owner_is_active` (REQ-AD-036). Also new:
   `count_setups(session, *, owner_id | no_owner)` and `count_materials(...)` for the preview and
   the overview, and `deactivated_owner_counts(session)`.
 - PR 3: the administrator path of `share_setup` / `unshare_setup` and the material equivalents

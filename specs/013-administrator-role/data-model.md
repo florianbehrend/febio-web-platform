@@ -51,7 +51,7 @@ Index on `id DESC` (the primary key serves it). No update or delete path (REQ-AD
 
 Reason codes for `refused`: `last_administrator`, `own_account`, `not_found`,
 `target_deactivated`, `duplicate_sign_in_name`, `password_rule`, `predefined_material`,
-`has_active_manager`, `not_a_member`, `owner_active`, `not_shareable`.
+`has_active_manager`, `not_a_member`, `owner_active`, `own_group`, `not_shareable`.
 
 ## Derived values
 

@@ -213,7 +213,8 @@ an administrator must be changed.
   `test_req_ad_014_own_account_cannot_be_deactivated_or_reset`,
   `test_req_ad_070_plain_users_never_see_sign_in_names`,
   `test_req_ad_064_action_in_the_app_logs_one_event_and_no_account_command`,
-  `test_req_ad_068_listing_accounts_logs_no_event`
+  `test_req_ad_068_listing_accounts_logs_no_event`,
+  `test_req_ad_023_answer_states_when_the_temporary_password_stops_working`
 - [ ] T022 [P] [US1] [1] Integration tests in
   `backend/tests/integration/test_temporary_password.py`:
   `test_req_ad_021_only_session_change_password_and_sign_out_are_allowed`,
@@ -257,7 +258,8 @@ an administrator must be changed.
 - [ ] T028 [US1] [1] Add `adminListAccounts`, `adminCreateAccount`,
   `adminSetTemporaryPassword`, `adminDeactivateAccount`, `adminReactivateAccount` to
   `backend/src/febio_platform/administration/router.py` and `internal/accounts.py`, with
-  `AdminAccountView` in `schemas.py`, the refusals of
+  `AdminAccountView` in `schemas.py` (with `temporary_password_expires_at` from
+  `temporary_password_set_at` and the configured period, REQ-AD-023), the refusals of
   [contracts/rest-api.md](contracts/rest-api.md), record entries and log events; regenerate
   `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`
 - [ ] T029 [US1] [1] Create `frontend/src/app/features/administration/` with the shell (four
@@ -331,6 +333,10 @@ item a new owner.
   `test_req_ad_030_transfer_of_one_item_of_a_deactivated_account_and_of_items_without_owner`,
   `test_req_ad_030_item_and_account_with_an_active_owner_are_refused_also_in_the_preview`,
   `test_req_ad_030_administrator_cannot_move_an_active_users_item_to_themself`,
+  `test_req_ad_035_transfer_to_the_acting_administrator_is_refused_also_after_deactivating_the_owner`,
+  `test_req_ad_030_reactivation_of_the_owner_waits_for_a_running_transfer` (two threads),
+  `test_req_ad_036_setup_and_material_views_state_whether_the_owner_is_active`,
+  `test_req_ad_068_refused_preview_writes_no_record_entry`,
   `test_req_ad_030_transfer_can_be_limited_to_setups_or_materials`,
   `test_req_ad_032_deactivated_target_unknown_source_and_predefined_material_are_refused`,
   `test_req_ad_034_transfer_keeps_sharings_and_moves_all_or_nothing`,
@@ -347,7 +353,8 @@ item a new owner.
 
 - [ ] T040 [US3] [2] Add the optional keyword `actor` to `transfer_setups` and
   `transfer_materials` (unused until spec 014) and `owner_state`, `count_setups`,
-  `count_materials` and `deactivated_owner_counts` to the
+  `count_materials` and `deactivated_owner_counts`, and `owner_is_active` to the setup and
+  material views (REQ-AD-036; `owner_state` reads the owner's row `FOR SHARE`), to the
   public surfaces of `backend/src/febio_platform/simulation_setup/` and
   `backend/src/febio_platform/materials/`
   ([contracts/module-interfaces.md](contracts/module-interfaces.md))
@@ -355,14 +362,15 @@ item a new owner.
   add `adminOwnershipOverview`, `adminPreviewTransfer`, `adminTransferOwnership` to the router,
   reusing `transfer_setups` and `transfer_materials` (with `actor=` the administrator) in one
   transaction with the record entry, and refusing a source with an active owner with
-  `owner_active` (REQ-AD-030);
+  `owner_active` (REQ-AD-030) and the caller's own account as the target with `own_account`
+  (REQ-AD-035); a refused preview writes no record entry (REQ-AD-068);
   add their entries to `backend/tests/administration_requests.py`; regenerate
   `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`
 - [ ] T042 [US3] [2] In `backend/src/febio_platform/app/ownership.py`: call
   `administration.record_command` in the transaction of the transfer (R11)
 - [ ] T043 [US3] [2] Create `frontend/src/app/features/administration/ownership/` (overview,
   transfer dialog); add "Transfer ownership…" for administrators, on items whose owner is
-  deactivated or missing, to `frontend/src/app/features/setups/` and
+  deactivated or missing (`owner_is_active`), to `frontend/src/app/features/setups/` and
   `frontend/src/app/features/materials/`
 - [ ] T044 [US3] [2] Amend `specs/006-resource-ownership/spec.md` (REQ-OW-040 and the
   assumptions on the administrator) and make T038–T039 pass
@@ -387,6 +395,8 @@ items of deactivated owners. Needs PR 2 and PR 3 of spec 011.
   `test_req_ad_043_preview_and_deletion_report_the_sharings_lost`,
   `test_req_ad_044_item_of_a_deactivated_owner_is_shared_and_unshared`,
   `test_req_ad_045_item_of_an_active_owner_is_refused`,
+  `test_req_ad_046_sharing_with_a_group_of_the_acting_administrator_is_refused`,
+  `test_req_ad_068_refused_deletion_preview_writes_no_record_entry`,
   `test_req_ad_065_groups_command_writes_record_entries`
 - [ ] T046 [P] [US4] [3] Extend the four-caller checks of spec 011 in
   `backend/tests/ownership_requests.py` and `backend/tests/integration/test_ownership_enforced.py`
@@ -404,15 +414,16 @@ items of deactivated owners. Needs PR 2 and PR 3 of spec 011.
   `backend/src/febio_platform/groups/__init__.py`
 - [ ] T049 [US4] [3] Create `backend/src/febio_platform/administration/internal/groups.py` and
   add `adminListGroups`, `adminNameGroupManager`, `adminPreviewGroupDeletion`,
-  `adminDeleteGroup`, `adminShareItem`, `adminUnshareItem` to the router with the refusals of
+  `adminDeleteGroup`, `adminShareSetup`, `adminUnshareSetup`, `adminShareMaterial`,
+  `adminUnshareMaterial` to the router with the refusals of
   [contracts/rest-api.md](contracts/rest-api.md), record entries and log events; add their
   entries to `backend/tests/administration_requests.py`; regenerate `backend/openapi.json` and
   `frontend/src/app/core/api/schema.d.ts`
 - [ ] T050 [US4] [3] In `backend/src/febio_platform/app/groups.py` (spec 011): call
   `administration.record_command` for every change (R11)
 - [ ] T051 [US4] [3] Create `frontend/src/app/features/administration/groups/`; make the "Share"
-  dialog of spec 011 available to an administrator for items of deactivated owners, with the
-  note of [contracts/ui-screens.md](contracts/ui-screens.md)
+  dialog of spec 011 available to an administrator for items of deactivated owners
+  (`owner_is_active`), without the administrator's own groups (REQ-AD-046), with the note of [contracts/ui-screens.md](contracts/ui-screens.md)
 - [ ] T052 [US4] [3] Amend `specs/011-groups-and-shared-editing/spec.md` (REQ-GR-100,
   REQ-GR-110, REQ-GR-120, REQ-GR-121) and make T045–T047 pass
 

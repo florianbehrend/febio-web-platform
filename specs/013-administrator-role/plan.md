@@ -51,8 +51,9 @@ passwords only in request bodies, never in logs, the record, errors or the API d
 answer and timing for an expired temporary password and a wrong one (REQ-AU-002, REQ-AU-003).
 
 **Scale/Scope**: tens of accounts, a handful of administrators, a few record entries per week.
-17 new operations (8 in PR 1, 3 in PR 2, 6 in PR 3); 3 changed operations; 1 migration; 1 new
-module; 2 new commands, 6 changed commands; 1 new frontend feature with 4 parts, 3 screens
+19 new operations (8 in PR 1, 3 in PR 2, 8 in PR 3); 3 changed operations in PR 1 and one new
+field in the setup and material views in PR 2; 1 migration; 1 new module; 2 new commands, 7
+changed commands; 1 new frontend feature with 4 parts, 3 screens
 changed.
 
 **Depends on**: PR 1 and PR 2 need only what is on `main` (specs 004 and 006). PR 3 needs the

@@ -114,8 +114,9 @@ administrator and see it refused.
    **Then** Emre's next administration request is refused and his screen no longer offers
    "Administration".
 4. **Given** Carla is the only active administrator, **When** she tries to take the role from
-   herself or to deactivate her own account, **Then** nothing changes and the screen says that
-   the platform needs at least one active administrator.
+   herself, **Then** nothing changes and the screen says that the platform needs at least one
+   active administrator. **When** she tries to deactivate her own account, **Then** nothing
+   changes and the screen says that this is her own account (REQ-AD-014).
 5. **Given** Carla and Emre are the only active administrators, **When** each takes the role
    from the other at the same moment, **Then** one request succeeds, the other is refused, and
    one administrator remains.
@@ -223,8 +224,8 @@ too.
   of REQ-AU-037, not in Administration; setting a temporary password for the own account is
   refused. Deactivating the own account is refused in every case, so that nobody locks themselves
   out by mistake.
-- **A temporary password is never used.** It stops working after 7 days (REQ-AD-023). The
-  administrator sets a new one.
+- **A temporary password is never used.** It stops working after the period of REQ-AD-023
+  (7 days unless configured otherwise). The administrator sets a new one.
 - **A user with a temporary password opens a deep link.** After choosing the new password the app
   shows the remembered page (REQ-AU-031).
 - **A user with a temporary password uses the API directly.** Every request except "who is
@@ -316,7 +317,8 @@ too.
   one.
 - **REQ-AD-023**: If a temporary password has not been replaced within 7 days after it was set,
   then the system shall refuse sign-in with it in the same way as an incorrect password
-  (REQ-AU-002). The period shall be configurable through an environment variable.
+  (REQ-AU-002). The period shall be configurable through an environment variable, and the
+  system shall tell the administrator when a temporary password stops working.
 - **REQ-AD-024**: A password set with the server command of REQ-AU-050 is not temporary, and
   setting it removes the mark. The command stays the way to recover access when no administrator
   can sign in.
@@ -339,6 +341,10 @@ too.
   materials without an owner.
 - **REQ-AD-034**: A transfer shall keep the sharings of the items (REQ-GR-025) and shall apply to
   all chosen items or to none.
+- **REQ-AD-035**: If the target account of a transfer in the app is the acting administrator's
+  own account, then the system shall change nothing and shall state the reason.
+- **REQ-AD-036**: The system shall state, with every setup and material it describes to a user
+  who may read it, whether the account of its owner is active.
 
 **Groups**
 
@@ -358,6 +364,8 @@ too.
 - **REQ-AD-045**: If an administrator who is not the owner tries to share an item whose owner is
   active, or to take back one of its sharings, then the system shall refuse the request as for
   every other user (REQ-GR-021).
+- **REQ-AD-046**: If an administrator who is not the owner tries to share an item with a group
+  of which they are a member, then the system shall refuse the request and state the reason.
 
 **No further rights**
 
@@ -390,12 +398,13 @@ too.
   an account, the administrator role, ownership, a group or a sharing, the system shall write
   one entry in the administration record with "server command" as the actor, next to the log
   event the command already writes. The commands of REQ-AD-002 shall write such a log event too.
-- **REQ-AD-068**: Lists, the numbers asked before a transfer or a deletion, and reading the
-  record shall write no entry in the administration record.
 - **REQ-AD-066**: The system shall never write a password, temporary or not, to the
   administration record, to logs, to error responses or to the API description (REQ-AU-064).
 - **REQ-AD-067**: When a request is refused under REQ-AD-007 or REQ-AD-021, the system shall
   write one structured log event with the acting account and the operation.
+- **REQ-AD-068**: Lists, the numbers asked before a transfer or a deletion, and reading the
+  record shall write no entry in the administration record, also when such a request is
+  refused.
 
 **Privacy**
 
@@ -424,10 +433,12 @@ too.
   after the change shall show the remembered page (REQ-AU-031).
 - **REQ-AD-086**: "Ownership" shall show the list of REQ-AD-033 and offer the transfers of
   REQ-AD-030. The setup screen and the material library shall offer an administrator "Transfer
-  ownership" for a single item whose owner is deactivated or missing.
+  ownership" for a single item whose owner is deactivated or missing (REQ-AD-036). The choice of
+  the new owner shall not offer the administrator's own account (REQ-AD-035).
 - **REQ-AD-087**: "Groups" shall show the list of REQ-AD-040 and offer the actions of REQ-AD-041
   and REQ-AD-043. For an item whose owner is deactivated, the "Share" dialog of REQ-GR-073 shall
-  be available to an administrator.
+  be available to an administrator, without the groups of which the administrator is a member
+  (REQ-AD-046).
 - **REQ-AD-088**: When a request of the Administration screen is refused because the role was
   taken back, the screen shall say so and show the start page.
 - **REQ-AD-089**: The screens of this feature shall follow the accessibility and theme behaviour
@@ -492,6 +503,15 @@ too.
 - **Administrators are trusted team members**, a handful at most. There is one administrator
   role with all rights of this spec; finer roles (for example "may only manage accounts") are
   out of scope.
+- **What this trust covers.** The app closes the direct ways to a colleague's items: an
+  administrator cannot transfer items to their own account (REQ-AD-035) or share them with a
+  group of their own (REQ-AD-046), also not after deactivating the owner. Indirect ways remain
+  and are accepted: an administrator can set a temporary password for a colleague and sign in
+  as them, or deactivate a colleague and transfer the items to a third account. Every such
+  step is in the administration record with the administrator's name (REQ-AD-060), a reset
+  ends the colleague's sessions and their password stops working, so it does not go unnoticed.
+  An administrator who should own orphaned items gets them from another administrator or
+  through the command.
 - **An administrator tells the user the temporary password outside the platform.** The platform
   still sends no e-mails (spec 004).
 - **The app's ownership transfer is narrower than the command.** The command of REQ-OW-040 may

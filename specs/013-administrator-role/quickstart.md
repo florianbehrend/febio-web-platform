@@ -11,6 +11,7 @@ docker compose up -d --build --wait
 A="docker compose exec api python -m febio_platform.app.accounts"
 $A create --sign-in-name carla --display-name Carla
 $A grant-admin --sign-in-name carla
+$A create --sign-in-name emre --display-name Emre
 $A list                                  # carla: administrator yes
 ```
 
@@ -37,9 +38,11 @@ $A list                                  # carla: administrator yes
 8. **Role taken back (REQ-AD-006, 088)**: with two administrators, remove the role of the one
    who has "Administration" open → the next action shows "Your administrator role was taken
    back."
-9. **Record (REQ-AD-060, 065, 068)**: "Record" lists steps 2–7 with actor, action, target and
-   outcome, the refused ones with their reason, the commands as "Server command". Opening
-   lists added no entries. No entry contains a password.
+9. **Record (REQ-AD-060, 065, 068)**: "Record" lists the administrator's actions of steps 2, 4,
+   6, 7 and 8 with actor, action, target and outcome, the refused ones with their reason, and
+   the commands of the prerequisites and of step 7 as "Server command". Steps 3 and 5 are not
+   administrator actions and have no entry. Opening lists added no entries. No entry contains
+   a password.
 
 ## PR 2 — ownership
 

@@ -16,11 +16,19 @@ are regenerated in each PR.
   extension member `code: "password_change_required"` while the account must change its password
   (REQ-AD-021).
 
+## Changed operations (PR 2)
+
+- Every answer that describes a setup or a material and carries `owner_display_name` gains
+  `owner_is_active` (boolean; null for an item without an owner and for a predefined
+  material) (REQ-AD-036). Every user who may read the item gets it; it is what the frontend
+  uses to offer "Transfer ownership…" and the administrator's "Share" (REQ-AD-086, 087).
+
 ## New operations under `/admin`
 
 Every operation needs the administrator role; otherwise 403 "not allowed" (REQ-AD-007).
-"Changes data" means: writes a record entry and a log event (REQ-AD-060, REQ-AD-064,
-REQ-AD-068).
+"Changes data" means: writes a record entry and a log event (REQ-AD-060, REQ-AD-064),
+also when the request is refused. The operations marked "no" write neither, also when they
+are refused (REQ-AD-068).
 
 | Operation | Method and path | Changes data | PR | Requirement |
 |-----------|-----------------|--------------|----|-------------|
@@ -34,20 +42,23 @@ REQ-AD-068).
 | `adminListRecord` | `GET /admin/record?limit=&cursor=` | no | 1 | REQ-AD-062 |
 | `adminOwnershipOverview` | `GET /admin/ownership` | no | 2 | REQ-AD-033 |
 | `adminPreviewTransfer` | `POST /admin/ownership/transfers/preview` | no | 2 | REQ-AD-031 |
-| `adminTransferOwnership` | `POST /admin/ownership/transfers` | yes | 2 | REQ-AD-030, 032, 034 |
+| `adminTransferOwnership` | `POST /admin/ownership/transfers` | yes | 2 | REQ-AD-030, 032, 034, 035 |
 | `adminListGroups` | `GET /admin/groups` | no | 3 | REQ-AD-040 |
 | `adminNameGroupManager` | `PUT /admin/groups/{group_id}/managers/{account_id}` | yes | 3 | REQ-AD-041, 042 |
 | `adminPreviewGroupDeletion` | `GET /admin/groups/{group_id}/deletion-preview` | no | 3 | REQ-AD-043 |
 | `adminDeleteGroup` | `DELETE /admin/groups/{group_id}` | yes | 3 | REQ-AD-043 |
-| `adminShareItem` | `PUT /admin/{setups\|materials}/{item_id}/shares/{group_id}` | yes | 3 | REQ-AD-044, 045 |
-| `adminUnshareItem` | `DELETE /admin/{setups\|materials}/{item_id}/shares/{group_id}` | yes | 3 | REQ-AD-044, 045 |
+| `adminShareSetup` | `PUT /admin/setups/{setup_id}/shares/{group_id}` | yes | 3 | REQ-AD-044, 045, 046 |
+| `adminUnshareSetup` | `DELETE /admin/setups/{setup_id}/shares/{group_id}` | yes | 3 | REQ-AD-044, 045 |
+| `adminShareMaterial` | `PUT /admin/materials/{material_id}/shares/{group_id}` | yes | 3 | REQ-AD-044, 045, 046 |
+| `adminUnshareMaterial` | `DELETE /admin/materials/{material_id}/shares/{group_id}` | yes | 3 | REQ-AD-044, 045 |
 
 No administrator operation lies under `/setups` or `/materials` (research R13).
 
 ### Bodies
 
 - `AdminAccountView`: `account_id`, `sign_in_name`, `display_name`, `is_active`,
-  `is_administrator`, `must_change_password`, `created_at`, `last_sign_in_at`. No password data
+  `is_administrator`, `must_change_password`, `temporary_password_expires_at` (null without a
+  temporary password; REQ-AD-023), `created_at`, `last_sign_in_at`. No password data
   (REQ-AD-010). Sign-in names appear only here (REQ-AD-070).
 - `adminCreateAccount`: `{sign_in_name, display_name, temporary_password}` → 201
   `AdminAccountView`.
@@ -59,6 +70,8 @@ No administrator operation lies under `/setups` or `/materials` (research R13).
   `{setups: n, materials: n}` (REQ-AD-031). A source of the kind `account` must be a
   deactivated account, and one of the kind `item` an item whose owner is deactivated or missing
   (REQ-AD-030); otherwise 409 with the reason `owner_active`, for the preview too.
+  `to_account_id` must not be the caller's own account; otherwise 409 with the reason
+  `own_account`, for the preview too (REQ-AD-035).
 - `adminOwnershipOverview`: `{deactivated_owners: [{account_id, display_name, setups,
   materials}], without_owner: {setups, materials}}`.
 - `adminListGroups`: the group view of spec 011 plus `has_active_manager`.
@@ -68,12 +81,16 @@ No administrator operation lies under `/setups` or `/materials` (research R13).
 
 ### Refusals
 
+The column "Record" applies to the operations that change data. A refused list, preview or
+read of the record writes no entry and no log event (REQ-AD-068).
+
 | Status | When | Record |
 |--------|------|--------|
 | 403 "not allowed" | The caller is not an administrator | none; log event (REQ-AD-067) |
 | 404 | The account, group or item does not exist | `refused`, `not_found` |
 | 409 | The change would leave no active administrator (REQ-AD-004) | `refused`, `last_administrator` |
-| 409 | The administrator's own account (REQ-AD-014) | `refused`, `own_account` |
+| 409 | The administrator's own account (REQ-AD-014, 035) | `refused`, `own_account` |
+| 409 | Sharing with a group of which the administrator is a member (REQ-AD-046) | `refused`, `own_group` |
 | 409 | Sign-in name already exists | `refused`, `duplicate_sign_in_name` |
 | 409 | Target account deactivated; group has an active manager; account not a member; owner is active; predefined or unowned item (REQ-AD-032, 042, 045) | `refused` with its reason code |
 | 422 | Invalid body; password rule not met (the detail names the rule, REQ-AU-052) | `refused`, `password_rule`, for password rules only |

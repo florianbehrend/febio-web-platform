@@ -55,6 +55,12 @@ Account rows are locked with `FOR NO KEY UPDATE` (`with_for_update(key_share=Tru
 `FOR KEY SHARE` lock that PostgreSQL takes on the acting administrator's row when a record entry
 with a foreign key to it is inserted.
 
+A transfer or an administrator's sharing reads the accounts it depends on (the owner of the
+items, the source account, the target) with `FOR SHARE`. This conflicts with `FOR NO KEY UPDATE`,
+so a deactivation or reactivation of one of them waits for the transfer, and the check "the owner
+is deactivated" still holds when the transfer commits (REQ-AD-030). These operations take no
+advisory lock and no stronger account lock, so they cannot form a cycle with the changes above.
+
 **Rationale**: REQ-AD-004, REQ-AD-009, SC-005. Two administrators who take the role from each
 other at the same moment each hold a row lock on a different account, so row locks alone do not
 prevent it. The advisory lock makes these rare changes run one after the other.

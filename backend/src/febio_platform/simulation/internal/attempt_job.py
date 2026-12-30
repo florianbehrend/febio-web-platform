@@ -138,6 +138,8 @@ class _Attempt:
         self.solver_run: SolverRun | None = None
         self.solve_started: float | None = None
         self.ended = False
+        #: True once keeping the output was tried, so a second ``finish`` does not move again.
+        self.outputs_tried = False
 
     def progress_at(self, sim_time: float | None) -> Progress:
         if self.built is None:
@@ -177,10 +179,14 @@ class _Attempt:
         result: SolverResult | None = None,
         run_time_s: float | None = None,
     ) -> dict[str, Any]:
-        """Keep the outputs, record the outcome and end the run; log ``run_attempt_ended``."""
-        self.ended = True
+        """Keep the outputs, record the outcome and end the run; log ``run_attempt_ended``.
+
+        ``ended`` is set only after the outcome is stored, so an error while keeping the
+        output is still recorded by ``fail`` (REQ-RN-039).
+        """
         output_dir = storage.output_dir(self.run_id, self.number)
-        if result is not None:
+        if result is not None and not self.outputs_tried:
+            self.outputs_tried = True
             storage.keep_outputs(result.output_files, output_dir)
         size = storage.files_bytes(storage.attempt_dir(self.run_id, self.number))
         fields: dict[str, Any] = {
@@ -203,6 +209,7 @@ class _Attempt:
             if recorded and not retry_due:
                 repo.end_run(s, self.run_id)
             meta = {key: getattr(attempt, key, None) for key in _ENDED_METADATA}
+        self.ended = True
         if not recorded:
             return self.discard()
         log.info(
@@ -226,7 +233,7 @@ class _Attempt:
         """REQ-RN-039: keep what the solver wrote and record ``platform_error``; the job's
         own code, such as its time limit, wins when the run is read (research R7)."""
         result: SolverResult | None = None
-        if self.solver_run is not None:
+        if self.solver_run is not None and not self.outputs_tried:
             try:
                 result = adapter.collect_results(self.solver_run)
             except Exception:

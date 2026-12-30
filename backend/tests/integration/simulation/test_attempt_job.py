@@ -174,6 +174,31 @@ def test_req_rn_039_platform_error_during_solve(
     assert record.run.ended_at is not None
 
 
+def test_req_rn_039_keep_outputs_failure_still_ends_run(
+    api: TestClient,
+    run_jobs: RunJobs,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """REQ-RN-032, REQ-RN-039: if keeping the solver's output fails after a normal solve, the
+    attempt is ``platform_error`` and the run ends, not "the input could not be prepared"."""
+    run_id = h.create_run(h.create_setup(api))
+
+    def disk_full(*_args: object) -> None:
+        raise OSError("disk full")
+
+    with h.scripted(monkeypatch, h.ScriptedAdapter()):
+        monkeypatch.setattr(attempt_job.storage, "keep_outputs", disk_full)
+        [job_id] = run_jobs()
+
+    assert jobs.get_job(job_id).status is jobs.JobStatus.FAILED
+    record = _record(run_id)
+    [attempt] = record.attempts
+    assert attempt.outcome == "platform_error"
+    assert attempt.reason == reason_text("platform_error", "disk full")
+    assert record.run.ended_at is not None
+    assert record.state is RunState.INCOMPLETE
+
+
 def test_req_rn_039_platform_error_before_solve(
     api: TestClient, run_jobs: RunJobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:

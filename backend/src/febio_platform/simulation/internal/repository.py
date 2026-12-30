@@ -5,13 +5,26 @@ Functions take an open session; callers own the transaction (``core.db.session_s
 
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from febio_platform import jobs
+from febio_platform.core.db import session_scope
 from febio_platform.simulation.internal.models import SimulationAttempt, SimulationRun
+from febio_platform.simulation.internal.state import (
+    AttemptFacts,
+    RunState,
+    can_change_settings,
+    derive_state,
+    effective_outcome,
+    incomplete_mark,
+    is_validated,
+    reason_text,
+)
 from febio_platform.simulation.internal.storage import storage_key
 from febio_platform.simulation.schemas import Mark, RunSettings
 
@@ -175,3 +188,80 @@ def end_run(s: Session, run_id: uuid.UUID) -> None:
     run = s.get(SimulationRun, run_id)
     if run is not None and run.ended_at is None:
         run.ended_at = _now()
+
+
+@dataclass(frozen=True)
+class RunRecord:
+    """A run with its attempts, as read: the state and marks derived (research R7)."""
+
+    run: SimulationRun
+    attempts: list[SimulationAttempt]
+    state: RunState
+    marks: list[Mark]
+    validated: bool
+    can_change_settings: bool
+
+
+def _facts(s: Session, attempts: Sequence[SimulationAttempt]) -> list[AttemptFacts]:
+    """The facts of each attempt; a code the system set is copied into the attempt."""
+    numbers = {a.id: a.number for a in attempts}
+    facts = []
+    for attempt in attempts:
+        try:
+            view = jobs.get_job(attempt.job_id)
+            status, error, finished_at = view.status.value, view.error, view.finished_at
+        except jobs.JobNotFound:
+            status, error, finished_at = "failed", None, None
+        fact = AttemptFacts(
+            number=attempt.number,
+            kind=attempt.kind,
+            outcome=attempt.outcome,
+            job_status=status,
+            job_error_code=error.code.value if error else None,
+            travel_reached_mm=attempt.travel_reached_mm,
+            sim_time_reached=attempt.sim_time_reached,
+            repeat_of_number=numbers.get(attempt.repeat_of) if attempt.repeat_of else None,
+        )
+        outcome = effective_outcome(fact)
+        if outcome is not None and outcome != attempt.outcome:
+            detail = error.message if outcome == "prepare_failed" and error else None
+            attempt.outcome = outcome
+            attempt.reason = reason_text(outcome, detail)
+            attempt.ended_at = attempt.ended_at or finished_at or _now()
+            s.flush()
+        facts.append(fact)
+    return facts
+
+
+def read_run(run_id: uuid.UUID) -> RunRecord | None:
+    """The run with its derived state, or ``None`` if it does not exist (any more)."""
+    with session_scope() as s:
+        run = s.get(SimulationRun, run_id)
+        if run is None:
+            return None
+        attempts = list_attempts(s, run_id)
+        facts = _facts(s, attempts)
+        state = derive_state(facts, cancel_requested=run.cancel_requested_at is not None)
+        marks = [Mark.model_validate(m) for m in run.marks]
+        last = attempts[-1] if attempts else None
+        if state is RunState.INCOMPLETE and last is not None and last.outcome:
+            travels = [a.travel_reached_mm for a in attempts if a.travel_reached_mm is not None]
+            travel = max(travels) if travels and last.total_travel_mm is not None else None
+            marks = [m for m in marks if m.code != "incomplete"]
+            marks.append(incomplete_mark(travel, last.outcome))
+        origin = str(last.settings.get("origin", run.settings_origin)) if last else ""
+        validated = is_validated(
+            state,
+            model_kind=run.model_kind,
+            settings_origin=origin,
+            mark_codes=[m.code for m in marks],
+            automatic_changes=last.automatic_changes if last else [],
+        )
+        return RunRecord(
+            run=run,
+            attempts=attempts,
+            state=state,
+            marks=marks,
+            validated=validated,
+            can_change_settings=can_change_settings(state, last.outcome if last else None),
+        )

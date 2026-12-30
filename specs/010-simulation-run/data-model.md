@@ -89,7 +89,9 @@ A check is **current** when its `snapshot_fingerprint` equals the setup's curren
 
 An attempt whose job failed with the time-limit code gets `outcome = timeout`,
 `reason = "time limit reached"` when the run is read; a lost worker gives
-`outcome = worker_lost`, `reason = "worker stopped"`. Only `ended_early` and
+`outcome = worker_lost` with a reason that says the solver worker was stopped and the run can
+be started again (REQ-RN-048). A lost attempt without its repeat yet keeps the run running or
+retrying; a lost repeat ends it. Only `ended_early` and
 `solver_stalled` after default settings lead to the retry (REQ-RN-040).
 
 ## Files on disk

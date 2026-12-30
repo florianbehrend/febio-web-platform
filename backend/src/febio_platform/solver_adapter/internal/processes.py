@@ -17,10 +17,12 @@ cannot even start, such as one missing a shared library, still says why (REQ-SR-
 shared libraries are found through ``LD_LIBRARY_PATH=<executable>/../lib``, set for the solver
 alone rather than for every service of the image (REQ-SR-077).
 
-Return codes of GNU coreutils ``timeout`` 9.7, recorded in the image (research R6): 124 when
-the limit fired and the child obeyed ``SIGTERM``; 137 when the limit fired and the child
-needed ``SIGKILL``, and also when the child was SIGKILLed from outside; −15 when the wrapper
-itself got ``SIGTERM`` (the adapter's own stop).
+Return codes of GNU coreutils ``timeout`` 9.7 through ``Popen``, measured in the image
+(research R6): 124 when the limit fired and the child obeyed ``SIGTERM``; −9 when the limit
+fired and the child needed ``SIGKILL``, and also when the child was SIGKILLed from outside;
+−15 when the wrapper itself got ``SIGTERM`` (the adapter's own stop). When a signal ends the
+child, the wrapper ends itself by the same signal, so the code is the negative signal number.
+137 is how a shell shows −9; it is kept for an older ``timeout`` that exits with 128 + 9.
 """
 
 import ctypes
@@ -47,7 +49,8 @@ STOP_GRACE_SECONDS = 10.0
 
 #: ``timeout``'s code when its limit fired and the child obeyed ``SIGTERM``.
 RC_TIME_LIMIT = 124
-#: Codes of a SIGKILLed child (ambiguous: wrapper's ``--kill-after`` or a kill from outside).
+#: Codes of a SIGKILLed child (ambiguous: wrapper's ``--kill-after`` or a kill from outside);
+#: 137 only from an older ``timeout``.
 RC_KILLED = frozenset({137, -signal.SIGKILL})
 
 _PR_SET_PDEATHSIG = 1
@@ -57,8 +60,9 @@ _IS_LINUX = sys.platform.startswith("linux")
 def describe_exit(code: int | None) -> str:
     """How the solver exited, naming the signal when a signal ended it (REQ-SR-078).
 
-    A negative return code is the signal itself. The ``timeout`` wrapper does not re-raise
-    the signal: 124 means its child obeyed ``SIGTERM``, 137 that it ended by ``SIGKILL``.
+    A negative return code is the signal itself; the ``timeout`` wrapper passes a signal that
+    ended the solver on as such. 124 is the wrapper's own code for its time limit, after the
+    solver obeyed ``SIGTERM``. 137 (``SIGKILL``) comes only from an older ``timeout``.
     """
     if code is None:
         return "no exit code"
@@ -69,9 +73,9 @@ def describe_exit(code: int | None) -> str:
             name = ""
         return f"ended by signal {-code}{name}"
     if code == RC_TIME_LIMIT:
-        return f"exit code {code}, ended by signal {signal.SIGTERM.value} (SIGTERM)"
+        return f"exit code {code}, time limit reached, ended by signal 15 (SIGTERM)"
     if code in RC_KILLED:
-        return f"exit code {code}, ended by signal {signal.SIGKILL.value} (SIGKILL)"
+        return f"exit code {code}, ended by signal 9 (SIGKILL)"
     return f"exit code {code}"
 
 

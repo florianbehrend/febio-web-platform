@@ -308,6 +308,7 @@ def test_req_sr_072_run_events_logged_without_contents(
     finished = events["solver_run_finished"]
     assert finished["outcome"] == "succeeded"
     assert finished["stop_reason"] is None
+    assert finished["exit"] == "exit code 0"
     assert {"run_seconds", "sim_time", "output_bytes"} <= set(finished)
     text = repr(log_capture)
     assert "converged at time" not in text
@@ -665,6 +666,9 @@ def test_req_sr_072_finished_logged_once_after_cancel(
     adapter.collect_results(run)
     (event,) = _finished(log_capture)
     assert (event["outcome"], event["stop_reason"]) == ("cancelled", "cancelled")
+    # REQ-SR-078: the end event names the signal, not only the code (review of #156).
+    assert event["exit_code"] in {-15, -9}
+    assert event["exit"] in {"ended by signal 15 (SIGTERM)", "ended by signal 9 (SIGKILL)"}
 
 
 # -- plan Risks: preexec_fn only in a single-threaded process (review of #145) ------------
@@ -719,7 +723,7 @@ def test_req_sr_036_threaded_start_falls_back_without_preexec(
         (127, "exit code 127"),
         (-15, "ended by signal 15 (SIGTERM)"),
         (-9, "ended by signal 9 (SIGKILL)"),
-        (124, "exit code 124, ended by signal 15 (SIGTERM)"),
+        (124, "exit code 124, time limit reached, ended by signal 15 (SIGTERM)"),
         (137, "exit code 137, ended by signal 9 (SIGKILL)"),
         (-200, "ended by signal 200"),
         (None, "no exit code"),

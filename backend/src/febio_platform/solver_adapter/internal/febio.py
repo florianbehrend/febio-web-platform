@@ -362,6 +362,7 @@ class FebioSolverAdapter:
             outcome=outcome,
             stop_reason=None if stop_reason is None else stop_reason.value,
             exit_code=r.process.returncode,
+            exit=processes.describe_exit(r.process.returncode),  # signal by name (REQ-SR-078)
             run_seconds=round(r.ended_at - r.started_at, 3),
             sim_time=state.sim_time,
             output_bytes=output_bytes,

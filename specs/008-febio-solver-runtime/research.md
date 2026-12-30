@@ -175,10 +175,13 @@ order:
 5. anything else → a normal end, judged by REQ-SR-013.
 
 Recorded in the image (GNU coreutils `timeout` 9.7, `--signal=TERM --kill-after=2s`): limit
-fired and child obeyed `SIGTERM` → 124; limit fired and child ignored `SIGTERM` → 137; child
-SIGKILLed from outside before the limit → 137; `timeout` itself sent `SIGTERM` (the adapter's
-own `stop`) → 143 in a shell, −15 through `Popen`; `timeout` itself SIGKILLed → −9. So 137
-really is ambiguous and the elapsed-time rule above decides. The fake solver has one test per
+fired and child obeyed `SIGTERM` → 124; limit fired and child ignored `SIGTERM` → 137 in a
+shell, −9 through `Popen`; child SIGKILLed from outside before the limit → the same; `timeout`
+itself sent `SIGTERM` (the adapter's own `stop`) → 143 in a shell, −15 through `Popen`;
+`timeout` itself SIGKILLed → −9. A child ended by another signal gives its negative number
+through `Popen` (SIGSEGV → −11). The adapter sees the `Popen` codes; 137 stays in
+`RC_KILLED` only for an older `timeout`. So −9 really is ambiguous and the elapsed-time rule
+above decides. *(Corrected after the review of #156: the 137s were the shell's view of −9.)* The fake solver has one test per
 case.
 
 **The error code travels with the exception.** The adapter does not import `jobs` (the

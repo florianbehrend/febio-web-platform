@@ -18,7 +18,7 @@ contract (REQ-SR-076) and adds a line "Amended by spec 008".
 | `SolverNotAvailable`, `SolverRunError`, `SolverStalled`, `SolverKilled`, `SolverTimedOut` | exceptions | Subclasses of `SolverError`. `SolverStalled`, `SolverKilled` and `SolverTimedOut` are subclasses of `SolverRunError` and carry `job_error_code` (`solver_stalled`, `solver_killed`, `timeout`), which the jobs module records when a handler lets them propagate, and the run's `exit_code` and `error_output` (REQ-SR-078). |
 | `StubSolverAdapter` | class | Fixed-result implementation, **only for tests that construct it** (REQ-SR-016). |
 | `get_solver_adapter(settings)` | function | Returns the FEBio adapter, always. |
-| `describe_exit(code) -> str` | function | `exit code N`, or the signal by name when a signal ended the run, also through the `timeout` wrapper's codes 124 and 137 (REQ-SR-078). |
+| `describe_exit(code) -> str` | function | `exit code N`, or the signal by name when a signal ended the run, and the `timeout` wrapper's 124 as the time limit reached by `SIGTERM` (REQ-SR-078). |
 | `check_solver(settings) -> str` | function | Runs the packaged smoke model; returns the solver version or raises `SolverNotAvailable` (REQ-SR-054). |
 | `smoke_model_path() -> Path` | function | Path of the packaged smoke model (REQ-SR-063). |
 

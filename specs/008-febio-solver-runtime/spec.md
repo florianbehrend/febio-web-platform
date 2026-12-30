@@ -279,7 +279,8 @@ container status shows the solver worker as not running or unhealthy.
   check (REQ-SR-054) fails because the solver did not end the smoke model normally, or
   stalled, timed out or was killed, then the reason it reports shall include both. If a
   signal ended the solver, directly or through the time-limit wrapper, then the solver
-  adapter shall report that signal by name, not only as an exit code.
+  adapter shall report that signal by name, not only as an exit code, in the run's end
+  event, the startup check's reason and the smoke job's error.
   *(Added after the reviews of #145 and #146; limits on size and signals by name after the
   review of #146.)*
 

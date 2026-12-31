@@ -111,6 +111,15 @@ class AccountChange(BaseModel):
     changed: bool = True
 
 
+class AccountLabel(BaseModel):
+    """How a history names an account (spec 014, REQ-CH-042); never its ID or sign-in name."""
+
+    model_config = ConfigDict(frozen=True)
+
+    display_name: str
+    is_active: bool
+
+
 class AccountRef(BaseModel):
     """An account found by sign-in name, for the ownership transfer (spec 006, REQ-OW-042).
 

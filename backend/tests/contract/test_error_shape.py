@@ -92,6 +92,7 @@ def test_req_gr_053_precondition_failed_has_extension_members(
         last_changed_at=datetime(2026, 12, 21, 14, 2, tzinfo=UTC),
         last_changed_by_me=False,
         last_change_source="request",
+        changes_since=2,
     )
     monkeypatch.setattr(ROUTER_MODULE, "get_job", _raising(refused))
     response = authenticated_client.get(f"/api/v1/jobs/{uuid.uuid4()}")
@@ -106,6 +107,7 @@ def test_req_gr_053_precondition_failed_has_extension_members(
     assert body["last_changed_at"] == "2026-12-21T14:02:00Z"
     assert body["last_changed_by_me"] is False
     assert body["last_change_source"] == "request"
+    assert body["changes_since"] == 2  # REQ-CH-045
 
 
 def test_req_gr_052_precondition_required_is_problem_details(

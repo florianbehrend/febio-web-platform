@@ -42,6 +42,7 @@ from febio_platform.identity.internal.rate_limit import (
 from febio_platform.identity.internal.sessions import end_all_sessions, utc_now
 from febio_platform.identity.schemas import (
     AccountChange,
+    AccountLabel,
     AccountRecord,
     AccountRef,
     CurrentAccount,
@@ -323,6 +324,22 @@ def display_names(
     query = select(Account.id, Account.display_name).where(Account.id.in_(ids))
     with contextlib.nullcontext(session) if session is not None else session_scope() as db:
         return {account_id: name for account_id, name in db.execute(query)}
+
+
+def account_labels(
+    account_ids: Collection[uuid.UUID], *, session: Session | None = None
+) -> dict[uuid.UUID, AccountLabel]:
+    """Display name and active state of the given accounts, in one query; unknown IDs are absent
+    (spec 014, REQ-CH-042). ``session`` as for :func:`display_names`."""
+    ids = set(account_ids)
+    if not ids:
+        return {}
+    query = select(Account.id, Account.display_name, Account.is_active).where(Account.id.in_(ids))
+    with contextlib.nullcontext(session) if session is not None else session_scope() as db:
+        return {
+            account_id: AccountLabel(display_name=name, is_active=is_active)
+            for account_id, name, is_active in db.execute(query)
+        }
 
 
 def find_account(sign_in_name: str) -> AccountRef:

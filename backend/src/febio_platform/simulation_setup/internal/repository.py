@@ -1,6 +1,7 @@
 """Queries of the simulation_setup module."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -9,6 +10,7 @@ from sqlalchemy import CursorResult, delete, func, select, update
 from sqlalchemy.orm import Session, object_session
 
 from febio_platform import identity
+from febio_platform.core.history import KINDS_WITHOUT_CHANGES, Change, Kind, Source
 from febio_platform.core.http_preconditions import (
     MALFORMED_VERSION,
     NO_VERSION_CHECK,
@@ -26,6 +28,7 @@ from febio_platform.simulation_setup.internal.models import (
     Force,
     PrescribedMovement,
     Setup,
+    SetupHistory,
     SetupPart,
 )
 
@@ -84,16 +87,16 @@ def check_version(setup: Setup, actor: uuid.UUID, expected_version: ExpectedVers
         expected_version=expected_version,
         current_version=setup.version,
     )
+    session = _session_of(setup)
     changed_by = setup.last_changed_by
-    names = identity.display_names(
-        {changed_by} if changed_by else (), session=object_session(setup)
-    )
+    names = identity.display_names({changed_by} if changed_by else (), session=session)
     raise PreconditionFailed(
         current_version=setup.version,
         last_changed_by=names.get(changed_by) if changed_by else None,
         last_changed_at=setup.updated_at,
         last_changed_by_me=changed_by == actor,
         last_change_source=setup.last_change_source or "request",
+        changes_since=_count_after(session, setup.id, expected_version),
     )
 
 
@@ -167,18 +170,124 @@ def transfer_setups(session: Session, to: uuid.UUID, source: OwnerSource) -> int
     return result.rowcount
 
 
-def touch(setup: Setup, actor: uuid.UUID | None, source: ChangeSource = "request") -> int:
-    """Record that ``actor`` changed an input of the setup; return the new version.
+def _session_of(setup: Setup) -> Session:
+    session = object_session(setup)
+    if session is None:
+        raise RuntimeError("the setup belongs to no session")
+    return session
 
-    The only place that raises a setup's version (spec 011, REQ-GR-050, REQ-GR-051). Processing
-    that runs later passes ``source="processing"`` and the account whose request started it,
-    or ``None`` when that is not known. Not called for the setup's mesh (REQ-GR-054).
+
+def _add_entry(
+    setup: Setup,
+    kind: Kind,
+    actor: uuid.UUID | None,
+    source: Source,
+    changes: Sequence[Change],
+    at: datetime,
+) -> int:
+    session = _session_of(setup)
+    entry = SetupHistory(
+        setup_id=setup.id,
+        version=setup.version,
+        kind=kind,
+        source=source,
+        account_id=actor,
+        changes=list(changes),
+        created_at=at,
+    )
+    session.add(entry)
+    session.flush()
+    return entry.seq
+
+
+def touch(
+    setup: Setup,
+    actor: uuid.UUID | None,
+    source: ChangeSource,
+    changes: Sequence[Change],
+    kind: Kind = "changed",
+) -> int:
+    """Raise the setup's version for a change of its inputs and write the history entry of that
+    change in the same transaction; return the entry's ``seq``.
+
+    The only place that raises a setup's version (REQ-GR-050, REQ-GR-051), so no version is
+    without an entry (REQ-CH-001, REQ-CH-008). Refuses empty ``changes``: a request that
+    changed nothing must not call this (REQ-CH-006). Processing that runs later passes
+    ``source="processing"`` and the account whose request started it, or ``None`` when that is
+    not known. Not called for the setup's mesh (REQ-GR-054).
     """
+    if not changes:
+        raise ValueError("a new version needs its changes")
+    now = datetime.now(UTC)
     setup.version += 1
     setup.last_changed_by = actor
     setup.last_change_source = source
-    setup.updated_at = datetime.now(UTC)
-    return setup.version
+    setup.updated_at = now
+    return _add_entry(setup, kind, actor, source, changes, now)
+
+
+def record(
+    setup: Setup,
+    kind: Kind,
+    actor: uuid.UUID | None,
+    source: Source,
+    changes: Sequence[Change],
+) -> int:
+    """Write an entry that does not raise the version, with the current one; return its ``seq``.
+
+    For the first entry of a new setup, a failed import, sharing and ownership (spec 014
+    research R4). The caller holds the setup's row lock, or has just created the setup.
+    """
+    if not changes and kind not in KINDS_WITHOUT_CHANGES:
+        raise ValueError(f"an entry of kind {kind} needs its changes")
+    return _add_entry(setup, kind, actor, source, changes, datetime.now(UTC))
+
+
+def remove_upload_entry(setup: Setup, seq: int) -> bool:
+    """Delete the entry of an upload that is taken back; return whether it was deleted.
+
+    Only while it is the setup's latest entry (REQ-CH-009): a later one, also one that did not
+    raise the version, was made on the upload's version. The one place that deletes a single
+    entry (REQ-CH-051). The caller holds the setup's row lock.
+    """
+    session = _session_of(setup)
+    latest = session.scalar(
+        select(func.max(SetupHistory.seq)).where(SetupHistory.setup_id == setup.id)
+    )
+    if latest != seq:
+        return False
+    session.execute(delete(SetupHistory).where(SetupHistory.seq == seq))
+    return True
+
+
+def list_history(
+    session: Session,
+    setup_id: uuid.UUID,
+    *,
+    limit: int,
+    before_seq: int | None = None,
+    after_version: int | None = None,
+) -> list[SetupHistory]:
+    """The newest ``limit`` entries, older than ``before_seq`` and above ``after_version``
+    (REQ-CH-040, REQ-CH-041)."""
+    query = select(SetupHistory).where(SetupHistory.setup_id == setup_id)
+    if before_seq is not None:
+        query = query.where(SetupHistory.seq < before_seq)
+    if after_version is not None:
+        query = query.where(SetupHistory.version > after_version)
+    return list(session.scalars(query.order_by(SetupHistory.seq.desc()).limit(limit)))
+
+
+def _count_after(session: Session, setup_id: uuid.UUID, version: int) -> int:
+    """How many entries :func:`list_history` has above a version (REQ-CH-045)."""
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(SetupHistory)
+            .where(SetupHistory.setup_id == setup_id, SetupHistory.version > version)
+        )
+        or 0
+    )
 
 
 def list_parts(session: Session, setup_id: uuid.UUID) -> list[SetupPart]:
@@ -222,12 +331,6 @@ def loads_by_part[Load: (Fixation, PrescribedMovement, Force)](
         .where(SetupPart.setup_id == setup_id)
     )
     return {row.part_id: row for row in rows}
-
-
-def delete_load(
-    session: Session, model: type[Fixation | PrescribedMovement | Force], part_id: uuid.UUID
-) -> None:
-    session.execute(delete(model).where(model.part_id == part_id))
 
 
 def list_contacts(session: Session, setup_id: uuid.UUID) -> list[Contact]:

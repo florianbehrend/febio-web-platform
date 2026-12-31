@@ -1,15 +1,18 @@
 """ORM models of the simulation_setup module (spec 003 data-model.md)."""
 
 import uuid
+from collections.abc import Iterable
 from datetime import datetime
-from typing import Any
+from typing import Any, get_args
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     Text,
@@ -22,6 +25,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from febio_platform.core.db import Base
+from febio_platform.core.history import Change, Kind, Source
 from febio_platform.core.http_preconditions import ChangeSource
 from febio_platform.simulation_setup.internal.mesh_defaults import MIN_MESH_SIZE_MM
 
@@ -91,6 +95,49 @@ class Setup(Base):
 def _finite(*columns: str) -> str:
     """A check that refuses NaN and infinity: PostgreSQL sorts NaN above infinity."""
     return " AND ".join(f"{c} > '-Infinity' AND {c} < 'Infinity'" for c in columns)
+
+
+def _one_of(column: str, values: Iterable[str]) -> str:
+    return f"{column} IN ({', '.join(repr(value) for value in values)})"
+
+
+class SetupHistory(Base):
+    """One change of a setup (spec 014, REQ-CH-001). Written only by ``repository.touch`` and
+    ``repository.record``, never changed, deleted with the setup (REQ-CH-051, REQ-CH-061)."""
+
+    __tablename__ = "setup_history"
+
+    #: The order of the entries and the paging cursor (research R8).
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    setup_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("setup.id", ondelete="CASCADE", name="fk_setup_history_setup"),
+        nullable=False,
+    )
+    #: The setup's version after the change; the current one for entries that do not raise it.
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[Kind] = mapped_column(Text, nullable=False)
+    source: Mapped[Source] = mapped_column(Text, nullable=False)
+    #: The account the change is recorded for; ``None`` for the system and server commands.
+    account_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("account.id", ondelete="RESTRICT", name="fk_setup_history_account"),
+        nullable=True,
+    )
+    changes: Mapped[list[Change]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("version >= 1", name="ck_setup_history_version_positive"),
+        CheckConstraint(_one_of("kind", get_args(Kind)), name="ck_setup_history_kind"),
+        CheckConstraint(_one_of("source", get_args(Source)), name="ck_setup_history_source"),
+        CheckConstraint(
+            "source <> 'system' OR account_id IS NULL", name="ck_setup_history_system_account"
+        ),
+        Index("ix_setup_history_setup_id_seq", "setup_id", text("seq DESC")),
+    )
 
 
 class SetupPart(Base):

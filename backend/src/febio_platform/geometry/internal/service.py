@@ -4,6 +4,7 @@ Who may write and delete a geometry's files is fixed in data-model.md ("Files"):
 decides, the worker finishes under a row lock, and a delete removes the row before the files.
 """
 
+import contextlib
 import time
 import uuid
 from datetime import UTC, datetime
@@ -146,9 +147,13 @@ def attach_job(geometry_id: uuid.UUID, job_id: uuid.UUID) -> None:
         repo.set_job(s, geometry_id, job_id)
 
 
-def get_geometry(geometry_id: uuid.UUID) -> GeometryView:
-    """Return the geometry, with its bodies when it is ready."""
-    with session_scope() as s:
+def get_geometry(geometry_id: uuid.UUID, *, session: Session | None = None) -> GeometryView:
+    """Return the geometry, with its bodies when it is ready.
+
+    A caller that holds a row lock passes its ``session``, so that it does not wait for a
+    second connection.
+    """
+    with contextlib.nullcontext(session) if session is not None else session_scope() as s:
         row = repo.get(s, geometry_id)
         if row is None:
             raise GeometryNotFound(str(geometry_id))

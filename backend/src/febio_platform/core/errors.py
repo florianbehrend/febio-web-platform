@@ -8,7 +8,7 @@ import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.status import HTTP_422_UNPROCESSABLE_CONTENT
 
@@ -58,6 +58,9 @@ class PreconditionFailedProblem(Problem):
     last_changed_at: datetime
     last_changed_by_me: bool
     last_change_source: Literal["request", "processing"]
+    #: How many history entries the item has above the version the request named (spec 014,
+    #: REQ-CH-045).
+    changes_since: int = Field(ge=0)
 
     def content(self) -> dict[str, Any]:
         # Present also when null, so that a client can tell "not known" from a missing member.

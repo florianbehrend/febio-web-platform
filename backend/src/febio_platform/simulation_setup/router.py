@@ -8,13 +8,14 @@ from collections.abc import Callable
 from typing import Annotated, NoReturn
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response, UploadFile
+from fastapi import APIRouter, Depends, Query, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
 
 from febio_platform import geometry, identity, jobs
 from febio_platform.core.config import get_settings
 from febio_platform.core.errors import ProblemError, problem_responses
+from febio_platform.core.history import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
 from febio_platform.core.http_preconditions import ETAG_HEADERS, IfMatch, etag
 from febio_platform.jobs import QueueUnavailable
 from febio_platform.simulation_setup.internal import mesh_service, service
@@ -40,6 +41,7 @@ from febio_platform.simulation_setup.schemas import (
     ContactView,
     Fixation,
     Force,
+    HistoryPage,
     MaterialAssignmentInput,
     MeshView,
     Movement,
@@ -220,6 +222,45 @@ def duplicate_setup(
 def read_setup_readiness(setup_id: UUID, account: SignedIn) -> ReadinessReport:
     try:
         return service.get_readiness(setup_id, viewer=account.account_id)
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+
+
+@router.get(
+    "/{setup_id}/history",
+    operation_id="listSetupHistory",
+    tags=["setups"],
+    summary="The changes of a setup, newest first (REQ-CH-040, REQ-CH-041)",
+    description=(
+        "Who changed which input of the setup and when, with the old and the new value. "
+        "Every signed-in user may read it. Entries cannot be changed or restored."
+    ),
+    response_model=HistoryPage,
+    responses=problem_responses(404, 422),
+)
+def list_setup_history(
+    setup_id: UUID,
+    account: SignedIn,
+    limit: Annotated[
+        int, Query(ge=1, le=MAX_PAGE_SIZE, description="Entries per page.")
+    ] = DEFAULT_PAGE_SIZE,
+    cursor: Annotated[
+        str | None, Query(description="`next_cursor` of the previous page, for older entries.")
+    ] = None,
+    after_version: Annotated[
+        int | None,
+        # The largest value of the column; a larger one would be a database error.
+        Query(ge=1, le=2**31 - 1, description="Only entries with a version above this one."),
+    ] = None,
+) -> HistoryPage:
+    try:
+        return service.list_history(
+            setup_id,
+            limit=limit,
+            cursor=cursor,
+            after_version=after_version,
+            viewer=account.account_id,
+        )
     except SetupNotFound:
         _setup_not_found(setup_id)
 

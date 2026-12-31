@@ -144,7 +144,8 @@ def update_material(
     actor: uuid.UUID,
     expected_version: ExpectedVersion,
 ) -> MaterialView:
-    """Replace the values of a user material and raise its version (REQ-SI-036).
+    """Replace the values of a user material and raise its version (REQ-SI-036), unless all
+    values are the ones it has (REQ-GR-051).
 
     Only the owner may (REQ-OW-020), and only on the current version (REQ-GR-053). Raises
     ``MaterialNotFound``, ``MaterialReadOnly``, ``NotMaterialOwner``, ``PreconditionRequired`` or
@@ -157,12 +158,16 @@ def update_material(
         if repo.name_taken(s, data.name, except_id=material_id):
             raise MaterialNameTaken(NAME_TAKEN_MESSAGE)
         _apply(row, data)
-        row.version += 1
-        row.last_changed_by = actor
-        row.updated_at = datetime.now(UTC)
-        _flush_or_name_taken(s)
-        s.refresh(row)
-    _logged("updated", material_id, row.version, actor)
+        # Nothing stored changes when every value is the one the material has (REQ-GR-051).
+        is_changed = s.is_modified(row)
+        if is_changed:
+            row.version += 1
+            row.last_changed_by = actor
+            row.updated_at = datetime.now(UTC)
+            _flush_or_name_taken(s)
+            s.refresh(row)
+    if is_changed:
+        _logged("updated", material_id, row.version, actor)
     return _viewed(row, actor)
 
 

@@ -89,7 +89,11 @@ def test_req_dp_041_044_backup_and_restore_stop_the_solver_worker() -> None:
 
 
 def _deploy(
-    tmp_path: Path, *, free_kb: int, deployed: str | None = "old-commit"
+    tmp_path: Path,
+    *,
+    free_kb: int,
+    deployed: str | None = "old-commit",
+    arguments: tuple[str, ...] = ("sha-new-commit", "new-commit"),
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     """Run deploy.sh with stand-ins for docker, df and flock; return it and the docker calls."""
     commands = tmp_path / "bin"
@@ -107,7 +111,7 @@ def _deploy(
     if deployed is not None:
         (tmp_path / "DEPLOYED_COMMIT").write_text(f"{deployed}\n")
     result = subprocess.run(  # noqa: S603
-        [str(SCRIPTS / "deploy.sh"), "sha-new-commit", "new-commit"],
+        [str(SCRIPTS / "deploy.sh"), *arguments],
         cwd=tmp_path,
         env={"PATH": f"{commands}{os.pathsep}{os.environ['PATH']}", "GHCR_USER": "someone"},
         input="token",
@@ -115,7 +119,7 @@ def _deploy(
         text=True,
         check=False,
     )
-    return result, calls.read_text().splitlines()
+    return result, calls.read_text().splitlines() if calls.exists() else []
 
 
 @pytest.mark.parametrize("deployed", ["old-commit", None], ids=["later", "first deployment"])
@@ -136,6 +140,16 @@ def test_req_dp_052_deploy_removes_old_images_before_pulling(
     assert (tmp_path / "DEPLOYED_COMMIT").read_text() == "new-commit\n"
 
 
+def test_req_dp_052_deploy_needs_the_commit(tmp_path: Path) -> None:
+    """Without it DEPLOYED_COMMIT would hold a tag, which no image label matches (PR #190)."""
+    result, calls = _deploy(tmp_path, free_kb=20 * 1024 * 1024, arguments=("v1.2.3",))
+
+    assert result.returncode != 0
+    assert "usage: deploy.sh <image-tag> <commit>" in result.stderr
+    assert calls == []
+    assert (tmp_path / "DEPLOYED_COMMIT").read_text() == "old-commit\n"
+
+
 def test_req_dp_052_images_carry_the_commit_the_clean_up_looks_for() -> None:
     workflow = (DEPLOY_DIR.parent / ".github/workflows/deploy-staging.yml").read_text()
     label = "labels: org.opencontainers.image.revision=${{ steps.meta.outputs.commit }}"
@@ -146,8 +160,8 @@ def test_req_dp_054_deploy_stops_without_enough_disk_space(tmp_path: Path) -> No
     result, calls = _deploy(tmp_path, free_kb=5 * 1024 * 1024 - 1)
 
     assert result.returncode == 1
-    assert "4 GB" in result.stderr
-    assert "5 GB" in result.stderr
+    assert "only 4.9 GiB" in result.stderr  # rounded down, never "only 5.0"
+    assert "5 GiB are needed" in result.stderr
     assert not [call for call in calls if call.startswith(("login", "compose"))]
     assert (tmp_path / "DEPLOYED_COMMIT").read_text() == "old-commit\n"
 

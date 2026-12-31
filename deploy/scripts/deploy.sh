@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploy one image tag on the staging VM (spec 005, research R5; contracts/deployment.md).
 #
-#   printf '%s' "$REGISTRY_TOKEN" | GHCR_USER=<user> ./scripts/deploy.sh <image-tag> [<commit>]
+#   printf '%s' "$REGISTRY_TOKEN" | GHCR_USER=<user> ./scripts/deploy.sh <image-tag> <commit>
 #
 # Run in /opt/febio, next to compose.yaml, compose.prod.yaml and .env. Reads a short-lived
 # registry token from stdin; no registry credential stays on the VM. Migrations run on their
@@ -13,8 +13,10 @@ set -euo pipefail
 
 log() { printf '[deploy] %s\n' "$*"; }
 
-tag="${1:?usage: deploy.sh <image-tag> [<commit>]}"
-commit="${2:-$tag}"
+usage="usage: deploy.sh <image-tag> <commit>"
+tag="${1:?$usage}"
+# Required: the next clean-up finds the images of this version by their commit label.
+commit="${2:?$usage}"
 registry="ghcr.io"
 export COMPOSE_FILE="${COMPOSE_FILE:-compose.yaml:compose.prod.yaml}"
 export IMAGE_TAG="$tag"
@@ -36,15 +38,18 @@ deployed="$(cat DEPLOYED_COMMIT 2>/dev/null || echo none)"
 docker image prune --all --force \
   --filter "label!=org.opencontainers.image.revision=$deployed" | tail -n 1
 
-# Docker and containerd keep their images below /var/lib (REQ-DP-054).
-min_free_gb=5
-free_kb="$(df -Pk /var/lib | awk 'NR == 2 { print $4 }')"
-if (( free_kb < min_free_gb * 1024 * 1024 )); then
-  echo "[deploy] FAILED: only $(( free_kb / 1024 / 1024 )) GB of disk space are free," \
-    "$min_free_gb GB are needed. The running version was not changed." >&2
+# Also when nothing has to be pulled: the database and the backup need the room (REQ-DP-054).
+# /var/lib holds both /var/lib/docker and /var/lib/containerd; change it if one of them moves.
+min_free_gib=5
+free_kib="$(df -Pk /var/lib | awk 'NR == 2 { print $4 }')"
+tenths=$(( free_kib * 10 / 1024 / 1024 )) # rounded down
+free="$(( tenths / 10 )).$(( tenths % 10 )) GiB"
+if (( free_kib < min_free_gib * 1024 * 1024 )); then
+  echo "[deploy] FAILED: only $free of disk space are free," \
+    "$min_free_gib GiB are needed. The running version was not changed." >&2
   exit 1
 fi
-log "$(( free_kb / 1024 / 1024 )) GB of disk space are free"
+log "$free of disk space are free"
 
 log "logging in to $registry"
 docker login "$registry" --username "${GHCR_USER:?set GHCR_USER}" --password-stdin >/dev/null

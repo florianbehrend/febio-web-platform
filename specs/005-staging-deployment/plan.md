@@ -159,7 +159,7 @@ merge to main / manual dispatch
        ├─ build + push ghcr.io/<owner>/febio-{backend,frontend}:sha-<commit>, :staging
        ├─ scp compose.yaml, deploy/compose.prod.yaml, deploy/Caddyfile → /opt/febio/
        ├─ ssh deploy.sh sha-<commit>
-       │    prune images → free space ≥ 5 GB → login (job token) → pull
+       │    prune images → free space ≥ 5 GiB → login (job token) → pull
        │    → up -d --wait (migrate first) → logout → DEPLOYED_COMMIT
        ├─ smoke: HTTPS health, HTTP→HTTPS redirect, internal ports closed
        └─ keep 2 newest package versions

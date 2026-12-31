@@ -12,6 +12,8 @@ export interface NameDialogData {
   /** Label of the confirming button, e.g. "Create". */
   action: string;
   initialName: string;
+  /** Longest name; that of a setup when missing. */
+  maxLength?: number;
   /** Saves the name; resolves to null on success or to the messages to show. */
   save: (name: string) => Promise<FormErrors | null>;
   /**
@@ -23,7 +25,7 @@ export interface NameDialogData {
 
 export const MAX_NAME_LENGTH = 100;
 
-/** Asks for a setup name. Stays open until the name was saved (REQ-SI-003). */
+/** Asks for the name of a setup or a group. Stays open until the name was saved (REQ-SI-003). */
 @Component({
   selector: 'app-name-dialog',
   imports: [
@@ -78,7 +80,7 @@ export class NameDialog {
   protected readonly data = inject<NameDialogData>(MAT_DIALOG_DATA);
   private readonly ref = inject<MatDialogRef<NameDialog, boolean>>(MatDialogRef);
 
-  protected readonly maxLength = MAX_NAME_LENGTH;
+  protected readonly maxLength = this.data.maxLength ?? MAX_NAME_LENGTH;
   protected readonly busy = signal(false);
   protected readonly message = signal('');
   protected readonly stale = signal<StaleVersion | null>(null);

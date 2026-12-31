@@ -65,7 +65,10 @@
                   <a [routerLink]="['/setups', setup.setup_id]">{{ setup.name }}</a>
                 </th>
                 <td>
-                  <app-owner-label [ownerDisplayName]="setup.owner_display_name" />
+                  <app-owner-label
+                    [ownerDisplayName]="setup.owner_display_name"
+                    [sharedWith]="setup.shared_with"
+                  />
                 </td>
                 <td class="number">{{ setup.part_count }}</td>
                 <td>
@@ -100,7 +103,17 @@
                   >
                     <mat-icon aria-hidden="true">content_copy</mat-icon>
                   </button>
-                  @if (setup.may_change) {
+                  @if (setup.may_share) {
+                    <button
+                      mat-icon-button
+                      type="button"
+                      [attr.aria-label]="'Share ' + setup.name"
+                      (click)="share(setup)"
+                    >
+                      <mat-icon aria-hidden="true">group_add</mat-icon>
+                    </button>
+                  }
+                  @if (setup.may_delete) {
                     <button
                       mat-icon-button
                       type="button"

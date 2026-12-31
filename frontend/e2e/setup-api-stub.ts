@@ -168,6 +168,16 @@ export interface MeshStub {
   parts: unknown[];
 }
 
+export interface GroupRef {
+  id: string;
+  name: string;
+}
+
+export const O_RING_TEAM: GroupRef = {
+  id: '99999999-0000-4000-8000-000000000001',
+  name: 'O-ring team',
+};
+
 interface State {
   setupId: string;
   exists: boolean;
@@ -188,6 +198,9 @@ interface State {
   ownerActive: boolean;
   /** The signed-in user owns the setup and may change it (REQ-OW-014). */
   mine: boolean;
+  /** The signed-in user is in a group the setup is shared with (spec 011, REQ-GR-030). */
+  member: boolean;
+  sharedWith: GroupRef[];
   /** Current mesh, if any (spec 009). */
   mesh: MeshStub | null;
   /** When set, a mesh start is refused with this reason (REQ-ME-013). */
@@ -446,7 +459,11 @@ function ownership(state: State) {
   return {
     owner_display_name: state.owner,
     owner_is_active: state.owner === null ? null : state.ownerActive,
-    may_change: state.mine && state.owner !== null,
+    owned_by_me: state.mine && state.owner !== null,
+    may_change: (state.mine || state.member) && state.owner !== null,
+    may_delete: state.mine && state.owner !== null,
+    may_share: state.mine && state.owner !== null,
+    shared_with: state.sharedWith,
   };
 }
 
@@ -550,6 +567,8 @@ export async function stubSetupApi(
     owner: viewer,
     ownerActive: true,
     mine: true,
+    member: false,
+    sharedWith: [],
     mesh: null,
     meshRefusal: null,
     version: 1,
@@ -637,6 +656,9 @@ export async function stubSetupApi(
         ),
       );
     }
+    if (method === 'DELETE' && !ownership(state).may_delete) {
+      return route.fulfill(problem(403, 'Forbidden', 'Only the owner can delete this setup.'));
+    }
     if (method === 'DELETE') {
       state.exists = false;
       return route.fulfill({ status: 204 });
@@ -658,6 +680,20 @@ export async function stubSetupApi(
       }
     }
     return route.fulfill({ json: detail(state) });
+  });
+
+  // Sharing changes no version (REQ-GR-054), so it does not go through `onSetup`.
+  await page.route('**/api/v1/setups/*/shares/*', (route) => {
+    const setup = setupOf(route);
+    if (!setup) {
+      return noSetup(route);
+    }
+    const id = /\/shares\/([^/?]+)/.exec(route.request().url())?.[1] ?? '';
+    setup.sharedWith = setup.sharedWith.filter((group) => group.id !== id);
+    if (route.request().method() === 'PUT') {
+      setup.sharedWith.push(id === O_RING_TEAM.id ? O_RING_TEAM : { id, name: 'Another group' });
+    }
+    return route.fulfill({ status: 204 });
   });
 
   let copies = 0;
@@ -692,6 +728,8 @@ export async function stubSetupApi(
       owner: viewer,
       ownerActive: true,
       mine: true,
+      member: false,
+      sharedWith: [],
       // A failed upload is not copied; mesh is never copied (REQ-ME-056).
       pendingFile: null,
       failure: null,

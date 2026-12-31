@@ -823,11 +823,17 @@
           "manager": {
             "title": "Manager",
             "type": "boolean"
+          },
+          "me": {
+            "description": "Whether this is the signed-in account, which may leave.",
+            "title": "Me",
+            "type": "boolean"
           }
         },
         "required": [
           "account_id",
           "display_name",
+          "me",
           "manager",
           "active"
         ],

@@ -11,3 +11,13 @@
     font-style: italic;
   }
 }
+
+.shared {
+  display: block;
+  max-width: 32ch;
+  margin-top: var(--app-space-1);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

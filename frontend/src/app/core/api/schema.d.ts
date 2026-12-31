@@ -1261,6 +1261,11 @@ export interface components {
       display_name: string;
       /** Manager */
       manager: boolean;
+      /**
+       * Me
+       * @description Whether this is the signed-in account, which may leave.
+       */
+      me: boolean;
     };
     /**
      * GroupNameInput

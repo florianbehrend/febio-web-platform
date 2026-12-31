@@ -51,7 +51,11 @@ export function emptySetup(overrides: Partial<Setup> = {}): Setup {
     last_changed_at: '2026-12-03T10:00:00Z',
     owner_display_name: 'Anna Example',
     owner_is_active: true,
+    owned_by_me: true,
     may_change: true,
+    may_delete: true,
+    may_share: true,
+    shared_with: [],
     ...overrides,
   };
 }
@@ -106,5 +110,14 @@ export function readySetup(overrides: Partial<Setup> = {}): Setup {
 
 /** A ready setup of another user, as Bert sees Anna's setup (spec 006, REQ-OW-033). */
 export function othersSetup(overrides: Partial<Setup> = {}): Setup {
-  return readySetup({ may_change: false, ...overrides });
+  return readySetup({ ...NOT_MINE, may_change: false, ...overrides });
 }
+
+/** What only the owner of a setup may do (REQ-GR-031, REQ-GR-032). */
+export const NOT_MINE = { owned_by_me: false, may_delete: false, may_share: false };
+
+export const O_RING_TEAM = { id: '99999999-0000-4000-8000-000000000001', name: 'O-ring team' };
+export const MATERIALS_TEAM = {
+  id: '99999999-0000-4000-8000-000000000002',
+  name: 'Materials team',
+};

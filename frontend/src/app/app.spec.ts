@@ -71,15 +71,16 @@ describe('App shell', () => {
       expect(links(el)).toEqual([
         ['Setups', '/setups'],
         ['Materials', '/materials'],
+        ['Groups', '/groups'], // REQ-GR-077
       ]);
 
       isAdministrator.set(true);
       await fixture.whenStable();
-      expect(links(el)[2]).toEqual(['Administration', '/administration']);
+      expect(links(el)[3]).toEqual(['Administration', '/administration']);
 
       isAdministrator.set(false);
       await fixture.whenStable();
-      expect(links(el).length).toBe(2);
+      expect(links(el).length).toBe(3);
     });
 
     it('REQ-AD-085: a user who must change the password gets the account menu but no navigation', async () => {

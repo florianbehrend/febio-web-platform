@@ -8,7 +8,7 @@ import {
   problem,
   sessionBody,
   shownTheme,
-  wcagViolations,
+  violationsOnceSettled,
 } from './helpers';
 import { SETUP_ID, SetupApiStub, stubSetupApi } from './setup-api-stub';
 
@@ -434,20 +434,6 @@ async function stubBackend(
   return state;
 }
 
-/**
- * A menu, a dialog or a message below a field fades in; half-transparent text would be
- * measured as low contrast. An animation exists only once the page was painted with what is
- * new, so a frame goes by first. A cancelled animation rejects `finished` (seen in WebKit)
- * and is over as well.
- */
-async function violationsOnceSettled(page: Page) {
-  await page.evaluate(async () => {
-    await new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(painted)));
-    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
-  });
-  return wcagViolations(page);
-}
-
 /** A menu leaves with an animation; the next one must not open beside it. */
 async function menuGone(page: Page): Promise<void> {
   await expect(page.getByRole('menuitem')).toHaveCount(0);
@@ -675,6 +661,7 @@ test.describe('Administration (spec 013, PR 1)', () => {
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText([
       'Setups',
       'Materials',
+      'Groups',
     ]);
     await page.goto('/setups');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Setups');

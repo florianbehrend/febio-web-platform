@@ -40,7 +40,9 @@ backend/
     core/                    Shared base: config, logging, db, errors (imports no feature module)
     administration/          Operations under /admin and the administration record (spec 013);
                              its own layer between app and the feature modules
-    identity/                Accounts, sessions, sign-in; its own layer below the feature modules
+    groups/                  Groups of accounts to share items with; its own layer between the
+                             feature modules and identity (spec 011)
+    identity/                Accounts, sessions, sign-in; its own layer below groups
     jobs/                    Job queue, job records, job types
     solver_adapter/          The only place that may call a solver
     geometry/                Uploaded CAD files: validation, storage, import, preview
@@ -58,14 +60,17 @@ specs/                       Specs, plans, tasks
 - A module's **public surface** is `__init__.py`, `schemas.py` and `router.py`. Everything else
   goes in `<module>/internal/`.
 - Never import another module's `internal`. Use its public surface.
-- Layers: `app` → `administration` → feature modules → `identity` → `core`. `core` never
-  imports a feature module, and no module below `administration` imports it (spec 013).
+- Layers: `app` → `administration` → feature modules → `groups` → `identity` → `core`. `core`
+  never imports a feature module, and no module below `administration` imports it (spec 013).
   Among the feature modules: `results` → `simulation` → `simulation_setup`, `projects` →
   `jobs`, `solver_adapter`, `geometry`, `materials` (`backend/pyproject.toml`).
 - Among feature modules, `simulation_setup` may use `geometry`, `materials` and `jobs`
   (public surface only). `simulation` may use `simulation_setup`, `geometry`, `jobs` and
   `solver_adapter` (public surface only); nothing below it imports it (spec 010).
   `geometry` and `materials` import no other feature module.
+- `groups` knows no items. A feature that shares its items keeps its own table of sharings, with
+  a foreign key to `account_group` (`ON DELETE CASCADE`), and asks `groups` with its own session
+  who is in a group (spec 011 research R2, R3).
 - Add routers only with `identity.include_protected` or `identity.include_public`; only
   `getHealth` and `signIn` are public; `create_app` fails otherwise.
 - Only `febio_platform/geometry/internal/cad_kernel.py` may import `OCP` (the CAD kernel,
@@ -112,9 +117,11 @@ specs/                       Specs, plans, tasks
   user-supplied name; use `geometry.store_upload`.
 - Every service function that changes a setup locks the setup row first
   (`SELECT … FOR UPDATE`; spec 003 data-model.md, "Concurrency and consistency").
-- Every service function that changes a setup locks the row and then checks the owner
-  (`lock_*_for_change` / `check_owner`, spec 006); materials do the same (`NotMaterialOwner`).
-  The acting account comes from `identity.current_account` and is passed as `actor=`.
+- Every service function that changes a setup locks the row and then decides access:
+  `lock_setup_for_change(…, need=)` with `Need.CHANGE` (the owner and the members of a group the
+  setup is shared with) or `Need.DELETE` / `Need.SHARE` (the owner alone); the rule itself is
+  only in `core/ownership.py` (spec 011, REQ-GR-030 to REQ-GR-036). Materials still know only
+  their owner (`check_owner`, `NotMaterialOwner`, spec 006). The acting account comes from `identity.current_account` and is passed as `actor=`.
 - A change of an existing setup or material is made on a version (spec 011, REQ-GR-050 to
   REQ-GR-054): the endpoint reads `If-Match` with `version: IfMatch`
   (`core.http_preconditions`), passes it as `lock_*_for_change(…, expected_version=)`, which
@@ -122,9 +129,13 @@ specs/                       Specs, plans, tasks
   operations that change no input of the item, such as those on the mesh, pass
   `NO_VERSION_CHECK`. `repo.touch(setup, actor)` is the only place that raises the version of a
   setup; call it once per accepted change of its inputs.
-- A new write operation under `/api/v1/setups` or `/api/v1/materials` needs an entry in
-  `backend/tests/ownership_requests.py` (CI fails otherwise, REQ-OW-061), with
-  `needs_version=False` if it needs no version (REQ-GR-123).
+- A new write operation under `/api/v1/setups`, `/api/v1/materials` or `/api/v1/groups` needs an
+  entry in `backend/tests/ownership_requests.py` (CI fails otherwise, REQ-OW-061, REQ-GR-122),
+  with `needs_version=False` if it needs no version (REQ-GR-123). For a setup the entry declares
+  the answer to each of four callers: owner, member, outsider and member of another group
+  (REQ-GR-120); for a group, to a manager, a member and a non-member (REQ-GR-121).
+- Never return or log another account's sign-in name; display names and account IDs may be
+  returned, but no names logged (REQ-GR-110, REQ-GR-111).
 - API paths live under `/api/v1`. After changing the API, regenerate the description:
   `uv run python -m febio_platform.app.export_openapi > openapi.json` (CI checks it).
 - Configuration comes only from environment variables via `core.config.Settings`. Add new
@@ -157,6 +168,9 @@ docker compose exec api python -m febio_platform.app.accounts grant-admin --sign
 docker compose exec api python -m febio_platform.app.ownership transfer --to NAME \
   (--item ID | --from NAME | --unowned) [--only {materials,setups}]
                                               # give items another owner (spec 006)
+docker compose exec api python -m febio_platform.app.groups list
+                                              # also make-manager, delete, share and unshare
+                                              # (spec 011, contracts/groups-cli.md)
 COMPOSE_FILE=compose.yaml:deploy/compose.ci.yaml docker compose up -d --build --wait
                                               # the staging stack behind Caddy, on localhost:8080
 ```

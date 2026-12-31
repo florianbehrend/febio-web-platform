@@ -17,6 +17,8 @@ import { ModelViewer } from '../model-viewer/model-viewer';
 import { SetupStore } from '../setup.store';
 import { NBR } from '../../materials/testing/material-fixtures';
 import {
+  NOT_MINE,
+  O_RING_TEAM,
   PARTS,
   SETUP_ID,
   STALE_PROBLEM,
@@ -551,6 +553,47 @@ describe('SetupWorkspace', () => {
       await open('geometry', readySetup());
       expect(banner()).toBeNull();
       expect(el.querySelector('button[aria-label="Rename setup"]')).not.toBeNull();
+    });
+
+    it('REQ-GR-072: a member may rename the shared setup but is not offered to share it', async () => {
+      await open('geometry', readySetup({ ...NOT_MINE, shared_with: [O_RING_TEAM] }));
+      expect(banner()).toBeNull();
+      expect(el.querySelector('button[aria-label="Rename setup"]')).not.toBeNull();
+      expect(el.querySelector('button[aria-label="Share setup"]')).toBeNull();
+      expect(text(el.querySelector('.head'))).toContain('Shared with: O-ring team');
+    });
+
+    it('REQ-GR-073: the owner shares the setup from its header', async () => {
+      await open('geometry', readySetup());
+      el.querySelector<HTMLButtonElement>('button[aria-label="Share setup"]')?.click();
+      await settle();
+      (await sent('/api/v1/groups')).flush([]);
+      await settle();
+      expect(text(document.querySelector('.cdk-overlay-container'))).toContain(
+        'You are not in any group yet.',
+      );
+    });
+
+    it('REQ-GR-076: a member who lost access sees the refusal and a read-only setup', async () => {
+      await open('geometry', readySetup({ ...NOT_MINE, shared_with: [O_RING_TEAM] }));
+      const name = el.querySelector<HTMLInputElement>(
+        '[aria-label="Name of part Assembly"]',
+      ) as HTMLInputElement;
+      name.value = 'Housing';
+      name.dispatchEvent(new Event('input'));
+      name.dispatchEvent(new Event('change'));
+      name.dispatchEvent(new Event('blur'));
+      const detail =
+        'Only the owner of this setup can change it. Duplicate it to make your own copy.';
+      (await sent(`${URL}/parts/${PARTS[0].part_id}`)).flush(
+        { status: 403, title: 'Forbidden', detail },
+        { status: 403, statusText: 'Forbidden' },
+      );
+      (await sent(URL)).flush(annasSetup());
+      await settle();
+      expect(text(el.querySelector('app-geometry-step'))).toContain(detail);
+      expect(text(banner())).toContain('This setup belongs to Anna Example.');
+      expect(el.querySelector('button[aria-label="Rename setup"]')).toBeNull();
     });
 
     it('REQ-OW-033: Duplicate in the banner makes a copy and opens it', async () => {

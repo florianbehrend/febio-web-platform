@@ -343,6 +343,64 @@ export class ApiClient {
       .pipe(map(versioned));
   }
 
+  // ---- Groups and sharing (spec 011) ----
+
+  /** `listAccounts`: the active accounts by display name, to add to a group (REQ-GR-011). */
+  listAccounts(): Observable<ApiSchemas['AccountOption'][]> {
+    return this.http.get<ApiSchemas['AccountOption'][]>('/api/v1/accounts');
+  }
+
+  /** `listGroups`: every group, the user's own first, then by name (REQ-GR-010). */
+  listGroups(): Observable<ApiSchemas['GroupSummary'][]> {
+    return this.http.get<ApiSchemas['GroupSummary'][]>(GROUPS_PATH);
+  }
+
+  /** `createGroup`: the user becomes its manager; 409 for a name in use (REQ-GR-001). */
+  createGroup(name: string): Observable<ApiSchemas['GroupDetail']> {
+    return this.http.post<ApiSchemas['GroupDetail']>(GROUPS_PATH, { name });
+  }
+
+  getGroup(groupId: string): Observable<ApiSchemas['GroupDetail']> {
+    return this.http.get<ApiSchemas['GroupDetail']>(groupPath(groupId));
+  }
+
+  renameGroup(groupId: string, name: string): Observable<ApiSchemas['GroupDetail']> {
+    return this.http.patch<ApiSchemas['GroupDetail']>(groupPath(groupId), { name });
+  }
+
+  /** `deleteGroup`: its sharings go with it, the shared items stay (REQ-GR-008). */
+  deleteGroup(groupId: string): Observable<void> {
+    return this.http.delete<void>(groupPath(groupId));
+  }
+
+  addGroupMember(groupId: string, accountId: string): Observable<ApiSchemas['GroupDetail']> {
+    return this.http.put<ApiSchemas['GroupDetail']>(memberPath(groupId, accountId), null);
+  }
+
+  /** `setGroupManager`: 409 for the last manager (REQ-GR-007). */
+  setGroupManager(
+    groupId: string,
+    accountId: string,
+    manager: boolean,
+  ): Observable<ApiSchemas['GroupDetail']> {
+    return this.http.patch<ApiSchemas['GroupDetail']>(memberPath(groupId, accountId), { manager });
+  }
+
+  /** `removeGroupMember`: with the own account the user leaves; 409 for the last manager. */
+  removeGroupMember(groupId: string, accountId: string): Observable<void> {
+    return this.http.delete<void>(memberPath(groupId, accountId));
+  }
+
+  /** `shareSetup`: only the owner, only with an own group; changes no version (REQ-GR-020). */
+  shareSetup(setupId: string, groupId: string): Observable<void> {
+    return this.http.put<void>(sharePath(setupId, groupId), null);
+  }
+
+  /** `unshareSetup`: the owner, or a manager of the group (REQ-GR-022). */
+  unshareSetup(setupId: string, groupId: string): Observable<void> {
+    return this.http.delete<void>(sharePath(setupId, groupId));
+  }
+
   // ---- Material library (spec 003, user story 2) ----
 
   /** `listMaterials`: predefined materials first, then by name (REQ-SI-030). */
@@ -481,6 +539,7 @@ export class ApiClient {
 
 const SETUPS_PATH = '/api/v1/setups';
 const MATERIALS_PATH = '/api/v1/materials';
+const GROUPS_PATH = '/api/v1/groups';
 const ADMIN_PATH = '/api/v1/admin';
 const ADMIN_ACCOUNTS_PATH = `${ADMIN_PATH}/accounts`;
 const ADMIN_OWNERSHIP_PATH = `${ADMIN_PATH}/ownership`;
@@ -500,6 +559,18 @@ export function isAdminPath(url: string): boolean {
  */
 function setupPath(setupId: string): string {
   return `${SETUPS_PATH}/${encodeURIComponent(setupId)}`;
+}
+
+function groupPath(groupId: string): string {
+  return `${GROUPS_PATH}/${encodeURIComponent(groupId)}`;
+}
+
+function memberPath(groupId: string, accountId: string): string {
+  return `${groupPath(groupId)}/members/${encodeURIComponent(accountId)}`;
+}
+
+function sharePath(setupId: string, groupId: string): string {
+  return `${setupPath(setupId)}/shares/${encodeURIComponent(groupId)}`;
 }
 
 function partMaterialPath(setupId: string, partId: string): string {

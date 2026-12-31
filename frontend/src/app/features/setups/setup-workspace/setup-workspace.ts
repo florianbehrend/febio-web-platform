@@ -29,6 +29,8 @@ import { NameDialog, NameDialogData } from '../dialogs/name-dialog';
 import { ModelViewer } from '../model-viewer/model-viewer';
 import { SetupStore } from '../setup.store';
 import { LastChanged } from '../../shared/last-changed/last-changed';
+import { OwnerLabel } from '../../shared/owner-label/owner-label';
+import { askShare } from '../../shared/share-dialog/share-dialog';
 import { StaleVersionBanner } from '../../shared/stale-version-banner/stale-version-banner';
 import { SETUP_STEPS, isSetupStep } from '../steps';
 import { GeometryStep } from '../steps/geometry-step';
@@ -49,7 +51,8 @@ const NOTHING_HIDDEN: readonly string[] = [];
  * (contracts/ui-screens.md; REQ-SI-024 to REQ-SI-027, REQ-SI-086, REQ-SI-093 to REQ-SI-095,
  * REQ-SI-097 to REQ-SI-100, REQ-SI-103).
  * A setup of someone else, or of no one, is shown read-only with a banner (REQ-OW-033). An
- * administrator can transfer a setup whose owner is deactivated or missing (REQ-AD-086).
+ * administrator can transfer a setup whose owner is deactivated or missing (REQ-AD-086). Its
+ * owner shares it with groups, whose members may change it as well (REQ-GR-030, REQ-GR-073).
  */
 @Component({
   selector: 'app-setup-workspace',
@@ -70,6 +73,7 @@ const NOTHING_HIDDEN: readonly string[] = [];
     MeshStep,
     ModelViewer,
     NotFound,
+    OwnerLabel,
     ReadinessStep,
     StaleVersionBanner,
   ],
@@ -173,6 +177,24 @@ export class SetupWorkspace {
       })
       .afterClosed()
       .subscribe(() => this.renaming.set(false));
+  }
+
+  /** Choose the groups whose members may change the setup (REQ-GR-073). */
+  protected async share(): Promise<void> {
+    const setup = this.store.setup();
+    if (!setup) {
+      return;
+    }
+    const sent = await askShare(this.dialog, {
+      name: setup.name,
+      sharedWith: setup.shared_with,
+      share: (groupId) => this.api.shareSetup(setup.setup_id, groupId),
+      unshare: (groupId) => this.api.unshareSetup(setup.setup_id, groupId),
+    });
+    // The user may have gone on to another setup by a link in the dialog.
+    if (sent && this.setupId() === setup.setup_id) {
+      this.store.refresh();
+    }
   }
 
   /** Discard what was typed and show the setup as it is now (REQ-GR-075). */

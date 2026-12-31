@@ -25,6 +25,18 @@
               <mat-icon aria-hidden="true">edit</mat-icon>
             </button>
           }
+          @if (setup.may_share) {
+            <button mat-icon-button type="button" aria-label="Share setup" (click)="share()">
+              <mat-icon aria-hidden="true">group_add</mat-icon>
+            </button>
+          }
+          @if (setup.shared_with.length) {
+            <!-- A member sees whose setup it is; no read-only banner says so (REQ-GR-071). -->
+            <app-owner-label
+              [ownerDisplayName]="setup.owner_display_name"
+              [sharedWith]="setup.shared_with"
+            />
+          }
           <app-last-changed [by]="setup.last_changed_by" [at]="setup.last_changed_at" />
           @if (transferOffered()) {
             <button

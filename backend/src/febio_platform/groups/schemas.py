@@ -50,6 +50,7 @@ class GroupMember(BaseModel):
 
     account_id: UUID
     display_name: str = Field(examples=["Bert Schmidt"])
+    me: bool = Field(description="Whether this is the signed-in account, which may leave.")
     manager: bool
     active: bool = Field(
         description="False for a deactivated account, which stays a member (REQ-GR-012)."

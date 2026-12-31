@@ -66,8 +66,8 @@ more locks and a risk of deadlocks for no gain in correctness).
 ```text
 Access = OWNER | MEMBER | OUTSIDER
 Need   = CHANGE | DELETE | SHARE
-decide(owner_id, owner_active, shared_group_ids, actor, actor_group_ids) -> Access
-allows(access, need, owner_active) -> bool
+decide(owner_id, shared_group_ids, actor, actor_group_ids) -> Access
+allows(access, need, *, owner_active) -> bool
 ```
 
 - `CHANGE`: OWNER or MEMBER (members keep changing while the owner is deactivated,
@@ -79,7 +79,9 @@ allows(access, need, owner_active) -> bool
 - Items without an owner: always OUTSIDER (REQ-GR-036).
 
 `lock_setup_for_change` and `lock_material_for_change` take `need=` and `expected_version=`
-and raise the matching error. `check_owner` stays as a thin wrapper for `need=DELETE`.
+and raise the matching error. *Changed in PR 2:* `check_owner` is gone; `check_access(…, need)`
+takes its place, so no caller can compare the owner without the sharings. `decide` does not take
+the owner's state, because it changes nothing about what the actor is to the item; `allows` does.
 
 **Rationale**: One small, unit-tested table instead of comparisons spread over 20 service
 functions. `core` stays free of feature imports: the function takes plain IDs.

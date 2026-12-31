@@ -486,7 +486,8 @@ referenced by commits, tests and pull requests (Principle I).
 - **REQ-ME-060**: The system shall let only the owner of a setup start a mesh generation,
   delete the mesh and dismiss a failed generation, and shall refuse every other user as in
   REQ-OW-021 and REQ-OW-024. Every signed-in user may see the mesh state, statistics and view
-  of every setup (REQ-OW-010).
+  of every setup (REQ-OW-010). (Amended by spec 011, REQ-GR-091: the members of a group the
+  setup is shared with may do the same as its owner.)
 - **REQ-ME-061**: Every operation of this feature that changes a setup's mesh shall be covered
   by the ownership check of REQ-OW-060.
 - **REQ-ME-062**: The system shall offer every operation of this feature (start, state,

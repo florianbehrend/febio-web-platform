@@ -122,6 +122,7 @@ def test_req_gr_004_manager_adds_renames_removes_and_names_managers(team: Team) 
     assert _member(team.anna, group, ids["clara"]) == {
         "account_id": ids["clara"],
         "display_name": "Clara Example",
+        "me": False,
         "manager": False,
         "active": True,
     }

@@ -80,9 +80,11 @@ test(
     await page.goto(`/setups/${SETUP_ID}/readiness`);
     await expect(page.locator('[data-findings="blocking"] a')).toHaveCount(5);
 
-    // Tab from the name of the setup: the chip, the six steps, the main action, then the
+    // Tab from the actions beside the name of the setup: the chip, the six steps, the main action, then the
     // findings in order.
     await page.getByRole('button', { name: 'Rename setup' }).focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Share setup' })).toBeFocused(); // REQ-GR-073
     const seen: string[] = [];
     for (let presses = 0; presses < 10; presses += 1) {
       await page.keyboard.press('Tab');

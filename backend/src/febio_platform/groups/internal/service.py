@@ -61,6 +61,7 @@ def _details(
         return GroupMember(
             account_id=member.account_id,
             display_name=account.display_name,
+            me=member.account_id == viewer,
             manager=member.manager,
             active=account.is_active,
         )

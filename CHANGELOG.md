@@ -14,9 +14,17 @@ a release: [docs/releasing.md](docs/releasing.md).
   in the meantime is refused instead of overwriting that change; the screens say who changed it
   and when, and keep what was typed (spec 011, REQ-GR-050 to REQ-GR-055, REQ-GR-074,
   REQ-GR-075, REQ-GR-083).
+- Groups of accounts and shared setups: every user creates groups, the owner of a setup shares
+  it with them, and their members may change it; only the owner deletes and shares it. New
+  Groups screen, "Share" on a setup, and the server command `groups` for groups and setups whose
+  managers or owner are deactivated (spec 011, REQ-GR-001 to REQ-GR-036, REQ-GR-060,
+  REQ-GR-070 to REQ-GR-073, REQ-GR-076 to REQ-GR-082, REQ-GR-090, REQ-GR-091, REQ-GR-100 to
+  REQ-GR-102, REQ-GR-110 to REQ-GR-112, REQ-GR-114).
 
 ### Changed
 
+- API: setups state `owned_by_me`, `may_delete`, `may_share` and `shared_with`; `may_change` is
+  now also true for the members of a group the setup is shared with (spec 011, REQ-GR-060).
 - API: changing or deleting an existing setup or material needs its version in `If-Match`
   (428 without it, 412 for an old one); answers state it as `ETag` and `version` (spec 011,
   REQ-GR-050 to REQ-GR-053).

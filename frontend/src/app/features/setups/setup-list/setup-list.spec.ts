@@ -13,7 +13,14 @@ import {
   CARLAS_SESSION,
   EMRE,
 } from '../../administration/testing/administration-fixtures';
-import { SETUP_ID, STALE_PROBLEM, emptySetup } from '../testing/setup-fixtures';
+import {
+  MATERIALS_TEAM,
+  NOT_MINE,
+  O_RING_TEAM,
+  SETUP_ID,
+  STALE_PROBLEM,
+  emptySetup,
+} from '../testing/setup-fixtures';
 import { SetupList } from './setup-list';
 
 @Component({ template: '' })
@@ -32,7 +39,11 @@ const SUMMARY: ApiSchemas['SetupSummary'] = {
   last_changed_at: '2026-12-03T10:00:00Z',
   owner_display_name: 'Anna Example',
   owner_is_active: true,
+  owned_by_me: true,
   may_change: true,
+  may_delete: true,
+  may_share: true,
+  shared_with: [],
 };
 const OTHER: ApiSchemas['SetupSummary'] = {
   ...SUMMARY,
@@ -250,6 +261,7 @@ describe('SetupList page', () => {
       ...SUMMARY,
       setup_id: '44444444-4444-4444-8444-444444444444',
       name: "Anna's demo",
+      ...NOT_MINE,
       may_change: false,
     };
     const UNOWNED: ApiSchemas['SetupSummary'] = {
@@ -258,6 +270,7 @@ describe('SetupList page', () => {
       name: 'Old setup',
       owner_display_name: null,
       owner_is_active: null,
+      ...NOT_MINE,
       may_change: false,
     };
     const MINE: ApiSchemas['SetupSummary'] = { ...SUMMARY, owner_display_name: 'Bert Example' };
@@ -311,6 +324,7 @@ describe('SetupList page', () => {
       expect(labels('O-ring seal')).toEqual([
         'Rename O-ring seal',
         'Duplicate O-ring seal',
+        'Share O-ring seal',
         'Delete O-ring seal',
       ]);
       expect(labels("Anna's demo")).toEqual(["Duplicate Anna's demo"]);
@@ -339,6 +353,75 @@ describe('SetupList page', () => {
       expect(el.querySelector('.message')?.textContent).toContain(
         'Only the owner of this setup can change it.',
       );
+    });
+  });
+
+  describe('shared setups (spec 011)', () => {
+    /** Anna's setup as Bert, a member of the O-ring team, sees it. */
+    const SHARED: ApiSchemas['SetupSummary'] = {
+      ...SUMMARY,
+      ...NOT_MINE,
+      setup_id: '77777777-7777-4777-8777-777777777777',
+      name: 'Shared demo',
+      shared_with: [MATERIALS_TEAM, O_RING_TEAM],
+    };
+    const MINE: ApiSchemas['SetupSummary'] = { ...SUMMARY, owner_display_name: 'Bert Example' };
+
+    function rows(): string[] {
+      return [...el.querySelectorAll('tbody tr')].map((row) =>
+        (row.textContent ?? '').replace(/\s+/g, ' '),
+      );
+    }
+
+    it('REQ-GR-070: with "Show everyone\'s" off the list shows shared setups', async () => {
+      await open([MINE, SHARED, { ...SHARED, name: 'Not shared', may_change: false }]);
+      expect(rows().length).toBe(2);
+      expect(rows()[1]).toContain('Shared demo');
+      expect(el.querySelector('[data-no-own-items]')).toBeNull();
+    });
+
+    it('REQ-GR-070: a shared setup is not an own one', async () => {
+      await open([SHARED]);
+      expect(rows().length).toBe(1);
+      expect(el.querySelector('[data-no-own-items]')?.textContent).toContain(
+        'You have no setups of your own yet',
+      );
+    });
+
+    it('REQ-GR-071: a shared row shows the owner and the groups', async () => {
+      await open([MINE, SHARED]);
+      expect(rows()[1]).toContain('Anna Example');
+      expect(rows()[1]).toContain('Shared with: Materials team, O-ring team');
+      expect(rows()[0]).not.toContain('Shared with');
+    });
+
+    it('REQ-GR-072: delete and share only when allowed', async () => {
+      await open([SHARED]);
+      const labels = [...el.querySelectorAll('tbody button')].map((b) =>
+        b.getAttribute('aria-label'),
+      );
+      expect(labels).toEqual(['Rename Shared demo', 'Duplicate Shared demo']);
+    });
+
+    it('REQ-GR-073: Share opens the dialog; the list is read again after saving', async () => {
+      await open([MINE]);
+      button(el, 'Share O-ring seal').click();
+      await settle();
+      (await sent('/api/v1/groups')).flush([
+        { ...O_RING_TEAM, member_count: 2, i_am_member: true, i_am_manager: false },
+      ]);
+      await settle();
+      expect(overlay().querySelector('h2')?.textContent).toContain('Share “O-ring seal”');
+      overlay().querySelector<HTMLInputElement>('input[type="checkbox"]')?.click();
+      button(overlay(), 'Save').click();
+      const request = await sent(`/api/v1/setups/${SETUP_ID}/shares/${O_RING_TEAM.id}`);
+      expect(request.request.method).toBe('PUT');
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await settle();
+      (await sent('/api/v1/setups')).flush([{ ...MINE, shared_with: [O_RING_TEAM] }]);
+      await settle();
+      expect(rows()[0]).toContain('Shared with: O-ring team');
+      expect(overlay().querySelector('mat-dialog-container')).toBeNull();
     });
   });
 
@@ -438,6 +521,7 @@ describe('SetupList page', () => {
       name: "Emre's seal",
       owner_display_name: EMRE.display_name,
       owner_is_active: false,
+      ...NOT_MINE,
       may_change: false,
     };
     const UNOWNED: ApiSchemas['SetupSummary'] = {
@@ -446,11 +530,13 @@ describe('SetupList page', () => {
       name: 'Old setup',
       owner_display_name: null,
       owner_is_active: null,
+      ...NOT_MINE,
       may_change: false,
     };
     const ANNAS: ApiSchemas['SetupSummary'] = {
       ...SUMMARY,
       name: "Anna's demo",
+      ...NOT_MINE,
       may_change: false,
     };
     const ALL = [EMRES, UNOWNED, ANNAS];

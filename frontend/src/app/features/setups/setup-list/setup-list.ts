@@ -29,6 +29,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { askTransfer, offersTransfer } from '../../administration/ownership/transfer-dialog';
 import { visibleItems } from '../../shared/own-items';
 import { OwnerLabel } from '../../shared/owner-label/owner-label';
+import { askShare } from '../../shared/share-dialog/share-dialog';
 import { staleVersionText } from '../../shared/stale-version-banner/stale-version-text';
 import { ConfirmDialog, ConfirmDialogData } from '../dialogs/confirm-dialog';
 import { NameDialog, NameDialogData } from '../dialogs/name-dialog';
@@ -38,7 +39,8 @@ type SetupSummary = ApiSchemas['SetupSummary'];
 /**
  * The list of simulation setups (REQ-SI-001, REQ-SI-002, REQ-SI-006) with their owners
  * (REQ-OW-032, REQ-OW-035, REQ-OW-036). An administrator can transfer a setup whose owner
- * is deactivated or missing (REQ-AD-086).
+ * is deactivated or missing (REQ-AD-086). The setups shared with a group of the user are listed
+ * with their own; the owner shares a setup from its row (REQ-GR-070 to REQ-GR-073).
  */
 @Component({
   selector: 'app-setup-list',
@@ -67,7 +69,7 @@ export class SetupList {
   protected readonly setups = signal<SetupSummary[] | null>(null);
   protected readonly failed = signal(false);
   protected readonly message = signal('');
-  /** "Show everyone's": off shows the user's own setups and those without an owner. */
+  /** "Show everyone's": off shows own and shared setups and those without an owner. */
   protected readonly showEveryone = signal(false);
   protected readonly visible = computed(() => {
     const setups = this.setups();
@@ -75,7 +77,7 @@ export class SetupList {
   });
   /** No setup of the user's own is listed (REQ-OW-036). */
   protected readonly noOwnItems = computed(
-    () => !this.showEveryone() && !(this.setups() ?? []).some((setup) => setup.may_change),
+    () => !this.showEveryone() && !(this.setups() ?? []).some((setup) => setup.owned_by_me),
   );
 
   /** Raised by each `load()`: the answer to an earlier one is out of date. */
@@ -196,6 +198,19 @@ export class SetupList {
       await this.router.navigate(['/setups', copy.setup_id]);
     } catch (error) {
       this.message.set(toFormErrors(error).formError ?? '');
+    }
+  }
+
+  /** Choose the groups whose members may change the setup (REQ-GR-073). */
+  protected async share(setup: SetupSummary): Promise<void> {
+    const sent = await askShare(this.dialog, {
+      name: setup.name,
+      sharedWith: setup.shared_with,
+      share: (groupId) => this.api.shareSetup(setup.setup_id, groupId),
+      unshare: (groupId) => this.api.unshareSetup(setup.setup_id, groupId),
+    });
+    if (sent) {
+      this.load();
     }
   }
 

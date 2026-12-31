@@ -334,6 +334,7 @@ def test_req_rn_031_simulation_tables(migrated_database: None) -> None:
         "travel_reached_mm",
         "total_travel_mm",
         "sim_time_reached",
+        "total_time_s",
         "run_time_s",
         "nodes",
         "elements",

@@ -115,6 +115,7 @@ class SimulationAttempt(Base):
     travel_reached_mm: Mapped[float | None] = mapped_column(Float, nullable=True)
     total_travel_mm: Mapped[float | None] = mapped_column(Float, nullable=True)
     sim_time_reached: Mapped[float | None] = mapped_column(Float, nullable=True)
+    total_time_s: Mapped[float | None] = mapped_column(Float, nullable=True)
     run_time_s: Mapped[float | None] = mapped_column(Float, nullable=True)
     nodes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     elements: Mapped[int | None] = mapped_column(Integer, nullable=True)

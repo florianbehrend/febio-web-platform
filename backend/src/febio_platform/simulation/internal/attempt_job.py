@@ -86,15 +86,17 @@ def submit_attempt(
         if run is None:
             raise LookupError(f"run {run_id} does not exist")
         full3d = run.model_kind == "full3d"
+        job_id = uuid.uuid4()
         attempt = repo.create_attempt(
-            s, run_id, kind=kind, settings=settings, job_id=uuid.uuid4(), repeat_of=repeat_of
+            s, run_id, kind=kind, settings=settings, job_id=job_id, repeat_of=repeat_of
         )
         attempt_id, number = attempt.id, attempt.number
     try:
-        job = jobs.submit_job(
+        jobs.submit_job(
             SIMULATION_ATTEMPT_JOB_TYPE,
             SimulationAttemptParams(run_id=run_id, attempt=number),
             max_runtime_seconds=get_settings().simulation_runtime_limit(full3d=full3d),
+            job_id=job_id,
         )
     except Exception:
         with session_scope() as s:
@@ -102,8 +104,6 @@ def submit_attempt(
             if orphan is not None:
                 s.delete(orphan)
         raise
-    with session_scope() as s:
-        repo.set_attempt_job(s, attempt_id, job.job_id)
     return number
 
 
@@ -291,6 +291,8 @@ def run_simulation_attempt(params: SimulationAttemptParams) -> dict[str, Any]:
         attempt_row = repo.get_attempt(s, params.run_id, params.attempt)
         run_row = repo.get_run(s, params.run_id)
         if attempt_row is None or run_row is None:
+            # The setup delete removes the rows; the files may still be here (REQ-RN-035).
+            storage.remove_run_files(params.run_id)
             return {"discarded": "run_deleted"}
         attempt = _Attempt(params, attempt_row.id)
         attempt.setup_id = run_row.setup_id
@@ -355,6 +357,7 @@ def _prepare_and_solve(
             force_scale=built.force_scale,
             total_travel_mm=built.total_travel_mm if built.total_travel_mm > 0 else None,
             step2_start_time=built.step2_start_time,
+            total_time_s=built.model.total_time,
             reaction_files=written.reaction_files,
             automatic_changes=list(built.automatic_changes),
         )
@@ -379,12 +382,32 @@ def _prepare_and_solve(
             ended: SolverResult | None = adapter.collect_results(run)
         except SolverError:
             ended = None
-        attempt.finish(
-            code,
-            reason=reason_text(code),
-            result=ended,
-            run_time_s=time.monotonic() - started,
-        )
+        try:
+            attempt.finish(
+                code,
+                reason=reason_text(code),
+                result=ended,
+                run_time_s=time.monotonic() - started,
+            )
+        except Exception:
+            log.exception(
+                "run_attempt_not_recorded", run_id=str(attempt.run_id), attempt=attempt.number
+            )
+            # Keeping the output failed; record the solver's code anyway so a due retry
+            # is still submitted (REQ-RN-040). The original exception is re-raised below.
+            try:
+                attempt.finish(
+                    code,
+                    reason=reason_text(code),
+                    result=None,
+                    run_time_s=time.monotonic() - started,
+                )
+            except Exception:
+                log.exception(
+                    "run_attempt_not_recorded",
+                    run_id=str(attempt.run_id),
+                    attempt=attempt.number,
+                )
         raise
     run_time_s = time.monotonic() - started
 
@@ -392,6 +415,9 @@ def _prepare_and_solve(
         return attempt.discard()
     if result.sim_time is not None:
         attempt.sim_time = result.sim_time
+    elif result.succeeded and attempt.built is not None and attempt.sim_time is None:
+        # Finished before the first poll, and the solver reported no time (REQ-RN-031).
+        attempt.sim_time = attempt.built.model.total_time
     attempt.progress = attempt.progress_at(attempt.sim_time)
     if attempt.stop is StopReason.CANCELLED:
         outcome = "cancelled"

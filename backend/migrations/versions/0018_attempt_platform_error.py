@@ -5,8 +5,10 @@ Revises: 0017
 Create Date: 2026-12-30
 
 An attempt ended by an error in the platform, other than an input that cannot be prepared,
-has its own outcome (spec 010, REQ-RN-039). The downgrade turns it into ``ended_early``, so
-the old check holds and the run keeps offering to change settings.
+has its own outcome (spec 010, REQ-RN-039). ``total_time_s`` stores the model time so an
+incomplete force-only run can name the share reached (REQ-RN-047). The downgrade turns
+``platform_error`` into ``ended_early``, so the old check holds and the run keeps offering
+to change settings.
 """
 
 from collections.abc import Sequence
@@ -31,6 +33,7 @@ NEW = (
 
 
 def upgrade() -> None:
+    op.add_column("simulation_attempt", sa.Column("total_time_s", sa.Float(), nullable=True))
     op.drop_constraint(NAME, "simulation_attempt", type_="check")
     op.create_check_constraint(NAME, "simulation_attempt", NEW)
 
@@ -43,3 +46,4 @@ def downgrade() -> None:
     )
     op.drop_constraint(NAME, "simulation_attempt", type_="check")
     op.create_check_constraint(NAME, "simulation_attempt", OLD)
+    op.drop_column("simulation_attempt", "total_time_s")

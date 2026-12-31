@@ -114,8 +114,9 @@ Group refusals use `NotGroupManager` → 403 "Only a manager of this group can c
 - Exception, the geometry upload: `_start_geometry_upload` stores the pending geometry and
   touches the setup in a first transaction, then submits the import job. When the queue is
   unavailable (503), the second transaction that resets `pending_geometry_id` also restores the
-  previous `version`, `last_changed_by` and `updated_at`, provided the version is still the one
-  the first transaction set (no other change came in between; otherwise it leaves them). A
+  previous `version`, `last_changed_by` and `updated_at`, provided the entry of the upload is
+  still the latest in the setup's history (nothing else was recorded in between; otherwise it
+  leaves them). It then deletes that entry (spec 014, research R6). A
   failed upload therefore never makes the uploader's next change stale. The version integration
   test (REQ-GR-123) covers this case.
 - `getSetup`, `getMaterial` and every successful write return `ETag: "<version>"` (a strong
@@ -127,7 +128,8 @@ Group refusals use `NotGroupManager` → 403 "Only a manager of this group can c
   after the access decision like the refusals below.
 - The service compares after the access decision (REQ-GR-055): `None` → 428 Precondition
   Required, other version → 412 Precondition Failed with extension members `current_version`,
-  `last_changed_by` (display name or null) and `last_changed_at`.
+  `last_changed_by` (display name or null), `last_changed_at` and `changes_since` (spec 014,
+  research R9).
 
 **Rationale**: `If-Match`/`ETag` with 412 and 428 is the standard (RFC 9110 §13.1.1, RFC 6585 §3),
 needs no new dependency, and works for multipart uploads, where a version field in the body

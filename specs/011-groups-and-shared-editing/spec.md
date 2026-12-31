@@ -455,15 +455,18 @@ member of the item.
   processing that runs later (for example the import of a geometry, which writes parts), the system
   shall raise the item's version and record which account made the change, when, and whether it
   was made by a request or by processing. Processing that runs later is recorded for the account
-  whose request started it. A finished mesh generation or run does not raise the version.
+  whose request started it. A finished mesh generation or run does not raise the version. A
+  request that changes no stored data, for example one that sends the values the item already
+  has, does not raise the version either (spec 014, REQ-CH-006).
 - **REQ-GR-052**: Every request that changes an input of a setup or a material, or deletes it, shall
   name the version of the item it was made on. If the request names no version, then the system shall
   refuse it as "precondition required", saying that the version is required, and change nothing.
 - **REQ-GR-053**: If a request names a version that is not the item's current version, then the
   system shall refuse it as "precondition failed" in the standard error format, change nothing,
   and state the current version, the display name of the account that made the last change, its
-  time, whether that account is the sender, and whether the change was made by a request or by
-  processing (REQ-GR-051).
+  time, whether that account is the sender, whether the change was made by a request or by
+  processing (REQ-GR-051), and how many changes the item's history holds after the named version
+  (spec 014, REQ-CH-045).
 - **REQ-GR-054**: The version check applies to every setup and material, shared or not. Creating
   a material or setup, copying a material, duplicating a setup and sharing do not name a version.
   Neither do the operations on a setup's mesh (start, delete, dismiss a failed generation; spec
@@ -505,7 +508,8 @@ member of the item.
   values on its own. It names the other account by display name; when the last change was made by
   processing the same user started, it says that the processing finished (for example "The
   geometry you uploaded has been imported."); when it was the same user by a request, it says that
-  they changed the item in another tab or window.
+  they changed the item in another tab or window. When the refusal states changes after the named
+  version, the screen shall also offer "Show what changed" (spec 014, REQ-CH-074).
 - **REQ-GR-083**: The screens shall send the changes of one item one after the other, each with the
   version from the answer to the previous change, so that two quick changes by the same user (for
   example leaving two fields in a row) are never refused under REQ-GR-053.

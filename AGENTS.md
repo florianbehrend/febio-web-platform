@@ -120,11 +120,17 @@ specs/                       Specs, plans, tasks
   (`core.http_preconditions`), passes it as `lock_*_for_change(…, expected_version=)`, which
   compares it after the access decision, and answers with the new version as `ETag`. Only
   operations that change no input of the item, such as those on the mesh, pass
-  `NO_VERSION_CHECK`. `repo.touch(setup, actor)` is the only place that raises the version of a
-  setup; call it once per accepted change of its inputs.
+  `NO_VERSION_CHECK`. `repo.touch(setup, actor, source, changes)` is the only place that raises
+  the version of a setup; call it once per accepted change of its inputs, and not at all when no
+  stored data changes (REQ-GR-051).
+- `repo.touch` also writes the entry of the setup's history (spec 014). Build its `changes` in
+  `simulation_setup/internal/history.py`, one function per input, and add the words for a new
+  field code to `frontend/src/app/features/shared/history-labels.ts`. What belongs to the history
+  but changes no input goes through `repo.record`. Never update a history row (REQ-CH-051).
 - A new write operation under `/api/v1/setups` or `/api/v1/materials` needs an entry in
   `backend/tests/ownership_requests.py` (CI fails otherwise, REQ-OW-061), with
-  `needs_version=False` if it needs no version (REQ-GR-123).
+  `needs_version=False` if it needs no version (REQ-GR-123) and, under `/api/v1/setups`, with
+  `history=`: the field codes it records, or `NoHistory` with the reason (REQ-CH-091).
 - API paths live under `/api/v1`. After changing the API, regenerate the description:
   `uv run python -m febio_platform.app.export_openapi > openapi.json` (CI checks it).
 - Configuration comes only from environment variables via `core.config.Settings`. Add new

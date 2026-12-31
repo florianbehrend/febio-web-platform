@@ -14,12 +14,18 @@ a release: [docs/releasing.md](docs/releasing.md).
   in the meantime is refused instead of overwriting that change; the screens say who changed it
   and when, and keep what was typed (spec 011, REQ-GR-050 to REQ-GR-055, REQ-GR-074,
   REQ-GR-075, REQ-GR-083).
+- History of a setup: who changed which input, when, and its old and new value, including
+  uploads and imports of a geometry; "Show what changed" after a refused save lists what others
+  changed in the meantime (spec 014, REQ-CH-001 to REQ-CH-017, REQ-CH-030, REQ-CH-040 to
+  REQ-CH-045, REQ-CH-070 to REQ-CH-077).
 
 ### Changed
 
 - API: changing or deleting an existing setup or material needs its version in `If-Match`
   (428 without it, 412 for an old one); answers state it as `ETag` and `version` (spec 011,
   REQ-GR-050 to REQ-GR-053).
+- API: a request that sends the values a setup or material already has raises no version
+  (REQ-GR-051, REQ-CH-006); a 412 answer states `changes_since` (REQ-CH-045).
 
 ## [0.1.0] - 2026-12-23
 

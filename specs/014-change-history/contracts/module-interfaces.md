@@ -20,8 +20,9 @@ HistoryEntryView, HistoryPage                                                # P
 
 ## `identity`
 
-`__init__.py`: `account_refs(session, ids) -> dict[UUID, AccountRef]` with display name and
-active state, if spec 011 has not added an equivalent (research R11).
+`__init__.py`: `account_labels(ids, *, session=None) -> dict[UUID, AccountLabel]` with display
+name and active state (research R11). Not `account_refs`: `AccountRef` already exists there for
+log events and must hold no display name.
 
 ## `groups` (spec 011)
 

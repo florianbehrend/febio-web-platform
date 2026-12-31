@@ -69,6 +69,26 @@ targets, feature off without a key." (abridged; the full text is in issue #49 an
   (`schema_enforcement_failed`)? → A: The answer is discarded and counts as the one
   allowed second call; if it happens again the proposal fails.
 
+### Session 2026-12-31 (review of pull request 149, second round)
+
+- Q: How can the prediction say "ready once you fill in N values" when an empty value is
+  missing? → A: For the prediction only, an empty value is replaced by a valid placeholder;
+  the readiness check runs on that, and the empty values are counted separately.
+- Q: What form does a proposed movement or force have? → A: An axis, a sign and a size.
+  Only the size is a number that needs a source; the vector is built when the operation is
+  accepted. A full vector is allowed only when all of it is in the input.
+- Q: Which failed proposals count against the hourly limit? → A: Every proposal that called
+  the language model, except when its service gave no answer (connection error, server
+  error, rate limit).
+- Q: When does a demo setup lose its mark? → A: When an upload to it is accepted, not when
+  the import finishes.
+- Q: Who may read and accept a proposal, and how long is the question kept? → A: Only the
+  user who asked for it; for everyone else it does not exist. The question text is deleted
+  30 days after the request; decisions and token counts stay.
+- Q: Does "ready" mean the setup can be run? → A: Not yet. The proposal is also checked
+  against the run checks of spec 010 that need no mesh, so a proposal shown as ready is not
+  refused at the start of a run for those reasons.
+
 ### Session 2026-12-30 (review of pull request 149)
 
 - Q: Can a proposal be accepted in several steps? → A: No. Accepting applies the accepted
@@ -92,12 +112,12 @@ torus with neutral names and the overall sizes of the reference case).
 
 ### User Story 1 - Get a proposal that makes a setup ready (Priority: P1)
 
-Clara creates a demo setup and assigns materials, but the readiness summary says "not
-ready": nothing is fixed and nothing moves. She does not know which part to fix or which
-way to move the outer ring. She opens the assistant and asks for a proposal. After a few
-seconds she sees a short list: "Fix the seat ring in x, y and z", "Move the outer ring in −y:
-distance to be filled in by you", each with a one-sentence reason and the finding it
-resolves, and the line "After these changes: ready for simulation once you fill in 1 value".
+Clara creates a demo setup and assigns materials, but the readiness summary says "not ready":
+nothing is fixed and nothing moves. She does not know which part to fix or which way to move
+the outer ring. She opens the assistant and asks for a proposal. After a few seconds she sees
+a short list: "Fix the seat ring in x, y and z", "Move the outer ring along y, in the negative
+direction: distance to be filled in by you", each with a one-sentence reason and the finding
+it resolves, and the line "After these changes: ready once you fill in 1 value".
 
 **Why this priority**: This is the value of the feature: a non-expert gets from "not ready"
 to "ready" with concrete, understandable steps. Without it there is no AI feature.
@@ -278,7 +298,11 @@ existing contacts with an empty value, and changes nothing until accepted.
 - The setup changes while a proposal is being prepared: the proposal is marked out of date
   when it finishes, and accepting it is refused (story 2, scenario 4).
 - The language model takes longer than the time limit: the proposal fails with a message
-  and the designer may try again; it does not count against the hourly limit.
+  and the designer may try again; it counts against the hourly limit, because the language
+  model was called (REQ-AI-042).
+- The workers are busy and the proposal waits in the queue: if it has not started within 120
+  seconds of the request, it fails with a message that the assistant is busy; it does not
+  count against the hourly limit (REQ-AI-045).
 - The language model declines to answer (refusal) or its answer is cut off: the proposal
   fails with a message; no partial proposal is shown.
 - All operations of an answer are invalid: the designer sees "no usable proposal" and the
@@ -297,8 +321,11 @@ existing contacts with an empty value, and changes nothing until accepted.
 - A part of a demo setup has a user-created material: the language model is told only that
   a material is assigned, and the assistant does not propose to change it unless a finding
   asks for it.
-- A demo setup is duplicated: the copy is a demo setup too. Its geometry is replaced by an
-  upload: it stops being a demo setup, and open proposals for it can no longer be accepted.
+- A demo setup is duplicated: the copy is a demo setup too. An upload to it is accepted: it
+  stops being a demo setup at that moment, before the import finishes, and open proposals
+  for it can no longer be accepted (REQ-AI-009).
+- Another member of a shared demo setup opens a proposal Clara asked for: it does not exist
+  for them (REQ-AI-048); they can ask for their own.
 - The designer opens an older proposal after a day: proposals expire after a set time and
   can then only be viewed, not accepted.
 - A setup with many parts or contacts: the summary sent to the language model stays within
@@ -330,14 +357,21 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   system shall refuse the request as it refuses a change to that setup (spec 006 and, for
   shared setups, spec 011: members may, REQ-GR-030; outsiders are refused, REQ-GR-033).
 
+- **REQ-AI-018**: When a proposal is requested, the system shall check, in this order, and
+  answer with the first that fails: access to the language model is configured
+  (REQ-AI-040); the user may change the setup (REQ-AI-007); the setup is a demo setup
+  (REQ-AI-015); the question is within its length (REQ-AI-001); the readiness check
+  (REQ-AI-003, REQ-AI-004); the size of the summary (REQ-AI-013); the hourly limit
+  (REQ-AI-041). Only then shall it start the background job.
+
 **Demo setups (data rule until #75 is answered, ADR-016)**
 
 - **REQ-AI-008**: The system shall let a signed-in user create a demo setup through the
   documented API from the generated test geometry that ships with the platform, and shall
-  mark it as a demo setup. No user shall be able to set
-  or remove the mark directly.
-- **REQ-AI-009**: When a demo setup is duplicated, the copy shall be a demo setup. When the
-  geometry of a demo setup is replaced by an upload, the system shall remove the mark.
+  mark it as a demo setup. No user shall be able to set or remove the mark directly.
+- **REQ-AI-009**: When a demo setup is duplicated, the copy shall be a demo setup. When an
+  upload to a demo setup is accepted (stored as its pending file, REQ-SI-018), the system
+  shall remove the mark at once, in the same change, before the import starts.
 - **REQ-AI-015**: If a proposal is requested for a setup that is not a demo setup, then the
   system shall answer that the assistant is only available on demo setups, without calling
   the language model.
@@ -376,11 +410,16 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
 - **REQ-AI-020**: The system shall accept from the language model only operations of these
   types: assign a predefined material to a part, set or remove a fixation, set or remove a
   movement, set or remove a force, create a contact, change a contact's settings.
+- **REQ-AI-019**: A proposed movement or force shall consist of an axis (x, y or z), a sign
+  and a size; only the size is a number under REQ-AI-029. When the operation is accepted,
+  the system shall build the vector with the size on that axis and zero on the others. A
+  full vector may be proposed only when every one of its components is in the input.
 - **REQ-AI-021**: Each operation in a proposal shall carry a reason of at most 300
   characters and the codes of the findings it addresses (possibly none, when it answers the
   question).
 - **REQ-AI-022**: A proposal may contain an explanation of at most 1,500 characters and no
-  operation.
+  operation. The system shall show reasons and explanations as plain text, never
+  interpreted as HTML or Markdown.
 - **REQ-AI-023**: When the language model's answer does not match the agreed output format,
   or the language model reports that it could not keep to that format, the system shall
   discard the answer and ask once more; if the second answer fails in either way, the
@@ -392,8 +431,11 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   refuse, the system shall drop that operation and report the number of dropped operations
   with the proposal.
 - **REQ-AI-026**: When a proposal is finished, the system shall state the readiness the
-  setup would have with all remaining operations applied, computed by the readiness check
-  with empty values counted as missing, without changing the setup.
+  setup would have with all remaining operations applied, without changing the setup. For
+  this prediction only, it shall replace each empty value by a valid placeholder, run the
+  readiness check, and count the empty values separately: "ready for simulation" when no
+  blocking finding remains and no value is empty, "ready once you fill in N values" when no
+  blocking finding remains and N values are empty, and "still N findings" otherwise.
 - **REQ-AI-027**: If the language model declines to answer, its answer is cut off, or it
   does not answer within the time limit, then the proposal shall fail with a message that
   says so, and no partial proposal shall be shown.
@@ -402,7 +444,10 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
 - **REQ-AI-029**: Each number in a proposed operation shall be either empty ("to be filled
   in by you") or carry its source: the user's question, or an existing value of the setup.
   When a proposed number does not appear in the stated source, the system shall remove it
-  and leave the field empty.
+  and leave the field empty. A number appears in the question when a number written there
+  (with a decimal point or a decimal comma, optionally followed by the unit of the field,
+  mm or N) is numerically equal to it; a number with another unit or a percentage does not
+  count. A number appears in the setup when a stored value is numerically equal to it.
 
 **Accepting and rejecting**
 
@@ -427,30 +472,39 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
 - **REQ-AI-047**: When accepted operations of a proposal are applied, the system shall raise
   the setup's version once and store one history entry with all their changes, recorded for
   the user who accepted them and as made by a request (spec 014, REQ-CH-001, REQ-CH-005).
+  The request shall have an entry in `tests/ownership_requests.py` with its history
+  expectation, so that the check of REQ-CH-090 covers it.
 - **REQ-AI-036**: While an operation has an empty value, the system shall not accept it.
 - **REQ-AI-037**: The request that applies a list of setup changes together shall be part of
   the documented API for any client, not only the assistant, and the assistant's own part of
   the platform shall never change a setup.
 
 - **REQ-AI-038**: Before a proposal is shown, the system shall apply its remaining
-  operations in memory, in order, through the same rules as the matching manual changes,
-  and shall drop every operation that one of these rules refuses after the earlier ones
-  (for example, a movement in a direction in which the part is already fixed), counting it
-  among the dropped operations of REQ-AI-025.
+  operations in memory, in order, through the same rules as the matching manual changes
+  and the start checks of a run that need no mesh (spec 010: REQ-RN-018 always, and
+  REQ-RN-017 when the setup's mesh is a sector), and shall drop every operation that one of
+  these rules refuses after the earlier ones (for example, a movement in a direction in
+  which the part is already fixed), counting it among the dropped operations of REQ-AI-025.
 - **REQ-AI-039**: When accepted operations of a proposal have been applied, the system shall
   close the proposal; operations still open shall stay recorded as open and can no longer
   be accepted.
+- **REQ-AI-048**: The system shall let only the user who requested a proposal see it and
+  accept or reject its operations. For every other user, the system shall answer that the
+  proposal does not exist ("not found").
+- **REQ-AI-049**: The system shall delete the question text of a proposal 30 days after the
+  request; the operations, decisions and token counts shall stay.
 
 **Availability and limits**
 
 - **REQ-AI-040**: If the platform is not configured with access to the language model, then
   the system shall answer every assistant request with "the assistant is not available"
   (status 503), and all other functions shall work unchanged.
-- **REQ-AI-041**: If a user has requested 20 proposals that needed the language model within
+- **REQ-AI-041**: If a user has requested 20 proposals that called the language model within
   the past hour, then the system shall refuse further requests from that user and say when
   they may try again.
-- **REQ-AI-042**: A proposal that failed because of the language model or the time limit
-  shall not count against the hourly limit.
+- **REQ-AI-042**: Every proposal that called the language model shall count against the
+  hourly limit, also when it failed. Only a proposal whose calls all got no answer from the
+  service (connection error, server error, rate limit) shall not count.
 - **REQ-AI-043**: The system shall let the operator set the access key, the language model,
   the effort level, the tokens per call, the time limits, the retries and the proposals per
   hour through configuration, without a code change.
@@ -458,10 +512,12 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   service; the operator sets this limit from the call duration the evaluation measures,
   starting at 90 seconds.
 - **REQ-AI-045**: If a proposal is not finished within 400 seconds after its preparation
-  starts, then the system shall fail it with a message that the time limit was reached.
-- **REQ-AI-046**: If the configured time limit per request multiplied by four exceeds the
-  time limit of one proposal, then the backend shall not start and shall log a configuration
-  error that names both values.
+  starts, then the system shall fail it with a message that the time limit was reached. If
+  its preparation has not started within 120 seconds of the request, then the system shall
+  fail it with a message that the assistant is busy, without calling the language model.
+- **REQ-AI-046**: If the configured time limit per request multiplied by four is not less than
+  the time limit of one proposal, then the backend shall not start and shall log a
+  configuration error that names both values.
 
 **Token-usage logging**
 
@@ -487,8 +543,12 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   language model as judge: valid format; setup ready after the proposal with empty values
   filled in from the expected outcome; correct choices (parts, directions, contact pairs,
   material); correct values (a number the input contains is reproduced exactly); no
-  invented values (every proposed number is in the input); no change to an input that had
-  no finding unless the question asked for it; and refusal on trap cases.
+  invented values (every proposed number is in the input); no unwanted change; and refusal
+  on trap cases. An operation is wanted when it addresses a finding code of the report,
+  including findings of the whole setup such as `fixation_missing`, or the question. An
+  unwanted change is an operation that changes an input that already had a value, with no
+  finding code or question behind it. "Setup ready" also requires that the start checks of
+  REQ-AI-038 pass.
 - **REQ-AI-063**: The targets shall be: 100 % valid format (after the retry), at least 90 %
   setups ready, at least 80 % correct choices, 100 % correct values, and 100 % no invented
   values, no unwanted change and refusal on trap cases in every run.
@@ -516,7 +576,8 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
 
 - **Demo setup**: a setup with the platform's demo mark (REQ-AI-008, REQ-AI-009).
 - **Proposal**: one request for help on one setup. Has the requester, the setup and a
-  setup version it was prepared on (spec 011), the optional question, a status
+  setup version it was prepared on (spec 011), the optional question (deleted after 30
+  days), a status
   (queued, running, finished, failed, applied, expired), the readiness report before, the
   predicted readiness after, an explanation, the number of dropped operations, the token
   counts, and its creation time.
@@ -558,6 +619,10 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   API, one call per proposal with at most one retry, demo setups only, values the model
   cannot derive left for the designer, accepted operations applied by the module that owns
   setups. If the ADR changes, this spec changes with it.
+- "Ready" is the readiness check of spec 003 plus the run start checks that need no mesh
+  (REQ-AI-038). While a setup has no mesh, REQ-RN-017 cannot be checked; a proposed
+  movement or force across the axis of revolution can then still be refused at the start of
+  a sector run. The axis form of REQ-AI-019 makes such proposals rare.
 - The demo-only rule holds until the project partner answers #75. If they allow real setups,
   REQ-AI-001, REQ-AI-008 to REQ-AI-017 and SC-005 are revised in a new pull request.
 - "May change a setup" follows the permission rule of setup writes: spec 006, and spec 011

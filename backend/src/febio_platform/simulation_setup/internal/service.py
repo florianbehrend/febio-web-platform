@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from febio_platform import geometry, identity, jobs, materials
 from febio_platform.core.config import get_settings
 from febio_platform.core.db import session_scope
-from febio_platform.core.http_preconditions import ChangeSource, ExpectedVersion
+from febio_platform.core.http_preconditions import ExpectedVersion
 from febio_platform.core.ownership import ItemOwner, OwnerSource
 from febio_platform.geometry import GeometryNotFound, GeometryStatus, GeometryView
 from febio_platform.simulation_setup.internal import loads
@@ -1059,46 +1059,24 @@ def start_geometry_upload(
         structlog.contextvars.unbind_contextvars("setup_id")
 
 
-@dataclass(frozen=True)
-class _LastChange:
-    """What ``repo.touch`` sets, to put it back when an upload is taken back."""
-
-    version: int
-    last_changed_by: uuid.UUID | None
-    last_change_source: ChangeSource | None
-    updated_at: datetime
-
-    @classmethod
-    def of(cls, setup: Setup) -> "_LastChange":
-        return cls(setup.version, setup.last_changed_by, setup.last_change_source, setup.updated_at)
-
-    def restore(self, setup: Setup) -> None:
-        setup.version = self.version
-        setup.last_changed_by = self.last_changed_by
-        setup.last_change_source = self.last_change_source
-        setup.updated_at = self.updated_at
-
-
 def _take_upload_back(
     setup_id: uuid.UUID,
     refused_id: uuid.UUID,
-    upload_version: int,
     previous_pending: uuid.UUID | None,
-    previous_change: _LastChange,
+    actor: uuid.UUID,
 ) -> None:
     """Undo an upload whose import could not be queued (spec 011 research R6).
 
-    It changed nothing in the end, so the version before it is valid again and the uploader's
-    next change is not stale. If the setup was changed since, the versions stay as they are.
-    The owner is not checked again: this undoes the request's own change.
+    A change of its own: the version of the upload was committed and may have been read, so it
+    must not stand for the state after it as well (REQ-GR-051, REQ-GR-053). The owner is not
+    checked again: this undoes the request's own change.
     """
     with session_scope() as s:
         setup = repo.lock_setup(s, setup_id)
         if setup is None or setup.pending_geometry_id != refused_id:
             return
         setup.pending_geometry_id = previous_pending
-        if setup.version == upload_version:
-            previous_change.restore(setup)
+        repo.touch(setup, actor)
 
 
 def _start_geometry_upload(
@@ -1121,7 +1099,6 @@ def _start_geometry_upload(
                 s, setup_id, actor, expected_version=expected_version
             )
             previous_pending = setup.pending_geometry_id
-            previous_change = _LastChange.of(setup)
             if seen.processing or previous_pending != seen.geometry_id:
                 # Processing, or another upload started or ended since the state was read.
                 raise UploadConflict(
@@ -1147,7 +1124,7 @@ def _start_geometry_upload(
             GeometryImportParams(setup_id=setup_id, geometry_id=new_id, requested_by=actor),
         )
     except jobs.QueueUnavailable:
-        _take_upload_back(setup_id, new_id, version, previous_pending, previous_change)
+        _take_upload_back(setup_id, new_id, previous_pending, actor)
         delete_geometry_if_unused(new_id)
         raise
     geometry.attach_job(new_id, job.job_id)

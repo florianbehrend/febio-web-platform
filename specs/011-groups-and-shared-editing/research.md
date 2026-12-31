@@ -111,13 +111,13 @@ Group refusals use `NotGroupManager` → 403 "Only a manager of this group can c
 - `setup.last_change_source` (`request` or `processing`) is set by `touch`; the import job passes
   `processing`. The 412 body adds `last_changed_by_me` and `last_change_source`, so the screen can
   word REQ-GR-075 without account IDs.
-- Exception, the geometry upload: `_start_geometry_upload` stores the pending geometry and
-  touches the setup in a first transaction, then submits the import job. When the queue is
-  unavailable (503), the second transaction that resets `pending_geometry_id` also restores the
-  previous `version`, `last_changed_by` and `updated_at`, provided the version is still the one
-  the first transaction set (no other change came in between; otherwise it leaves them). A
-  failed upload therefore never makes the uploader's next change stale. The version integration
-  test (REQ-GR-123) covers this case.
+- The geometry upload: `_start_geometry_upload` stores the pending geometry and touches the
+  setup in a first transaction, then submits the import job. When the queue is unavailable
+  (503), the second transaction that resets `pending_geometry_id` touches the setup again. A
+  committed version is never lowered: someone may have read it, and the next change would give
+  the same number to another state, so that a change made on the first would overwrite it
+  (REQ-GR-053). The uploader's next change is then made on an old version; the screens read the
+  setup first after any answer that does not prove a refusal (REQ-GR-083).
 - `getSetup`, `getMaterial` and every successful write return `ETag: "<version>"` (a strong
   validator). Every item in a response also carries `version`, because list responses cannot
   carry one header per item.

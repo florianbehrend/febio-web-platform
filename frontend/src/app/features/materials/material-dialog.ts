@@ -30,6 +30,12 @@ import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import type { ApiSchemas } from '../../core/api/api-client';
 import { StaleVersion, isConflict, isForbidden, toFormErrors } from '../../core/api/problem';
+import {
+  StaleItemError,
+  outcomeUnknown,
+  versionAfterLostAnswer,
+} from '../../core/api/version-check';
+import { AuthService } from '../../core/auth/auth.service';
 import { StaleVersionBanner } from '../shared/stale-version-banner/stale-version-banner';
 import {
   DENSITY_UNIT,
@@ -57,6 +63,8 @@ export interface MaterialDialogData {
    * now; the dialog then closes without saving (REQ-GR-075).
    */
   reload?: () => void;
+  /** Called with the material as an edit saved it, before the dialog closes. */
+  changed?: (material: Material) => void;
   /**
    * The materials of other users, so a name one of them uses can be explained (REQ-OW-037).
    */
@@ -307,6 +315,11 @@ export class MaterialDialog {
   protected readonly minShoreA = MIN_SHORE_A;
   protected readonly maxShoreA = MAX_SHORE_A;
   protected readonly busy = signal(false);
+  private readonly auth = inject(AuthService);
+  /** The version the next save names. */
+  private version = this.data.material?.version ?? 0;
+  /** The answer to the last save was lost: it may have been made (REQ-GR-083). */
+  private lostAnswer = false;
   protected readonly formMessage = signal('');
   /** Who changed the material in the meantime, after the last save was refused for it. */
   protected readonly stale = signal<StaleVersion | null>(null);
@@ -503,11 +516,12 @@ export class MaterialDialog {
     } as ApiSchemas['MaterialInput'];
     const material = this.data.material;
     try {
-      await firstValueFrom(
-        material
-          ? this.api.updateMaterial(material.material_id, material.version, body)
-          : this.api.createMaterial(body),
-      );
+      if (material) {
+        const changed = await this.update(material.material_id, body);
+        this.data.changed?.(changed);
+      } else {
+        await firstValueFrom(this.api.createMaterial(body));
+      }
       this.ref.close(true);
     } catch (error) {
       this.showRefusal(error, body.name);
@@ -516,8 +530,23 @@ export class MaterialDialog {
     this.changes.markForCheck();
   }
 
+  private async update(materialId: string, body: ApiSchemas['MaterialInput']): Promise<Material> {
+    if (this.lostAnswer) {
+      const current = await firstValueFrom(this.api.getMaterial(materialId));
+      const name = this.auth.account()?.display_name;
+      this.version = versionAfterLostAnswer(current, this.version, name);
+      this.lostAnswer = false;
+    }
+    try {
+      return await firstValueFrom(this.api.updateMaterial(materialId, this.version, body));
+    } catch (error) {
+      this.lostAnswer = outcomeUnknown(error);
+      throw error;
+    }
+  }
+
   private showRefusal(error: unknown, name: string): void {
-    const errors = toFormErrors(error);
+    const errors = error instanceof StaleItemError ? error.toFormErrors() : toFormErrors(error);
     if (errors.stale) {
       this.stale.set(errors.stale); // its banner takes the focus, which also scrolls to it
       return;

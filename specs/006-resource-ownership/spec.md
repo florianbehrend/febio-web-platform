@@ -344,7 +344,8 @@ contacts, and any input added to setups by later features.
 **Privacy and logs**
 
 - **REQ-OW-050**: The system shall not reveal an owner's sign-in name or account identifier to
-  other users. It shall show only the display name.
+  other users. It shall show only the display name. (Amended by spec 011, REQ-GR-110: opaque
+  account identifiers may be returned, for example in the parameters of a job.)
 - **REQ-OW-051**: When the system refuses a change because the user is not the owner, it shall
   write one structured log event. The event names the acting account, the kind of item and the
   item's identifier, and contains no names, passwords or request content.

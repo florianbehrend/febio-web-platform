@@ -658,12 +658,14 @@ def _last_change(setup_id: str) -> tuple[object, ...]:
         )
 
 
-def test_req_gr_051_refused_upload_restores_the_version_when_no_change_came_between(
+def test_req_gr_051_refused_upload_is_undone_as_a_change_of_its_own(
     api: TestClient, fixture_file: Files, run_jobs: RunJobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An upload that the queue refuses changed nothing, so the next change is not stale."""
+    """The version of the upload may have been read, so it is not used again (REQ-GR-053)."""
     setup_id = _imported(api, fixture_file, run_jobs)
     before = _last_change(setup_id)
+    version = before[0]
+    assert isinstance(version, int)
     assert before[2] == "processing"
 
     def down(*_: object, **__: object) -> None:
@@ -671,7 +673,9 @@ def test_req_gr_051_refused_upload_restores_the_version_when_no_change_came_betw
 
     monkeypatch.setattr(jobs, "submit_job", down)
     assert upload(api, setup_id, fixture_file("assembly.iges"), replace=True).status_code == 503
-    assert _last_change(setup_id) == before
+    after = _last_change(setup_id)
+    assert (after[0], after[2], after[4]) == (version + 2, "request", None)
+    assert after[1] == before[1]
 
 
 def test_req_gr_051_refused_upload_keeps_a_change_that_came_between(
@@ -690,6 +694,6 @@ def test_req_gr_051_refused_upload_keeps_a_change_that_came_between(
     assert upload(api, setup_id, fixture_file("assembly.iges"), replace=True).status_code == 503
 
     after = _last_change(setup_id)
-    # The upload is taken back; the versions of both changes stay used.
-    assert (after[0], after[2], after[4]) == (version + 2, "request", None)
+    # The upload is taken back; the upload, the rename and the undoing each have a version.
+    assert (after[0], after[2], after[4]) == (version + 3, "request", None)
     assert get_setup(api, setup_id)["name"] == "In between"

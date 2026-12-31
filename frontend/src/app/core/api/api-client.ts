@@ -354,6 +354,10 @@ export class ApiClient {
     return this.http.post<ApiSchemas['MaterialView']>(MATERIALS_PATH, body);
   }
 
+  getMaterial(materialId: string): Observable<ApiSchemas['MaterialView']> {
+    return this.http.get<ApiSchemas['MaterialView']>(materialPath(materialId));
+  }
+
   /** `updateMaterial`: replaces all values; parts that use the material keep their copy. */
   updateMaterial(
     materialId: string,

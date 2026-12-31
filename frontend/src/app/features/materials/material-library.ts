@@ -89,15 +89,19 @@ export class MaterialLibrary {
     () => !this.showEveryone() && !(this.materials() ?? []).some((material) => material.may_change),
   );
 
+  /** Raised by each `load()`: the answer to an earlier one is out of date. */
+  private loads = 0;
+
   constructor() {
     this.load();
   }
 
   protected load(): void {
     this.failed.set(false);
+    const load = ++this.loads;
     this.api.listMaterials().subscribe({
-      next: (materials) => this.materials.set(materials),
-      error: () => this.failed.set(true),
+      next: (materials) => load === this.loads && this.materials.set(materials),
+      error: () => load === this.loads && this.failed.set(true),
     });
   }
 
@@ -114,6 +118,8 @@ export class MaterialLibrary {
             forbidden: () => this.load(),
             // Changed in the meantime, and the user gives up what they typed (REQ-GR-075).
             reload: () => this.load(),
+            // At once: the next action needs the new version (REQ-GR-083).
+            changed: (changed) => this.replace(changed),
             ofOthers: this.ofOthers(),
             everyoneShown: this.showEveryone(),
             show: (taken) => (asked.toShow = taken),
@@ -128,6 +134,14 @@ export class MaterialLibrary {
     if (asked.toShow) {
       this.show(asked.toShow);
     }
+  }
+
+  private replace(changed: Material): void {
+    this.materials.update(
+      (materials) =>
+        materials &&
+        materials.map((row) => (row.material_id === changed.material_id ? changed : row)),
+    );
   }
 
   /** The switch was used: the rows change, so the mark of REQ-OW-038 goes. */

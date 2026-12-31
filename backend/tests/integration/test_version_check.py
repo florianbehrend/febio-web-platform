@@ -205,6 +205,32 @@ def test_req_gr_051_accepted_change_raises_version_and_records_last_changed_by(
     assert [listed[f] for f in fields] == [body[f] for f in fields]
 
 
+@pytest.mark.parametrize("kind", ["setup", "material"])
+def test_req_gr_061_a_read_says_whether_the_reader_made_the_last_change(
+    kind: str,
+    api: TestClient,
+    ids: Callable[[str], dict[str, str]],
+    client_as: ClientAs,
+) -> None:
+    """Not to be told from the display name: two accounts may have the same one."""
+    url = item_url(kind, ids(kind))
+    namesake = client_as("other.anna@example.com", "Anna Example")
+    for reader, mine in ((api, True), (namesake, False)):
+        item = reader.get(url).json()
+        assert (item["last_changed_by"], item["last_changed_by_me"]) == ("Anna Example", mine)
+        listed = [
+            row
+            for row in reader.get(url.rsplit("/", 1)[0]).json()
+            if row[f"{kind}_id"] == item[f"{kind}_id"]
+        ]
+        assert [row["last_changed_by_me"] for row in listed] == [mine]
+
+
+def test_req_gr_061_an_unknown_last_change_is_nobodys(api: TestClient) -> None:
+    [steel] = [m for m in api.get("/api/v1/materials").json() if m["name"] == "Steel"]
+    assert (steel["last_changed_by"], steel["last_changed_by_me"]) == (None, False)
+
+
 def test_req_gr_051_a_change_by_part_answers_with_the_version_it_made(
     api: TestClient, owned_setup: dict[str, str]
 ) -> None:

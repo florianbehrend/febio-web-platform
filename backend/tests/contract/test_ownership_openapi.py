@@ -70,7 +70,9 @@ def test_req_gr_050_items_carry_version_and_last_change(
     name: str, generated: dict[str, Any]
 ) -> None:
     schema = generated[name]
-    assert {"version", "last_changed_by", "last_changed_at"} <= set(schema["required"])
+    assert {"version", "last_changed_by", "last_changed_by_me", "last_changed_at"} <= set(
+        schema["required"]
+    )
     assert schema["properties"]["version"]["type"] == "integer"
     changed_by = schema["properties"]["last_changed_by"]
     assert {variant["type"] for variant in changed_by["anyOf"]} == {"string", "null"}

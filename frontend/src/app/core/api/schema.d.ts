@@ -1347,6 +1347,11 @@ export interface components {
        */
       last_changed_by: string | null;
       /**
+       * Last Changed By Me
+       * @description Whether the signed-in account made the last change; false when it is not known. REQ-GR-061.
+       */
+      last_changed_by_me: boolean;
+      /**
        * Material Id
        * Format: uuid
        */
@@ -1798,6 +1803,11 @@ export interface components {
        */
       last_changed_by: string | null;
       /**
+       * Last Changed By Me
+       * @description Whether the signed-in account made the last change; false when it is not known. REQ-GR-061.
+       */
+      last_changed_by_me: boolean;
+      /**
        * May Change
        * @description True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.
        */
@@ -1882,6 +1892,11 @@ export interface components {
        * @example Bert Schmidt
        */
       last_changed_by: string | null;
+      /**
+       * Last Changed By Me
+       * @description Whether the signed-in account made the last change; false when it is not known. REQ-GR-061.
+       */
+      last_changed_by_me: boolean;
       /**
        * May Change
        * @description True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.

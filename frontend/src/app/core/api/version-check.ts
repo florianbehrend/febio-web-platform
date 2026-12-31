@@ -5,6 +5,7 @@ import { FormErrors, NOT_SAVED_MESSAGE, StaleVersion } from './problem';
 interface VersionedItem {
   version: number;
   last_changed_by: string | null;
+  last_changed_by_me: boolean;
   last_changed_at: string;
 }
 
@@ -31,15 +32,11 @@ export function outcomeUnknown(error: unknown): boolean {
  * The version for the next change, after the outcome of one made on version `base` is unknown
  * and `item` was read again (REQ-GR-083). `raises` is by how much that change can have raised
  * the version. Any other change since then is not the user's own lost one, so it must not be
- * overwritten unseen (REQ-GR-053): throws `StaleItemError`.
+ * overwritten unseen (REQ-GR-053): throws `StaleItemError`. A change that the same user made
+ * in another tab in the meantime cannot be told from the lost one (spec 011, assumptions).
  */
-export function versionAfterLostAnswer(
-  item: VersionedItem,
-  base: number,
-  userName: string | undefined,
-  raises = 1,
-): number {
-  const mine = item.last_changed_by !== null && item.last_changed_by === userName;
+export function versionAfterLostAnswer(item: VersionedItem, base: number, raises = 1): number {
+  const mine = item.last_changed_by_me;
   if (item.version === base || (mine && item.version <= base + raises)) {
     return item.version;
   }

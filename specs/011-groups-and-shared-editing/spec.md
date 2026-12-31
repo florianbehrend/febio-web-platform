@@ -479,7 +479,8 @@ member of the item.
   that user owns it, may change it, may delete it and may share it, and shall list the groups it
   is shared with by identifier and name. This extends REQ-OW-014.
 - **REQ-GR-061**: When the system returns an item, it shall include the display name of the
-  account that changed it last and the time of that change.
+  account that changed it last, the time of that change, and whether that account is the user who
+  reads it. Display names are not unique, so clients shall not tell the last from the name.
 
 **Screens**
 
@@ -514,7 +515,7 @@ member of the item.
   the same screen move it on. If the answer to a change does not say whether it was made (no
   answer, or a server error), then the screen shall read the item before it sends the next change:
   it goes on if at most that change of the user's own was made, and otherwise shows the refusal
-  of REQ-GR-075.
+  of REQ-GR-075. If the user gives up such a change in a list, then the list shall be read again.
 - **REQ-GR-076**: If a member's change is refused because they are no longer a member, then the
   screen shall show the refusal at the place of the action and show the item read-only, as in
   REQ-OW-034.
@@ -662,6 +663,10 @@ member of the item.
   only in the lists.
 - **No merging** of conflicting changes. The setup is the unit of the version; a refused user
   reloads and repeats the change.
+- **Known limit: a lost answer and a second tab.** If a change never reaches the server and the
+  same user makes exactly one other change in another tab before trying again, the screen cannot
+  tell that change from the lost one and overwrites it (REQ-GR-083). This needs a lost request and
+  two tabs of one user at the same time, and never concerns a change by someone else.
 - **The standard way of naming a version in a request** (as in HTTP conditional requests) is used;
   the plan decides the details. "Precondition required" and "precondition failed" are the standard
   answers.

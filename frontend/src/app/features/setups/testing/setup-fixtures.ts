@@ -48,6 +48,7 @@ export function emptySetup(overrides: Partial<Setup> = {}): Setup {
     updated_at: '2026-12-03T10:00:00Z',
     version: 1,
     last_changed_by: 'Anna Example',
+    last_changed_by_me: true,
     last_changed_at: '2026-12-03T10:00:00Z',
     owner_display_name: 'Anna Example',
     owner_is_active: true,

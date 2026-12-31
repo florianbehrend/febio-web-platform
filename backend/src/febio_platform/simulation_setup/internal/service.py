@@ -281,6 +281,7 @@ def _detail(
         updated_at=setup.updated_at,
         version=setup.version,
         last_changed_by=changed_by.display_name if changed_by else None,
+        last_changed_by_me=setup.last_changed_by == viewer,
         last_changed_at=setup.updated_at,
         # Never the owner's ID or sign-in name (REQ-OW-050).
         owner_display_name=owner.display_name if owner else None,
@@ -340,6 +341,7 @@ def list_setups(*, viewer: uuid.UUID) -> list[SetupSummary]:
                 updated_at=detail.updated_at,
                 version=detail.version,
                 last_changed_by=detail.last_changed_by,
+                last_changed_by_me=detail.last_changed_by_me,
                 last_changed_at=detail.last_changed_at,
                 owner_display_name=detail.owner_display_name,
                 owner_is_active=detail.owner_is_active,

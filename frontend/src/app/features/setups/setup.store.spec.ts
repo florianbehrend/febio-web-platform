@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { AuthService } from '../../core/auth/auth.service';
 import { RELOAD_FAILED_MESSAGE, SetupStore } from './setup.store';
 import {
   PARTS,
@@ -483,19 +482,11 @@ describe('SetupStore', () => {
         expect((await saved)?.formError).toBe('Could not save. Try again.');
       }
 
-      beforeEach(async () => {
-        const loaded = TestBed.inject(AuthService).loadSession();
-        http.expectOne('/api/v1/auth/session').flush({
-          account: { sign_in_name: 'anna@example.com', display_name: 'Anna Example' },
-        });
-        await loaded;
-      });
-
       it('REQ-GR-083: the retry reads the version first and is not refused for the own change', async () => {
         await loseAnswer();
         const retry = store.renamePart(PARTS[0].part_id, 'Housing');
         http.expectNone(partUrl(0));
-        http.expectOne(URL).flush(readySetup({ version: 8, last_changed_by: 'Anna Example' }));
+        http.expectOne(URL).flush(readySetup({ version: 8, last_changed_by_me: true }));
         await vi.advanceTimersByTimeAsync(0);
         const request = http.expectOne(partUrl(0));
         expect(request.request.headers.get('If-Match')).toBe('"8"');
@@ -510,7 +501,7 @@ describe('SetupStore', () => {
         http.expectOne(partUrl(0)).error(new ProgressEvent('error'));
         await first;
         http.expectNone(partUrl(1));
-        http.expectOne(URL).flush(readySetup({ version: 7, last_changed_by: 'Bert Example' }));
+        http.expectOne(URL).flush(readySetup({ version: 7, last_changed_by_me: false }));
         await vi.advanceTimersByTimeAsync(0);
         const request = http.expectOne(partUrl(1));
         expect(request.request.headers.get('If-Match')).toBe('"7"');
@@ -520,8 +511,10 @@ describe('SetupStore', () => {
       });
 
       it.each([
-        { version: 8, last_changed_by: 'Bert Example' },
-        { version: 9, last_changed_by: 'Anna Example' }, // more than the one lost change
+        { version: 8, last_changed_by: 'Bert Example', last_changed_by_me: false },
+        // Another account with the same name.
+        { version: 8, last_changed_by: 'Anna Example', last_changed_by_me: false },
+        { version: 9, last_changed_by: 'Anna Example', last_changed_by_me: true }, // more than the one lost change
       ])('REQ-GR-053: the retry does not overwrite another change: %o', async (current) => {
         await loseAnswer();
         const retry = store.renamePart(PARTS[0].part_id, 'Housing');
@@ -546,7 +539,7 @@ describe('SetupStore', () => {
         http.expectOne((r) => r.url.startsWith(`${URL}/geometry`)).flush({}, lost);
         await uploaded;
         void store.renamePart(PARTS[0].part_id, 'Housing');
-        http.expectOne(URL).flush(readySetup({ version: 9, last_changed_by: 'Anna Example' }));
+        http.expectOne(URL).flush(readySetup({ version: 9, last_changed_by_me: true }));
         await vi.advanceTimersByTimeAsync(0);
         expect(http.expectOne(partUrl(0)).request.headers.get('If-Match')).toBe('"9"');
       });

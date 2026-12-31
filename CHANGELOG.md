@@ -20,6 +20,8 @@ a release: [docs/releasing.md](docs/releasing.md).
 - API: changing or deleting an existing setup or material needs its version in `If-Match`
   (428 without it, 412 for an old one); answers state it as `ETag` and `version` (spec 011,
   REQ-GR-050 to REQ-GR-053).
+- API: setups and materials state whether the reader made the last change
+  (`last_changed_by_me`, spec 011, REQ-GR-061).
 
 ## [0.1.0] - 2026-12-23
 

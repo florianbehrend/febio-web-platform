@@ -1,6 +1,11 @@
 """Operator scripts on the staging VM (spec 005, research R5, R9; contracts/deployment.md)."""
 
+import os
 import re
+import subprocess
+from pathlib import Path
+
+import pytest
 
 from tests.conftest import DEPLOY_DIR
 
@@ -81,3 +86,74 @@ def test_req_dp_041_044_backup_and_restore_stop_the_solver_worker() -> None:
         script = _text(name)
         assert "stop api worker solver-worker scheduler" in script, name
         assert "--no-deps api worker solver-worker scheduler" in script, name
+
+
+def _deploy(
+    tmp_path: Path, *, free_kb: int, deployed: str | None = "old-commit"
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """Run deploy.sh with stand-ins for docker, df and flock; return it and the docker calls."""
+    commands = tmp_path / "bin"
+    commands.mkdir()
+    calls = tmp_path / "calls"
+    stand_ins = {
+        "docker": f'printf "%s\\n" "$*" >> "{calls}"',
+        "df": 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"\n'
+        f'echo "/dev/root 30000000 1 {free_kb} 1% /"',
+        "flock": ":",
+    }
+    for name, body in stand_ins.items():
+        (commands / name).write_text(f"#!/bin/sh\n{body}\n")
+        (commands / name).chmod(0o755)
+    if deployed is not None:
+        (tmp_path / "DEPLOYED_COMMIT").write_text(f"{deployed}\n")
+    result = subprocess.run(  # noqa: S603
+        [str(SCRIPTS / "deploy.sh"), "sha-new-commit", "new-commit"],
+        cwd=tmp_path,
+        env={"PATH": f"{commands}{os.pathsep}{os.environ['PATH']}", "GHCR_USER": "someone"},
+        input="token",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result, calls.read_text().splitlines()
+
+
+@pytest.mark.parametrize("deployed", ["old-commit", None], ids=["later", "first deployment"])
+def test_req_dp_052_deploy_removes_old_images_before_pulling(
+    tmp_path: Path, deployed: str | None
+) -> None:
+    """Issue 189: at the end it is too late, a full disk fails the pull before it."""
+    result, calls = _deploy(tmp_path, free_kb=20 * 1024 * 1024, deployed=deployed)
+
+    assert result.returncode == 0, result.stderr
+    prunes = [call for call in calls if "prune" in call]
+    assert len(prunes) == 1
+    assert prunes[0].startswith("image prune --all --force")
+    assert "until=" not in prunes[0]
+    if deployed is not None:  # its images stay, also when no container uses them
+        assert f"label!=org.opencontainers.image.revision={deployed}" in prunes[0]
+    assert calls.index(prunes[0]) < calls.index("compose pull --quiet")
+    assert (tmp_path / "DEPLOYED_COMMIT").read_text() == "new-commit\n"
+
+
+def test_req_dp_052_images_carry_the_commit_the_clean_up_looks_for() -> None:
+    workflow = (DEPLOY_DIR.parent / ".github/workflows/deploy-staging.yml").read_text()
+    label = "labels: org.opencontainers.image.revision=${{ steps.meta.outputs.commit }}"
+    assert workflow.count(label) == 2  # backend and frontend
+
+
+def test_req_dp_054_deploy_stops_without_enough_disk_space(tmp_path: Path) -> None:
+    result, calls = _deploy(tmp_path, free_kb=5 * 1024 * 1024 - 1)
+
+    assert result.returncode == 1
+    assert "4 GB" in result.stderr
+    assert "5 GB" in result.stderr
+    assert not [call for call in calls if call.startswith(("login", "compose"))]
+    assert (tmp_path / "DEPLOYED_COMMIT").read_text() == "old-commit\n"
+
+
+def test_req_dp_054_deploy_continues_with_just_enough_disk_space(tmp_path: Path) -> None:
+    result, calls = _deploy(tmp_path, free_kb=5 * 1024 * 1024)
+
+    assert result.returncode == 0, result.stderr
+    assert "compose pull --quiet" in calls

@@ -26,6 +26,26 @@ flock 9
 logout_registry() { docker logout "$registry" >/dev/null 2>&1 || true; }
 trap logout_registry EXIT
 
+# Clean up before the pull: a full disk fails the pull, so a clean-up at the end would never run
+# (issue 189). Images in use stay, and so do those of the last deployed version, which backup.sh
+# and restore.sh need (REQ-DP-052). Volumes are never touched.
+log "disk usage before the clean-up"
+docker system df
+log "removing images of older versions"
+deployed="$(cat DEPLOYED_COMMIT 2>/dev/null || echo none)"
+docker image prune --all --force \
+  --filter "label!=org.opencontainers.image.revision=$deployed" | tail -n 1
+
+# Docker and containerd keep their images below /var/lib (REQ-DP-054).
+min_free_gb=5
+free_kb="$(df -Pk /var/lib | awk 'NR == 2 { print $4 }')"
+if (( free_kb < min_free_gb * 1024 * 1024 )); then
+  echo "[deploy] FAILED: only $(( free_kb / 1024 / 1024 )) GB of disk space are free," \
+    "$min_free_gb GB are needed. The running version was not changed." >&2
+  exit 1
+fi
+log "$(( free_kb / 1024 / 1024 )) GB of disk space are free"
+
 log "logging in to $registry"
 docker login "$registry" --username "${GHCR_USER:?set GHCR_USER}" --password-stdin >/dev/null
 
@@ -47,7 +67,4 @@ printf '%s\n' "$commit" > DEPLOYED_COMMIT
 # backup.sh and restore.sh read the tag, so they use the images that are running.
 printf 'IMAGE_TAG=%s\n' "$tag" > DEPLOYED_TAG
 log "running $commit"
-
-log "removing images unused for 7 days"
-docker image prune --all --force --filter "until=168h" >/dev/null
 log "done"

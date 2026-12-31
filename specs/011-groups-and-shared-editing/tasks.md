@@ -149,7 +149,9 @@ after the other and show who changed the item.
 - [ ] T011 [P] [US1] [1] Integration tests in `backend/tests/integration/test_geometry_import.py`:
   `test_req_gr_051_import_raises_the_version_for_the_uploader_as_processing`,
   `test_req_gr_051_change_made_before_the_parts_arrived_is_refused`,
-  `test_req_gr_051_refused_upload_restores_the_version_when_no_change_came_between`
+  `test_req_gr_051_refused_upload_restores_the_version_when_no_change_came_between` (also
+  asserts `last_changed_by`, `last_change_source` and `updated_at`; the change before the upload
+  is an import, so its source is `processing`)
 - [ ] T012 [P] [US1] [1] Unit test in `backend/tests/unit/test_import_params.py`:
   `test_req_gr_051_import_params_without_requested_by_still_load` (jobs submitted before the
   deploy, research R7)
@@ -194,20 +196,26 @@ after the other and show who changed the item.
 - [ ] T021 [US1] [1] `lock_setup_for_change(session, setup_id, actor, *, expected_version)` and
   `lock_material_for_change(…, expected_version)`: after the owner check, `None` raises
   `PreconditionRequired`, another version raises `PreconditionFailed` with the last change;
+  `expected_version` has no default, so no caller can forget it. Callers that need no version
+  (REQ-GR-054) pass the sentinel `NO_VERSION_CHECK`, which skips only the comparison, never the
+  owner check: `start_mesh_generation`, `delete_mesh` and `dismiss_mesh_failure` in
+  `mesh_service.py` (every call there), and sharing from PR 2 and PR 3 on (T050 and the material
+  equivalents). The import job uses `lock_setup` and is not affected;
   log `version_missing` / `version_conflict` (REQ-GR-113,
   [contracts/configuration-and-logs.md](contracts/configuration-and-logs.md)). Changes that look
   up a part or contact first compare after `check_owner`, so 404 still comes first
   (REQ-OW-023)
 - [ ] T022 [US1] [1] Geometry upload in `backend/src/febio_platform/simulation_setup/internal/service.py`
   (`_start_geometry_upload`): the rollback after an unavailable queue (503) restores `version`,
-  `last_changed_by` and `updated_at` while the version is still the one it set (research R6), in
-  one function
+  `last_changed_by`, `last_change_source` and `updated_at` while the version is still the one it
+  set (research R6), in one function
 - [ ] T023 [US1] [1] `GeometryImportParams.requested_by: UUID | None = None`; the upload passes the
   actor; `import_job.py` calls `repo.touch(setup, requested_by, source="processing")`
   (research R7)
 - [ ] T024 [US1] [1] Materials: `backend/src/febio_platform/materials/internal/service.py` sets
   `last_changed_by` where it raises `version`; `updateMaterial` and `deleteMaterial` compare the
-  version
+  version. Materials have no `last_change_source` column: no job changes a material, so their
+  412 always reports `request`
 - [ ] T025 [US1] [1] Routers `backend/src/febio_platform/simulation_setup/router.py` and
   `backend/src/febio_platform/materials/router.py`: every operation listed in
   [contracts/rest-api.md](contracts/rest-api.md), PR 1, takes `Depends(if_match_version)` and
@@ -426,22 +434,25 @@ every group write as manager, member and non-member, and fails for an undeclared
 - [ ] T055 [P] [US5] [2] Integration tests in `backend/tests/integration/test_ownership_enforced.py`
   (replacing the REQ-OW-060 tests): `test_req_gr_120_every_setup_write_gives_the_declared_answer_to_each_caller`,
   `test_req_gr_120_refused_calls_leave_the_setup_unchanged`,
-  `test_req_gr_121_every_group_write_gives_the_declared_answer_to_each_caller`
+  `test_req_gr_121_every_group_write_gives_the_declared_answer_to_each_caller`. The two
+  REQ-OW-060 material tests of this file stay, for owner and outsider, until T056 replaces them
 - [ ] T056 [P] [US5] [3] Same file: `test_req_gr_120_every_material_write_gives_the_declared_answer_to_each_caller`,
-  `test_req_gr_120_refused_calls_leave_the_material_unchanged`
+  `test_req_gr_120_refused_calls_leave_the_material_unchanged`; they replace the REQ-OW-060
+  material tests
 
 ### Implementation
 
 - [ ] T057 [US5] [2] Restructure `backend/tests/ownership_requests.py` (research R12):
   `ITEM_WRITE_REQUESTS` replaces `OWNER_ONLY_REQUESTS`; each entry keeps `needs_version` (T027)
   and gains `expect: dict[Caller, int]` for `Caller` = `OWNER`, `MEMBER`, `OUTSIDER`,
-  `OTHER_GROUP_MEMBER` (an enum, see "Later specs", 013); `GROUP_WRITE_REQUESTS` for `MANAGER`, `MEMBER`,
-  `NON_MEMBER`; `createGroup` joins `OPEN_TO_EVERY_USER`; rows for `shareSetup` and
+  `OTHER_GROUP_MEMBER` (an enum, see "Later specs", 013); in PR 2 the material entries declare
+  `OWNER` and `OUTSIDER` only and stay in the REQ-OW-060 material tests (T055);
+  `GROUP_WRITE_REQUESTS` for `MANAGER`, `MEMBER`, `NON_MEMBER`; `createGroup` joins `OPEN_TO_EVERY_USER`; rows for `shareSetup` and
   `unshareSetup`; the integration fixture in `backend/tests/integration/conftest.py` builds
   Anna's setup and material, "O-ring team" with Bert, a second group with Dora, Clara in no
   group. Update the header docstring and `AGENTS.md` ("Backend rules")
 - [ ] T058 [US5] [3] Rows for `shareMaterial` and `unshareMaterial`; the material entries get
-  their `MEMBER` answers
+  their `MEMBER` and `OTHER_GROUP_MEMBER` answers
 
 **Checkpoint**: T054 and T055 pass in PR 2; T056 in PR 3.
 
@@ -536,9 +547,12 @@ owner cannot be shared.
   `specs/009-mesh-generation/spec.md` (REQ-GR-091)
 - [ ] T069 [P] [3] Remaining amendments of spec 006 for materials (REQ-OW-020 wording kept,
   REQ-OW-035 for the library)
-- [ ] T070 [P] [2] `AGENTS.md`: "Module rules" (the `groups` layer), "Backend rules"
-  (`lock_*_for_change(…, need=, expected_version=)`, writes read `If-Match`, the four-caller
-  table, `repo.touch(setup, actor)`), "Repository layout" (`groups/`) and "Commands" (`groups`)
+- [ ] T070 [P] [1] [2] `AGENTS.md`, in the PR that changes the rule. PR 1, "Backend rules":
+  `lock_*_for_change(…, expected_version=)` and `NO_VERSION_CHECK`, writes read `If-Match`,
+  `repo.touch(setup, actor)`, and `needs_version` for each entry of
+  `backend/tests/ownership_requests.py`. PR 2: "Module rules" (the `groups` layer), "Backend
+  rules" (`need=`, the four-caller table), "Repository layout" (`groups/`) and "Commands"
+  (`groups`)
 - [ ] T071 [P] [2] `test_req_gr_110_no_response_of_the_test_run_holds_another_users_sign_in_name`
   and `test_req_gr_111_log_holds_no_names_or_secrets` in
   `backend/tests/integration/test_groups.py` (SC-006, SC-007)

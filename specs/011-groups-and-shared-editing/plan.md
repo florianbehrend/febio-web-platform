@@ -172,8 +172,8 @@ and one new frontend feature folder (`features/groups`); everything else extends
 
 | PR | Stories | Closes | Main content |
 |----|---------|--------|--------------|
-| 1 | US1 | – | Version on setups and materials, `If-Match`/`ETag`, 412/428, conflict banner, version CI test, spec 003 amendments |
-| 2 | US2, US3, US5 (setups), US6 | – | `groups` module, `listAccounts`, `setup_share`, access decision, groups screens, share dialog, four-caller CI tables, command, run rule, spec 006 amendments for setups, AGENTS.md |
+| 1 | US1 | – | Version on setups and materials, `If-Match`/`ETag`, 412/428, conflict banner, version CI test, spec 003 amendments, AGENTS.md (version rules) |
+| 2 | US2, US3, US5 (setups), US6 | – | `groups` module, `listAccounts`, `setup_share`, access decision, groups screens, share dialog, four-caller CI tables, command, run rule, spec 006 amendments for setups, AGENTS.md (groups, four callers, command) |
 | 3 | US4, US5 (materials) | #91 | `material_share`, library share action and labels, remaining spec 006 amendments |
 
 **Order with mesh generation and runs**: PR 1 changes every write operation and every screen that

@@ -15,7 +15,11 @@ from febio_platform import identity
 from febio_platform.core.db import session_scope
 from febio_platform.materials import RUBBER_50_SHORE_A_ID, STEEL_ID
 from febio_platform.materials.internal.models import Material
-from tests.integration.conftest import TEST_SIGN_IN_NAME, ClientAs
+from tests.integration.conftest import (
+    TEST_SIGN_IN_NAME,
+    ClientAs,
+    deactivate_account,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -269,7 +273,7 @@ def test_req_ow_044_deactivated_owner_keeps_name_and_material_is_read_only(
     bert = client_as("bert@example.com", BERT)
     material_id = _create(api)["material_id"]
 
-    identity.deactivate_account(TEST_SIGN_IN_NAME)
+    deactivate_account(TEST_SIGN_IN_NAME)
 
     assert _ownership(_get(bert, material_id)) == (ANNA, False)
     _forbidden(bert.delete(f"{URL}/{material_id}"), NOT_OWNER)

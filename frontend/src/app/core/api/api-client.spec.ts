@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ApiClient } from './api-client';
+import { ApiClient, isAdminPath } from './api-client';
 
 describe('ApiClient (ADR-009)', () => {
   let api: ApiClient;
@@ -112,6 +112,65 @@ describe('ApiClient (ADR-009)', () => {
       api.getGeometryPreview(evil).subscribe();
       http.expectOne(`/api/v1/geometries/${encoded}/preview`);
       // afterEach: http.verify() fails if anything went to the decoded path.
+    });
+  });
+
+  describe('administration (spec 013)', () => {
+    const ID = '3f0c1b0e-0000-4000-8000-0000000000aa';
+
+    it('REQ-AD-010, REQ-AD-062: uses the documented paths and methods', () => {
+      api.adminListAccounts().subscribe();
+      expect(http.expectOne('/api/v1/admin/accounts').request.method).toBe('GET');
+
+      const account = {
+        sign_in_name: 'dan@example.com',
+        display_name: 'Dan Example',
+        temporary_password: 'a-temporary-password',
+      };
+      api.adminCreateAccount(account).subscribe();
+      const create = http.expectOne('/api/v1/admin/accounts');
+      expect([create.request.method, create.request.body]).toEqual(['POST', account]);
+
+      api.adminSetTemporaryPassword(ID, { temporary_password: 'a-temporary-password' }).subscribe();
+      const password = http.expectOne(`/api/v1/admin/accounts/${ID}/temporary-password`);
+      expect([password.request.method, password.request.body]).toEqual([
+        'PUT',
+        { temporary_password: 'a-temporary-password' },
+      ]);
+
+      api.adminDeactivateAccount(ID).subscribe();
+      expect(http.expectOne(`/api/v1/admin/accounts/${ID}/deactivate`).request.method).toBe('POST');
+
+      api.adminReactivateAccount(ID).subscribe();
+      expect(http.expectOne(`/api/v1/admin/accounts/${ID}/reactivate`).request.method).toBe('POST');
+
+      api.adminGrantAdministrator(ID).subscribe();
+      expect(http.expectOne(`/api/v1/admin/accounts/${ID}/administrator`).request.method).toBe(
+        'PUT',
+      );
+
+      api.adminRevokeAdministrator(ID).subscribe();
+      expect(http.expectOne(`/api/v1/admin/accounts/${ID}/administrator`).request.method).toBe(
+        'DELETE',
+      );
+
+      api.adminListRecord().subscribe();
+      expect(http.expectOne('/api/v1/admin/record').request.method).toBe('GET');
+
+      api.adminListRecord('b2xkZXI').subscribe();
+      expect(http.expectOne('/api/v1/admin/record?cursor=b2xkZXI').request.method).toBe('GET');
+    });
+
+    it('REQ-SI-091: encodes the account ID', () => {
+      api.adminDeactivateAccount('../record').subscribe();
+      http.expectOne('/api/v1/admin/accounts/..%2Frecord/deactivate');
+    });
+
+    it('REQ-AD-088: tells the Administration operations from the others', () => {
+      expect(isAdminPath('/api/v1/admin/accounts')).toBe(true);
+      expect(isAdminPath('/api/v1/admin/record?cursor=a')).toBe(true);
+      expect(isAdminPath('/api/v1/administrators')).toBe(false);
+      expect(isAdminPath('/api/v1/materials')).toBe(false);
     });
   });
 });

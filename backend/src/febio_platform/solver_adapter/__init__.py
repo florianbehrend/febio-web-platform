@@ -42,6 +42,7 @@ from febio_platform.solver_adapter.schemas import (
     Surface,
     SymmetryPlane,
     Vec3,
+    WrittenModel,
 )
 
 
@@ -201,11 +202,12 @@ OnPoll = Callable[[SolverProgress], None]
 class SolverAdapter(Protocol):
     """Interface every solver implementation satisfies."""
 
-    def write_model(self, model: ModelDescription, model_dir: Path) -> None:
+    def write_model(self, model: ModelDescription, model_dir: Path) -> WrittenModel:
         """Write the solver input for ``model`` into ``model_dir`` (spec 010 research R2).
 
-        Writes the same bytes for equal descriptions (REQ-RN-011). Raise ``SolverError`` if
-        the description cannot be written for this solver.
+        Writes the same bytes for equal descriptions (REQ-RN-011) and returns the names of
+        the output files a reader needs (REQ-RN-066). Raise ``SolverError`` if the
+        description cannot be written for this solver.
         """
         ...
 
@@ -275,6 +277,7 @@ __all__ = [
     "Surface",
     "SymmetryPlane",
     "Vec3",
+    "WrittenModel",
     "OnPoll",
     "SolverAdapter",
     "SolverError",

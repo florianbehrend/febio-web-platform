@@ -10,7 +10,10 @@ from sqlalchemy import event
 
 from febio_platform import identity
 from febio_platform.core.db import get_engine, session_scope
-from tests.integration.conftest import MakeAccount
+from tests.integration.conftest import (
+    MakeAccount,
+    deactivate_account,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -20,7 +23,7 @@ def test_req_ow_013_display_names_returns_names_of_active_and_deactivated_accoun
 ) -> None:
     make_account("anna@example.com", display_name="Anna Example")
     make_account("bert@example.com", display_name="Bert Example")
-    identity.deactivate_account("bert@example.com")
+    deactivate_account("bert@example.com")
     anna = identity.find_account("anna@example.com").account_id
     bert = identity.find_account("bert@example.com").account_id
 
@@ -70,7 +73,7 @@ def test_req_ow_044_find_account_reports_is_active_false_for_deactivated(
     make_account: MakeAccount,
 ) -> None:
     make_account("bert@example.com")
-    identity.deactivate_account("bert@example.com")
+    deactivate_account("bert@example.com")
 
     assert identity.find_account("bert@example.com").is_active is False
 
@@ -78,7 +81,7 @@ def test_req_ow_044_find_account_reports_is_active_false_for_deactivated(
 def test_req_ow_042_account_is_active_in_the_callers_transaction(make_account: MakeAccount) -> None:
     make_account("anna@example.com", display_name="Anna Example")
     make_account("bert@example.com", display_name="Bert Example")
-    identity.deactivate_account("bert@example.com")
+    deactivate_account("bert@example.com")
     anna = identity.find_account("anna@example.com").account_id
     bert = identity.find_account("bert@example.com").account_id
 

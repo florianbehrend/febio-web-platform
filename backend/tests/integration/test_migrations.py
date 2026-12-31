@@ -22,7 +22,7 @@ BROKEN_REVISION = '''"""broken on purpose"""
 from alembic import op
 
 revision = "9999"
-down_revision = "0017"
+down_revision = "0018"
 branch_labels = None
 depends_on = None
 
@@ -343,6 +343,8 @@ def test_req_rn_031_simulation_tables(migrated_database: None) -> None:
         "log_excerpt",
         "files_bytes",
         "force_scale",
+        "step2_start_time",
+        "reaction_files",
         "started_at",
         "ended_at",
     ):
@@ -400,7 +402,7 @@ def _attempt_checks() -> str:
 
 
 def test_req_rn_039_platform_error_outcome_round_trips(migrated_database: None) -> None:
-    """REQ-RN-039: 0017 adds ``platform_error``; its downgrade turns it into ``ended_early``."""
+    """REQ-RN-039: 0018 adds ``platform_error``; its downgrade turns it into ``ended_early``."""
     cfg = alembic_config()
     assert "platform_error" in _attempt_checks()
     setup_id, run_id = uuid.uuid4(), uuid.uuid4()
@@ -424,7 +426,7 @@ def test_req_rn_039_platform_error_outcome_round_trips(migrated_database: None) 
             {"run": run_id},
         )
     try:
-        command.downgrade(cfg, "0016")
+        command.downgrade(cfg, "0017")
         get_engine().dispose()
         assert "platform_error" not in _attempt_checks()
         with get_engine().begin() as conn:

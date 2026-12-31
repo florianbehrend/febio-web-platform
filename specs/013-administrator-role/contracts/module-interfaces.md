@@ -20,10 +20,15 @@ Changes to public surfaces (`__init__.py`, `schemas.py`, `router.py`), ADR-006.
   set_permanent_password(account_id, password: SecretStr, *, session) -> AccountChange
   deactivate(account_id, *, session) -> AccountChange
   reactivate(account_id, *, session) -> AccountChange
-  # AccountChange: account (AccountRecord), sessions_ended (int), role_removed (bool)
-  grant_administrator(account_id, *, session) -> AccountRecord
-  revoke_administrator(account_id, *, session) -> AccountRecord    # LastAdministrator
+  # AccountChange: account (AccountRecord), sessions_ended (int), role_removed (bool),
+  #   changed (bool; False when the account was already in the asked state, REQ-AD-069)
+  # AccountRecord also carries temporary_password_set_at
+  grant_administrator(account_id, *, session) -> AccountChange
+  revoke_administrator(account_id, *, session) -> AccountChange    # LastAdministrator
+  find_account_record(account_id, *, session) -> AccountRecord | None   # no lock
+  temporary_password_expires_at(set_at, settings) -> datetime | None    # REQ-AD-023
   LastAdministrator, PasswordChangeRequired                         # errors
+  AccountIdNotFound, AccountDeactivated                             # errors of the core functions
   PASSWORD_CHANGE_OPERATION_IDS = frozenset({"getSession", "changePassword", "signOut"})
   ```
 

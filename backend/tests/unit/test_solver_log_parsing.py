@@ -4,6 +4,8 @@ The fixtures are real FEBio 4.13.0 output: the smoke model, and the same cube co
 150 %, which ends with an error.
 """
 
+import sys
+import threading
 from collections.abc import Callable
 from pathlib import Path
 
@@ -300,10 +302,11 @@ def test_req_sr_012_reader_memory_is_bounded_without_line_ends(tmp_path: Path) -
     reader = febio_log.LogReader(path)
     tracemalloc.start()
     try:
-        assert reader.poll() == 0
         with path.open("ab") as handle:
             handle.write(b"\n------- converged at time : 0.2\n")
-        assert reader.poll() == 1
+        # one poll reads at most POLL_READ_BYTES (issue #168), so the step comes after a few
+        polls = [reader.poll() for _ in range(24 * 1024 * 1024 // febio_log.POLL_READ_BYTES + 1)]
+        assert sum(polls) == 1
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
@@ -405,3 +408,105 @@ def test_req_sr_012_progress_message_of_a_whole_line_has_no_mark(tmp_path: Path)
     state = _state_of(tmp_path, b"ERROR " + b"x" * 494 + b"   \nERROR short\n")
     assert state.last_message == "ERROR short"
     assert not _state_of(tmp_path, b"ERROR " + b"x" * 494 + b"\n").last_message.endswith("…")
+
+
+def _steps(count: int) -> bytes:
+    return b"".join(b"converged at time : %d\n" % n for n in range(1, count + 1))
+
+
+def test_req_sr_012_one_poll_reads_a_bounded_part_of_the_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #168: one poll reads at most ``POLL_READ_BYTES``; the next poll carries on."""
+    monkeypatch.setattr(febio_log, "READ_CHUNK_BYTES", 1024)
+    monkeypatch.setattr(febio_log, "POLL_READ_BYTES", 4096)
+    reader = febio_log.LogReader(_log(tmp_path, _steps(2000)))  # about 50 kB
+    shortest_line = len(b"converged at time : 1\n")
+    seen = [reader.poll()]
+    assert 0 < seen[0] <= 4096 // shortest_line
+    while new := reader.poll():
+        assert new <= 4096 // shortest_line + 1
+        seen.append(new)
+    assert sum(seen) == 2000
+    assert len(seen) > 10
+    assert reader.state.sim_time == 2000
+
+
+def test_req_sr_012_finish_reads_to_the_end_whatever_the_poll_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #168: the result of a run needs the whole log, so ``finish`` has no limit."""
+    monkeypatch.setattr(febio_log, "POLL_READ_BYTES", 4096)
+    reader = febio_log.LogReader(
+        _log(tmp_path, _steps(2000) + b" N O R M A L   T E R M I N A T I O N")
+    )
+    reader.finish()
+    assert reader.state.converged_steps == 2000
+    assert reader.state.normal_termination
+
+
+def test_req_sr_012_poll_and_finish_from_two_threads_read_every_line_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #168: the adapter stops a run (``finish``) while another thread reports its
+    progress (``poll``); no line may be lost or read twice."""
+    monkeypatch.setattr(febio_log, "READ_CHUNK_BYTES", 64)
+    reader = febio_log.LogReader(_log(tmp_path, _steps(3000)))
+    start = threading.Barrier(4)
+    failures: list[BaseException] = []
+
+    def work(call: Callable[[], object]) -> None:
+        try:
+            start.wait()
+            for _ in range(40):
+                call()
+        except BaseException as exc:  # reported below, in the test's thread
+            failures.append(exc)
+
+    threads = [threading.Thread(target=work, args=(c,)) for c in (reader.poll, reader.finish) * 2]
+    interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)  # switch threads often, so that an unguarded reader mixes up
+    try:
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    finally:
+        sys.setswitchinterval(interval)
+    reader.finish()
+    assert not failures
+    assert (reader.state.converged_steps, reader.state.sim_time) == (3000, 3000)
+
+
+def test_req_sr_034_reader_says_when_a_poll_stopped_at_the_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review of #169: the adapter must know that the reader is behind the log, so that it
+    does not take the unread part for a stall."""
+    monkeypatch.setattr(febio_log, "POLL_READ_BYTES", 4096)
+    reader = febio_log.LogReader(_log(tmp_path, b"x" * 10000 + b"\n"))
+    assert not reader.behind
+    reader.poll()
+    assert reader.behind
+    reader.poll()
+    assert reader.behind
+    reader.poll()  # the rest, less than the limit
+    assert not reader.behind
+    reader.poll()
+    assert not reader.behind
+
+
+def test_req_sr_034_reader_is_not_behind_after_finish_or_without_a_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(febio_log, "POLL_READ_BYTES", 4096)
+    path = _log(tmp_path, b"x" * 10000 + b"\n")
+    reader = febio_log.LogReader(path)
+    reader.poll()
+    reader.finish()
+    assert not reader.behind
+    reader = febio_log.LogReader(path)
+    reader.poll()
+    path.unlink()
+    reader.poll()
+    assert not reader.behind

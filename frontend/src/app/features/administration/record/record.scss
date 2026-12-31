@@ -1,0 +1,12 @@
+@use '../part';
+@include part.part;
+
+// The reason of a refusal is a sentence; it may wrap.
+.outcome {
+  min-width: 16ch;
+  white-space: normal;
+}
+
+.older {
+  align-self: start;
+}

@@ -37,6 +37,10 @@ sharp-corner study (#117).
 - **Consequence**: The `SolverAdapter` protocol gains `write_model(model, model_dir)`. That
   is an amendment of spec 001's solver adapter contract (REQ-BF-054), recorded with spec
   008's own amendment (REQ-SR-076) and made in this feature's first pull request.
+  `write_model` returns a `WrittenModel` with the names of the reaction force files
+  (`{part_id: file name}`), which the attempt stores, so the output can be read again
+  later without building the model again and FEBio's file naming stays in the adapter
+  (spec 012 REQ-RS-009; added in pull request 158).
 
 ## R3 Section outlines and the interference search
 

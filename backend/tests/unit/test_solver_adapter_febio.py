@@ -28,7 +28,7 @@ from febio_platform.solver_adapter import (
     SolverTimedOut,
     StopReason,
 )
-from febio_platform.solver_adapter.internal import processes
+from febio_platform.solver_adapter.internal import febio_log, processes
 from febio_platform.solver_adapter.internal.febio.adapter import FebioSolverAdapter
 from tests.unit.conftest import FAKE_FEBIO, needs_linux
 
@@ -453,6 +453,26 @@ def test_req_sr_034_stall_stops_run_with_message(
     with pytest.raises(SolverStalled) as again:
         adapter.progress(run)  # own polling loops see the stall too
     assert again.value.error_output == "fake: stuck after step 1"
+
+
+@needs_linux
+def test_req_sr_034_unread_log_is_not_a_stall(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review of #169: while a poll stops at its read limit, the adapter has not seen the
+    whole log, so the stall timeout starts only when the reader has caught up."""
+    monkeypatch.setattr(febio_log, "POLL_READ_BYTES", 4)
+    monkeypatch.setenv("FAKE_FEBIO_MODE", "stall")
+    run = adapter.run(adapter.prepare(model_dir, {"stall_timeout_seconds": 0.3}))
+    started = time.monotonic()
+    with pytest.raises(SolverStalled):
+        adapter.wait(run, poll_seconds=0.02)
+    elapsed = time.monotonic() - started
+    log_bytes = next(model_dir.glob("*.log")).stat().st_size
+    polls_to_read_it = log_bytes // 4
+    assert polls_to_read_it * 0.02 > 0.6  # else this test shows nothing
+    assert elapsed >= polls_to_read_it * 0.02 + 0.3
+    assert _fake_pids() == []
 
 
 @needs_linux

@@ -1,9 +1,13 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 
-/** Shown for unknown routes (REQ-FE-010). */
+/**
+ * Shown for unknown routes (REQ-FE-010). With the route data `notAvailable` it stands for a
+ * page that exists but is not for this user: the Administration screen for everyone who is
+ * not an administrator (REQ-AD-080).
+ */
 @Component({
   selector: 'app-not-found',
   imports: [RouterLink, MatButtonModule, MatIconModule],
@@ -11,8 +15,13 @@ import { MatIconModule } from '@angular/material/icon';
   template: `
     <section class="not-found">
       <mat-icon class="icon" aria-hidden="true">travel_explore</mat-icon>
-      <h1>Page not found</h1>
-      <p>The address you opened does not exist in the FEBio Web Platform.</p>
+      @if (notAvailable) {
+        <h1>Page not available</h1>
+        <p>This page is not available to your account.</p>
+      } @else {
+        <h1>Page not found</h1>
+        <p>The address you opened does not exist in the FEBio Web Platform.</p>
+      }
       <a mat-flat-button routerLink="/">Back to start</a>
     </section>
   `,
@@ -48,4 +57,6 @@ import { MatIconModule } from '@angular/material/icon';
     }
   `,
 })
-export class NotFound {}
+export class NotFound {
+  protected readonly notAvailable = inject(ActivatedRoute).snapshot.data['notAvailable'] === true;
+}

@@ -405,6 +405,11 @@ too.
 - **REQ-AD-068**: Lists, the numbers asked before a transfer or a deletion, and reading the
   record shall write no entry in the administration record, also when such a request is
   refused.
+- **REQ-AD-069**: When an operation of REQ-AD-060 or a command of REQ-AD-065 grants or revokes
+  the administrator role, deactivates or reactivates an account that is already in the asked
+  state, the system shall answer as if the operation succeeded, shall write no entry in the
+  administration record, and shall write the log event of REQ-AD-064 or REQ-AU-063 with the
+  outcome `unchanged`.
 
 **Privacy**
 
@@ -421,7 +426,8 @@ too.
 - **REQ-AD-082**: "Accounts" shall list the accounts of REQ-AD-010 and offer to create an
   account, set a temporary password, deactivate, reactivate, and give or take back the
   administrator role. It shall not offer the actions that REQ-AD-004 and REQ-AD-014 refuse for
-  the administrator's own account, and shall say why.
+  the administrator's own account, nor the administrator role for a deactivated account
+  (REQ-AD-003), and shall say why.
 - **REQ-AD-083**: Before an account is deactivated, the role is taken back, a transfer runs or a
   group is deleted, the screen shall ask for confirmation and state what will happen, with the
   numbers of REQ-AD-031 and REQ-AD-043 where they apply.

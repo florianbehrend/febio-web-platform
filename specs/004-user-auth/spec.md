@@ -288,7 +288,9 @@ MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-AU-014**: If a request that changes data arrives with a valid session but originates
   from another web site, then the backend shall refuse it.
 - **REQ-AU-015**: When a client with a valid session asks who is signed in, the backend shall
-  return the account's sign-in name and display name and no secret data.
+  return the account's sign-in name and display name and no secret data. *Amended by spec
+  013: the answer also states whether the account is an administrator and whether it must
+  change its password (REQ-AD-008).*
 
 **Sessions**
 
@@ -302,10 +304,14 @@ MUST be referenced by commits, tests and pull requests (Principle I).
   that the session secret is refused from then on, and shall not end the account's other
   sessions.
 - **REQ-AU-024**: When an account is deactivated or the administrator sets its password, the
-  system shall end all of that account's sessions.
+  system shall end all of that account's sessions. *Amended by spec 013: this holds for the
+  commands and for an administrator's actions in the app (REQ-AD-012, REQ-AD-013), and a
+  deactivation also takes the administrator role away (REQ-AD-005).*
 - **REQ-AU-028**: When a signed-in user submits their current password and a new password
   that meets the password rules (REQ-AU-052), the system shall replace the password, end all
-  of that account's other sessions and keep the current session valid.
+  of that account's other sessions and keep the current session valid. *Amended by spec 013:
+  for an account marked "must change password" the change removes the mark, and the new
+  password must differ from the temporary one (REQ-AD-022).*
 - **REQ-AU-029**: If the submitted current password is wrong or the new password breaks a
   password rule, then the system shall not change the password, shall name the problem, and
   shall count a wrong current password as a failed sign-in attempt for REQ-AU-040.
@@ -359,7 +365,10 @@ MUST be referenced by commits, tests and pull requests (Principle I).
 
 - **REQ-AU-050**: The system shall provide commands, runnable against the running stack
   without a UI, to create an account, set an account's password, deactivate and reactivate
-  an account, and list accounts.
+  an account, and list accounts. *Amended by spec 013: two more commands give and take back
+  the administrator role (REQ-AD-002); no command leaves the platform without an active
+  administrator (REQ-AD-004); a password set by the command is not temporary (REQ-AD-024);
+  every change is written to the administration record (REQ-AD-065).*
 - **REQ-AU-051**: When the administrator creates an account, the system shall require a
   unique sign-in name (per REQ-AU-004), a display name and a password that meets the password
   rules.
@@ -369,9 +378,11 @@ MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-AU-053**: The account commands shall read passwords only from a hidden prompt or
   standard input, never from a command-line argument, and shall never display them.
 - **REQ-AU-054**: The list command shall show sign-in name, display name, active or
-  deactivated, created time and last sign-in time, and no password data.
+  deactivated, created time and last sign-in time, and no password data. *Amended by spec
+  013: it also shows which accounts are administrators (REQ-AD-002).*
 - **REQ-AU-055**: The system shall not provide any way for users to create accounts
-  themselves.
+  themselves. *Kept by spec 013: only an administrator creates accounts in the app
+  (REQ-AD-011, REQ-AD-015).*
 
 **Logging**
 

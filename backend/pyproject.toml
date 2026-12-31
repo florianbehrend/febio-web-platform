@@ -129,6 +129,9 @@ name = "Layers: app -> feature modules -> identity -> core"
 type = "layers"
 layers = [
     "febio_platform.app",
+    # administration calls the feature modules and identity; nothing below imports it
+    # (spec 013 research R1, REQ-AD-050).
+    "febio_platform.administration",
     # results reads runs (spec 010 research R1, REQ-RN-060).
     "febio_platform.results",
     # simulation runs setups: it uses simulation_setup, geometry, jobs and solver_adapter
@@ -155,6 +158,7 @@ source_modules = [
     "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
+    "febio_platform.administration",
     "febio_platform.app",
 ]
 forbidden_modules = ["febio_platform.jobs.internal"]
@@ -173,6 +177,7 @@ source_modules = [
     "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
+    "febio_platform.administration",
     "febio_platform.app",
 ]
 forbidden_modules = ["febio_platform.solver_adapter.internal"]
@@ -191,6 +196,7 @@ source_modules = [
     "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
+    "febio_platform.administration",
     "febio_platform.app",
 ]
 forbidden_modules = ["febio_platform.projects.internal"]
@@ -209,6 +215,7 @@ source_modules = [
     "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
+    "febio_platform.administration",
     "febio_platform.app",
 ]
 forbidden_modules = ["febio_platform.geometry.internal"]
@@ -227,6 +234,7 @@ source_modules = [
     "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
+    "febio_platform.administration",
     "febio_platform.app",
 ]
 forbidden_modules = ["febio_platform.simulation_setup.internal"]
@@ -245,6 +253,7 @@ source_modules = [
     "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
+    "febio_platform.administration",
     "febio_platform.app",
 ]
 forbidden_modules = ["febio_platform.results.internal"]
@@ -263,6 +272,7 @@ source_modules = [
     "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
+    "febio_platform.administration",
     "febio_platform.app",
 ]
 forbidden_modules = ["febio_platform.simulation.internal"]
@@ -281,6 +291,7 @@ source_modules = [
     "febio_platform.simulation",
     "febio_platform.identity",
     "febio_platform.core",
+    "febio_platform.administration",
     "febio_platform.app",
 ]
 forbidden_modules = ["febio_platform.materials.internal"]
@@ -299,9 +310,29 @@ source_modules = [
     "febio_platform.simulation",
     "febio_platform.materials",
     "febio_platform.core",
+    "febio_platform.administration",
     "febio_platform.app",
 ]
 forbidden_modules = ["febio_platform.identity.internal"]
+
+[[tool.importlinter.contracts]]
+name = "administration.internal is private to administration"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "febio_platform.jobs",
+    "febio_platform.solver_adapter",
+    "febio_platform.projects",
+    "febio_platform.geometry",
+    "febio_platform.simulation_setup",
+    "febio_platform.results",
+    "febio_platform.simulation",
+    "febio_platform.materials",
+    "febio_platform.identity",
+    "febio_platform.core",
+    "febio_platform.app",
+]
+forbidden_modules = ["febio_platform.administration.internal"]
 
 # The CAD kernel is imported only in geometry/internal/cad_kernel.py (ADR-007). Other files
 # of the geometry module reach it through that file, which is an indirect import.
@@ -319,6 +350,7 @@ source_modules = [
     "febio_platform.materials",
     "febio_platform.identity",
     "febio_platform.core",
+    "febio_platform.administration",
     "febio_platform.app",
     "febio_platform.geometry.schemas",
     "febio_platform.geometry.router",

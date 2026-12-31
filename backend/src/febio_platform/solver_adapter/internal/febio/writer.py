@@ -200,6 +200,8 @@ class _Writer:
         for part_id, name in all_parts:
             self.names[part_id] = self.safe(name)
         self.rigid_ids = {p.part_id for p in model.rigid_parts}
+        #: ``{part_id: file name}`` of the reaction force files, filled by ``output``.
+        self.reaction_files: dict[str, str] = {}
         self.sections: dict[str, ET.Element] = {}
 
     # -- helpers -------------------------------------------------------------------------
@@ -635,12 +637,14 @@ class _Writer:
         for part_id in outputs.rigid_reaction_forces:
             if part_id not in self.rigid_ids:
                 raise SolverError(f"reaction force of {part_id}: not a rigid part")
+            file = f"rigid_{self.names[part_id]}.txt"
+            self.reaction_files[part_id] = file
             _sub(
                 logfile,
                 "rigid_body_data",
                 str(self.material_ids[part_id]),
                 data="Fx;Fy;Fz",
-                file=f"rigid_{self.names[part_id]}.txt",
+                file=file,
                 delim=",",
             )
         for surface in outputs.contact_gap_surfaces:
@@ -661,6 +665,13 @@ def model_node(model: ModelDescription, part_id: str, local: int) -> Vec3:
     raise SolverError(f"springs on {part_id}: not a deformable part")
 
 
+def write_feb(model: ModelDescription) -> tuple[bytes, dict[str, str]]:
+    """The FEBio 4 input for ``model`` and ``{part_id: file name}`` of its reaction force
+    files (REQ-RN-066); raise ``SolverError`` if it cannot be written."""
+    feb = _Writer(model)
+    return feb.write(), feb.reaction_files
+
+
 def feb_bytes(model: ModelDescription) -> bytes:
     """The FEBio 4 input for ``model``; raise ``SolverError`` if it cannot be written."""
-    return _Writer(model).write()
+    return write_feb(model)[0]

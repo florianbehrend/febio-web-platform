@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     sign_in_max_failures_per_name: PositiveInt = 5
     sign_in_max_failures_per_address: PositiveInt = 20
     sign_in_failure_window_seconds: PositiveInt = 900
+    #: Days a password set by an administrator signs in (spec 013, REQ-AD-023).
+    temporary_password_valid_days: PositiveInt = 7
     #: Solver runs (spec 008). OpenMP threads per run (REQ-SR-018).
     solver_threads: PositiveInt = 2
     #: Stop a run when no time step has converged for this long (REQ-SR-034).
@@ -122,6 +124,8 @@ class Settings(BaseSettings):
             )
         if not (0.0 < self.mesh_quality_threshold <= 1.0):
             raise ValueError("MESH_QUALITY_THRESHOLD must be in (0, 1]")
+        if self.temporary_password_valid_days > 90:
+            raise ValueError("TEMPORARY_PASSWORD_VALID_DAYS must be between 1 and 90")
         if self.session_max_lifetime_seconds < self.session_idle_timeout_seconds:
             raise ValueError(
                 "SESSION_MAX_LIFETIME_SECONDS must not be smaller than SESSION_IDLE_TIMEOUT_SECONDS"

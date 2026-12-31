@@ -14,6 +14,7 @@ from fastapi import FastAPI
 
 from febio_platform import (
     __version__,
+    administration,
     geometry,
     identity,
     jobs,
@@ -103,6 +104,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     include_protected(app, simulation_setup.router)
     include_protected(app, geometry.router)
     include_protected(app, materials.router)
+    include_protected(app, administration.router)
     # /health reports the solver worker even before a solver job type exists (spec 008).
     jobs.declare_worker_queue(SOLVER_QUEUE)
     simulation.register_job_types(settings, solver_queue=SOLVER_QUEUE)

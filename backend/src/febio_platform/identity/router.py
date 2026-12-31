@@ -20,6 +20,7 @@ from febio_platform.identity.internal.dependencies import require_session
 from febio_platform.identity.internal.errors import (
     CurrentPasswordIncorrect,
     PasswordRuleViolation,
+    SamePassword,
     ServiceUnavailable,
     SignInFailed,
 )
@@ -70,7 +71,8 @@ def _client_address(request: Request) -> str:
         "Public. On success, sets the `febio_session` cookie (HttpOnly, SameSite=Strict, "
         "Path=/api, Secure unless SESSION_COOKIE_SECURE=false) and returns the session. "
         "Unknown sign-in name, wrong password and deactivated account all return the identical "
-        "401 response (REQ-AU-002, REQ-AU-003). Cross-site requests are refused with 403 "
+        "401 response (REQ-AU-002, REQ-AU-003), and so does a temporary password that was "
+        "not replaced in time (REQ-AD-023). Cross-site requests are refused with 403 "
         "(REQ-AU-014)."
     ),
     response_model=SessionView,
@@ -122,7 +124,10 @@ def sign_in_endpoint(body: SignInRequest, request: Request, response: Response) 
     "/session",
     operation_id="getSession",
     summary="Return the signed-in account and session expiry",
-    description="Used by the frontend to find out whether the user is signed in (REQ-AU-015).",
+    description=(
+        "Used by the frontend to find out whether the user is signed in (REQ-AU-015), whether "
+        "they are an administrator and whether they must change their password (REQ-AD-008)."
+    ),
     response_model=SessionView,
     responses={200: {"description": "The session is valid."}},
 )
@@ -161,7 +166,9 @@ def sign_out(request: Request, account: SignedIn) -> Response:
     description=(
         "Replaces the password, ends all other sessions of the account and keeps the current "
         "one (REQ-AU-028). A wrong current password changes nothing and returns 403, not 401, "
-        "so the frontend does not treat it as an ended session (REQ-AU-029)."
+        "so the frontend does not treat it as an ended session (REQ-AU-029). For an account "
+        'whose password was set by an administrator, the change removes "must change '
+        'password", and the new password must differ from the temporary one (REQ-AD-022).'
     ),
     status_code=204,
     responses={204: {"description": "Password changed."}, **problem_responses(403, 422, 429)},
@@ -187,6 +194,13 @@ def change_password_endpoint(
             403, "Current password incorrect", "The current password is incorrect."
         ) from None
     except PasswordRuleViolation as exc:
+        raise ProblemError(
+            422,
+            "Unprocessable Content",
+            "The request contains invalid fields.",
+            errors=[FieldError(field="new_password", message=exc.message)],
+        ) from None
+    except SamePassword as exc:
         raise ProblemError(
             422,
             "Unprocessable Content",

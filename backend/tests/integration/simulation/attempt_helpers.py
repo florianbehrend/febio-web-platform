@@ -32,6 +32,7 @@ from febio_platform.solver_adapter import (
     SolverRun,
     StopReason,
     StubSolverAdapter,
+    WrittenModel,
 )
 from tests.conftest import make_settings
 from tests.integration.reference_helpers import ok
@@ -69,10 +70,11 @@ class ScriptedAdapter(StubSolverAdapter):
         self.models: list[ModelDescription] = []
         self.written: SolverResult | None = None
 
-    def write_model(self, model: ModelDescription, model_dir: Path) -> None:
-        super().write_model(model, model_dir)
+    def write_model(self, model: ModelDescription, model_dir: Path) -> WrittenModel:
+        written = super().write_model(model, model_dir)
         self.models.append(model)
         self.total_time = model.total_time
+        return written
 
     def prepare(self, model_dir: Path, options: Mapping[str, Any]) -> SolverInput:
         self.options = dict(options)

@@ -331,7 +331,7 @@ def _prepare_and_solve(
         built = build_model(snapshot, info, parts, measure(snapshot, info), run_settings)
         attempt.built = built
         attempt.progress = attempt.progress_at(None)
-        adapter.write_model(built.model, model_dir)
+        written = adapter.write_model(built.model, model_dir)
         options = _options(
             settings,
             full3d=attempt.model_kind == "full3d",
@@ -354,6 +354,8 @@ def _prepare_and_solve(
             contact_pairs=built.contact_pairs,
             force_scale=built.force_scale,
             total_travel_mm=built.total_travel_mm if built.total_travel_mm > 0 else None,
+            step2_start_time=built.step2_start_time,
+            reaction_files=written.reaction_files,
             automatic_changes=list(built.automatic_changes),
         )
         marked = repo.get_run(s, attempt.run_id)

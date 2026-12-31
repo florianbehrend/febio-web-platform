@@ -12,18 +12,25 @@ class Blank {}
 
 describe('authInterceptor', () => {
   const clear = vi.fn();
+  const passwordChangeRequired = vi.fn();
+  const administratorRoleTakenBack = vi.fn();
   let http: HttpClient;
   let backend: HttpTestingController;
   let navigate: ReturnType<typeof vi.spyOn>;
 
   beforeEach(async () => {
     clear.mockReset();
+    passwordChangeRequired.mockReset();
+    administratorRoleTakenBack.mockReset();
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: '**', component: Blank }]),
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
-        { provide: AuthService, useValue: { clear } },
+        {
+          provide: AuthService,
+          useValue: { clear, passwordChangeRequired, administratorRoleTakenBack },
+        },
       ],
     });
     http = TestBed.inject(HttpClient);
@@ -80,5 +87,80 @@ describe('authInterceptor', () => {
     backend.expectOne('/api/v1/jobs/1').flush({ status: 401 }, unauthorized);
     await expect(result).rejects.toBeTruthy();
     backend.expectNone('/api/v1/jobs/1');
+  });
+
+  const forbidden = { status: 403, statusText: 'Forbidden' };
+  const mustChange = {
+    type: 'about:blank',
+    title: 'Password change required',
+    status: 403,
+    code: 'password_change_required',
+  };
+  const notAllowed = {
+    type: 'about:blank',
+    title: 'Not allowed',
+    status: 403,
+    code: 'not_administrator',
+  };
+
+  it('REQ-AD-085: 403 "password_change_required" leads to the change-password page, remembering the current page', async () => {
+    const result = firstValueFrom(http.get('/api/v1/materials'));
+    backend.expectOne('/api/v1/materials').flush(mustChange, forbidden);
+    await expect(result).rejects.toMatchObject({ status: 403 });
+    expect(passwordChangeRequired).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith(['/account/password'], {
+      queryParams: { returnUrl: '/projects/42?tab=a' },
+    });
+    expect(clear).not.toHaveBeenCalled();
+    expect(administratorRoleTakenBack).not.toHaveBeenCalled();
+  });
+
+  it('REQ-AD-085: 403 "password_change_required" on the change-password page keeps its returnUrl', async () => {
+    await TestBed.inject(Router).navigateByUrl('/account/password?returnUrl=%2Fmaterials');
+    const result = firstValueFrom(http.get('/api/v1/admin/accounts'));
+    backend.expectOne('/api/v1/admin/accounts').flush(mustChange, forbidden);
+    await expect(result).rejects.toMatchObject({ status: 403 });
+    expect(passwordChangeRequired).toHaveBeenCalledOnce();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(administratorRoleTakenBack).not.toHaveBeenCalled();
+  });
+
+  it('REQ-AD-088: 403 "not allowed" from an Administration request notes the taken-back role and shows the start page', async () => {
+    for (const [method, url] of [
+      ['GET', '/api/v1/admin/accounts'],
+      ['POST', '/api/v1/admin/accounts/7/deactivate'],
+      ['GET', '/api/v1/admin/record?limit=50'],
+    ]) {
+      administratorRoleTakenBack.mockReset();
+      navigate.mockClear();
+      const result = firstValueFrom(http.request(method, url));
+      backend.expectOne(url).flush(notAllowed, forbidden);
+      await expect(result).rejects.toMatchObject({ status: 403 });
+      expect(administratorRoleTakenBack).toHaveBeenCalledOnce();
+      expect(navigate).toHaveBeenCalledWith(['/']);
+    }
+    expect(passwordChangeRequired).not.toHaveBeenCalled();
+  });
+
+  it('REQ-AD-088: another 403 from an Administration request does not mean the role was taken back', async () => {
+    // A refused cross-site request (REQ-AU-014) has no code; the role is unchanged.
+    const crossSite = { type: 'about:blank', title: 'Forbidden', status: 403 };
+    const result = firstValueFrom(http.post('/api/v1/admin/accounts/7/deactivate', {}));
+    backend.expectOne('/api/v1/admin/accounts/7/deactivate').flush(crossSite, forbidden);
+    await expect(result).rejects.toMatchObject({ status: 403 });
+    expect(administratorRoleTakenBack).not.toHaveBeenCalled();
+    expect(passwordChangeRequired).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('REQ-AD-088: 403 from other requests stays with the page that asked (REQ-OW-034)', async () => {
+    for (const url of ['/api/v1/materials/1', '/api/v1/administrators', '/api/v1/auth/password']) {
+      const result = firstValueFrom(http.post(url, {}));
+      backend.expectOne(url).flush(notAllowed, forbidden);
+      await expect(result).rejects.toMatchObject({ status: 403 });
+    }
+    expect(administratorRoleTakenBack).not.toHaveBeenCalled();
+    expect(passwordChangeRequired).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
   });
 });

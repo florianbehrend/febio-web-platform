@@ -16,3 +16,19 @@ Files for the staging instance (spec [005-staging-deployment](../specs/005-stagi
 
 On the VM, `compose.yaml`, `compose.prod.yaml`, the `Caddyfile` and `scripts/` are copied side
 by side into `/opt/febio`, next to an `.env` that never leaves the VM.
+
+## First administrator
+
+A new instance has no administrator. Name the first one on the VM; after that,
+administrators manage accounts in the app (spec
+[013-administrator-role](../specs/013-administrator-role/spec.md), REQ-AD-002):
+
+```bash
+docker compose exec api python -m febio_platform.app.accounts create \
+  --sign-in-name NAME --display-name NAME
+docker compose exec api python -m febio_platform.app.accounts grant-admin --sign-in-name NAME
+```
+
+The commands refuse to deactivate the last active administrator or to take the role from
+them (REQ-AD-004). `set-password` stays the way back in when no administrator can sign in
+(REQ-AD-024).

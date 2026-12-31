@@ -49,7 +49,7 @@ can therefore both finish without a database error.
 | `repeat_of` | UUID | yes | Attempt this one repeats; at most one repeat per attempt |
 | `job_id` | UUID | no | Job of type `simulation_attempt` |
 | `settings` | jsonb | no | Settings used (research R10) |
-| `outcome` | text | yes | `normal` \| `ended_early` \| `solver_stalled` \| `timeout` \| `solver_killed` \| `worker_lost` \| `cancelled` \| `prepare_failed` \| `platform_error` (REQ-RN-039, migration 0017); null while active. System-set codes are copied from the job record by `recover_lost_attempts` or when read |
+| `outcome` | text | yes | `normal` \| `ended_early` \| `solver_stalled` \| `timeout` \| `solver_killed` \| `worker_lost` \| `cancelled` \| `prepare_failed` \| `platform_error` (REQ-RN-039, migration 0018); null while active. System-set codes are copied from the job record by `recover_lost_attempts` or when read |
 | `reason` | text | yes | Readable reason when not `normal` |
 | `travel_reached_mm` | double | yes | Last converged travel |
 | `total_travel_mm` | double | yes | Null for force-only setups |
@@ -60,6 +60,8 @@ can therefore both finish without a database error.
 | `log_excerpt` | text | yes | At most 100 lines (REQ-SR-014) |
 | `files_bytes` | bigint | yes | Total size of the attempt's files (REQ-RN-062) |
 | `force_scale` | double | yes | 360 / sector angle, 1 for full 3D (REQ-RN-005, REQ-RN-066) |
+| `step2_start_time` | double | yes | Simulation time at which step 2 begins (REQ-RN-066, research R8); null for an attempt that was not prepared |
+| `reaction_files` | jsonb | yes | `{part_id: file name}` of the reaction force files, as `write_model` returns them (`WrittenModel.reaction_files`); null until the input is written. Lets the output be read again without building the model again (spec 012 REQ-RS-009) |
 | `automatic_changes` | jsonb | no | e.g. `[{"code":"corners_rounded","radius_mm":0.1}]` |
 | `started_at`, `ended_at` | timestamptz | yes | |
 

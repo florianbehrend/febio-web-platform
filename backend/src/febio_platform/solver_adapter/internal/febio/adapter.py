@@ -35,6 +35,7 @@ from febio_platform.solver_adapter import (
     SolverStalled,
     SolverTimedOut,
     StopReason,
+    WrittenModel,
 )
 from febio_platform.solver_adapter.internal import febio_log, processes
 from febio_platform.solver_adapter.internal.febio import output, writer
@@ -130,11 +131,15 @@ class FebioSolverAdapter:
 
     # -- write_model ---------------------------------------------------------------------
 
-    def write_model(self, model: ModelDescription, model_dir: Path) -> None:
-        """Write ``model.feb`` for ``model`` (spec 010 research R2); ``prepare`` finds it."""
-        data = writer.feb_bytes(model)
+    def write_model(self, model: ModelDescription, model_dir: Path) -> WrittenModel:
+        """Write ``model.feb`` for ``model`` (spec 010 research R2); ``prepare`` finds it.
+
+        Returns the reaction force file names FEBio will write (REQ-RN-066).
+        """
+        data, reaction_files = writer.write_feb(model)
         model_dir.mkdir(parents=True, exist_ok=True)
         (model_dir / writer.INPUT_FILE).write_bytes(data)
+        return WrittenModel(reaction_files=reaction_files)
 
     # -- prepare -------------------------------------------------------------------------
 
@@ -227,7 +232,9 @@ class FebioSolverAdapter:
     def progress(self, run: SolverRun) -> SolverProgress:
         """Simulation time reached and latest message; applies the stall timeout (REQ-SR-034)."""
         r = self._get(run)
-        if r.reader.poll():
+        # A poll that stopped at its read limit has not seen the end of the log: a step may
+        # have converged in the unread part, so that time is not a stall (REQ-SR-034).
+        if r.reader.poll() or r.reader.behind:
             r.last_step_at = time.monotonic()
         if r.stop_reason is not StopReason.STALL and (
             not r.ended and time.monotonic() - r.last_step_at >= r.stall_timeout

@@ -1,9 +1,15 @@
-"""US4 accounts are created only by the administrator, never through the API (REQ-AU-055)."""
+"""US4 users cannot create accounts themselves (REQ-AU-055, REQ-AD-015).
+
+Since spec 013 an administrator creates accounts in the app. The only operation that does so
+is under ``/admin``; ``tests/contract/test_administration_coverage.py`` proves that every
+operation there needs the administrator role and none is public.
+"""
 
 from typing import Any
 
 import yaml
 
+from tests.administration_requests import ADMIN_REQUESTS
 from tests.conftest import REPO_ROOT, openapi_schema
 
 SPEC_001 = REPO_ROOT / "specs/001-backend-foundation/contracts/openapi.yaml"
@@ -36,4 +42,6 @@ def test_req_au_055_no_operation_creates_accounts() -> None:
         | _operation_ids(_design(SPEC_003))
         | _operation_ids(_design(SPEC_009))
         | AUTH_OPERATIONS
+        # Spec 013: administrator-only operations (REQ-AD-007).
+        | ADMIN_REQUESTS.keys()
     )

@@ -82,7 +82,13 @@ def sign_in(
             verify_dummy(password)
             accepted = False
         else:
-            accepted = verify_password(account.password_hash, password) and account.is_active
+            accepted = (
+                verify_password(account.password_hash, password)
+                and account.is_active
+                # Checked after the verification, so that the timing does not differ and
+                # the answer does not say that the password was right (research R8).
+                and not temporary_password_expired(account, settings)
+            )
         if account is None or not accepted:
             account_id = account.id if account else None
             record_failure(db, key, client_address, settings)
@@ -100,8 +106,25 @@ def sign_in(
         account=AccountView(sign_in_name=account.sign_in_name, display_name=account.display_name),
         expires_at=session.expires_at,
         idle_timeout_seconds=settings.session_idle_timeout_seconds,
+        is_administrator=account.is_administrator,
+        must_change_password=account.must_change_password,
     )
     return secret, view
+
+
+def temporary_password_expires_at(
+    temporary_password_set_at: datetime | None, settings: Settings
+) -> datetime | None:
+    """When a temporary password stops signing in; ``None`` without one (REQ-AD-023)."""
+    if temporary_password_set_at is None:
+        return None
+    return temporary_password_set_at + timedelta(days=settings.temporary_password_valid_days)
+
+
+def temporary_password_expired(account: Account, settings: Settings) -> bool:
+    """Whether the account's password is a temporary one past its period (REQ-AD-023)."""
+    expires_at = temporary_password_expires_at(account.temporary_password_set_at, settings)
+    return account.must_change_password and expires_at is not None and utc_now() >= expires_at
 
 
 def create_session(db: Session, account_id: UUID, settings: Settings) -> tuple[str, UserSession]:
@@ -156,6 +179,8 @@ def find_valid_session(db: Session, secret: str, settings: Settings) -> CurrentA
         sign_in_name=account.sign_in_name,
         display_name=account.display_name,
         session_id=session.id,
+        is_administrator=account.is_administrator,
+        must_change_password=account.must_change_password,
     )
 
 
@@ -170,6 +195,8 @@ def session_view(db: Session, current: CurrentAccount, settings: Settings) -> Se
         account=AccountView(sign_in_name=current.sign_in_name, display_name=current.display_name),
         expires_at=expires_at,
         idle_timeout_seconds=settings.session_idle_timeout_seconds,
+        is_administrator=current.is_administrator,
+        must_change_password=current.must_change_password,
     )
 
 

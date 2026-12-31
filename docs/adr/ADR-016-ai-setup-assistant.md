@@ -277,12 +277,12 @@ predicts, the designer confirms, and the module that owns setups writes.
 
 ### Data rule (until #75 is answered)
 
-**Only demo setups are sent.** A demo setup is a setup the platform created from the
-generated test geometry (two rings and a torus with neutral names). The platform sets the
-demo mark; users cannot set it. Duplicating a demo setup keeps the mark. The mark is
-removed as soon as an upload to the setup is accepted (stored as its pending file), not when
-the import finishes, so a file of unknown origin never sits in a demo setup. On any other setup the assistant says that it is only
-available on demo setups and makes no call.
+**Only demo setups are sent.** A demo setup is a setup the platform created from the generated
+test geometry (two rings and a torus with neutral names). The platform sets the demo mark;
+users cannot set it. Duplicating a demo setup keeps the mark. The mark is removed as soon as
+an upload to the setup is accepted (stored as its pending file), not when the import finishes,
+so a file of unknown origin never sits in a demo setup. On any other setup the assistant says
+that it is only available on demo setups and makes no call.
 
 **How a demo setup is created.** The generator now lives under `backend/tests/fixtures/`,
 which the image does not contain (`backend/Dockerfile` copies only `src/`). It moves into

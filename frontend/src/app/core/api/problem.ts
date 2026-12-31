@@ -53,6 +53,7 @@ function staleVersion(error: HttpErrorResponse): StaleVersion | null {
     last_changed_at: body.last_changed_at,
     last_changed_by_me: body.last_changed_by_me === true,
     last_change_source: body.last_change_source ?? 'request',
+    changes_since: body.changes_since ?? 0,
   };
 }
 

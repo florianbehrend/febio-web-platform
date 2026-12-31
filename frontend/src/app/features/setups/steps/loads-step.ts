@@ -2,18 +2,14 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { MatCheckboxChange, MatCheckboxModule } from '@angular/material/checkbox';
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { FormErrors } from '../../../core/api/problem';
+import { Vector, listed } from '../../shared/vector-text';
 import { Part, SetupStore } from '../setup.store';
 import { HeldStiffChip } from './held-stiff-chip';
-import { Vector, VectorInput } from './vector-input';
+import { VectorInput } from './vector-input';
 
 type Direction = 'x' | 'y' | 'z';
 type Kind = 'fixation' | 'movement' | 'force';
 const DIRECTIONS: Direction[] = ['x', 'y', 'z'];
-
-/** "x", "x and z", "x, y and z". */
-function listed(names: string[]): string {
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
-}
 
 /**
  * Step 3 of a setup: per part what holds it, what moves it and what pushes it

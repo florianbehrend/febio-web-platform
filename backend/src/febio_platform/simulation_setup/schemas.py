@@ -16,6 +16,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
+from febio_platform.core.history import HistoryPage as HistoryPage
 from febio_platform.geometry import Axis, GeometryFormat
 from febio_platform.materials.schemas import MaterialModel, MaterialParameters
 from febio_platform.simulation_setup.internal.mesh_defaults import MIN_MESH_SIZE_MM

@@ -67,6 +67,7 @@ export const STALE_PROBLEM: ApiSchemas['PreconditionFailedProblem'] = {
   last_changed_at: '2026-12-03T14:02:00Z',
   last_changed_by_me: false,
   last_change_source: 'request',
+  changes_since: 1,
 };
 
 export function pendingImport(

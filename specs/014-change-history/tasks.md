@@ -38,8 +38,7 @@ to PR B.
 
 - Follow [research.md](research.md) **R1–R15**. No new library.
 - A change and its entry are written in one transaction, only through `repo.touch` or
-  `repo.record` (R3, R4). No code updates a history row; the only deletion is that of a refused
-  upload's entry (R6).
+  `repo.record` (R3, R4). No code updates or deletes a history row (R6).
 - Entries hold field codes from [data-model.md](data-model.md) and names as text; never account
   identifiers in responses, sign-in names or file content (REQ-CH-042, REQ-CH-080).
 - Endpoints that use the database are `def`; errors are `ProblemError`; routers are added with
@@ -52,11 +51,11 @@ to PR B.
 
 ## Phase 1: Setup
 
-- [ ] T001 [A] Confirm that PR 1 of spec 011 is on `main` (`setup.version`,
+- [X] T001 [A] Confirm that PR 1 of spec 011 is on `main` (`setup.version`,
   `repo.touch(setup, actor)`, 412 answer, `features/shared/stale-version-banner`); note in the PR
   description which of its names differ from [contracts/module-interfaces.md](contracts/module-interfaces.md)
   and adapt the tasks below
-- [ ] T002 [A] Check whether an unchanged save raises the version today; if it does, list the
+- [X] T002 [A] Check whether an unchanged save raises the version today; if it does, list the
   affected service functions in `backend/src/febio_platform/simulation_setup/internal/service.py`
   and `backend/src/febio_platform/materials/internal/service.py` for T012 (research R3).
   `assign_material` is already known to: it rewrites the copy and calls `repo.touch` on every
@@ -68,28 +67,28 @@ to PR B.
 
 ### Tests first
 
-- [ ] T003 [P] [A] Unit tests in `backend/tests/unit/test_history_changes.py`:
+- [X] T003 [P] [A] Unit tests in `backend/tests/unit/test_history_changes.py`:
   `test_req_ch_006_changed_returns_none_for_equal_values`,
   `test_req_ch_006_change_keeps_equal_values`,
   `test_req_ch_002_changed_keeps_subject_and_unit`,
   `test_req_ch_040_cursor_round_trip_and_malformed_cursor_is_422`
-- [ ] T004 [P] [A] Architecture tests in `backend/tests/architecture/test_history_rules.py`:
+- [X] T004 [P] [A] Architecture tests in `backend/tests/architecture/test_history_rules.py`:
   `test_req_ch_001_every_touch_call_passes_changes`,
-  `test_req_ch_051_no_update_of_history_rows_and_delete_only_for_a_refused_upload`
-- [ ] T005 [P] [A] Contract test in `backend/tests/contract/test_history_declared.py`:
+  `test_req_ch_051_no_update_or_delete_of_history_rows`
+- [X] T005 [P] [A] Contract test in `backend/tests/contract/test_history_declared.py`:
   `test_req_ch_091_every_item_write_request_declares_history`
-- [ ] T006 [P] [A] Integration tests in `backend/tests/integration/test_setup_history.py`:
+- [X] T006 [P] [A] Integration tests in `backend/tests/integration/test_setup_history.py`:
   `test_req_ch_008_failed_change_leaves_no_entry_and_no_version`,
   `test_req_ch_030_migration_writes_one_baseline_entry_per_existing_setup`,
   `test_req_ch_061_deleting_a_setup_deletes_its_history`
 
 ### Implementation
 
-- [ ] T007 [A] Create `backend/src/febio_platform/core/history.py`: `Change`, `Kind`, `Source`,
+- [X] T007 [A] Create `backend/src/febio_platform/core/history.py`: `Change`, `Kind`, `Source`,
   `changed(field, old, new, *, subject=None, unit=None) -> Change | None`, `encode_cursor`,
   `decode_cursor` (422 when malformed), `HistoryEntryView`, `HistoryPage`
   ([contracts/module-interfaces.md](contracts/module-interfaces.md))
-- [ ] T008 [A] Add `SetupHistory` to
+- [X] T008 [A] Add `SetupHistory` to
   `backend/src/febio_platform/simulation_setup/internal/models.py` with the columns of
   [data-model.md](data-model.md): `seq` bigint identity PK; `setup_id` uuid not null FK
   `setup.id` `ON DELETE CASCADE`; `version` integer not null `CHECK (version >= 1)`; `kind` text
@@ -97,27 +96,25 @@ to PR B.
   `processing`, `administrator`, `system`; `account_id` uuid null FK `account.id` with
   `CHECK (source <> 'system' OR account_id IS NULL)`; `changes`
   jsonb not null default `[]`; `created_at` timestamptz not null; index `(setup_id, seq DESC)`
-- [ ] T009 [A] Migration `backend/migrations/versions/NNNN_setup_history.py` (next free number):
+- [X] T009 [A] Migration `backend/migrations/versions/NNNN_setup_history.py` (next free number):
   the table and index of T008 and one `baseline` row per existing setup with its version,
   `source = system`, no account (research R7); working `downgrade`
-- [ ] T010 [A] In `backend/src/febio_platform/simulation_setup/internal/repository.py`: change
+- [X] T010 [A] In `backend/src/febio_platform/simulation_setup/internal/repository.py`: change
   `touch` to `touch(setup, actor, source, changes, kind="changed")` that refuses empty
-  `changes`, raises the version, inserts an entry of that kind and returns its `seq`; add
+  `changes`, raises the version, and inserts an entry of that kind; add
   `record(setup, kind, actor, source, changes)` that inserts an entry with the current version
-  and refuses empty `changes` except for `created` and `baseline`, and
-  `remove_upload_entry(setup, seq) -> bool` that deletes the entry only while no later entry
-  exists; add `change(...)` next to `changed(...)` in
+  and refuses empty `changes` except for `created` and `baseline`; add `change(...)` next to `changed(...)` in
   `backend/src/febio_platform/core/history.py` (research R3, R4, R6)
-- [ ] T011 [A] Add `history=` to every setup entry of `ITEM_WRITE_REQUESTS` in
+- [X] T011 [A] Add `history=` to every setup entry of `ITEM_WRITE_REQUESTS` in
   `backend/tests/ownership_requests.py`: the field codes the call records, or `NO_HISTORY` with
   a reason for `deleteSetup` and the mesh and run operations; `always_records=True` for
   `uploadSetupGeometry` only (research R12)
-- [ ] T012 [A] Make unchanged saves raise no version in the service functions listed by T002,
+- [X] T012 [A] Make unchanged saves raise no version in the service functions listed by T002,
   at least `assign_material` (done with T019), and amend REQ-GR-051 in
   `specs/011-groups-and-shared-editing/spec.md`: a call that changes no stored data raises no
   version
-- [ ] T013 [A] Add `account_refs(session, ids)` to `backend/src/febio_platform/identity/__init__.py`
-  if spec 011 added no equivalent (display name and active state, research R11)
+- [X] T013 [A] Use `identity.account_summaries` (display name and active state, research R11); spec
+  013 added it, so nothing new is needed
 
 **Checkpoint**: T003–T006 pass except the tests that need Phase 3.
 
@@ -131,7 +128,7 @@ to PR B.
 
 ### Tests first
 
-- [ ] T014 [P] [US1] [A] Integration tests in `backend/tests/integration/test_setup_history.py`:
+- [X] T014 [P] [US1] [A] Integration tests in `backend/tests/integration/test_setup_history.py`:
   `test_req_ch_001_change_writes_one_entry_with_account_time_and_version`,
   `test_req_ch_002_entry_has_old_and_new_value_with_unit`,
   `test_req_ch_004_entry_keeps_part_name_after_rename_and_delete`,
@@ -144,18 +141,18 @@ to PR B.
   `test_req_ch_012_assigning_an_unchanged_library_material_again_writes_no_entry`,
   `test_req_ch_010_movement_and_force_not_along_an_axis_are_recorded_as_vectors`,
   `test_req_ch_081_log_events_of_specs_006_and_011_are_unchanged`
-- [ ] T015 [P] [US1] [A] Integration test in
+- [X] T015 [P] [US1] [A] Integration test in
   `backend/tests/integration/test_history_per_operation.py`:
   `test_req_ch_090_every_setup_write_operation_records_exactly_its_declared_entry` (changed
   value → one entry by a request; unchanged value → none, or one again for the upload with
   `always_records`; outsider → none)
-- [ ] T016 [P] [US1] [A] Integration tests for reading in
+- [X] T016 [P] [US1] [A] Integration tests for reading in
   `backend/tests/integration/test_setup_history.py`:
   `test_req_ch_040_history_is_paged_newest_first`,
   `test_req_ch_040_outsider_reads_the_same_entries`,
   `test_req_ch_042_entries_show_display_name_and_deactivated_mark_and_no_sign_in_name`,
   `test_req_ch_043_unknown_setup_is_not_found`
-- [ ] T017 [P] [US1] [A] Vitest in
+- [X] T017 [P] [US1] [A] Vitest in
   `frontend/src/app/features/shared/history-panel/history-panel.spec.ts`:
   `REQ-CH-071: an entry shows time, name, version and "old → new" with units`,
   `REQ-CH-075: times are shown in local time with the full date and time available`,
@@ -168,40 +165,40 @@ to PR B.
   `frontend/src/app/features/shared/history-labels.spec.ts`:
   `REQ-CH-002: every setup field code of the data model has a label`,
   `an unknown field code is shown as the code`
-- [ ] T018 [P] [US1] [A] Playwright + axe in `frontend/e2e/history.spec.ts` with the API stubbed:
+- [X] T018 [P] [US1] [A] Playwright + axe in `frontend/e2e/history.spec.ts` with the API stubbed:
   `REQ-CH-070: History opens from the action and from "last changed by"`,
   `REQ-CH-076: the history panel is keyboard reachable and has no axe violations`
 
 ### Implementation
 
-- [ ] T019 [US1] [A] Create `backend/src/febio_platform/simulation_setup/internal/history.py`:
+- [X] T019 [US1] [A] Create `backend/src/febio_platform/simulation_setup/internal/history.py`:
   one builder per input that returns `Change` objects with the field codes and subjects of
   [data-model.md](data-model.md) (`setup.name`, `part.name`, `part.mesh_size`, `part.material`,
   `part.material_values`, `part.fixation`, `part.movement`, `part.force`, `contact`,
   `contact.friction`); whether an input changed is decided from the stored data (research R3).
   `assign_material` in `service.py` changes nothing when the part already holds the current
   values of that library material (REQ-CH-012)
-- [ ] T020 [US1] [A] In `backend/src/febio_platform/simulation_setup/internal/service.py`: pass
+- [X] T020 [US1] [A] In `backend/src/febio_platform/simulation_setup/internal/service.py`: pass
   the changes of T019 to `repo.touch` in every function that changes an input (rename, part
   name and mesh size, material assignment, fixation, movement, force, contacts); write the
   `created` and `duplicated` entries with `repo.record` at version 1 (REQ-CH-007)
-- [ ] T021 [US1] [A] Add `list_history(session, setup_id, *, limit, cursor, after_version)` to
+- [X] T021 [US1] [A] Add `list_history(session, setup_id, *, limit, cursor, after_version)` to
   `backend/src/febio_platform/simulation_setup/internal/repository.py` (keyset on `seq DESC`,
-  research R8) and a service function that resolves accounts with `identity.account_refs` and
+  research R8) and a service function that resolves accounts with `identity.account_summaries` and
   returns `HistoryPage`
-- [ ] T022 [US1] [A] Add `listSetupHistory` (`GET /setups/{setup_id}/history`) to
+- [X] T022 [US1] [A] Add `listSetupHistory` (`GET /setups/{setup_id}/history`) to
   `backend/src/febio_platform/simulation_setup/router.py` with `limit` 1–200 default 50, `cursor`
   and `after_version` ([contracts/rest-api.md](contracts/rest-api.md)); regenerate
   `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`
-- [ ] T023 [P] [US1] [A] Create `frontend/src/app/features/shared/history-labels.ts`: typed map
+- [X] T023 [P] [US1] [A] Create `frontend/src/app/features/shared/history-labels.ts`: typed map
   from field code to words and value formatting, reusing the formatters of the input screens;
   unknown codes return the code
-- [ ] T024 [US1] [A] Create `frontend/src/app/features/shared/history-panel/` (component,
+- [X] T024 [US1] [A] Create `frontend/src/app/features/shared/history-panel/` (component,
   template, styles) per [contracts/ui-screens.md](contracts/ui-screens.md); add
   `listSetupHistory` to `frontend/src/app/core/api/api-client.ts`
-- [ ] T025 [US1] [A] In `frontend/src/app/features/setups/`: add the "History" action and make
+- [X] T025 [US1] [A] In `frontend/src/app/features/setups/`: add the "History" action and make
   the "last changed by" line open the panel (REQ-CH-070)
-- [ ] T026 [US1] [A] Make T014–T018 pass; run `ruff`, `mypy`, `lint-imports`, `pytest --cov`,
+- [X] T026 [US1] [A] Make T014–T018 pass; run `ruff`, `mypy`, `lint-imports`, `pytest --cov`,
   `ng test`, Playwright
 
 **Checkpoint**: A designer sees who changed what in a shared setup.
@@ -216,12 +213,12 @@ to PR B.
 
 ### Tests first
 
-- [ ] T027 [P] [US2] [A] Integration tests in `backend/tests/integration/test_setup_history.py`:
+- [X] T027 [P] [US2] [A] Integration tests in `backend/tests/integration/test_setup_history.py`:
   `test_req_ch_041_after_version_returns_exactly_the_entries_with_a_higher_version`,
   `test_req_ch_041_sharing_entry_at_the_named_version_is_not_returned`,
   `test_req_ch_045_changes_since_counts_the_same_entries_as_after_version`,
   `test_req_ch_045_stale_version_answer_states_changes_since`
-- [ ] T028 [P] [US2] [A] Vitest in
+- [X] T028 [P] [US2] [A] Vitest in
   `frontend/src/app/features/shared/stale-version-banner/stale-version-banner.spec.ts`:
   `REQ-CH-074: "Show what changed" lists the entries since the held version`,
   `REQ-CH-074: the action is not offered when changes_since is 0`; Playwright in
@@ -229,14 +226,14 @@ to PR B.
 
 ### Implementation
 
-- [ ] T029 [US2] [A] Add `changes_since` to the 412 Problem Details in
+- [X] T029 [US2] [A] Add `changes_since` to the 412 Problem Details in
   `backend/src/febio_platform/core/errors.py` and fill it where the setup's version check
   raises (count of entries after the named version, research R9); amend REQ-GR-053 and
   REQ-GR-075 in `specs/011-groups-and-shared-editing/spec.md`
-- [ ] T030 [US2] [A] In `frontend/src/app/features/shared/stale-version-banner/`: add "Show what
+- [X] T030 [US2] [A] In `frontend/src/app/features/shared/stale-version-banner/`: add "Show what
   changed", opening the history panel with `after_version` and the heading of
   [contracts/ui-screens.md](contracts/ui-screens.md)
-- [ ] T031 [US2] [A] Make T027–T028 pass
+- [X] T031 [US2] [A] Make T027–T028 pass
 
 **Checkpoint**: The refusal of spec 011 says what changed, not only who.
 
@@ -250,13 +247,11 @@ to PR B.
 
 ### Tests first
 
-- [ ] T032 [P] [US4] [A] Integration tests in `backend/tests/integration/test_setup_history.py`:
+- [X] T032 [P] [US4] [A] Integration tests in `backend/tests/integration/test_setup_history.py`:
   `test_req_ch_013_upload_entry_names_the_uploaded_file_and_not_a_changed_geometry`,
   `test_req_ch_013_upload_with_the_same_file_name_raises_the_version_and_writes_an_entry`,
-  `test_req_ch_009_upload_refused_with_503_leaves_no_entry_and_the_earlier_version`,
-  `test_req_ch_009_upload_refused_with_503_after_another_change_keeps_its_entry`,
-  `test_req_ch_009_upload_refused_with_503_after_an_entry_at_the_same_version_keeps_both`
-  (an entry recorded with `repo.record` between the upload and the 503),
+  `test_req_ch_009_upload_taken_back_writes_a_second_entry_at_a_new_version`,
+  `test_req_ch_009_upload_taken_back_after_other_entries_keeps_them`,
   `test_req_ch_014_import_of_a_file_with_equal_name_and_part_count_writes_an_entry`,
   `test_req_ch_015_lost_worker_and_time_limit_write_no_entry`,
   `test_req_ch_014_import_entry_is_by_processing_for_the_uploader_with_files_and_part_counts`,
@@ -264,26 +259,25 @@ to PR B.
   `test_req_ch_014_import_entry_counts_removed_inputs_and_lists_no_parts`,
   `test_req_ch_015_failed_import_writes_one_entry_without_a_new_version`,
   `test_req_ch_016_mesh_and_run_operations_write_no_entry`
-- [ ] T033 [P] [US4] [A] Vitest in `frontend/src/app/features/shared/history-labels.spec.ts`:
+- [X] T033 [P] [US4] [A] Vitest in `frontend/src/app/features/shared/history-labels.spec.ts`:
   `REQ-CH-071: geometry entries read "Geometry: <old file> → <new file>" and "<n> parts (before:
   <m>)" and are marked "by processing"`
 
 ### Implementation
 
-- [ ] T034 [US4] [A] In `backend/src/febio_platform/simulation_setup/internal/service.py`
+- [X] T034 [US4] [A] In `backend/src/febio_platform/simulation_setup/internal/service.py`
   record `geometry.pending_file` in the upload (always, with `change`) and in
-  `dismiss_failed_import`, and in the step that takes a refused upload back call
-  `remove_upload_entry` and restore the version only when it returns true, in place of the
-  version comparison of spec 011 (research R6); in
+  `dismiss_failed_import`, and in the step that takes a refused upload back
+  record `geometry.upload_taken_back` (research R6); in
   `backend/src/febio_platform/simulation_setup/internal/import_job.py` record the
   `geometry_imported` entry with `geometry.file`, `geometry.parts` and the
   `geometry.removed_*` counts through
   `repo.touch(..., source="processing", kind="geometry_imported")`, always, and
   `geometry_import_failed` through `repo.record` where the job catches the failure of the
   import itself (research R6)
-- [ ] T035 [P] [US4] [A] Add the geometry labels and the marks "by processing" and "by an
+- [X] T035 [P] [US4] [A] Add the geometry labels and the marks "by processing" and "by an
   administrator" to `frontend/src/app/features/shared/history-labels.ts` and the panel
-- [ ] T036 [US4] [A] Make T032–T033 pass
+- [X] T036 [US4] [A] Make T032–T033 pass
 
 **Checkpoint**: PR A is complete (US1, US2, geometry).
 
@@ -377,8 +371,9 @@ to PR B.
   items shared with the group in the order of their ids, `record` reads the sharings again,
   locks the items it finds (also one shared between the two calls) and writes `unshared` for
   them (research R10)
-- [ ] T048 [P] [US4] [B] Add the labels for `owner` and `sharing` to
-  `frontend/src/app/features/shared/history-labels.ts`
+- [X] T048 [P] [US4] [B] Add the labels for `owner` and `sharing` to
+  `frontend/src/app/features/shared/history-labels.ts` (done with T023: the data model lists
+  both codes for setups)
 - [ ] T049 [US4] [B] Make T044 pass
 
 **Checkpoint**: PR B is complete.
@@ -387,13 +382,13 @@ to PR B.
 
 ## Phase 8: Polish and cross-cutting
 
-- [ ] T050 [P] [A] Update `AGENTS.md`, "Backend rules": every change of a setup or material
+- [X] T050 [P] [A] Update `AGENTS.md`, "Backend rules": every change of a setup or material
   passes its changes to `repo.touch`; a new write operation declares `history=` in
   `backend/tests/ownership_requests.py` (REQ-CH-091)
-- [ ] T051 [P] [A] Performance check for SC-004: an integration test that inserts 1,000 entries
+- [X] T051 [P] [A] Performance check for SC-004: an integration test that inserts 1,000 entries
   and reads the first page with one indexed query, in
   `backend/tests/integration/test_setup_history.py`
-- [ ] T052 [P] [A] Test `test_req_ch_080_entries_and_responses_hold_no_sign_in_name_or_file_content`
+- [X] T052 [P] [A] Test `test_req_ch_080_entries_and_responses_hold_no_sign_in_name_or_file_content`
   in `backend/tests/integration/test_setup_history.py`
 - [ ] T053 [A] Run [quickstart.md](quickstart.md), PR A, on local compose; tick it in the PR
 - [ ] T054 [B] Run [quickstart.md](quickstart.md), PR B, on local compose; tick it in the PR

@@ -9,7 +9,8 @@ The composition root adds routers only with :func:`include_protected` or
 :func:`include_public` and calls :func:`assert_all_routes_protected` at the end of
 ``create_app``. Later features get the signed-in account with
 ``Depends(identity.current_account)``. Features that show or check an item's owner use
-:func:`display_names`; the ownership transfer command uses :func:`find_account` and
+:func:`display_names`; a history also shows whether an account is active, with
+:func:`account_summaries` (spec 014); the ownership transfer command uses :func:`find_account` and
 :func:`account_is_active` (spec 006).
 
 Spec 013 adds the administrator role and temporary passwords. The operations under ``/admin``

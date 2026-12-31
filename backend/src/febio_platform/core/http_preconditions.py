@@ -109,6 +109,7 @@ class PreconditionFailed(ProblemError):
         last_changed_at: datetime,
         last_changed_by_me: bool,
         last_change_source: ChangeSource,
+        changes_since: int,
     ) -> None:
         super().__init__(
             412,
@@ -121,6 +122,8 @@ class PreconditionFailed(ProblemError):
         self.last_changed_at = last_changed_at
         self.last_changed_by_me = last_changed_by_me
         self.last_change_source = last_change_source
+        #: Entries of the item's history above the version the request named (REQ-CH-045).
+        self.changes_since = changes_since
 
     def problem(self, *, instance: str, request_id: str | None) -> Problem:
         common = super().problem(instance=instance, request_id=request_id)
@@ -131,4 +134,5 @@ class PreconditionFailed(ProblemError):
             last_changed_at=self.last_changed_at,
             last_changed_by_me=self.last_changed_by_me,
             last_change_source=self.last_change_source,
+            changes_since=self.changes_since,
         )

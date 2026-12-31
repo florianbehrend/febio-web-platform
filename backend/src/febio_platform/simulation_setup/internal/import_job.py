@@ -9,14 +9,22 @@ from typing import Any
 
 import structlog
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy.orm import Session
 
 from febio_platform import geometry, jobs
 from febio_platform.core.config import Settings, get_settings
 from febio_platform.core.db import session_scope
+from febio_platform.core.history import Change
+from febio_platform.simulation_setup.internal import history, service
 from febio_platform.simulation_setup.internal import repository as repo
-from febio_platform.simulation_setup.internal import service
 from febio_platform.simulation_setup.internal.mesh_defaults import default_max_mesh_size
-from febio_platform.simulation_setup.internal.models import SetupPart
+from febio_platform.simulation_setup.internal.models import (
+    Fixation,
+    Force,
+    PrescribedMovement,
+    Setup,
+    SetupPart,
+)
 from febio_platform.simulation_setup.internal.naming import initial_part_names
 from febio_platform.simulation_setup.internal.service import (
     GEOMETRY_IMPORT_JOB_TYPE,
@@ -47,6 +55,15 @@ def run_geometry_import(params: GeometryImportParams) -> dict[str, Any]:
     structlog.contextvars.bind_contextvars(setup_id=str(params.setup_id))
     try:
         return _run(params)
+    except Exception as exc:
+        # A time limit is set by ``jobs`` and gets no entry (REQ-CH-015). By name, as in
+        # ``mesh_job``: only ``jobs`` may import Celery.
+        if type(exc).__name__ != "SoftTimeLimitExceeded":
+            try:
+                _record_failure(params)
+            except Exception:  # the import's own failure is the one to report
+                log.exception("geometry_import_failure_not_recorded")
+        raise
     finally:
         structlog.contextvars.unbind_contextvars("setup_id")
 
@@ -59,6 +76,47 @@ def _discarded(params: GeometryImportParams, reason: str) -> dict[str, Any]:
         reason=reason,
     )
     return {"geometry_id": str(params.geometry_id), "part_count": 0, "discarded": reason}
+
+
+def _record_failure(params: GeometryImportParams) -> None:
+    """Write "the import of this file failed" to the setup's history (REQ-CH-015).
+
+    Without the reason, which the import state of the setup shows. Nothing when the setup no
+    longer waits for this file.
+    """
+    with session_scope() as s:
+        setup = repo.lock_setup(s, params.setup_id)
+        if setup is None or setup.pending_geometry_id != params.geometry_id:
+            return
+        file = geometry.get_geometry(params.geometry_id, session=s).original_filename
+        repo.record(
+            setup,
+            "geometry_import_failed",
+            params.requested_by,
+            "processing",
+            history.import_failed(file),
+        )
+
+
+def _import_entry(
+    session: Session, setup: Setup, new: geometry.GeometryView, part_count: int
+) -> list[Change]:
+    """What the take-over of ``new`` changes, read before the old parts are deleted
+    (REQ-CH-014)."""
+    old_file = None
+    if setup.geometry_id is not None:
+        old_file = geometry.get_geometry(setup.geometry_id, session=session).original_filename
+    parts = repo.list_parts(session, setup.id)
+    removed = [
+        ("assignments", sum(part.material_snapshot is not None for part in parts)),
+        ("fixations", len(repo.loads_by_part(session, Fixation, setup.id))),
+        ("movements", len(repo.loads_by_part(session, PrescribedMovement, setup.id))),
+        ("forces", len(repo.loads_by_part(session, Force, setup.id))),
+        ("contacts", len(repo.list_contacts(session, setup.id))),
+    ]
+    return history.geometry_imported(
+        old_file, new.original_filename, len(parts), part_count, removed
+    )
 
 
 def _run(params: GeometryImportParams) -> dict[str, Any]:
@@ -91,6 +149,7 @@ def _run(params: GeometryImportParams) -> dict[str, Any]:
         else:
             took_over = True
             replaced = setup.geometry_id
+            changes = _import_entry(s, setup, view, len(view.bodies))
             # Parts of the old geometry go, with everything entered for them (REQ-SI-018).
             repo.delete_parts(s, setup.id)
             names = initial_part_names([body.source_name for body in view.bodies])
@@ -108,7 +167,7 @@ def _run(params: GeometryImportParams) -> dict[str, Any]:
             setup.pending_geometry_id = None
             # Recorded for the account that uploaded; a change made on the version before the
             # parts arrived is refused (REQ-GR-051).
-            repo.touch(setup, params.requested_by, source="processing")
+            repo.touch(setup, params.requested_by, "processing", changes, kind="geometry_imported")
             from febio_platform.simulation_setup.internal import mesh_repository as mesh_repo
 
             # New geometry ready: drop any previous mesh in this take-over (REQ-ME-053).

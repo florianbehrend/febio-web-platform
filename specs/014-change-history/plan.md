@@ -92,7 +92,8 @@ approval) that are tasks of this feature.
 
 **Re-check after Phase 1 design**: PASS. The design adds no dependency and no module. The one
 new cross-module link (`before_group_delete`) points from the features down to `groups`, as the
-layers allow. Nothing needs Complexity Tracking.
+layers allow. PR A has one deviation from
+Principle II, listed under Complexity Tracking.
 
 ## Project Structure
 
@@ -128,7 +129,7 @@ backend/
 ├── src/febio_platform/
 │   ├── core/history.py                         # NEW: Change, Kind, Source, changed(), cursor, views (PR A)
 │   ├── core/errors.py                          # 412 gains changes_since (PR A)
-│   ├── identity/__init__.py                    # account_refs, if not there yet (PR A)
+│   ├── identity/__init__.py                    # account_summaries (from spec 013)
 │   ├── groups/                                 # before_group_delete (PR B)
 │   ├── simulation_setup/
 │   │   ├── router.py  schemas.py               # listSetupHistory (PR A)
@@ -173,4 +174,6 @@ last, or in a follow-up if those land later.
 
 ## Complexity Tracking
 
-No violations to justify.
+| Deviation | What happened | How it is covered |
+|-----------|---------------|-------------------|
+| PR A (#175), Principle II: frontend tests not written first and seen to fail | The backend acceptance tests were seen to fail before the code existed. The Vitest and Playwright tests were written together with the components and first run against them. This cannot be repaired afterwards. | Every screen requirement of PR A (REQ-CH-070 to REQ-CH-077) has tests that run in CI. The approver of PR A decides whether to accept this. In PR B (#176) the tests of the material screens are written first and seen to fail. |

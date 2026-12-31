@@ -106,6 +106,7 @@ def check_version(material: Material, actor: uuid.UUID, expected_version: Expect
         last_changed_at=material.updated_at,
         last_changed_by_me=changed_by == actor,
         last_change_source="request",
+        changes_since=0,  # materials get their history with PR B of spec 014 (#176)
     )
 
 

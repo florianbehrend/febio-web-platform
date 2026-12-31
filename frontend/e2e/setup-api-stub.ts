@@ -197,6 +197,26 @@ interface State {
   lastChangedBy: string | null;
   lastChangedAt: string;
   lastChangeSource: 'request' | 'processing';
+  /** The history, newest first; the tests write it (spec 014). */
+  history: HistoryEntryStub[];
+}
+
+/** An entry as `listSetupHistory` returns it (spec 014 contracts/rest-api.md). */
+export interface HistoryEntryStub {
+  version: number;
+  kind: string;
+  source: string;
+  changed_by: string | null;
+  changed_by_deactivated: boolean;
+  changed_by_me: boolean;
+  changed_at: string;
+  changes: {
+    field: string;
+    subject: Record<string, string>;
+    old: unknown;
+    new: unknown;
+    unit: string | null;
+  }[];
 }
 
 function newParts(): Part[] {
@@ -403,19 +423,51 @@ function lastChange(state: State) {
 }
 
 /** What someone else, or the user elsewhere, did to the setup in the meantime. */
-export function changedInTheMeantime(state: State, by: string, at: string): void {
+export function changedInTheMeantime(
+  state: State,
+  by: string,
+  at: string,
+  changes: HistoryEntryStub['changes'] = [],
+): void {
   Object.assign(state, {
     version: state.version + 1,
     lastChangedBy: by,
     lastChangedAt: at,
     lastChangeSource: 'request',
   });
+  state.history.unshift(
+    historyEntry({ version: state.version, changed_by: by, changed_at: at, changes }),
+  );
+}
+
+export function historyEntry(entry: Partial<HistoryEntryStub>): HistoryEntryStub {
+  return {
+    version: 1,
+    kind: 'changed',
+    source: 'request',
+    changed_by: ANNA.display_name,
+    changed_by_deactivated: false,
+    changed_by_me: false,
+    changed_at: CREATED,
+    changes: [],
+    ...entry,
+  };
+}
+
+function changesAfter(history: HistoryEntryStub[], version: number): HistoryEntryStub[] {
+  return history.filter((entry) => entry.version > version);
 }
 
 /** The answer to a change that names no version, or an old one; null when it may go on. */
 function versionProblem(
   route: Route,
-  item: { version: number; by: string | null; at: string; source: string },
+  item: {
+    version: number;
+    by: string | null;
+    at: string;
+    source: string;
+    history?: HistoryEntryStub[];
+  },
   viewer: string,
 ) {
   const named = route.request().headers()['if-match'];
@@ -438,6 +490,7 @@ function versionProblem(
       last_changed_at: item.at,
       last_changed_by_me: item.by === viewer,
       last_change_source: item.source,
+      changes_since: changesAfter(item.history ?? [], Number(named.replaceAll('"', ''))).length,
     }),
   };
 }
@@ -556,6 +609,7 @@ export async function stubSetupApi(
     lastChangedBy: initial.owner === undefined ? viewer : initial.owner,
     lastChangedAt: '2026-12-03T10:05:00Z',
     lastChangeSource: 'request',
+    history: [historyEntry({ kind: 'created', changed_by: viewer })],
     ...initial,
   };
 
@@ -585,6 +639,7 @@ export async function stubSetupApi(
           by: setup.lastChangedBy,
           at: setup.lastChangedAt,
           source: setup.lastChangeSource,
+          history: setup.history,
         },
         viewer,
       );
@@ -1073,6 +1128,24 @@ export async function stubSetupApi(
     return shoreA >= 30 && shoreA <= 90
       ? route.fulfill({ json: estimate(shoreA) })
       : route.fulfill(validationProblem('body.shore_a', 'Enter a Shore A hardness from 30 to 90.'));
+  });
+
+  // Two entries a page, so that a short history has older ones (spec 014, REQ-CH-072).
+  await page.route('**/api/v1/setups/*/history*', (route) => {
+    const setup = setupOf(route);
+    if (!setup) {
+      return noSetup(route);
+    }
+    const query = new URL(route.request().url()).searchParams;
+    const entries = changesAfter(setup.history, Number(query.get('after_version') ?? 0));
+    const from = Number(query.get('cursor') ?? 0);
+    const next = from + 2;
+    return route.fulfill({
+      json: {
+        entries: entries.slice(from, next),
+        next_cursor: next < entries.length ? String(next) : null,
+      },
+    });
   });
 
   // After setups/* so mesh paths are not treated as a setup id (Playwright LIFO).

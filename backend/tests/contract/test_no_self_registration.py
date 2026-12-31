@@ -44,4 +44,5 @@ def test_req_au_055_no_operation_creates_accounts() -> None:
         | AUTH_OPERATIONS
         # Spec 013: administrator-only operations (REQ-AD-007).
         | ADMIN_REQUESTS.keys()
+        | {"listSetupHistory"}  # spec 014, a read operation
     )

@@ -32,6 +32,7 @@ import { OwnerLabel } from '../../shared/owner-label/owner-label';
 import { staleVersionText } from '../../shared/stale-version-banner/stale-version-text';
 import { ConfirmDialog, ConfirmDialogData } from '../dialogs/confirm-dialog';
 import { NameDialog, NameDialogData } from '../dialogs/name-dialog';
+import { openSetupChanges } from '../dialogs/setup-changes';
 
 type SetupSummary = ApiSchemas['SetupSummary'];
 
@@ -181,6 +182,7 @@ export class SetupList {
           }
         },
         reload: () => this.load(),
+        showChanges: () => openSetupChanges(this.dialog, this.api, setup.setup_id, version),
       },
     });
   }

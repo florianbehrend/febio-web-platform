@@ -360,6 +360,14 @@ describe('SetupList page', () => {
       expect(document.activeElement).toBe(banner);
       expect((overlay().querySelector('input') as HTMLInputElement).value).toBe('Seal final');
 
+      // What Bert changed since the version of the list (REQ-CH-074).
+      button(overlay(), 'Show what changed').click();
+      const history = await sent(`/api/v1/setups/${SETUP_ID}/history?after_version=7`);
+      history.flush({ entries: [], next_cursor: null });
+      await settle();
+      button(overlay().querySelector('app-history-panel')!, 'Close').click();
+      await settle();
+
       button(overlay(), 'Discard my changes and reload').click();
       (await sent('/api/v1/setups')).flush([{ ...SUMMARY, name: 'By Bert', version: 8 }]);
       await settle();

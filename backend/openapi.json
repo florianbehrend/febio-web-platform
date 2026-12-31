@@ -831,6 +831,190 @@
         "title": "HealthReport",
         "type": "object"
       },
+      "HistoryChange": {
+        "description": "One input that changed, with its old and new value (REQ-CH-002).",
+        "properties": {
+          "field": {
+            "description": "Stable code of the input, for example `part.mesh_size`.",
+            "title": "Field",
+            "type": "string"
+          },
+          "new": {
+            "$ref": "#/components/schemas/HistoryValue",
+            "description": "Value afterwards; null when there is none."
+          },
+          "old": {
+            "$ref": "#/components/schemas/HistoryValue",
+            "description": "Value before; null when there was none."
+          },
+          "subject": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What the input belongs to, by the names it had then (REQ-CH-004).",
+            "title": "Subject",
+            "type": "object"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "field",
+          "subject",
+          "old",
+          "new",
+          "unit"
+        ],
+        "title": "HistoryChange",
+        "type": "object"
+      },
+      "HistoryEntryView": {
+        "description": "One change of an item, as a signed-in user sees it (REQ-CH-001, REQ-CH-042).",
+        "properties": {
+          "changed_at": {
+            "format": "date-time",
+            "title": "Changed At",
+            "type": "string"
+          },
+          "changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Display name; null when no account is recorded for the entry.",
+            "title": "Changed By"
+          },
+          "changed_by_deactivated": {
+            "title": "Changed By Deactivated",
+            "type": "boolean"
+          },
+          "changed_by_me": {
+            "title": "Changed By Me",
+            "type": "boolean"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "created",
+              "duplicated",
+              "copied",
+              "changed",
+              "geometry_imported",
+              "geometry_import_failed",
+              "owner_transferred",
+              "shared",
+              "unshared",
+              "baseline"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "request",
+              "processing",
+              "administrator",
+              "system"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "version": {
+            "description": "The item's version after the change.",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "kind",
+          "source",
+          "changed_by",
+          "changed_by_deactivated",
+          "changed_by_me",
+          "changed_at",
+          "changes"
+        ],
+        "title": "HistoryEntryView",
+        "type": "object"
+      },
+      "HistoryPage": {
+        "description": "Entries, newest first (REQ-CH-040).",
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryEntryView"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Send as `cursor` for older entries; null on the last page.",
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "entries",
+          "next_cursor"
+        ],
+        "title": "HistoryPage",
+        "type": "object"
+      },
+      "HistoryValue": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "ImportStatus": {
         "description": "What the user sees of an upload that has not been taken over.",
         "enum": [
@@ -1818,6 +2002,11 @@
       "PreconditionFailedProblem": {
         "description": "Problem Details of a change made on an old version, with the last change of the item\n(spec 011, REQ-GR-053).",
         "properties": {
+          "changes_since": {
+            "minimum": 0.0,
+            "title": "Changes Since",
+            "type": "integer"
+          },
           "code": {
             "anyOf": [
               {
@@ -1915,7 +2104,8 @@
           "last_changed_by",
           "last_changed_at",
           "last_changed_by_me",
-          "last_change_source"
+          "last_change_source",
+          "changes_since"
         ],
         "title": "PreconditionFailedProblem",
         "type": "object"
@@ -6797,6 +6987,142 @@
         "summary": "Dismiss a failed upload (REQ-SI-105, REQ-SI-106)",
         "tags": [
           "geometry"
+        ]
+      }
+    },
+    "/api/v1/setups/{setup_id}/history": {
+      "get": {
+        "description": "Who changed which input of the setup and when, with the old and the new value. Every signed-in user may read it. Entries cannot be changed or restored.",
+        "operationId": "listSetupHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "setup_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Setup Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Entries per page.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Entries per page.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`next_cursor` of the previous page, for older entries.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor` of the previous page, for older entries.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "Only entries with a version above this one.",
+            "in": "query",
+            "name": "after_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries with a version above this one.",
+              "title": "After Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The changes of a setup, newest first (REQ-CH-040, REQ-CH-041)",
+        "tags": [
+          "setups"
         ]
       }
     },

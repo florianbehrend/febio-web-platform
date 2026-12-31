@@ -529,6 +529,9 @@ describe('SetupStore', () => {
         expect((await retry)?.stale?.last_changed_by).toBe(current.last_changed_by);
         http.expectNone(partUrl(0));
         expect(store.staleVersion()?.current_version).toBe(current.version);
+        // REQ-CH-074: found by reading, so it states itself how much was changed since.
+        expect(store.staleVersion()?.changes_since).toBe(current.version - 7);
+        expect(store.heldVersion()).toBe(7);
       });
 
       it('REQ-GR-083: nothing is sent while the version cannot be read', async () => {
@@ -568,6 +571,8 @@ describe('SetupStore', () => {
       expect(request.request.headers.get('If-Match')).toBe('"7"');
       request.flush(STALE_PROBLEM, refusal);
       expect((await saved)?.stale).toBeDefined();
+      // REQ-CH-074: "what changed" starts at the version the user saw, not at the one read since.
+      expect(store.heldVersion()).toBe(7);
     });
 
     it('REQ-GR-075: a 412 from an earlier visit does not stop the setup from loading', async () => {

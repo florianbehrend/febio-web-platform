@@ -49,5 +49,7 @@ export function versionAfterLostAnswer(
     last_changed_at: item.last_changed_at,
     last_changed_by_me: mine,
     last_change_source: 'request',
+    // At least one entry of the history per version (spec 014, REQ-CH-001).
+    changes_since: item.version - base,
   });
 }

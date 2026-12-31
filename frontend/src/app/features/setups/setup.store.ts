@@ -80,6 +80,8 @@ export class SetupStore {
   private readonly versions = new Map<string, number>();
   /** By setup, the version of the last save whose outcome is unknown (REQ-GR-083). */
   private readonly unsure = new Map<string, { base: number; raises: number }>();
+  /** The version named by the save that `stale` refused. */
+  private refusedOn = 0;
   /** Raised by each `load()`: a refusal from an earlier visit is not about what is shown. */
   private visit = 0;
   /** Raised when the setup was changed here: an answer read before that is out of date. */
@@ -172,6 +174,15 @@ export class SetupStore {
       this.state.set('not-found');
     }
     return null;
+  }
+
+  /**
+   * The version that the refused save was made on: what was changed in the meantime are the
+   * changes after it (REQ-CH-074). Not the last one read, which a poll may have moved on
+   * while the save waited.
+   */
+  heldVersion(): number {
+    return this.refusedOn;
   }
 
   select(partId: string): void {
@@ -517,6 +528,7 @@ export class SetupStore {
         if (change.visit === this.visit) {
           this.epoch += 1;
           this.stopPolling();
+          this.refusedOn = change.base;
           this.stale.set(refused);
         }
       }

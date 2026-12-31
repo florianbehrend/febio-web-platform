@@ -1,0 +1,84 @@
+// A side sheet: the content takes the height between the heading and "Close".
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+mat-dialog-content {
+  flex: 1;
+  max-height: none;
+}
+
+mat-dialog-content:focus-visible,
+li:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: -2px;
+}
+
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  padding-block: var(--app-space-3);
+  border-bottom: 1px solid var(--app-card-line);
+}
+
+p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+li:last-child {
+  border-bottom: 0;
+}
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--app-space-3);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}
+
+.name {
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-label-large);
+}
+
+.mark {
+  font-style: italic;
+}
+
+.change {
+  margin-top: var(--app-space-1);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-medium);
+}
+
+.end,
+.error {
+  padding-block: var(--app-space-3);
+  font: var(--mat-sys-body-medium);
+}
+
+.error {
+  color: var(--mat-sys-error);
+}
+
+.end:empty {
+  padding: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

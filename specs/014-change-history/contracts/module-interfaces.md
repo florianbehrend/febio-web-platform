@@ -20,8 +20,9 @@ HistoryEntryView, HistoryPage                                                # P
 
 ## `identity`
 
-`__init__.py`: `account_refs(session, ids) -> dict[UUID, AccountRef]` with display name and
-active state, if spec 011 has not added an equivalent (research R11).
+`__init__.py`: `account_summaries(ids) -> dict[UUID, AccountSummary]` with display name and
+active state, added by spec 013 (research R11). Not `account_refs`: `AccountRef` already exists there for
+log events and must hold no display name.
 
 ## `groups` (spec 011)
 
@@ -33,13 +34,11 @@ and locks the items it finds, also one shared between the two calls (research R1
 
 ## `simulation_setup`
 
-- `internal/repository.py`: `touch(setup, actor, source, changes, kind="changed") -> int`
-  (replaces the two-argument form of spec 011; refuses empty `changes`; returns the entry's
-  `seq`), `record(setup, kind, actor, source, changes)` (refuses empty `changes` except for
-  `created` and `baseline`; also writes the first entry of a new setup, research R4) and
-  `remove_upload_entry(setup, seq) -> bool` for the step that takes a refused upload back: it
-  deletes the entry only while no later entry exists and returns whether it did, and the step
-  restores the version only then (research R6).
+- `internal/repository.py`: `touch(setup, actor, source, changes, kind="changed")`
+  (replaces the two-argument form of spec 011; refuses empty `changes`) and
+  `record(setup, kind, actor, source, changes)` (refuses empty `changes` except for `created`
+  and `baseline`; also writes the first entry of a new setup, research R4). The step that takes
+  an upload back calls `touch` as well (research R6).
 - `transfer_setups` gains the optional keyword `actor: uuid.UUID | None = None`, the
   administrator who acts in the app (spec 013 adds the same keyword; whichever is merged first
   adds it). It locks the selected setups in the order of their ids, reads each owner under
@@ -60,8 +59,8 @@ features; these now record the `owner_transferred` entry (PR B).
 
 ## Checks
 
-- Architecture test: no call of `repo.touch` without `changes`; no `UPDATE` on the history
-  tables outside migrations; no `DELETE` outside migrations and `remove_upload_entry`.
+- Architecture test: no call of `repo.touch` without `changes`; no `UPDATE` or
+  `DELETE` on the history tables outside migrations.
 - `backend/tests/ownership_requests.py`: every entry of `ITEM_WRITE_REQUESTS` gains `history=`,
   and `always_records=True` for `uploadSetupGeometry`, which records every accepted call
   (research R12).

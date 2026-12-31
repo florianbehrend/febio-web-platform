@@ -22,10 +22,18 @@ from sqlalchemy.orm import Session
 from febio_platform import geometry, identity, jobs, materials
 from febio_platform.core.config import get_settings
 from febio_platform.core.db import session_scope
+from febio_platform.core.history import (
+    Change,
+    HistoryChange,
+    HistoryEntryView,
+    HistoryPage,
+    decode_cursor,
+    encode_cursor,
+)
 from febio_platform.core.http_preconditions import ExpectedVersion
 from febio_platform.core.ownership import ItemOwner, OwnerSource
 from febio_platform.geometry import GeometryNotFound, GeometryStatus, GeometryView
-from febio_platform.simulation_setup.internal import loads
+from febio_platform.simulation_setup.internal import history, loads
 from febio_platform.simulation_setup.internal import models as orm
 from febio_platform.simulation_setup.internal import repository as repo
 from febio_platform.simulation_setup.internal.errors import (
@@ -321,6 +329,59 @@ def get_setup(setup_id: uuid.UUID, *, viewer: uuid.UUID) -> SetupDetail:
     return _detail(setup, inputs, viewer=viewer, accounts=_accounts([setup]))
 
 
+def list_history(
+    setup_id: uuid.UUID,
+    *,
+    limit: int,
+    cursor: str | None = None,
+    after_version: int | None = None,
+    viewer: uuid.UUID,
+) -> HistoryPage:
+    """One page of the changes of a setup, newest first (spec 014, REQ-CH-040, REQ-CH-041).
+
+    Every signed-in user may read it, as the setup itself. ``viewer`` only decides
+    ``changed_by_me``. Raises ``SetupNotFound``, and 422 for a cursor this API did not return.
+    """
+    before_seq = None if cursor is None else decode_cursor(cursor)
+    try:
+        with session_scope() as s:
+            if repo.get_setup(s, setup_id) is None:
+                raise SetupNotFound(str(setup_id))
+            rows = repo.list_history(
+                s, setup_id, limit=limit + 1, before_seq=before_seq, after_version=after_version
+            )
+    except SetupNotFound:
+        raise
+    except Exception:
+        log.exception("history_read_failed", item_kind="setup", item_id=str(setup_id))
+        raise
+    shown = rows[:limit]
+    accounts = identity.account_summaries(
+        {row.account_id for row in shown if row.account_id is not None}
+    )
+    return HistoryPage(
+        entries=[_history_entry(row, accounts, viewer) for row in shown],
+        next_cursor=encode_cursor(shown[-1].seq) if len(rows) > limit else None,
+    )
+
+
+def _history_entry(
+    row: orm.SetupHistory, accounts: Accounts, viewer: uuid.UUID
+) -> HistoryEntryView:
+    """An entry without the account's ID or sign-in name (REQ-CH-042)."""
+    account = accounts.get(row.account_id) if row.account_id else None
+    return HistoryEntryView(
+        version=row.version,
+        kind=row.kind,
+        source=row.source,
+        changed_by=None if account is None else account.display_name,
+        changed_by_deactivated=account is not None and not account.is_active,
+        changed_by_me=row.account_id == viewer,
+        changed_at=row.created_at,
+        changes=[HistoryChange.model_validate(change) for change in row.changes],
+    )
+
+
 def list_setups(*, viewer: uuid.UUID) -> list[SetupSummary]:
     """All setups, whoever owns them, newest change first (REQ-SI-002, REQ-OW-010)."""
     with session_scope() as s:
@@ -401,6 +462,7 @@ def create_setup(name: str, *, actor: uuid.UUID) -> SetupDetail:
     """A new empty setup that belongs to ``actor`` (REQ-SI-001, REQ-OW-002)."""
     with session_scope() as s:
         setup = repo.create_setup(s, name, owner_id=actor)
+        repo.record(setup, "created", actor, "request", [])
     log.info(
         "setup_changed",
         setup_id=str(setup.id),
@@ -417,15 +479,18 @@ def rename_setup(
     """Raises ``SetupNotFound``, ``NotSetupOwner`` (REQ-OW-021)."""
     with session_scope() as s:
         setup = repo.lock_setup_for_change(s, setup_id, actor, expected_version=expected_version)
-        setup.name = name
-        version = repo.touch(setup, actor)
-    log.info(
-        "setup_changed",
-        setup_id=str(setup_id),
-        change="renamed",
-        version=version,
-        account_id=str(actor),
-    )
+        changes = history.setup_name(setup.name, name)
+        if changes:
+            setup.name = name
+            repo.touch(setup, actor, "request", changes)
+    if changes:
+        log.info(
+            "setup_changed",
+            setup_id=str(setup_id),
+            change="renamed",
+            version=setup.version,
+            account_id=str(actor),
+        )
     return get_setup(setup_id, viewer=actor)
 
 
@@ -537,6 +602,7 @@ def duplicate_setup(setup_id: uuid.UUID, name: str | None, *, actor: uuid.UUID) 
                     friction_coefficient=row.friction_coefficient,
                 )
             )
+        repo.record(copy, "duplicated", actor, "request", history.duplicated_from(source.name))
         copy_id, copy_version = copy.id, copy.version
     log.info(
         "setup_changed",
@@ -576,7 +642,8 @@ def update_part(
     # Read before the setup is locked, as in ``assign_material``. If the geometry is replaced
     # in between, the part no longer exists and the request ends with ``PartNotFound``.
     largest = _largest_dimensions(setup_id) if change.max_mesh_size_mm is not None else {}
-    changes: list[str] = []
+    changes: list[Change] = []
+    logged: list[str] = []
     with session_scope() as s:
         setup = repo.lock_setup(s, setup_id)
         if setup is None:
@@ -586,11 +653,14 @@ def update_part(
             raise PartNotFound(str(part_id))
         repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
         repo.check_version(setup, actor, expected_version)
+        old_name = part.name  # how both changes name the part (REQ-CH-004)
         if change.name is not None:
             if repo.part_name_taken(s, setup_id, change.name, except_part_id=part_id):
                 raise PartNameTaken("Another part of this setup already has this name.")
-            part.name = change.name
-            changes.append("part_renamed")
+            if renamed := history.part_name(old_name, change.name):
+                part.name = change.name
+                changes += renamed
+                logged.append("part_renamed")
         if change.max_mesh_size_mm is not None:
             limit = largest.get(part.body_id)
             if limit is None:
@@ -600,10 +670,16 @@ def update_part(
                     "The maximum mesh size cannot be larger than the largest dimension of "
                     f"the part ({format_limit_mm(limit)} mm)."
                 )
-            part.max_mesh_size_mm = change.max_mesh_size_mm
-            changes.append("mesh_size_set")
-        version = repo.touch(setup, actor)
-    for name in changes:
+            if resized := history.mesh_size(
+                old_name, part.max_mesh_size_mm, change.max_mesh_size_mm
+            ):
+                part.max_mesh_size_mm = change.max_mesh_size_mm
+                changes += resized
+                logged.append("mesh_size_set")
+        if changes:
+            repo.touch(setup, actor, "request", changes)
+        version = setup.version
+    for name in logged:
         log.info(
             "setup_changed",
             setup_id=str(setup_id),
@@ -634,7 +710,8 @@ def assign_material(
 
     The part keeps its copy when the library material is changed or deleted later
     (REQ-SI-038). Assigning the material the part already came from updates the copy
-    (REQ-SI-049). Raises ``SetupNotFound``, ``PartNotFound``, ``NotSetupOwner``,
+    (REQ-SI-049); when the part already holds the current values nothing changes
+    (REQ-CH-012). Raises ``SetupNotFound``, ``PartNotFound``, ``NotSetupOwner``,
     ``MaterialUnknown``. Any material of the library may be assigned, whoever owns it
     (REQ-OW-012).
     """
@@ -644,36 +721,29 @@ def assign_material(
         material = materials.get_material(material_id, viewer=actor)
     except materials.MaterialNotFound:
         material = None
-    with session_scope() as s:
-        setup = repo.lock_setup(s, setup_id)
-        if setup is None:
-            raise SetupNotFound(str(setup_id))
-        part = repo.get_part(s, setup_id, part_id)
-        if part is None:
-            raise PartNotFound(str(part_id))
-        repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
-        repo.check_version(setup, actor, expected_version)
+
+    def apply(s: Session, part: SetupPart) -> list[Change]:
         if material is None:  # reported after an unknown setup or part
             raise MaterialUnknown(str(material_id))
-        part.material_snapshot = {
+        snapshot: dict[str, object] = {
             "name": material.name,
             "model": material.model.value,
             "density_kg_m3": material.density_kg_m3,
             "parameters": material.parameters.model_dump(),
             "estimated_from_shore_a": material.estimated_from_shore_a,
         }
+        old, old_id = part.material_snapshot, part.material_source_id
+        old_version = part.material_source_version
+        if (old, old_id, old_version) == (snapshot, material.material_id, material.version):
+            return []
+        part.material_snapshot = snapshot
         part.material_source_id = material.material_id
         part.material_source_version = material.version
-        version = repo.touch(setup, actor)
-    log.info(
-        "setup_changed",
-        setup_id=str(setup_id),
-        change="material_assigned",
-        version=version,
-        part_id=str(part_id),
-        account_id=str(actor),
-    )
-    return Versioned(_part_view(setup_id, part_id, actor), version)
+        if old is not None and old_id == material.material_id:
+            return history.material_values(part.name, material.name, old_version, material.version)
+        return history.material(part.name, old["name"] if old else None, material.name)
+
+    return _change_part(setup_id, part_id, "material_assigned", apply, actor, expected_version)
 
 
 def remove_material(
@@ -683,43 +753,34 @@ def remove_material(
 
     Raises ``SetupNotFound``, ``PartNotFound``, ``NotSetupOwner``.
     """
-    with session_scope() as s:
-        setup = repo.lock_setup(s, setup_id)
-        if setup is None:
-            raise SetupNotFound(str(setup_id))
-        part = repo.get_part(s, setup_id, part_id)
-        if part is None:
-            raise PartNotFound(str(part_id))
-        repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
-        repo.check_version(setup, actor, expected_version)
+
+    def apply(s: Session, part: SetupPart) -> list[Change]:
+        old = part.material_snapshot
+        if old is None:
+            return []
         part.material_snapshot = None
         part.material_source_id = None
         part.material_source_version = None
-        version = repo.touch(setup, actor)
-    log.info(
-        "setup_changed",
-        setup_id=str(setup_id),
-        change="material_removed",
-        version=version,
-        part_id=str(part_id),
-        account_id=str(actor),
-    )
-    return Versioned(_part_view(setup_id, part_id, actor), version)
+        return history.material(part.name, old["name"], None)
+
+    return _change_part(setup_id, part_id, "material_removed", apply, actor, expected_version)
 
 
 def _change_part(
     setup_id: uuid.UUID,
     part_id: uuid.UUID,
     change: str,
-    apply: Callable[[Session, SetupPart], None],
+    apply: Callable[[Session, SetupPart], list[Change]],
     actor: uuid.UUID,
     expected_version: ExpectedVersion,
 ) -> Versioned[PartView]:
     """Lock the setup, apply a change to one of its parts, log it, return the part.
 
     The lock comes first and ``apply`` reads what it checks afterwards, so two changes of
-    one setup run one after the other (REQ-SI-096). Raises ``SetupNotFound``, ``PartNotFound``,
-    then ``NotSetupOwner`` (REQ-OW-023, REQ-OW-024).
+    one setup run one after the other (REQ-SI-096). It returns what it changed; when that is
+    nothing, the setup keeps its version and gets no history entry (REQ-CH-006).
+    Raises ``SetupNotFound``, ``PartNotFound``, then ``NotSetupOwner`` (REQ-OW-023,
+    REQ-OW-024).
     """
     with session_scope() as s:
         setup = repo.lock_setup(s, setup_id)
@@ -730,16 +791,19 @@ def _change_part(
             raise PartNotFound(str(part_id))
         repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
         repo.check_version(setup, actor, expected_version)
-        apply(s, part)
-        version = repo.touch(setup, actor)
-    log.info(
-        "setup_changed",
-        setup_id=str(setup_id),
-        change=change,
-        version=version,
-        part_id=str(part_id),
-        account_id=str(actor),
-    )
+        changes = apply(s, part)
+        if changes:
+            repo.touch(setup, actor, "request", changes)
+        version = setup.version
+    if changes:
+        log.info(
+            "setup_changed",
+            setup_id=str(setup_id),
+            change=change,
+            version=version,
+            part_id=str(part_id),
+            account_id=str(actor),
+        )
     return Versioned(_part_view(setup_id, part_id, actor), version)
 
 
@@ -756,16 +820,18 @@ def set_fixation(
     Raises ``LoadConflict`` if the part has a prescribed movement in one of them (REQ-SI-054).
     """
 
-    def apply(s: Session, part: SetupPart) -> None:
+    def apply(s: Session, part: SetupPart) -> list[Change]:
         movement = _movement_view(s.get(orm.PrescribedMovement, part.id))
         directions = loads.conflicting_directions(data, movement)
         if directions:
             raise LoadConflict(loads.fixation_refused(directions))
         row = s.get(orm.Fixation, part.id)
+        changes = history.fixation(part.name, _fixation_view(row), data)
         if row is None:
             row = orm.Fixation(part_id=part.id)
             s.add(row)
         row.fix_x, row.fix_y, row.fix_z = data.x, data.y, data.z
+        return changes
 
     return _change_part(setup_id, part_id, "fixation_set", apply, actor, expected_version)
 
@@ -783,16 +849,18 @@ def set_movement(
     Raises ``LoadConflict`` if the part is fixed in a direction it would move in (REQ-SI-054).
     """
 
-    def apply(s: Session, part: SetupPart) -> None:
+    def apply(s: Session, part: SetupPart) -> list[Change]:
         fixation = _fixation_view(s.get(orm.Fixation, part.id))
         directions = loads.conflicting_directions(fixation, data)
         if directions:
             raise LoadConflict(loads.movement_refused(directions))
         row = s.get(orm.PrescribedMovement, part.id)
+        changes = history.movement(part.name, _movement_view(row), data)
         if row is None:
             row = orm.PrescribedMovement(part_id=part.id)
             s.add(row)
         row.dx_mm, row.dy_mm, row.dz_mm = data.dx_mm, data.dy_mm, data.dz_mm
+        return changes
 
     return _change_part(setup_id, part_id, "movement_set", apply, actor, expected_version)
 
@@ -807,12 +875,14 @@ def set_force(
 ) -> Versioned[PartView]:
     """Put a force on the part; replaces an earlier one (REQ-SI-052). Never a conflict."""
 
-    def apply(s: Session, part: SetupPart) -> None:
+    def apply(s: Session, part: SetupPart) -> list[Change]:
         row = s.get(orm.Force, part.id)
+        changes = history.force(part.name, _force_view(row), data)
         if row is None:
             row = orm.Force(part_id=part.id)
             s.add(row)
         row.fx_n, row.fy_n, row.fz_n = data.fx_n, data.fy_n, data.fz_n
+        return changes
 
     return _change_part(setup_id, part_id, "force_set", apply, actor, expected_version)
 
@@ -826,14 +896,21 @@ def _remove_load(
     expected_version: ExpectedVersion,
 ) -> Versioned[PartView]:
     """Remove a load; a part without one stays as it is (REQ-SI-055)."""
-    return _change_part(
-        setup_id,
-        part_id,
-        change,
-        lambda s, part: repo.delete_load(s, model, part.id),
-        actor,
-        expected_version,
-    )
+
+    def apply(s: Session, part: SetupPart) -> list[Change]:
+        match row := s.get(model, part.id):
+            case None:
+                return []
+            case orm.Fixation():
+                changes = history.fixation(part.name, _fixation_view(row), None)
+            case orm.PrescribedMovement():
+                changes = history.movement(part.name, _movement_view(row), None)
+            case orm.Force():
+                changes = history.force(part.name, _force_view(row), None)
+        s.delete(row)
+        return changes
+
+    return _change_part(setup_id, part_id, change, apply, actor, expected_version)
 
 
 def remove_fixation(
@@ -856,6 +933,16 @@ def remove_force(
     setup_id: uuid.UUID, part_id: uuid.UUID, *, actor: uuid.UUID, expected_version: ExpectedVersion
 ) -> Versioned[PartView]:
     return _remove_load(setup_id, part_id, orm.Force, "force_removed", actor, expected_version)
+
+
+def _contact_part_names(session: Session, setup: Setup, contact: orm.Contact) -> tuple[str, str]:
+    """The names of the two parts of a contact, in file order as the input screen shows them."""
+    pair = [session.get_one(SetupPart, i) for i in (contact.part_a_id, contact.part_b_id)]
+    if setup.geometry_id is not None:
+        bodies = geometry.get_geometry(setup.geometry_id, session=session).bodies
+        position = {body.id: index for index, body in enumerate(bodies)}
+        pair.sort(key=lambda part: position.get(part.body_id, len(position)))
+    return pair[0].name, pair[1].name
 
 
 CONTACT_EXISTS_MESSAGE = "These two parts already have a contact. Change its friction instead."
@@ -909,7 +996,11 @@ def create_contact(
             if getattr(diag, "constraint_name", None) == "uq_contact_pair":
                 raise ContactExists(CONTACT_EXISTS_MESSAGE) from None
             raise
-        version = repo.touch(setup, actor)
+        changes = history.contact_created(
+            *_contact_part_names(s, setup, row), data.friction_coefficient
+        )
+        repo.touch(setup, actor, "request", changes)
+        version = setup.version
         view = _contact_view(row)
     _contact_logged(setup_id, view.contact_id, "contact_created", version, actor)
     return Versioned(view, version)
@@ -936,10 +1027,16 @@ def update_contact(
             raise ContactNotFound(str(contact_id))
         repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
         repo.check_version(setup, actor, expected_version)
-        row.friction_coefficient = friction_coefficient
-        version = repo.touch(setup, actor)
+        changes = history.contact_friction(
+            *_contact_part_names(s, setup, row), row.friction_coefficient, friction_coefficient
+        )
+        if changes:
+            row.friction_coefficient = friction_coefficient
+            repo.touch(setup, actor, "request", changes)
+        version = setup.version
         view = _contact_view(row)
-    _contact_logged(setup_id, contact_id, "contact_updated", version, actor)
+    if changes:
+        _contact_logged(setup_id, contact_id, "contact_updated", version, actor)
     return Versioned(view, version)
 
 
@@ -963,8 +1060,10 @@ def delete_contact(
             raise ContactNotFound(str(contact_id))
         repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
         repo.check_version(setup, actor, expected_version)
+        changes = history.contact_deleted(*_contact_part_names(s, setup, row))
         s.delete(row)
-        version = repo.touch(setup, actor)
+        repo.touch(setup, actor, "request", changes)
+        version = setup.version
     _contact_logged(setup_id, contact_id, "contact_deleted", version, actor)
     return version
 
@@ -975,6 +1074,7 @@ class _PendingState:
 
     geometry_id: uuid.UUID | None
     processing: bool
+    filename: str | None
 
 
 def _pending_state(setup_id: uuid.UUID) -> _PendingState:
@@ -990,7 +1090,9 @@ def _pending_state(setup_id: uuid.UUID) -> _PendingState:
         geometry_id = None if setup is None else setup.pending_geometry_id
     pending = _pending_import(_geometry_or_none(geometry_id))
     return _PendingState(
-        geometry_id, pending is not None and pending.status is ImportStatus.PROCESSING
+        geometry_id,
+        processing=pending is not None and pending.status is ImportStatus.PROCESSING,
+        filename=None if pending is None else pending.original_filename,
     )
 
 
@@ -1023,7 +1125,7 @@ def dismiss_failed_import(
             raise DismissConflict(DISMISS_WHILE_PROCESSING_MESSAGE)
         else:
             setup.pending_geometry_id = None
-            repo.touch(setup, actor)
+            repo.touch(setup, actor, "request", history.pending_file(seen.filename, None))
     if dismissed is not None:
         delete_geometry_if_unused(dismissed)
         log.info(
@@ -1062,21 +1164,23 @@ def start_geometry_upload(
 def _take_upload_back(
     setup_id: uuid.UUID,
     refused_id: uuid.UUID,
+    filename: str,
     previous_pending: uuid.UUID | None,
     actor: uuid.UUID,
 ) -> None:
     """Undo an upload whose import could not be queued (spec 011 research R6).
 
     A change of its own: the version of the upload was committed and may have been read, so it
-    must not stand for the state after it as well (REQ-GR-051, REQ-GR-053). The owner is not
-    checked again: this undoes the request's own change.
+    must not stand for the state after it as well (REQ-GR-051, REQ-GR-053). The history says
+    that the upload was taken back (REQ-CH-009). The owner is not checked again: this undoes
+    the request's own change.
     """
     with session_scope() as s:
         setup = repo.lock_setup(s, setup_id)
         if setup is None or setup.pending_geometry_id != refused_id:
             return
         setup.pending_geometry_id = previous_pending
-        repo.touch(setup, actor)
+        repo.touch(setup, actor, "request", history.upload_taken_back(filename))
 
 
 def _start_geometry_upload(
@@ -1110,9 +1214,13 @@ def _start_geometry_upload(
                     "The setup already has a geometry. Confirm that the geometry and the "
                     "inputs that refer to its parts are to be replaced."
                 )
-            new_id = geometry.store_upload(filename, stream, session=s).id
+            stored = geometry.store_upload(filename, stream, session=s)
+            new_id = stored.id
             setup.pending_geometry_id = new_id
-            version = repo.touch(setup, actor)
+            # Always an entry, also for a file with the same name (REQ-CH-013).
+            stored_name = stored.original_filename
+            repo.touch(setup, actor, "request", history.pending_file(seen.filename, stored_name))
+            version = setup.version
     except Exception:
         if new_id is not None:
             geometry.delete_geometry(new_id)  # the row was rolled back; this removes the file
@@ -1124,7 +1232,7 @@ def _start_geometry_upload(
             GeometryImportParams(setup_id=setup_id, geometry_id=new_id, requested_by=actor),
         )
     except jobs.QueueUnavailable:
-        _take_upload_back(setup_id, new_id, previous_pending, actor)
+        _take_upload_back(setup_id, new_id, stored_name, previous_pending, actor)
         delete_geometry_if_unused(new_id)
         raise
     geometry.attach_job(new_id, job.job_id)

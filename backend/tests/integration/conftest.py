@@ -36,6 +36,7 @@ TABLES = (
     "prescribed_movement",
     "fixation",
     "setup_part",
+    "setup_history",
     "setup",
     "geometry_body",
     "geometry",

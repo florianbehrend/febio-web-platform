@@ -23,11 +23,13 @@ from tests.integration.administration_helpers import (
 )
 from tests.integration.conftest import (
     CARLA,
+    NEW_TEST_PASSWORD,
     OTHER_TEST_PASSWORD,
     TEST_PASSWORD,
     TEST_SIGN_IN_NAME,
     MakeAccount,
     account_id_of,
+    age_temporary_password,
     all_accounts,
     deactivate_account,
     make_administrator,
@@ -40,7 +42,9 @@ pytestmark = pytest.mark.integration
 
 SESSION = "/api/v1/auth/session"
 EMRE = "emre@example.com"
-LAST_ADMINISTRATOR = "The platform needs at least one active administrator."
+LAST_ADMINISTRATOR = (
+    "The platform needs at least one active administrator whose password is not temporary."
+)
 
 
 def administrators() -> list[str]:
@@ -243,6 +247,47 @@ def test_req_ad_004_last_administrator_cannot_be_deactivated(
 
     assert account_rows() == before
     assert admin_api.get(ACCOUNTS).status_code == 200  # the session did not end
+
+
+@pytest.mark.parametrize("age_days", [0, 30], ids=["still valid", "expired"])
+def test_req_ad_004_administrator_with_a_temporary_password_does_not_count(
+    admin_api: TestClient, age_days: int
+) -> None:
+    """Issue 186: Dan may never replace the password, and then nobody could sign in."""
+    from febio_platform import identity
+    from febio_platform.core.db import session_scope
+
+    make_temporary_account("dan@example.com", ADMIN_TEMPORARY_PASSWORD)
+    dan = make_administrator("dan@example.com")
+    age_temporary_password("dan@example.com", age_days)
+    carla = account_id_of(CARLA)
+    before = account_rows()
+
+    response = admin_api.delete(account_url(carla, "administrator"))
+    problem = assert_refused(response, 409, "Last administrator")
+    assert problem["detail"] == LAST_ADMINISTRATOR
+    with pytest.raises(identity.LastAdministrator), session_scope() as session:
+        identity.deactivate(carla, session=session)
+    assert account_rows() == before
+
+    # The other way round nothing is lost: Carla remains.
+    assert admin_api.delete(account_url(dan, "administrator")).status_code == 200
+    assert administrators() == [CARLA]
+
+
+def test_req_ad_004_administrator_counts_after_replacing_the_temporary_password(
+    admin_api: TestClient,
+) -> None:
+    make_temporary_account("dan@example.com", ADMIN_TEMPORARY_PASSWORD)
+    make_administrator("dan@example.com")
+    changed = signed_in_as("dan@example.com").post(
+        "/api/v1/auth/password",
+        json={"current_password": ADMIN_TEMPORARY_PASSWORD, "new_password": NEW_TEST_PASSWORD},
+    )
+    assert changed.is_success, changed.text
+
+    assert admin_api.delete(account_url(account_id_of(CARLA), "administrator")).status_code == 200
+    assert administrators() == ["dan@example.com"]
 
 
 def test_req_ad_005_deactivation_removes_the_role_and_reactivation_does_not_restore_it(

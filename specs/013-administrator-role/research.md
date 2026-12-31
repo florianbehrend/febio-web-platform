@@ -44,8 +44,8 @@ next request, with no extra query.
 
 **Decision**: Every change of `is_administrator` or `is_active`, in the app and in the commands,
 first takes one transaction-level advisory lock (`pg_advisory_xact_lock` with a fixed key), then
-counts the active administrators that would remain, and refuses the change if the count would
-drop from at least one to zero. The advisory lock is taken before any row lock on an account, in
+counts the other active administrators who are not marked "must change password", and refuses
+the change if there is none. The advisory lock is taken before any row lock on an account, in
 every path: the operations in the app, the commands, `deactivate_account` and
 `reactivate_account`. Today `deactivate_account` locks the account row first
 (`_account_by_name`, `SELECT … FOR UPDATE`); the order there changes with this feature.
@@ -74,6 +74,9 @@ setting a temporary password: if A resets B's password while B resets A's, each 
 one's row and then inserts a record entry that refers to its own account as the actor. With
 `FOR UPDATE` on the rows the two would wait for each other.
 
+An administrator with a temporary password is left out of the count, whether it has expired or
+not (issue 186): it is valid today and can expire unused, and nothing checks the rule again then.
+
 **Alternatives**: `SELECT … FOR UPDATE` on all administrator rows: correct, but the set of rows
 changes with the role itself. Serializable isolation: needs retry handling that the code base
 does not have.
@@ -101,7 +104,9 @@ session of that account.
 **Decision**: `require_session` checks the flag after it has found the account. If it is set and
 the operation is not `getSession`, `changePassword` or `signOut`, it raises a 403 Problem Details
 with the extension member `code: "password_change_required"`. The three operation ids are a
-constant next to `PUBLIC_OPERATION_IDS`.
+constant next to `PUBLIC_OPERATION_IDS`. `SessionBeforeBodyMiddleware` treats a marked account
+like a missing session for the routes it guards: the application gets an empty body, and
+`require_session` answers the 403 (issue 185). None of the three operations is guarded by it.
 
 **Rationale**: REQ-AD-021. `require_session` already guards every protected route
 (`include_protected`), so a route added later is covered without any code of its own, and

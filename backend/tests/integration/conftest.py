@@ -3,6 +3,7 @@
 import os
 import uuid
 from collections.abc import Callable, Iterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -11,14 +12,14 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import inspect, select, text
+from sqlalchemy import inspect, select, text, update
 
 from febio_platform import identity
 from febio_platform.app.main import create_app
 from febio_platform.core import config
 from febio_platform.core.db import get_engine, session_scope
 from febio_platform.identity.internal.models import Account
-from febio_platform.identity.internal.sessions import create_session
+from febio_platform.identity.internal.sessions import create_session, utc_now
 from febio_platform.jobs.internal.models import Job
 from febio_platform.jobs.internal.tasks import run_job
 from tests.conftest import BACKEND_DIR, make_settings
@@ -321,6 +322,15 @@ def make_temporary_account(
     with session_scope() as session:
         return identity.add_account(
             sign_in_name, display_name, SecretStr(password), session=session, temporary=True
+        )
+
+
+def age_temporary_password(sign_in_name: str, days: float) -> None:
+    with session_scope() as session:
+        session.execute(
+            update(Account)
+            .where(Account.sign_in_name == sign_in_name)
+            .values(temporary_password_set_at=utc_now() - timedelta(days=days))
         )
 
 

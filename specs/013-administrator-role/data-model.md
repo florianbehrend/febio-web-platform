@@ -82,7 +82,8 @@ Reason codes for `refused`: `last_administrator`, `own_account`, `not_found`,
 ## States
 
 **Role**: not an administrator → administrator (granted by an administrator or the command) →
-not an administrator (revoked, or the account deactivated). Never the last one (REQ-AD-004).
+not an administrator (revoked, or the account deactivated). Never the last one whose
+password is not temporary (REQ-AD-004).
 
 **Password**: normal → temporary (created or reset by an administrator in the app) → normal
 (changed by the user, or set by the server command). A temporary password that is older than the

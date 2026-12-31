@@ -24,7 +24,8 @@ type Account = ApiSchemas['AdminAccountView'];
 
 /** Why an action is not offered (contracts/ui-screens.md; REQ-AD-014, REQ-AD-004, REQ-AD-003). */
 export const OWN_ACCOUNT = 'This is your own account.';
-export const LAST_ADMINISTRATOR = 'The platform needs at least one active administrator.';
+export const LAST_ADMINISTRATOR =
+  'The platform needs at least one active administrator whose password is not temporary.';
 export const DEACTIVATED = 'A deactivated account cannot be an administrator. Reactivate it first.';
 
 /** One entry of the menu of a row. */
@@ -72,10 +73,16 @@ export class Accounts {
       return null;
     }
     const ownName = this.auth.account()?.sign_in_name;
-    const activeAdministrators = accounts.filter((a) => a.is_active && a.is_administrator).length;
+    // One who must still change a temporary password does not count (REQ-AD-004).
+    const remaining = accounts.filter(
+      (a) => a.is_active && a.is_administrator && !a.must_change_password,
+    );
     return accounts.map((account) => {
       const own = account.sign_in_name === ownName;
-      const last = account.is_active && account.is_administrator && activeAdministrators === 1;
+      const last =
+        account.is_active &&
+        account.is_administrator &&
+        remaining.every((a) => a.account_id === account.account_id);
       return { account, own, actions: this.actionsFor(account, own, last) };
     });
   });

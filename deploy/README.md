@@ -30,5 +30,5 @@ docker compose exec api python -m febio_platform.app.accounts grant-admin --sign
 ```
 
 The commands refuse to deactivate the last active administrator or to take the role from
-them (REQ-AD-004). `set-password` stays the way back in when no administrator can sign in
+them; an administrator who still has a temporary password does not count (REQ-AD-004). `set-password` stays the way back in when no administrator can sign in
 (REQ-AD-024).

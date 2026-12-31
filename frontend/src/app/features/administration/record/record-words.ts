@@ -20,7 +20,8 @@ const ACTIONS: Readonly<Record<string, string>> = {
 
 /** Each continues the sentence "Refused: …". */
 const REASONS: Readonly<Record<string, string>> = {
-  last_administrator: 'the platform needs at least one active administrator',
+  last_administrator:
+    'the platform needs at least one active administrator whose password is not temporary',
   own_account: 'it was the administrator’s own account',
   not_found: 'not found',
   target_deactivated: 'the account is deactivated',

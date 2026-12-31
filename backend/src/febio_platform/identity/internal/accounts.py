@@ -119,15 +119,21 @@ def _locked_account(session: Session, account_id: uuid.UUID) -> Account:
 
 
 def _require_another_administrator(session: Session, account: Account) -> None:
-    """Raise :class:`LastAdministrator` if ``account`` is the only administrator.
+    """Raise :class:`LastAdministrator` if no other administrator can be relied on (REQ-AD-004).
 
     Called with the advisory lock held. The check constraint makes every administrator an
-    active account, so "administrators" are "active administrators" (research R5).
+    active account, so "administrators" are "active administrators" (research R5). One who
+    must still change a temporary password does not count, expired or not: it can expire
+    unused, and nothing checks this rule again then.
     """
     others = session.scalar(
         select(func.count())
         .select_from(Account)
-        .where(Account.is_administrator.is_(True), Account.id != account.id)
+        .where(
+            Account.is_administrator.is_(True),
+            Account.must_change_password.is_(False),
+            Account.id != account.id,
+        )
     )
     if not others:
         raise LastAdministrator

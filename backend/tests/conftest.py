@@ -140,7 +140,7 @@ def authenticated_client(settings: Settings, monkeypatch: pytest.MonkeyPatch) ->
     """API client whose requests count as signed in, without a database (research R11)."""
     # The check that runs before an upload body is read looks the cookie up in the database.
     monkeypatch.setattr(
-        "febio_platform.identity.internal.body_guard._has_valid_session",
+        "febio_platform.identity.internal.body_guard._may_send_body",
         lambda secret, settings: True,
     )
     client = TestClient(

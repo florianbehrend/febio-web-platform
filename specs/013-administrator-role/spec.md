@@ -27,6 +27,13 @@ administrator does not have to use server commands for everyday tasks. Builds on
   sign-in? → A: Yes. A password set by an administrator in the app is temporary. After signing in
   with it, the user must choose a new password before using the platform.
 
+### Session 2026-12-31 (follow-up of the review of pull request 182, issues 185 and 186)
+
+- Q: Does an administrator who still has a temporary password count as the administrator that
+  must remain? → A: No, whether the password has expired or not. If only expired ones were left
+  out, the last other administrator could leave while the password is still valid, and nobody
+  could administer the platform once it expires (REQ-AD-004).
+
 ## Overview
 
 Today the platform has one kind of user (spec 004). The team member who runs the platform, the
@@ -247,6 +254,9 @@ too.
 - **The last administrator leaves.** The account cannot be deactivated while it is the only
   active administrator, in the app or with the command (REQ-AD-004). Another account is made
   administrator first, in the app or with the command of REQ-AD-002.
+- **The only other administrator still has a temporary password.** They do not count yet: the
+  role cannot be taken from the first administrator until the other one has chosen a password,
+  or the operator has set one with the server command (REQ-AD-004, REQ-AD-024).
 - **An action was done with a server command.** It appears in the record with "server command"
   as the actor, because the command does not know which person ran it (REQ-AD-065).
 - **The command names a deactivated account as administrator.** Nothing changes and the command
@@ -267,10 +277,11 @@ too.
   command of REQ-AU-054 shall also show which accounts are administrators.
 - **REQ-AD-003**: The system shall let an administrator give the administrator role to any active
   account and take it back from any account.
-- **REQ-AD-004**: If a request or a command would leave the platform without an active
-  administrator while it has one, then the system shall change nothing and shall state that at
-  least one active administrator is needed. This covers taking the role back and deactivating an
-  account.
+- **REQ-AD-004**: If a request or a command would take the administrator role from an account, or
+  deactivate an administrator, and no other active administrator who is not marked "must change
+  password" would remain, then the system shall change nothing and shall state that at least one
+  active administrator whose password is not temporary is needed. An administrator with a
+  temporary password does not count, because that password can expire unused (REQ-AD-023).
 - **REQ-AD-005**: When an account is deactivated, the system shall take the administrator role
   from it. Reactivating the account shall not give the role back.
 - **REQ-AD-006**: The system shall decide whether the sender of a request is an administrator
@@ -311,7 +322,8 @@ too.
 - **REQ-AD-021**: While the signed-in account is marked "must change password", the system
   shall refuse every request to a protected operation (REQ-AU-011) except "who is signed in",
   "change own password" (REQ-AU-028) and "sign out", with an error that states that the password
-  must be changed first.
+  must be changed first. An upload that is refused for this reason shall be refused before its
+  body is read, as one without a session is (REQ-AU-010).
 - **REQ-AD-022**: When an account marked "must change password" changes its password under
   REQ-AU-028, the system shall remove the mark. The new password shall differ from the temporary
   one.

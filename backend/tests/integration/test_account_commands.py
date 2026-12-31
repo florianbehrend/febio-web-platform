@@ -244,7 +244,8 @@ def test_req_ad_004_commands_refuse_to_remove_the_last_administrator(
         captured = capsys.readouterr()
         assert captured.out == ""
         assert _messages(captured.err) == (
-            "Error: The platform needs at least one active administrator.\n"
+            "Error: The platform needs at least one active administrator whose password "
+            "is not temporary.\n"
         )
         assert '"outcome": "last_administrator"' in captured.err  # account_command
     assert _administrators() == [TEST_SIGN_IN_NAME]

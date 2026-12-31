@@ -6,7 +6,10 @@ can reach the API send a file of the full allowed size into the API's temporary 
 the 401. This middleware validates the session cookie first for the routes it is given, and
 without a valid session hands the application an empty body instead of the real one. The
 application then answers exactly as for any other request without a session (the 401
-problem of ``require_session``); nothing of the body is read.
+problem of ``require_session``); nothing of the body is read. A session of an account that must
+change its password first counts like no session here, and the application answers the 403 of
+``require_session`` (spec 013, REQ-AD-021). Do not guard an operation of
+``PASSWORD_CHANGE_OPERATION_IDS`` with it: such an account may call those.
 """
 
 import re
@@ -23,13 +26,14 @@ from febio_platform.identity.internal.sessions import find_valid_session
 from febio_platform.identity.internal.tokens import COOKIE_NAME
 
 
-def _has_valid_session(secret: str, settings: Settings) -> bool:
+def _may_send_body(secret: str, settings: Settings) -> bool:
     with session_scope() as db:
-        return find_valid_session(db, secret, settings) is not None
+        account = find_valid_session(db, secret, settings)
+        return account is not None and not account.must_change_password
 
 
 class SessionBeforeBodyMiddleware:
-    """Pure ASGI middleware: no valid session, no body, for ``(method, path pattern)`` routes."""
+    """Pure ASGI middleware: no usable session, no body, for ``(method, path pattern)`` routes."""
 
     def __init__(self, app: ASGIApp, routes: Sequence[tuple[str, str]]) -> None:
         self.app = app
@@ -49,10 +53,10 @@ class SessionBeforeBodyMiddleware:
         secret = request.cookies.get(COOKIE_NAME)
         settings: Settings = request.app.state.settings
         # Database access is synchronous (ADR-003), so it runs in a worker thread.
-        valid = False
+        allowed = False
         if secret:
-            valid = await to_thread.run_sync(_has_valid_session, secret, settings)
-        if valid:
+            allowed = await to_thread.run_sync(_may_send_body, secret, settings)
+        if allowed:
             await self.app(scope, receive, send)
             return
 

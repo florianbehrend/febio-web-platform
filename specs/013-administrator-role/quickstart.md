@@ -34,7 +34,8 @@ $A list                                  # carla: administrator yes
 7. **Last administrator (REQ-AD-004, 014)**: as the only administrator, "Deactivate" and
    "Remove administrator role" are disabled for the own row with the reason; the API answers
    409; `$A revoke-admin --sign-in-name carla` and `$A deactivate --sign-in-name carla` are
-   refused.
+   refused. Make Emre an administrator and set a temporary password for him → still refused,
+   until he has chosen his own password.
 8. **Role taken back (REQ-AD-006, 088)**: with two administrators, remove the role of the one
    who has "Administration" open → the next action shows "Your administrator role was taken
    back."

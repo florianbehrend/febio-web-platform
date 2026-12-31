@@ -330,6 +330,8 @@ test.describe('Administration (spec 013, PR 1)', () => {
 
     await page.getByRole('button', { name: 'Create account' }).click();
     const dialog = page.getByRole('dialog', { name: 'Create account' });
+    // The dialog takes the focus after its opening animation; do not type before that.
+    await expect(dialog.getByLabel('Sign-in name')).toBeFocused();
     await dialog.getByLabel('Sign-in name').fill('dan@example.com');
     await dialog.getByLabel('Display name').fill('Dan Example');
     const password = dialog.getByLabel('Temporary password', { exact: true });
@@ -627,6 +629,8 @@ test.describe('Administration (spec 013, PR 1)', () => {
         // The dialog with a refusal at the field and the note of what was done.
         await page.getByRole('button', { name: 'Create account' }).click();
         const dialog = page.getByRole('dialog', { name: 'Create account' });
+        // The dialog takes the focus after its opening animation; do not type before that.
+        await expect(dialog.getByLabel('Sign-in name')).toBeFocused();
         await dialog.getByLabel('Sign-in name').fill('anna@example.com');
         await dialog.getByLabel('Temporary password', { exact: true }).fill('short');
         await dialog.getByRole('button', { name: 'Create', exact: true }).click();

@@ -1,5 +1,11 @@
 import { Page, expect, test } from '@playwright/test';
-import { chooseOption, presetPreference, stubSignedIn, wcagViolations } from './helpers';
+import {
+  chooseOption,
+  openMaterialDialog,
+  presetPreference,
+  stubSignedIn,
+  wcagViolations,
+} from './helpers';
 import { SETUP_ID, stubSetupApi } from './setup-api-stub';
 
 const WITH_GEOMETRY = { exists: true, name: 'O-ring seal', hasGeometry: true, filename: 'a.step' };
@@ -20,8 +26,7 @@ function partCard(page: Page, index: number) {
 
 /** Quickstart Scenario 5, step 2: a Neo-Hooke material from a hardness of 70 Shore A. */
 async function createNbr(page: Page) {
-  await page.getByRole('button', { name: 'New material' }).click();
-  const dialog = page.getByRole('dialog');
+  const dialog = await openMaterialDialog(page);
   await dialog.getByLabel('Name').fill('NBR 70');
   await chooseOption(dialog.getByLabel('Model'), 'Neo-Hooke');
   await dialog.getByLabel('Density').fill('1250');
@@ -70,8 +75,7 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
   test('REQ-SI-041 to REQ-SI-043: a material from a hardness of 70 Shore A', async ({ page }) => {
     await stubSetupApi(page);
     await page.goto('/materials');
-    await page.getByRole('button', { name: 'New material' }).click();
-    const dialog = page.getByRole('dialog');
+    const dialog = await openMaterialDialog(page);
     await chooseOption(dialog.getByLabel('Model'), 'Neo-Hooke');
     await dialog.getByLabel('From Shore A hardness').check();
 
@@ -91,8 +95,7 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
   test('REQ-SI-034, REQ-SI-035: the dialog names what is wrong', async ({ page }) => {
     await stubSetupApi(page);
     await page.goto('/materials');
-    await page.getByRole('button', { name: 'New material' }).click();
-    const dialog = page.getByRole('dialog');
+    const dialog = await openMaterialDialog(page);
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(dialog.getByText('Enter a name.')).toBeVisible();
     await expect(dialog.getByText('Enter a number above 0.')).toHaveCount(2);
@@ -118,8 +121,7 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
       await page.setViewportSize({ width, height });
       await stubSetupApi(page);
       await page.goto('/materials');
-      await page.getByRole('button', { name: 'New material' }).click();
-      const dialog = page.getByRole('dialog');
+      const dialog = await openMaterialDialog(page);
       await dialog.getByLabel('Name').fill('steel'); // taken
       await dialog.getByLabel('Density').fill('7850');
       if (tall) {
@@ -147,8 +149,7 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
     await page.setViewportSize({ width: 375, height: 667 });
     await stubSetupApi(page);
     await page.goto('/materials');
-    await page.getByRole('button', { name: 'New material' }).click();
-    const dialog = page.getByRole('dialog');
+    const dialog = await openMaterialDialog(page);
     await chooseOption(dialog.getByLabel('Model'), 'Neo-Hooke');
     await dialog.getByLabel('From Shore A hardness').check();
     await dialog.getByLabel('Bulk modulus').scrollIntoViewIfNeeded();
@@ -180,8 +181,7 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
     // Edit C10 in the library.
     await page.getByRole('link', { name: 'Open the material library' }).click();
     await expect(page).toHaveURL('/materials');
-    await page.getByRole('button', { name: 'Edit NBR 70' }).click();
-    const dialog = page.getByRole('dialog');
+    const dialog = await openMaterialDialog(page, 'Edit NBR 70');
     await dialog.getByLabel('C10').fill('1.1');
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(row(page, 'NBR 70')).toContainText('C10 1.1 MPa');

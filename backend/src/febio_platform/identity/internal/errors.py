@@ -54,7 +54,7 @@ class AccountIdNotFound(Exception):
 
 
 class LastAdministrator(Exception):
-    """The change would leave the platform without an active administrator (REQ-AD-004)."""
+    """No other active administrator whose password is not temporary would remain (REQ-AD-004)."""
 
     def __init__(self) -> None:
         super().__init__(

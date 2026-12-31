@@ -90,7 +90,8 @@ def to_record(account: Account) -> AccountRecord:
 # commands ``account_command`` (REQ-AU-063), the app ``administration_action`` (REQ-AD-064).
 
 #: Key of the transaction-level advisory lock that makes changes of the administrator role
-#: and of the active state run one after the other (research R4, REQ-AD-009). Any fixed
+#: and of the active state, and temporary passwords, run one after the other (research R4,
+#: REQ-AD-009). Any fixed
 #: number that no other feature uses.
 ADMINISTRATOR_CHANGE_LOCK = 0x0AD0_0013
 
@@ -103,9 +104,8 @@ def _serialise_administrator_changes(session: Session) -> None:
 def _locked_account(session: Session, account_id: uuid.UUID) -> Account:
     """The account row, locked ``FOR NO KEY UPDATE`` (research R4).
 
-    The weaker lock does not block the ``FOR KEY SHARE`` lock that inserting a record entry
-    takes on the acting administrator's row, so two administrators who reset each other's
-    passwords do not wait for each other (REQ-AD-012).
+    The weaker lock does not block the ``FOR KEY SHARE`` lock that inserting a row which
+    refers to the account takes, such as a record entry with its actor.
     """
     account = session.scalar(
         select(Account)
@@ -217,7 +217,12 @@ def _set_password(
         raise AccountIdNotFound
     check_password_rules(password, name)
     password_hash = hash_password(password)
+    if temporary:
+        _serialise_administrator_changes(session)
     account = _locked_account(session, account_id)
+    if temporary and account.is_administrator and not account.must_change_password:
+        # From now on the account does not count as an administrator who remains.
+        _require_another_administrator(session, account)
     now = utc_now()
     account.password_hash = password_hash
     account.password_changed_at = now
@@ -233,7 +238,8 @@ def set_temporary_password(
     account_id: uuid.UUID, password: SecretStr, *, session: Session
 ) -> AccountChange:
     """Set a password the account must change, and end all its sessions (REQ-AD-012,
-    REQ-AD-020). Raises ``AccountIdNotFound`` or ``PasswordRuleViolation``."""
+    REQ-AD-020). Raises ``AccountIdNotFound``, ``PasswordRuleViolation`` or, for an
+    administrator, ``LastAdministrator`` (REQ-AD-004)."""
     return _set_password(account_id, password, session=session, temporary=True)
 
 
@@ -247,8 +253,9 @@ def set_permanent_password(
 
 def deactivate(account_id: uuid.UUID, *, session: Session) -> AccountChange:
     """Refuse further sign-ins, end all sessions and take the administrator role away
-    (REQ-AU-024, REQ-AD-005). Raises ``LastAdministrator`` (REQ-AD-004). ``changed`` is False
-    for an account that already is deactivated (REQ-AD-069)."""
+    (REQ-AU-024, REQ-AD-005). Raises ``LastAdministrator`` when no other active administrator
+    whose password is not temporary would remain (REQ-AD-004). ``changed`` is False for an
+    account that already is deactivated (REQ-AD-069)."""
     _serialise_administrator_changes(session)
     account = _locked_account(session, account_id)
     if not account.is_active:
@@ -301,8 +308,8 @@ def grant_administrator(account_id: uuid.UUID, *, session: Session) -> AccountCh
 
 def revoke_administrator(account_id: uuid.UUID, *, session: Session) -> AccountChange:
     """Take the administrator role back (REQ-AD-003). Raises ``LastAdministrator`` when no
-    administrator would remain (REQ-AD-004). ``changed`` is False for an account that is no
-    administrator (REQ-AD-069)."""
+    other active administrator whose password is not temporary would remain (REQ-AD-004).
+    ``changed`` is False for an account that is no administrator (REQ-AD-069)."""
     _serialise_administrator_changes(session)
     account = _locked_account(session, account_id)
     if not account.is_administrator:

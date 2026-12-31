@@ -261,6 +261,14 @@ describe('Accounts (Administration)', () => {
     expect((await menu(dan)).map(disabled)).toEqual([false, false, false]);
   });
 
+  it('REQ-AD-004: with only temporary passwords nobody can lose the role, as on the server', async () => {
+    const dan = { ...DAN, is_administrator: true };
+    await open([{ ...CARLA, must_change_password: true }, dan]);
+    const actions = await menu(dan);
+    expect(actions.map(disabled)).toEqual([false, true, true]);
+    expect(reason(actions[2])).toBe(LAST_ADMINISTRATOR);
+  });
+
   it('REQ-AD-082, REQ-AD-003: a deactivated account cannot be made an administrator', async () => {
     await open([CARLA, DAN, EMRE]);
     const items = await menu(EMRE);

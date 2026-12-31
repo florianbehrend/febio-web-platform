@@ -43,7 +43,7 @@ next request, with no extra query.
 ## R4 Never without an active administrator
 
 **Decision**: Every change of `is_administrator` or `is_active`, in the app and in the commands,
-first takes one transaction-level advisory lock (`pg_advisory_xact_lock` with a fixed key), then
+and every setting of a temporary password first takes one transaction-level advisory lock (`pg_advisory_xact_lock` with a fixed key), then
 counts the other active administrators who are not marked "must change password", and refuses
 the change if there is none. The advisory lock is taken before any row lock on an account, in
 every path: the operations in the app, the commands, `deactivate_account` and
@@ -69,10 +69,15 @@ One fixed order is needed because a revoke and a deactivation of the same accoun
 otherwise each hold one lock and wait for the other; PostgreSQL would end one with a deadlock
 error, and the caller would get a 500 instead of the refusal of REQ-AD-004.
 
-The weaker row lock is needed for operations that do not take the advisory lock, such as
-setting a temporary password: if A resets B's password while B resets A's, each holds the other
-one's row and then inserts a record entry that refers to its own account as the actor. With
-`FOR UPDATE` on the rows the two would wait for each other.
+Setting a temporary password takes the advisory lock and is checked too, because it takes the
+account out of the count. Without the lock, A could reset B's password while B takes the role
+from A: each change would still see the other administrator counted, and only B with a temporary
+password would remain. If A and B reset each other, the second is refused for the same reason.
+Setting a permanent password (the server command) and changing the own password only raise the
+count and take no advisory lock.
+
+The weaker row lock lets inserts that refer to an account, such as a record entry with its
+actor, go on while another transaction changes that account.
 
 An administrator with a temporary password is left out of the count, whether it has expired or
 not (issue 186): it is valid today and can expire unused, and nothing checks the rule again then.

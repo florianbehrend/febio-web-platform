@@ -223,8 +223,8 @@ def grant_administrator(actor: CurrentAccount, account_id: uuid.UUID) -> Account
 
 
 def revoke_administrator(actor: CurrentAccount, account_id: uuid.UUID) -> AccountRecord:
-    """Take the role back, also from the own account, unless no administrator would remain
-    (REQ-AD-003, REQ-AD-004)."""
+    """Take the role back, also from the own account, unless no other administrator
+    whose password is not temporary would remain (REQ-AD-003, REQ-AD-004)."""
 
     def change(session: Session) -> Outcome:
         return _of_change(identity.revoke_administrator(account_id, session=session))

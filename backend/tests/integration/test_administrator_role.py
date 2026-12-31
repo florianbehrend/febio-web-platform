@@ -9,6 +9,7 @@ from collections.abc import Callable
 import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
+from pydantic import SecretStr
 
 from tests.administration_requests import ADMIN_TEMPORARY_PASSWORD
 from tests.integration.administration_helpers import (
@@ -382,6 +383,55 @@ def test_req_ad_009_revoke_and_deactivate_of_one_account_at_once_do_not_deadlock
         assert administrators() == [TEST_SIGN_IN_NAME, CARLA]
 
 
+def test_req_ad_009_temporary_password_and_revoke_at_once_leave_an_administrator(
+    admin_api: TestClient, make_account: MakeAccount
+) -> None:
+    """Carla resets Emre's password while Emre takes the role from Carla (review of #188)."""
+    from febio_platform import identity
+    from febio_platform.core.db import session_scope
+
+    make_account(EMRE, TEST_PASSWORD, "Emre Example")
+    carla, emre = account_id_of(CARLA), make_administrator(EMRE)
+    results: list[str] = []
+
+    def revoke_carla() -> None:
+        try:
+            with session_scope() as session:
+                identity.revoke_administrator(carla, session=session)
+            results.append("revoked")
+        except identity.LastAdministrator:
+            results.append("refused")
+
+    thread = threading.Thread(target=revoke_carla)
+    with session_scope() as session:
+        identity.set_temporary_password(emre, SecretStr(ADMIN_TEMPORARY_PASSWORD), session=session)
+        thread.start()
+        thread.join(timeout=1)
+        assert results == []  # it waits for the reset, which is not committed yet
+    thread.join(timeout=30)
+
+    assert results == ["refused"]
+    assert administrators() == [CARLA, EMRE]
+
+
+def test_req_ad_004_last_administrator_gets_no_temporary_password(
+    admin_api: TestClient, make_account: MakeAccount
+) -> None:
+    """The other order: Emre has taken the role from Carla before her reset is handled."""
+    from febio_platform import identity
+    from febio_platform.core.db import session_scope
+
+    make_account(EMRE, TEST_PASSWORD, "Emre Example")
+    emre = make_administrator(EMRE)
+    assert admin_api.delete(account_url(account_id_of(CARLA), "administrator")).status_code == 200
+    before = account_rows()
+
+    with pytest.raises(identity.LastAdministrator), session_scope() as session:
+        identity.set_temporary_password(emre, SecretStr(ADMIN_TEMPORARY_PASSWORD), session=session)
+
+    assert account_rows() == before
+
+
 def test_req_ad_012_two_administrators_resetting_each_other_do_not_deadlock(
     admin_api: TestClient, make_account: MakeAccount
 ) -> None:
@@ -404,11 +454,9 @@ def test_req_ad_012_two_administrators_resetting_each_other_do_not_deadlock(
             ),
         )
 
-        # Both may succeed. If one lands first it ends the other's session, which is then
-        # refused as not signed in. Never an error of the server, and never a wait for
-        # each other (research R4: the rows are locked FOR NO KEY UPDATE).
-        assert {first.status_code, second.status_code} <= {200, 401}
-        assert 200 in (first.status_code, second.status_code)
+        # One wins. The other is refused: its session has ended (401), or nobody without a
+        # temporary password would remain (409, REQ-AD-004). Never an error of the server.
+        assert sorted((first.status_code, second.status_code)) in ([200, 401], [200, 409])
 
 
 def test_req_ad_069_revoke_reactivate_deactivate_of_an_account_already_so_write_no_entry(

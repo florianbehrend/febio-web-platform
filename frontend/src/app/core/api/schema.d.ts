@@ -44,7 +44,7 @@ export interface paths {
     post?: never;
     /**
      * Take the administrator role back
-     * @description Takes effect at the account's next request (REQ-AD-003, REQ-AD-006). Refused with 409 when no active administrator would remain (REQ-AD-004). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).
+     * @description Takes effect at the account's next request (REQ-AD-003, REQ-AD-006). Refused with 409 when no other active administrator whose password is not temporary would remain (REQ-AD-004). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).
      */
     delete: operations['adminRevokeAdministrator'];
     options?: never;
@@ -63,7 +63,7 @@ export interface paths {
     put?: never;
     /**
      * Deactivate another account
-     * @description The account can no longer sign in, its sessions end and it loses the administrator role (REQ-AD-013, REQ-AD-005). Refused with 409 for the administrator's own account (REQ-AD-014) and when no active administrator would remain (REQ-AD-004). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).
+     * @description The account can no longer sign in, its sessions end and it loses the administrator role (REQ-AD-013, REQ-AD-005). Refused with 409 for the administrator's own account (REQ-AD-014) and when no other active administrator whose password is not temporary would remain (REQ-AD-004). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).
      */
     post: operations['adminDeactivateAccount'];
     delete?: never;
@@ -102,7 +102,7 @@ export interface paths {
     get?: never;
     /**
      * Set a temporary password for another account
-     * @description Replaces the password, ends all sessions of the account and marks it "must change password" (REQ-AD-012, REQ-AD-020). Refused with 409 for the administrator's own account (REQ-AD-014). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).
+     * @description Replaces the password, ends all sessions of the account and marks it "must change password" (REQ-AD-012, REQ-AD-020). Refused with 409 for the administrator's own account (REQ-AD-014) and when no other active administrator whose password is not temporary would remain (REQ-AD-004). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).
      */
     put: operations['adminSetTemporaryPassword'];
     post?: never;

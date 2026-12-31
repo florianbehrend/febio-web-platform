@@ -33,6 +33,10 @@ administrator does not have to use server commands for everyday tasks. Builds on
   must remain? → A: No, whether the password has expired or not. If only expired ones were left
   out, the last other administrator could leave while the password is still valid, and nobody
   could administer the platform once it expires (REQ-AD-004).
+- Q: Setting a temporary password for an administrator then lowers the count too. Is it checked?
+  → A: Yes, in the same way and in the same order as the other changes. An administrator cannot
+  set one for themselves (REQ-AD-014), so the refusal is only seen when two administrators act
+  at the same moment (REQ-AD-004, REQ-AD-009; review of pull request 188).
 
 ## Overview
 
@@ -277,9 +281,9 @@ too.
   command of REQ-AU-054 shall also show which accounts are administrators.
 - **REQ-AD-003**: The system shall let an administrator give the administrator role to any active
   account and take it back from any account.
-- **REQ-AD-004**: If a request or a command would take the administrator role from an account, or
-  deactivate an administrator, and no other active administrator who is not marked "must change
-  password" would remain, then the system shall change nothing and shall state that at least one
+- **REQ-AD-004**: If a request or a command would take the administrator role from an account,
+  deactivate an administrator, or set a temporary password for an administrator who has none, and
+  no other active administrator who is not marked "must change password" would remain, then the system shall change nothing and shall state that at least one
   active administrator whose password is not temporary is needed. An administrator with a
   temporary password does not count, because that password can expire unused (REQ-AD-023).
 - **REQ-AD-005**: When an account is deactivated, the system shall take the administrator role
@@ -292,7 +296,7 @@ too.
 - **REQ-AD-008**: When the system answers who is signed in (REQ-AU-015), it shall also state
   whether the account is an administrator and whether it must change its password.
 - **REQ-AD-009**: The system shall apply changes to the administrator role and to the active
-  state of accounts one after the other, so that concurrent requests cannot together break
+  state of accounts, and the setting of temporary passwords, one after the other, so that concurrent requests cannot together break
   REQ-AD-004.
 
 **Accounts**

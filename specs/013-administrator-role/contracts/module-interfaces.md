@@ -40,7 +40,8 @@ Changes to public surfaces (`__init__.py`, `schemas.py`, `router.py`), ADR-006.
   entry in it and log `account_command` after the commit (research R11). The tests that call
   the removed functions move to the core functions.
 - `deactivate` removes the role and may raise `LastAdministrator`; both it and `reactivate` take
-  the advisory lock before the account row lock. Account rows are locked with
+  the advisory lock before the account row lock. So does `set_temporary_password`, which may
+  raise `LastAdministrator` as well (REQ-AD-004). Account rows are locked with
   `with_for_update(key_share=True)` (research R4).
 - `internal/dependencies.py`: `require_session` refuses with `PasswordChangeRequired` outside
   `PASSWORD_CHANGE_OPERATION_IDS` (research R7).

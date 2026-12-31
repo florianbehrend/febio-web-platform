@@ -73,7 +73,8 @@ export class Accounts {
       return null;
     }
     const ownName = this.auth.account()?.sign_in_name;
-    // One who must still change a temporary password does not count (REQ-AD-004).
+    // One who must still change a temporary password does not count (REQ-AD-004). If
+    // nobody counts, every administrator is "the last one": the server refuses each too.
     const remaining = accounts.filter(
       (a) => a.is_active && a.is_administrator && !a.must_change_password,
     );

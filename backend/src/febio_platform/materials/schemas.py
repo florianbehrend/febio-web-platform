@@ -174,9 +174,22 @@ class MaterialView(BaseModel):
         description="Predefined materials cannot be changed or deleted (REQ-SI-037)."
     )
     estimated_from_shore_a: float | None = None
-    version: int = Field(description="Starts at 1 and grows by 1 with every change.")
+    version: int = Field(
+        description=(
+            "Starts at 1 and grows by 1 with every change. Changes name it in `If-Match` "
+            "(REQ-GR-050, REQ-GR-052)."
+        )
+    )
     created_at: datetime
     updated_at: datetime
+    last_changed_by: str | None = Field(
+        description=(
+            "Display name of the account that made the last change; null when it is not known "
+            "(items last changed before spec 011, predefined materials). REQ-GR-061."
+        ),
+        examples=["Bert Schmidt"],
+    )
+    last_changed_at: datetime = Field(description="Time of the last change (REQ-GR-061).")
     owner_display_name: str | None = Field(
         description=(
             "Display name of the owner; null for predefined materials and for materials from "

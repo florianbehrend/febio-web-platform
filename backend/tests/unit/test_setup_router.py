@@ -68,6 +68,9 @@ def _detail(with_geometry: bool = False) -> SetupDetail:
         readiness=ReadinessReport(ready=False, findings=[]),
         created_at=NOW,
         updated_at=NOW,
+        version=1,
+        last_changed_by="Test User",
+        last_changed_at=NOW,
         owner_display_name="Test User",
         may_change=True,
     )
@@ -122,6 +125,9 @@ def test_req_si_001_002_endpoints_return_what_the_service_gives(
         part_count=0,
         created_at=NOW,
         updated_at=NOW,
+        version=1,
+        last_changed_by="Test User",
+        last_changed_at=NOW,
         owner_display_name="Test User",
         may_change=True,
     )
@@ -134,22 +140,29 @@ def test_req_si_001_002_endpoints_return_what_the_service_gives(
     monkeypatch.setattr(
         service,
         "rename_setup",
-        lambda setup_id, name, actor: calls.append((setup_id, name, actor)) or _detail(),
+        lambda setup_id, name, actor, expected_version: (
+            calls.append((setup_id, name, actor, expected_version)) or _detail()
+        ),
     )
     monkeypatch.setattr(
-        service, "delete_setup", lambda setup_id, actor: calls.append((setup_id, actor))
+        service,
+        "delete_setup",
+        lambda setup_id, actor, expected_version: calls.append((setup_id, actor, expected_version)),
     )
 
     assert client.get("/api/v1/setups").json()[0]["setup_id"] == str(SETUP_ID)
     created = client.post("/api/v1/setups", json={"name": "  Seal "})
     assert created.status_code == 201 and created.json()["name"] == "Seal"
     assert client.get(f"/api/v1/setups/{SETUP_ID}").status_code == 200
-    assert client.patch(f"/api/v1/setups/{SETUP_ID}", json={"name": "New"}).status_code == 200
+    headers = {"If-Match": '"4"'}
+    renamed = client.patch(f"/api/v1/setups/{SETUP_ID}", json={"name": "New"}, headers=headers)
+    assert (renamed.status_code, renamed.headers["ETag"]) == (200, '"1"')
     deleted = client.delete(f"/api/v1/setups/{SETUP_ID}")
     assert deleted.status_code == 204 and deleted.content == b""
-    # Names arrive trimmed; every call names the signed-in account (spec 006).
+    # Names arrive trimmed; every call names the signed-in account (spec 006) and passes on the
+    # version in If-Match, or that there is none (spec 011).
     actor = TEST_ACCOUNT.account_id
-    assert calls == [("Seal", actor), (SETUP_ID, "New", actor), (SETUP_ID, actor)]
+    assert calls == [("Seal", actor), (SETUP_ID, "New", actor, 4), (SETUP_ID, actor, None)]
 
 
 def test_req_si_002_unknown_setup_is_a_404_problem(
@@ -176,7 +189,12 @@ def test_req_si_014_upload_passes_name_stream_and_flag_to_the_service(
     seen: dict[str, object] = {}
 
     def start(
-        setup_id: uuid.UUID, filename: str, stream: Any, replace: bool, actor: uuid.UUID
+        setup_id: uuid.UUID,
+        filename: str,
+        stream: Any,
+        replace: bool,
+        actor: uuid.UUID,
+        expected_version: int | None,
     ) -> SetupDetail:
         seen.update(
             setup_id=setup_id,
@@ -184,6 +202,7 @@ def test_req_si_014_upload_passes_name_stream_and_flag_to_the_service(
             content=stream.read(),
             replace=replace,
             actor=actor,
+            expected_version=expected_version,
         )
         return _detail()
 
@@ -195,6 +214,7 @@ def test_req_si_014_upload_passes_name_stream_and_flag_to_the_service(
         "content": b"ISO-10303-21;",
         "replace": True,
         "actor": TEST_ACCOUNT.account_id,
+        "expected_version": None,
     }
     assert _upload(client).status_code == 202
     assert seen["replace"] is False
@@ -249,7 +269,9 @@ def test_req_si_022_023_part_rename_answers(
     monkeypatch.setattr(
         service,
         "update_part",
-        lambda setup_id, part_id, change, actor: seen.append(change) or _part(),
+        lambda setup_id, part_id, change, actor, expected_version: (
+            seen.append(change) or service.Versioned(_part(), 2)
+        ),
     )
     response = client.patch(url, json={"name": " O-Ring "})
     assert response.status_code == 200 and response.json()["part_id"] == str(PART_ID)
@@ -273,7 +295,9 @@ def test_req_si_071_072_mesh_size_answers(
     monkeypatch.setattr(
         service,
         "update_part",
-        lambda setup_id, part_id, change, actor: seen.append(change) or _part(),
+        lambda setup_id, part_id, change, actor, expected_version: (
+            seen.append(change) or service.Versioned(_part(), 2)
+        ),
     )
     assert client.patch(url, json={"max_mesh_size_mm": 0.1}).status_code == 200
     assert client.patch(url, json={"name": "O-Ring", "max_mesh_size_mm": 1}).status_code == 200
@@ -312,7 +336,9 @@ def test_req_si_072_a_mesh_size_below_the_minimum_states_the_limit(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     url = f"/api/v1/setups/{SETUP_ID}/parts/{PART_ID}"
-    monkeypatch.setattr(service, "update_part", lambda *args, **kwargs: _part())
+    monkeypatch.setattr(
+        service, "update_part", lambda *args, **kwargs: service.Versioned(_part(), 2)
+    )
     response = client.patch(url, json={"max_mesh_size_mm": 0.0099})
     assert response.status_code == 422
     [error] = response.json()["errors"]

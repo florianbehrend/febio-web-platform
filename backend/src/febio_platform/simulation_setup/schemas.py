@@ -325,6 +325,21 @@ class SetupSummary(BaseModel):
     geometry_filename: str | None = None
     created_at: datetime
     updated_at: datetime
+    version: int = Field(
+        ge=1,
+        description=(
+            "Starts at 1 and grows by 1 with every change of an input, not with changes of the "
+            "mesh. Changes name it in `If-Match` (REQ-GR-050, REQ-GR-052)."
+        ),
+    )
+    last_changed_by: str | None = Field(
+        description=(
+            "Display name of the account that made the last change; null when it is not known "
+            "(items last changed before spec 011). REQ-GR-061."
+        ),
+        examples=["Bert Schmidt"],
+    )
+    last_changed_at: datetime = Field(description="Time of the last change (REQ-GR-061).")
     owner_display_name: str | None = Field(
         description=(
             "Display name of the owner; null when the setup has no owner (setups from before "
@@ -408,6 +423,21 @@ class SetupDetail(BaseModel):
     readiness: ReadinessReport
     created_at: datetime
     updated_at: datetime
+    version: int = Field(
+        ge=1,
+        description=(
+            "Starts at 1 and grows by 1 with every change of an input, not with changes of the "
+            "mesh. Changes name it in `If-Match` (REQ-GR-050, REQ-GR-052)."
+        ),
+    )
+    last_changed_by: str | None = Field(
+        description=(
+            "Display name of the account that made the last change; null when it is not known "
+            "(items last changed before spec 011). REQ-GR-061."
+        ),
+        examples=["Bert Schmidt"],
+    )
+    last_changed_at: datetime = Field(description="Time of the last change (REQ-GR-061).")
     owner_display_name: str | None = Field(
         description=(
             "Display name of the owner; null when the setup has no owner (setups from before "

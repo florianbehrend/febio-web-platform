@@ -33,6 +33,8 @@ class GeometryImportParams(BaseModel):
 
     setup_id: uuid.UUID
     geometry_id: uuid.UUID
+    #: The account that uploaded the file; ``None`` in jobs from before spec 011.
+    requested_by: uuid.UUID | None = None
 
 
 def run_geometry_import(params: GeometryImportParams) -> dict[str, Any]:
@@ -104,7 +106,9 @@ def _run(params: GeometryImportParams) -> dict[str, Any]:
                 )
             setup.geometry_id = params.geometry_id
             setup.pending_geometry_id = None
-            repo.touch(setup)
+            # Recorded for the account that uploaded; a change made on the version before the
+            # parts arrived is refused (REQ-GR-051).
+            repo.touch(setup, params.requested_by, source="processing")
             from febio_platform.simulation_setup.internal import mesh_repository as mesh_repo
 
             # New geometry ready: drop any previous mesh in this take-over (REQ-ME-053).

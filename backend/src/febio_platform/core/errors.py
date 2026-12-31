@@ -1,7 +1,8 @@
 """RFC 9457 Problem Details for every error response (REQ-BF-004, REQ-BF-005, research R10)."""
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from datetime import datetime
+from typing import Any, Literal
 
 import structlog
 from fastapi import FastAPI, Request
@@ -29,6 +30,10 @@ class Problem(BaseModel):
     #: REQ-AD-021). Left out when not set.
     code: str | None = None
 
+    def content(self) -> dict[str, Any]:
+        """The JSON body; members without a value are left out."""
+        return self.model_dump(mode="json", exclude_none=True)
+
 
 class FieldError(BaseModel):
     """One invalid input field."""
@@ -41,6 +46,22 @@ class ValidationProblem(Problem):
     """Problem Details with the list of invalid fields."""
 
     errors: list[FieldError]
+
+
+class PreconditionFailedProblem(Problem):
+    """Problem Details of a change made on an old version, with the last change of the item
+    (spec 011, REQ-GR-053)."""
+
+    current_version: int
+    #: Display name of the account that made the last change; null when it is not known.
+    last_changed_by: str | None
+    last_changed_at: datetime
+    last_changed_by_me: bool
+    last_change_source: Literal["request", "processing"]
+
+    def content(self) -> dict[str, Any]:
+        # Present also when null, so that a client can tell "not known" from a missing member.
+        return {**super().content(), "last_changed_by": self.last_changed_by}
 
 
 class ProblemError(Exception):
@@ -66,10 +87,24 @@ class ProblemError(Exception):
         self.errors = list(errors) if errors is not None else None
         self.code = code
 
+    def problem(self, *, instance: str, request_id: str | None) -> Problem:
+        """The response body; a subclass may add members."""
+        problem = Problem(
+            title=self.title,
+            status=self.status,
+            detail=self.detail,
+            instance=instance,
+            request_id=request_id,
+            code=self.code,
+        )
+        if self.errors is not None:
+            return ValidationProblem(**problem.model_dump(), errors=self.errors)
+        return problem
+
 
 def _problem(e: Problem, headers: Mapping[str, str] | None = None) -> JSONResponse:
     return JSONResponse(
-        e.model_dump(exclude_none=True),
+        e.content(),
         status_code=e.status,
         media_type=PROBLEM_MEDIA_TYPE,
         headers=dict(headers) if headers else None,
@@ -88,9 +123,11 @@ _TITLES = {
     404: "Not Found",
     405: "Method Not Allowed",
     409: "Conflict",
+    412: "Precondition Failed",
     413: "Content Too Large",
     415: "Unsupported Media Type",
     422: "Unprocessable Content",
+    428: "Precondition Required",
     429: "Too Many Requests",
     500: "Internal Server Error",
     503: "Service Unavailable",
@@ -102,16 +139,7 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ProblemError)
     async def _problem_error(request: Request, exc: ProblemError) -> JSONResponse:
-        problem = Problem(
-            title=exc.title,
-            status=exc.status,
-            detail=exc.detail,
-            instance=request.url.path,
-            request_id=_request_id(),
-            code=exc.code,
-        )
-        if exc.errors is not None:
-            problem = ValidationProblem(**problem.model_dump(), errors=exc.errors)
+        problem = exc.problem(instance=request.url.path, request_id=_request_id())
         return _problem(problem, exc.headers)
 
     @app.exception_handler(StarletteHTTPException)
@@ -162,7 +190,7 @@ def problem_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
     """OpenAPI ``responses`` entries documenting Problem Details for the given statuses."""
     out: dict[int | str, dict[str, Any]] = {}
     for status in statuses:
-        model = ValidationProblem if status == 422 else Problem
+        model = {412: PreconditionFailedProblem, 422: ValidationProblem}.get(status, Problem)
         # A $ref to the component that "model" registers; an inlined model_json_schema()
         # would carry "#/$defs/..." references that do not resolve inside the document.
         schema_ref = {"$ref": f"#/components/schemas/{model.__name__}"}

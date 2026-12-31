@@ -23,6 +23,7 @@ from tests.integration.geometry_helpers import (
     stored_folders,
     upload,
 )
+from tests.versioned_client import VersionedClient
 
 pytestmark = pytest.mark.integration
 
@@ -40,7 +41,7 @@ def small_limit_api(api: TestClient, monkeypatch: pytest.MonkeyPatch) -> TestCli
     """An API whose upload limit is 1024 bytes, signed in like ``api``."""
     monkeypatch.setenv("MAX_UPLOAD_BYTES", "1024")
     config.get_settings.cache_clear()
-    client = TestClient(create_app(make_settings()), raise_server_exceptions=False)
+    client = VersionedClient(create_app(make_settings()), raise_server_exceptions=False)
     client.cookies = api.cookies
     return client
 

@@ -16,6 +16,7 @@ from sqlalchemy import update
 
 from febio_platform import identity, simulation_setup
 from febio_platform.core.db import session_scope
+from febio_platform.core.http_preconditions import NO_VERSION_CHECK
 from febio_platform.core.ownership import SingleItem
 from febio_platform.simulation_setup.internal import repository as repo
 from febio_platform.simulation_setup.internal import service
@@ -227,7 +228,11 @@ def test_req_ow_024_change_waiting_on_lock_is_refused_after_transfer(
         try:
             result.append(
                 service.set_fixation(
-                    setup_id, part_id, Fixation(x=True, y=False, z=False), actor=anna
+                    setup_id,
+                    part_id,
+                    Fixation(x=True, y=False, z=False),
+                    actor=anna,
+                    expected_version=NO_VERSION_CHECK,
                 )
             )
         except Exception as exc:  # the test looks at what was raised
@@ -275,7 +280,11 @@ def test_req_ow_024_change_waiting_on_the_transfer_command_is_refused(
         try:
             result.append(
                 service.set_fixation(
-                    setup_id, part_id, Fixation(x=True, y=False, z=False), actor=anna
+                    setup_id,
+                    part_id,
+                    Fixation(x=True, y=False, z=False),
+                    actor=anna,
+                    expected_version=NO_VERSION_CHECK,
                 )
             )
         except Exception as exc:  # the test looks at what was raised

@@ -97,24 +97,32 @@ def test_req_si_050_051_052_the_endpoints_pass_validated_input_to_the_service(
     received: list[Any] = []
 
     def setter(kind: str) -> Any:
-        def call(setup_id: uuid.UUID, part_id: uuid.UUID, data: Any, actor: uuid.UUID) -> PartView:
+        def call(
+            setup_id: uuid.UUID,
+            part_id: uuid.UUID,
+            data: Any,
+            actor: uuid.UUID,
+            expected_version: int | None,
+        ) -> service.Versioned[PartView]:
             assert actor == TEST_ACCOUNT.account_id  # spec 006: the signed-in account acts
             received.append((setup_id, part_id, data))
-            return _part(**{kind: data})
+            return service.Versioned(_part(**{kind: data}), 7)
 
         return call
 
     for kind in BODIES:
         monkeypatch.setattr(service, f"set_{kind}", setter(kind))
-        monkeypatch.setattr(service, f"remove_{kind}", lambda setup_id, part_id, actor: _part())
+        monkeypatch.setattr(
+            service, f"remove_{kind}", lambda *_, **__: service.Versioned(_part(), 8)
+        )
 
     for kind, body in BODIES.items():
         stored = client.put(f"{PART_URL}/{kind}", json=body)
-        assert stored.status_code == 200
+        assert (stored.status_code, stored.headers["ETag"]) == (200, '"7"')
         assert stored.json()[kind] == body
         assert stored.json()["held_stiff"] is (kind != "force")
         removed = client.delete(f"{PART_URL}/{kind}")
-        assert removed.status_code == 200
+        assert (removed.status_code, removed.headers["ETag"]) == (200, '"8"')
         assert removed.json()[kind] is None
     assert received == [
         (SETUP_ID, PART_ID, Fixation(x=True, y=False, z=True)),
@@ -172,24 +180,29 @@ def test_req_si_054_055_service_errors_become_problem_details(
 def test_req_si_060_063_the_contact_endpoints_return_what_the_service_gives(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(service, "create_contact", lambda setup_id, data, actor: _contact())
+    monkeypatch.setattr(
+        service, "create_contact", lambda *_, **__: service.Versioned(_contact(), 2)
+    )
     monkeypatch.setattr(
         service,
         "update_contact",
-        lambda setup_id, contact_id, friction, actor: _contact(friction),
+        lambda setup_id, contact_id, friction, **_: service.Versioned(_contact(friction), 3),
     )
     deleted: list[tuple[uuid.UUID, ...]] = []
     monkeypatch.setattr(
-        service, "delete_contact", lambda *ids, actor: deleted.append((*ids, actor))
+        service,
+        "delete_contact",
+        lambda *ids, actor, expected_version: deleted.append((*ids, actor)) or 4,
     )
 
     created = client.post(CONTACTS_URL, json=CONTACT_BODY)
-    assert created.status_code == 201
+    assert (created.status_code, created.headers["ETag"]) == (201, '"2"')
     assert created.json() == {**CONTACT_BODY, "contact_id": str(CONTACT_ID), "warnings": []}
     changed = client.patch(f"{CONTACTS_URL}/{CONTACT_ID}", json={"friction_coefficient": 0.01})
     assert (changed.status_code, changed.json()["friction_coefficient"]) == (200, 0.01)
     removed = client.delete(f"{CONTACTS_URL}/{CONTACT_ID}")
     assert (removed.status_code, removed.content) == (204, b"")
+    assert (changed.headers["ETag"], removed.headers["ETag"]) == ('"3"', '"4"')
     assert deleted == [(SETUP_ID, CONTACT_ID, TEST_ACCOUNT.account_id)]
 
 

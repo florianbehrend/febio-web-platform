@@ -51,6 +51,10 @@ def test_req_si_002_list_shows_newest_change_first(api: TestClient) -> None:
         "geometry_filename": None,
         "created_at": listed[0]["created_at"],
         "updated_at": listed[0]["updated_at"],
+        # Spec 011 (REQ-GR-050).
+        "version": 1,
+        "last_changed_by": "Anna Example",
+        "last_changed_at": listed[0]["last_changed_at"],
         # Spec 006 (REQ-OW-013, REQ-OW-014): the creator owns the setup.
         "owner_display_name": "Anna Example",
         "may_change": True,

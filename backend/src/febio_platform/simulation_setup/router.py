@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse
 from febio_platform import geometry, identity, jobs
 from febio_platform.core.config import get_settings
 from febio_platform.core.errors import ProblemError, problem_responses
+from febio_platform.core.http_preconditions import ETAG_HEADERS, IfMatch, etag
 from febio_platform.jobs import QueueUnavailable
 from febio_platform.simulation_setup.internal import mesh_service, service
 from febio_platform.simulation_setup.internal.errors import (
@@ -121,13 +122,15 @@ def create_setup(data: SetupNameInput, account: SignedIn) -> SetupDetail:
         "`geometry_import.status` is `processing` (REQ-SI-014, REQ-SI-086)."
     ),
     response_model=SetupDetail,
-    responses=problem_responses(404, 422),
+    responses={200: {"headers": ETAG_HEADERS}, **problem_responses(404, 422)},
 )
-def read_setup(setup_id: UUID, account: SignedIn) -> SetupDetail:
+def read_setup(setup_id: UUID, account: SignedIn, response: Response) -> SetupDetail:
     try:
-        return service.get_setup(setup_id, viewer=account.account_id)
+        setup = service.get_setup(setup_id, viewer=account.account_id)
     except SetupNotFound:
         _setup_not_found(setup_id)
+    response.headers["ETag"] = etag(setup.version)
+    return setup
 
 
 @router.patch(
@@ -136,15 +139,21 @@ def read_setup(setup_id: UUID, account: SignedIn) -> SetupDetail:
     tags=["setups"],
     summary="Rename a setup (REQ-SI-002, REQ-SI-003, REQ-OW-021)",
     response_model=SetupDetail,
-    responses=problem_responses(403, 404, 422),
+    responses={200: {"headers": ETAG_HEADERS}, **problem_responses(400, 403, 404, 412, 422, 428)},
 )
-def rename_setup(setup_id: UUID, data: SetupNameInput, account: SignedIn) -> SetupDetail:
+def rename_setup(
+    setup_id: UUID, data: SetupNameInput, account: SignedIn, version: IfMatch, response: Response
+) -> SetupDetail:
     try:
-        return service.rename_setup(setup_id, data.name, actor=account.account_id)
+        changed = service.rename_setup(
+            setup_id, data.name, actor=account.account_id, expected_version=version
+        )
     except SetupNotFound:
         _setup_not_found(setup_id)
     except NotSetupOwner:
         _not_owner()
+    response.headers["ETag"] = etag(changed.version)
+    return changed
 
 
 @router.delete(
@@ -153,11 +162,11 @@ def rename_setup(setup_id: UUID, data: SetupNameInput, account: SignedIn) -> Set
     tags=["setups"],
     summary="Delete a setup with its inputs and, if unused elsewhere, its geometry (REQ-SI-004)",
     status_code=204,
-    responses=problem_responses(403, 404, 422),
+    responses=problem_responses(400, 403, 404, 412, 422, 428),
 )
-def delete_setup(setup_id: UUID, account: SignedIn) -> Response:
+def delete_setup(setup_id: UUID, account: SignedIn, version: IfMatch) -> Response:
     try:
-        service.delete_setup(setup_id, actor=account.account_id)
+        service.delete_setup(setup_id, actor=account.account_id, expected_version=version)
     except SetupNotFound:
         _setup_not_found(setup_id)
     except NotSetupOwner:
@@ -229,16 +238,26 @@ def read_setup_readiness(setup_id: UUID, account: SignedIn) -> ReadinessReport:
     status_code=202,
     response_model=SetupDetail,
     responses={
-        202: {"description": "File accepted; import queued."},
-        **problem_responses(403, 404, 409, 413, 415, 422, 503),
+        202: {"description": "File accepted; import queued.", "headers": ETAG_HEADERS},
+        **problem_responses(400, 403, 404, 409, 412, 413, 415, 422, 428, 503),
     },
 )
 def upload_setup_geometry(
-    setup_id: UUID, file: UploadFile, account: SignedIn, replace: bool = False
+    setup_id: UUID,
+    file: UploadFile,
+    account: SignedIn,
+    version: IfMatch,
+    response: Response,
+    replace: bool = False,
 ) -> SetupDetail:
     try:
-        return service.start_geometry_upload(
-            setup_id, file.filename or "", file.file, replace, actor=account.account_id
+        changed = service.start_geometry_upload(
+            setup_id,
+            file.filename or "",
+            file.file,
+            replace,
+            actor=account.account_id,
+            expected_version=version,
         )
     except SetupNotFound:
         _setup_not_found(setup_id)
@@ -258,6 +277,8 @@ def upload_setup_geometry(
         raise ProblemError(
             503, "Service Unavailable", "The job queue is unreachable. Try again later."
         ) from None
+    response.headers["ETag"] = etag(changed.version)
+    return changed
 
 
 @router.delete(
@@ -272,7 +293,8 @@ def upload_setup_geometry(
     ),
     response_model=SetupDetail,
     responses={
-        **problem_responses(403, 404, 409, 422),
+        200: {"headers": ETAG_HEADERS},
+        **problem_responses(400, 403, 404, 409, 412, 422, 428),
         # After the general entries, which would replace it; the Problem schema is kept.
         409: {
             **problem_responses(409)[409],
@@ -280,15 +302,21 @@ def upload_setup_geometry(
         },
     },
 )
-def dismiss_geometry_import(setup_id: UUID, account: SignedIn) -> SetupDetail:
+def dismiss_geometry_import(
+    setup_id: UUID, account: SignedIn, version: IfMatch, response: Response
+) -> SetupDetail:
     try:
-        return service.dismiss_failed_import(setup_id, actor=account.account_id)
+        changed = service.dismiss_failed_import(
+            setup_id, actor=account.account_id, expected_version=version
+        )
     except SetupNotFound:
         _setup_not_found(setup_id)
     except NotSetupOwner:
         _not_owner()
     except DismissConflict as exc:
         raise ProblemError(409, "Conflict", str(exc)) from None
+    response.headers["ETag"] = etag(changed.version)
+    return changed
 
 
 @router.patch(
@@ -300,11 +328,20 @@ def dismiss_geometry_import(setup_id: UUID, account: SignedIn) -> SetupDetail:
         "(REQ-SI-022, REQ-SI-023, REQ-SI-071, REQ-SI-072)"
     ),
     response_model=PartView,
-    responses=problem_responses(403, 404, 422),
+    responses={200: {"headers": ETAG_HEADERS}, **problem_responses(400, 403, 404, 412, 422, 428)},
 )
-def update_part(setup_id: UUID, part_id: UUID, change: PartUpdate, account: SignedIn) -> PartView:
+def update_part(
+    setup_id: UUID,
+    part_id: UUID,
+    change: PartUpdate,
+    account: SignedIn,
+    version: IfMatch,
+    response: Response,
+) -> PartView:
     try:
-        return service.update_part(setup_id, part_id, change, actor=account.account_id)
+        changed = service.update_part(
+            setup_id, part_id, change, actor=account.account_id, expected_version=version
+        )
     except SetupNotFound:
         _setup_not_found(setup_id)
     except PartNotFound:
@@ -319,6 +356,8 @@ def update_part(setup_id: UUID, part_id: UUID, change: PartUpdate, account: Sign
         raise RequestValidationError(
             [{"loc": ("body", "max_mesh_size_mm"), "msg": str(exc), "type": "value_error"}]
         ) from None
+    response.headers["ETag"] = etag(changed.version)
+    return changed.item
 
 
 @router.put(
@@ -331,14 +370,19 @@ def update_part(setup_id: UUID, part_id: UUID, change: PartUpdate, account: Sign
         "current library values (REQ-SI-049)."
     ),
     response_model=PartView,
-    responses=problem_responses(403, 404, 422),
+    responses={200: {"headers": ETAG_HEADERS}, **problem_responses(400, 403, 404, 412, 422, 428)},
 )
 def assign_part_material(
-    setup_id: UUID, part_id: UUID, data: MaterialAssignmentInput, account: SignedIn
+    setup_id: UUID,
+    part_id: UUID,
+    data: MaterialAssignmentInput,
+    account: SignedIn,
+    version: IfMatch,
+    response: Response,
 ) -> PartView:
     try:
-        return service.assign_material(
-            setup_id, part_id, data.material_id, actor=account.account_id
+        changed = service.assign_material(
+            setup_id, part_id, data.material_id, actor=account.account_id, expected_version=version
         )
     except SetupNotFound:
         _setup_not_found(setup_id)
@@ -356,6 +400,8 @@ def assign_part_material(
                 }
             ]
         ) from None
+    response.headers["ETag"] = etag(changed.version)
+    return changed.item
 
 
 @router.delete(
@@ -364,23 +410,35 @@ def assign_part_material(
     tags=["parts"],
     summary="Remove the material from a part (REQ-SI-046)",
     response_model=PartView,
-    responses=problem_responses(403, 404, 422),
+    responses={200: {"headers": ETAG_HEADERS}, **problem_responses(400, 403, 404, 412, 422, 428)},
 )
-def remove_part_material(setup_id: UUID, part_id: UUID, account: SignedIn) -> PartView:
+def remove_part_material(
+    setup_id: UUID, part_id: UUID, account: SignedIn, version: IfMatch, response: Response
+) -> PartView:
     try:
-        return service.remove_material(setup_id, part_id, actor=account.account_id)
+        changed = service.remove_material(
+            setup_id, part_id, actor=account.account_id, expected_version=version
+        )
     except SetupNotFound:
         _setup_not_found(setup_id)
     except PartNotFound:
         _part_not_found(setup_id, part_id)
     except NotSetupOwner:
         _not_owner()
+    response.headers["ETag"] = etag(changed.version)
+    return changed.item
 
 
-def _part_change(setup_id: UUID, part_id: UUID, change: Callable[[], PartView]) -> PartView:
-    """Run a change of a part's loads and turn its errors into Problem Details."""
+def _part_change(
+    response: Response,
+    setup_id: UUID,
+    part_id: UUID,
+    change: Callable[[], service.Versioned[PartView]],
+) -> PartView:
+    """Run a change of a part's loads, state the new version of the setup, and turn errors
+    into Problem Details."""
     try:
-        return change()
+        changed = change()
     except SetupNotFound:
         _setup_not_found(setup_id)
     except PartNotFound:
@@ -389,6 +447,8 @@ def _part_change(setup_id: UUID, part_id: UUID, change: Callable[[], PartView]) 
         _not_owner()
     except LoadConflict as exc:
         raise ProblemError(409, "Conflict", str(exc)) from None
+    response.headers["ETag"] = etag(changed.version)
+    return changed.item
 
 
 @router.put(
@@ -398,13 +458,26 @@ def _part_change(setup_id: UUID, part_id: UUID, change: Callable[[], PartView]) 
     summary="Fix a part in x, y and/or z (REQ-SI-050, REQ-SI-054)",
     description="Replaces an earlier fixation of the part (REQ-SI-059).",
     response_model=PartView,
-    responses=problem_responses(403, 404, 409, 422),
+    responses={
+        200: {"headers": ETAG_HEADERS},
+        **problem_responses(400, 403, 404, 409, 412, 422, 428),
+    },
 )
-def set_part_fixation(setup_id: UUID, part_id: UUID, data: Fixation, account: SignedIn) -> PartView:
+def set_part_fixation(
+    setup_id: UUID,
+    part_id: UUID,
+    data: Fixation,
+    account: SignedIn,
+    version: IfMatch,
+    response: Response,
+) -> PartView:
     return _part_change(
+        response,
         setup_id,
         part_id,
-        lambda: service.set_fixation(setup_id, part_id, data, actor=account.account_id),
+        lambda: service.set_fixation(
+            setup_id, part_id, data, actor=account.account_id, expected_version=version
+        ),
     )
 
 
@@ -414,13 +487,18 @@ def set_part_fixation(setup_id: UUID, part_id: UUID, data: Fixation, account: Si
     tags=["parts"],
     summary="Remove the fixation (REQ-SI-055)",
     response_model=PartView,
-    responses=problem_responses(403, 404, 422),
+    responses={200: {"headers": ETAG_HEADERS}, **problem_responses(400, 403, 404, 412, 422, 428)},
 )
-def remove_part_fixation(setup_id: UUID, part_id: UUID, account: SignedIn) -> PartView:
+def remove_part_fixation(
+    setup_id: UUID, part_id: UUID, account: SignedIn, version: IfMatch, response: Response
+) -> PartView:
     return _part_change(
+        response,
         setup_id,
         part_id,
-        lambda: service.remove_fixation(setup_id, part_id, actor=account.account_id),
+        lambda: service.remove_fixation(
+            setup_id, part_id, actor=account.account_id, expected_version=version
+        ),
     )
 
 
@@ -434,13 +512,26 @@ def remove_part_fixation(setup_id: UUID, part_id: UUID, account: SignedIn) -> Pa
         "in that direction (REQ-SI-057). Replaces an earlier movement (REQ-SI-059)."
     ),
     response_model=PartView,
-    responses=problem_responses(403, 404, 409, 422),
+    responses={
+        200: {"headers": ETAG_HEADERS},
+        **problem_responses(400, 403, 404, 409, 412, 422, 428),
+    },
 )
-def set_part_movement(setup_id: UUID, part_id: UUID, data: Movement, account: SignedIn) -> PartView:
+def set_part_movement(
+    setup_id: UUID,
+    part_id: UUID,
+    data: Movement,
+    account: SignedIn,
+    version: IfMatch,
+    response: Response,
+) -> PartView:
     return _part_change(
+        response,
         setup_id,
         part_id,
-        lambda: service.set_movement(setup_id, part_id, data, actor=account.account_id),
+        lambda: service.set_movement(
+            setup_id, part_id, data, actor=account.account_id, expected_version=version
+        ),
     )
 
 
@@ -450,13 +541,18 @@ def set_part_movement(setup_id: UUID, part_id: UUID, data: Movement, account: Si
     tags=["parts"],
     summary="Remove the prescribed movement (REQ-SI-055)",
     response_model=PartView,
-    responses=problem_responses(403, 404, 422),
+    responses={200: {"headers": ETAG_HEADERS}, **problem_responses(400, 403, 404, 412, 422, 428)},
 )
-def remove_part_movement(setup_id: UUID, part_id: UUID, account: SignedIn) -> PartView:
+def remove_part_movement(
+    setup_id: UUID, part_id: UUID, account: SignedIn, version: IfMatch, response: Response
+) -> PartView:
     return _part_change(
+        response,
         setup_id,
         part_id,
-        lambda: service.remove_movement(setup_id, part_id, actor=account.account_id),
+        lambda: service.remove_movement(
+            setup_id, part_id, actor=account.account_id, expected_version=version
+        ),
     )
 
 
@@ -467,13 +563,23 @@ def remove_part_movement(setup_id: UUID, part_id: UUID, account: SignedIn) -> Pa
     summary="Put a force on a part in N (REQ-SI-052, REQ-SI-053)",
     description="Replaces an earlier force of the part (REQ-SI-059).",
     response_model=PartView,
-    responses=problem_responses(403, 404, 422),
+    responses={200: {"headers": ETAG_HEADERS}, **problem_responses(400, 403, 404, 412, 422, 428)},
 )
-def set_part_force(setup_id: UUID, part_id: UUID, data: Force, account: SignedIn) -> PartView:
+def set_part_force(
+    setup_id: UUID,
+    part_id: UUID,
+    data: Force,
+    account: SignedIn,
+    version: IfMatch,
+    response: Response,
+) -> PartView:
     return _part_change(
+        response,
         setup_id,
         part_id,
-        lambda: service.set_force(setup_id, part_id, data, actor=account.account_id),
+        lambda: service.set_force(
+            setup_id, part_id, data, actor=account.account_id, expected_version=version
+        ),
     )
 
 
@@ -483,13 +589,18 @@ def set_part_force(setup_id: UUID, part_id: UUID, data: Force, account: SignedIn
     tags=["parts"],
     summary="Remove the force (REQ-SI-055)",
     response_model=PartView,
-    responses=problem_responses(403, 404, 422),
+    responses={200: {"headers": ETAG_HEADERS}, **problem_responses(400, 403, 404, 412, 422, 428)},
 )
-def remove_part_force(setup_id: UUID, part_id: UUID, account: SignedIn) -> PartView:
+def remove_part_force(
+    setup_id: UUID, part_id: UUID, account: SignedIn, version: IfMatch, response: Response
+) -> PartView:
     return _part_change(
+        response,
         setup_id,
         part_id,
-        lambda: service.remove_force(setup_id, part_id, actor=account.account_id),
+        lambda: service.remove_force(
+            setup_id, part_id, actor=account.account_id, expected_version=version
+        ),
     )
 
 
@@ -508,11 +619,18 @@ def _contact_not_found(setup_id: UUID, contact_id: UUID) -> NoReturn:
     ),
     status_code=201,
     response_model=ContactView,
-    responses=problem_responses(403, 404, 409, 422),
+    responses={
+        201: {"headers": ETAG_HEADERS},
+        **problem_responses(400, 403, 404, 409, 412, 422, 428),
+    },
 )
-def create_contact(setup_id: UUID, data: ContactInput, account: SignedIn) -> ContactView:
+def create_contact(
+    setup_id: UUID, data: ContactInput, account: SignedIn, version: IfMatch, response: Response
+) -> ContactView:
     try:
-        return service.create_contact(setup_id, data, actor=account.account_id)
+        changed = service.create_contact(
+            setup_id, data, actor=account.account_id, expected_version=version
+        )
     except SetupNotFound:
         _setup_not_found(setup_id)
     except NotSetupOwner:
@@ -530,6 +648,8 @@ def create_contact(setup_id: UUID, data: ContactInput, account: SignedIn) -> Con
                 for field in exc.fields
             ]
         ) from None
+    response.headers["ETag"] = etag(changed.version)
+    return changed.item
 
 
 @router.patch(
@@ -538,14 +658,23 @@ def create_contact(setup_id: UUID, data: ContactInput, account: SignedIn) -> Con
     tags=["contacts"],
     summary="Change the coefficient of friction (REQ-SI-063)",
     response_model=ContactView,
-    responses=problem_responses(403, 404, 422),
+    responses={200: {"headers": ETAG_HEADERS}, **problem_responses(400, 403, 404, 412, 422, 428)},
 )
 def update_contact(
-    setup_id: UUID, contact_id: UUID, data: ContactUpdate, account: SignedIn
+    setup_id: UUID,
+    contact_id: UUID,
+    data: ContactUpdate,
+    account: SignedIn,
+    version: IfMatch,
+    response: Response,
 ) -> ContactView:
     try:
-        return service.update_contact(
-            setup_id, contact_id, data.friction_coefficient, actor=account.account_id
+        changed = service.update_contact(
+            setup_id,
+            contact_id,
+            data.friction_coefficient,
+            actor=account.account_id,
+            expected_version=version,
         )
     except SetupNotFound:
         _setup_not_found(setup_id)
@@ -553,6 +682,8 @@ def update_contact(
         _contact_not_found(setup_id, contact_id)
     except NotSetupOwner:
         _not_owner()
+    response.headers["ETag"] = etag(changed.version)
+    return changed.item
 
 
 @router.delete(
@@ -561,18 +692,22 @@ def update_contact(
     tags=["contacts"],
     summary="Remove a contact (REQ-SI-063)",
     status_code=204,
-    responses=problem_responses(403, 404, 422),
+    responses={204: {"headers": ETAG_HEADERS}, **problem_responses(400, 403, 404, 412, 422, 428)},
 )
-def delete_contact(setup_id: UUID, contact_id: UUID, account: SignedIn) -> Response:
+def delete_contact(
+    setup_id: UUID, contact_id: UUID, account: SignedIn, version: IfMatch
+) -> Response:
     try:
-        service.delete_contact(setup_id, contact_id, actor=account.account_id)
+        new_version = service.delete_contact(
+            setup_id, contact_id, actor=account.account_id, expected_version=version
+        )
     except SetupNotFound:
         _setup_not_found(setup_id)
     except ContactNotFound:
         _contact_not_found(setup_id, contact_id)
     except NotSetupOwner:
         _not_owner()
-    return Response(status_code=204)
+    return Response(status_code=204, headers={"ETag": etag(new_version)})
 
 
 @router.post(

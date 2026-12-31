@@ -58,6 +58,8 @@ def _view(data: MaterialInput | None = None, material_id: uuid.UUID = MATERIAL_I
         version=1,
         created_at=NOW,
         updated_at=NOW,
+        last_changed_by="Anna Example",
+        last_changed_at=NOW,
         owner_display_name="Anna Example",
         may_change=True,
         warnings=[],
@@ -79,9 +81,15 @@ def test_req_si_033_the_endpoints_pass_validated_input_to_the_service(
         service, "get_material", lambda material_id, *, viewer: _view(None, material_id)
     )
     monkeypatch.setattr(service, "create_material", lambda data, *, actor: _view(data))
-    monkeypatch.setattr(service, "update_material", lambda material_id, data, *, actor: _view(data))
+    monkeypatch.setattr(
+        service,
+        "update_material",
+        lambda material_id, data, *, actor, expected_version: _view(data),
+    )
     monkeypatch.setattr(service, "copy_material", lambda material_id, *, actor: _view())
-    monkeypatch.setattr(service, "delete_material", lambda material_id, *, actor: None)
+    monkeypatch.setattr(
+        service, "delete_material", lambda material_id, *, actor, expected_version: None
+    )
 
     assert [m["name"] for m in client.get(URL).json()] == ["NBR 70"]
     created = client.post(URL, json={**BODY, "name": "  NBR 70 "})

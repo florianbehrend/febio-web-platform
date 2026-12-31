@@ -6,8 +6,15 @@ from typing import Any, cast
 
 import structlog
 from sqlalchemy import CursorResult, func, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
+from febio_platform import identity
+from febio_platform.core.http_preconditions import (
+    NO_VERSION_CHECK,
+    ExpectedVersion,
+    PreconditionFailed,
+    PreconditionRequired,
+)
 from febio_platform.core.ownership import FromAccount, OwnerSource, SingleItem, Unowned
 from febio_platform.materials.internal.errors import (
     READ_ONLY_MESSAGE,
@@ -62,13 +69,54 @@ def check_owner(material: Material, actor: uuid.UUID) -> None:
         raise NotMaterialOwner(str(material.id))
 
 
+def check_version(material: Material, actor: uuid.UUID, expected_version: ExpectedVersion) -> None:
+    """Refuse a change that was not made on the current version (spec 011, REQ-GR-052,
+    REQ-GR-053).
+
+    Call it after :func:`check_owner`, so that someone who may not change the material gets that
+    refusal whatever version they name (REQ-GR-055), and before anything is written. Raises
+    ``PreconditionRequired`` without a version and ``PreconditionFailed`` with another one.
+    Logs IDs and versions only (REQ-GR-113).
+    """
+    if expected_version is NO_VERSION_CHECK or expected_version == material.version:
+        return
+    item = {"account_id": str(actor), "item_kind": "material", "item_id": str(material.id)}
+    if expected_version is None:
+        log.info("version_missing", **item)
+        raise PreconditionRequired
+    log.info(
+        "version_conflict",
+        **item,
+        expected_version=expected_version,
+        current_version=material.version,
+    )
+    # No processing changes a material, so the last change was always a request.
+    changed_by = material.last_changed_by
+    names = identity.display_names(
+        {changed_by} if changed_by else (), session=object_session(material)
+    )
+    raise PreconditionFailed(
+        current_version=material.version,
+        last_changed_by=names.get(changed_by) if changed_by else None,
+        last_changed_at=material.updated_at,
+        last_changed_by_me=changed_by == actor,
+        last_change_source="request",
+    )
+
+
 def lock_material_for_change(
-    session: Session, material_id: uuid.UUID, actor: uuid.UUID
+    session: Session,
+    material_id: uuid.UUID,
+    actor: uuid.UUID,
+    *,
+    expected_version: ExpectedVersion,
 ) -> Material:
-    """Lock the material row, then check that ``actor`` may change it (REQ-OW-024).
+    """Lock the material row, then check that ``actor`` may change it on this version
+    (REQ-OW-024, REQ-GR-055).
 
     Raises ``MaterialNotFound`` (REQ-OW-023), then ``MaterialReadOnly`` for a predefined
-    material with the message of REQ-SI-037 (REQ-OW-005), then ``NotMaterialOwner``.
+    material with the message of REQ-SI-037 (REQ-OW-005), then ``NotMaterialOwner``, then as
+    :func:`check_version`.
     """
     material = lock_material(session, material_id)
     if material is None:
@@ -76,6 +124,7 @@ def lock_material_for_change(
     if material.predefined:
         raise MaterialReadOnly(READ_ONLY_MESSAGE)
     check_owner(material, actor)
+    check_version(material, actor, expected_version)
     return material
 
 

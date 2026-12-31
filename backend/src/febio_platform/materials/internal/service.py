@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from febio_platform import identity
 from febio_platform.core.db import session_scope
+from febio_platform.core.http_preconditions import ExpectedVersion
 from febio_platform.core.ownership import OwnerSource
 from febio_platform.materials.internal import repository as repo
 from febio_platform.materials.internal.errors import (
@@ -38,12 +39,14 @@ log = structlog.get_logger(__name__)
 NAME_TAKEN_MESSAGE = "Another material already has this name. Choose a different name."
 
 
-def _owner_names(rows: Collection[Material]) -> dict[uuid.UUID, str]:
-    """Display names of the owners of these materials, in one query (REQ-OW-013)."""
-    return identity.display_names({row.owner_id for row in rows if row.owner_id})
+def _account_names(rows: Collection[Material]) -> dict[uuid.UUID, str]:
+    """Display names of the owners of these materials and of who changed them last, in one
+    query (REQ-OW-013, REQ-GR-061)."""
+    ids = (account_id for row in rows for account_id in (row.owner_id, row.last_changed_by))
+    return identity.display_names({account_id for account_id in ids if account_id is not None})
 
 
-def _view(row: Material, *, viewer: uuid.UUID, owner_names: dict[uuid.UUID, str]) -> MaterialView:
+def _view(row: Material, *, viewer: uuid.UUID, names: dict[uuid.UUID, str]) -> MaterialView:
     """The material as ``viewer`` sees it (REQ-OW-013, REQ-OW-014)."""
     model = MaterialModel(row.model)
     parameters = parse_parameters(model, row.parameters)
@@ -58,15 +61,17 @@ def _view(row: Material, *, viewer: uuid.UUID, owner_names: dict[uuid.UUID, str]
         version=row.version,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        last_changed_by=names.get(row.last_changed_by) if row.last_changed_by else None,
+        last_changed_at=row.updated_at,
         # Never the owner's ID or sign-in name (REQ-OW-050).
-        owner_display_name=owner_names.get(row.owner_id) if row.owner_id else None,
+        owner_display_name=names.get(row.owner_id) if row.owner_id else None,
         may_change=row.owner_id is not None and row.owner_id == viewer,
         warnings=material_warnings(parameters),
     )
 
 
 def _viewed(row: Material, viewer: uuid.UUID) -> MaterialView:
-    return _view(row, viewer=viewer, owner_names=_owner_names([row]))
+    return _view(row, viewer=viewer, names=_account_names([row]))
 
 
 def _apply(row: Material, data: MaterialInput) -> None:
@@ -87,8 +92,14 @@ def _flush_or_name_taken(session: Session) -> None:
         raise
 
 
-def _logged(change: str, material_id: uuid.UUID, actor: uuid.UUID) -> None:
-    log.info("material_changed", material_id=str(material_id), change=change, account_id=str(actor))
+def _logged(change: str, material_id: uuid.UUID, version: int, actor: uuid.UUID) -> None:
+    log.info(
+        "material_changed",
+        material_id=str(material_id),
+        change=change,
+        version=version,
+        account_id=str(actor),
+    )
 
 
 def list_materials(*, viewer: uuid.UUID) -> list[MaterialView]:
@@ -96,8 +107,8 @@ def list_materials(*, viewer: uuid.UUID) -> list[MaterialView]:
     REQ-OW-010). ``viewer`` only decides ``may_change``."""
     with session_scope() as s:
         rows = repo.list_materials(s)
-    names = _owner_names(rows)
-    return [_view(row, viewer=viewer, owner_names=names) for row in rows]
+    names = _account_names(rows)
+    return [_view(row, viewer=viewer, names=names) for row in rows]
 
 
 def get_material(material_id: uuid.UUID, *, viewer: uuid.UUID) -> MaterialView:
@@ -117,44 +128,58 @@ def create_material(data: MaterialInput, *, actor: uuid.UUID) -> MaterialView:
         if repo.name_taken(s, data.name):
             raise MaterialNameTaken(NAME_TAKEN_MESSAGE)
         row = Material(id=uuid.uuid4(), predefined=False, version=1, owner_id=actor)
+        row.last_changed_by = actor
         _apply(row, data)
         s.add(row)
         _flush_or_name_taken(s)
         s.refresh(row)
-    _logged("created", row.id, actor)
+    _logged("created", row.id, row.version, actor)
     return _viewed(row, actor)
 
 
 def update_material(
-    material_id: uuid.UUID, data: MaterialInput, *, actor: uuid.UUID
+    material_id: uuid.UUID,
+    data: MaterialInput,
+    *,
+    actor: uuid.UUID,
+    expected_version: ExpectedVersion,
 ) -> MaterialView:
     """Replace the values of a user material and raise its version (REQ-SI-036).
 
-    Only the owner may (REQ-OW-020). Raises ``MaterialNotFound``, ``MaterialReadOnly``,
-    ``NotMaterialOwner``, then ``MaterialNameTaken``.
+    Only the owner may (REQ-OW-020), and only on the current version (REQ-GR-053). Raises
+    ``MaterialNotFound``, ``MaterialReadOnly``, ``NotMaterialOwner``, ``PreconditionRequired`` or
+    ``PreconditionFailed``, then ``MaterialNameTaken``.
     """
     with session_scope() as s:
-        row = repo.lock_material_for_change(s, material_id, actor)
+        row = repo.lock_material_for_change(
+            s, material_id, actor, expected_version=expected_version
+        )
         if repo.name_taken(s, data.name, except_id=material_id):
             raise MaterialNameTaken(NAME_TAKEN_MESSAGE)
         _apply(row, data)
         row.version += 1
+        row.last_changed_by = actor
         row.updated_at = datetime.now(UTC)
         _flush_or_name_taken(s)
         s.refresh(row)
-    _logged("updated", material_id, actor)
+    _logged("updated", material_id, row.version, actor)
     return _viewed(row, actor)
 
 
-def delete_material(material_id: uuid.UUID, *, actor: uuid.UUID) -> None:
+def delete_material(
+    material_id: uuid.UUID, *, actor: uuid.UUID, expected_version: ExpectedVersion
+) -> None:
     """Delete a user material; only the owner may (REQ-OW-020).
 
-    Raises ``MaterialNotFound``, ``MaterialReadOnly``, ``NotMaterialOwner``.
+    Raises ``MaterialNotFound``, ``MaterialReadOnly``, ``NotMaterialOwner``, then
+    ``PreconditionRequired`` or ``PreconditionFailed`` (REQ-GR-052, REQ-GR-053).
     """
     with session_scope() as s:
-        row = repo.lock_material_for_change(s, material_id, actor)
+        row = repo.lock_material_for_change(
+            s, material_id, actor, expected_version=expected_version
+        )
         s.delete(row)
-    _logged("deleted", material_id, actor)
+    _logged("deleted", material_id, row.version, actor)
 
 
 def _copy_name(session: Session, name: str) -> str:
@@ -188,11 +213,12 @@ def copy_material(material_id: uuid.UUID, *, actor: uuid.UUID) -> MaterialView:
             estimated_from_shore_a=source.estimated_from_shore_a,
             version=1,
             owner_id=actor,
+            last_changed_by=actor,
         )
         s.add(row)
         _flush_or_name_taken(s)
         s.refresh(row)
-    _logged("copied", row.id, actor)
+    _logged("copied", row.id, row.version, actor)
     return _viewed(row, actor)
 
 

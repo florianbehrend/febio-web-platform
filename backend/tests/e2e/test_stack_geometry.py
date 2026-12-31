@@ -16,6 +16,7 @@ import httpx
 import pytest
 
 from tests.conftest import REPO_ROOT
+from tests.e2e.conftest import StackClient
 
 pytestmark = pytest.mark.e2e
 
@@ -92,7 +93,7 @@ FRONTEND_URL = os.environ.get("E2E_FRONTEND_URL") or os.environ.get(
 def proxy_client(e2e_account: tuple[str, str]) -> Iterator[httpx.Client]:
     """A signed-in client that reaches the API as the browser does: through the frontend proxy."""
     sign_in_name, password = e2e_account
-    with httpx.Client(base_url=FRONTEND_URL, timeout=30) as client:
+    with StackClient(base_url=FRONTEND_URL, timeout=30) as client:
         response = client.post(
             "/api/v1/auth/session", json={"sign_in_name": sign_in_name, "password": password}
         )

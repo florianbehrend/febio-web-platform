@@ -201,7 +201,7 @@ def test_req_si_090_upload_takes_a_multipart_file_and_the_replace_flag(
 ) -> None:
     operation = generated["paths"]["/api/v1/setups/{setup_id}/geometry"]["post"]
     assert "multipart/form-data" in operation["requestBody"]["content"]
-    assert {p["name"] for p in operation["parameters"]} == {"setup_id", "replace"}
+    assert {p["name"] for p in operation["parameters"]} == {"setup_id", "replace", "If-Match"}
     preview = generated["paths"]["/api/v1/geometries/{geometry_id}/preview"]["get"]
     assert "model/gltf-binary" in preview["responses"]["200"]["content"]
 

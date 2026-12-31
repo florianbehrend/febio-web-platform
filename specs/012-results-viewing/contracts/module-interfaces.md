@@ -26,8 +26,9 @@ Amends the solver adapter contract of spec 001 (REQ-BF-054) and spec 008.
 
 | Symbol | Signature (sketch) | Notes |
 |--------|-------------------|-------|
-| `SolverAdapter.read_step_values` | `(output_dir: Path, rigid_parts: Sequence[str], *, max_bytes: int) -> StepValues` | Research R2. Pure file reading, no process. Stub adapter: reads a JSON file the tests write |
-| `StepValues` (`schemas.py`) | frozen: `times: tuple[float, ...]`, `forces: Mapping[str, tuple[Vec3, ...]]`, `ended_normally: bool` | One entry per converged step, step 0 included |
+| `SolverAdapter.read_step_values` | `(output_dir: Path, reaction_files: Mapping[str, str], *, max_bytes: int) -> StepValues` | Research R2. `reaction_files` is `{part_id: file name}` as `write_model` returned it. Pure file reading, no process. Stub adapter: reads a JSON file the tests write |
+| `SolverAdapter.write_model` (spec 010) | `(model, model_dir) -> dict[str, str]`, was `None` | Returns `{part_id: file name}` for the parts in `outputs.rigid_reaction_forces`; the stub too. Changed in spec 010's pull request that adds `reaction_files` (research R3) |
+| `StepValues` (`schemas.py`) | frozen: `times: tuple[float, ...]`, `forces: Mapping[str, tuple[Vec3, ...]]`, `ended_normally: bool` | One entry per converged step, step 0 included; `forces` by part id |
 | `OutputUnreadable` | `SolverError` with `code` (`output_missing`, `output_truncated`, `output_malformed`, `step_values_too_large`, `states_too_large`) and a plain `detail` | Never carries file contents |
 | `SolverAdapter.read_states` (PR 5) | `(output_dir: Path, *, max_bytes: int) -> StoredStates` | Research R12 |
 
@@ -39,8 +40,8 @@ tables; they are added in pull request 158 or the next pull request of spec 010 
 | Symbol | Signature (sketch) | Notes |
 |--------|-------------------|-------|
 | `simulation_attempt.step2_start_time` | column, double, null for an attempt that was not prepared | REQ-RN-066 already asks for it in the metadata |
-| `simulation_attempt.rigid_part_names` | column, jsonb `{part_id: model name}` | The names of the `rigid_<name>` output files |
-| `run_output` | `(run_id) -> RunOutput \| None` | Read-only, no lock: derived state, `cancelled`, `retry_pending`, setup id, start time and account, model kind, sector angle, axis, marks, settings, snapshot, `setup_changed_since`, and the last attempt (number, output dir, `force_scale`, `step2_start_time`, `rigid_part_names`, `travel_reached_mm`, `total_travel_mm`, `sim_time_reached`) |
+| `simulation_attempt.reaction_files` | column, jsonb `{part_id: file name}`, null until the solver input is written | What `write_model` returned: the output file with the reaction force of each rigid part (research R3) |
+| `run_output` | `(run_id) -> RunOutput \| None` | Read-only, no lock: derived state, `cancelled`, `retry_pending`, setup id, start time and account, model kind, sector angle, axis, marks, settings, snapshot, `setup_changed_since`, and the last attempt (number, output dir, `force_scale`, `step2_start_time`, `reaction_files`, `travel_reached_mm`, `total_travel_mm`, `sim_time_reached`) |
 | `get_run` | existing from spec 010 PR 3 (`(setup_id, run_id, viewer)`) | Access check of REQ-RS-101; a `run_visible(run_id, viewer) -> setup_id \| None` variant for the comparison, which has no setup id |
 | `lock_run` | `(session, run_id) -> bool` | Takes the setup row lock that changes of a setup's runs take, then says whether the run still exists (REQ-RS-010) |
 | `lock_run_for_change` | `(session, setup_id, run_id, actor) -> None` | As `lock_run`, then the owner check of spec 006; raises the existing not-found and not-owner errors |

@@ -67,7 +67,8 @@ component (T032, T040) is merged.
 
 - [ ] T001 [1] Check the spec 010 state on `main`: whether `simulation_run`, `simulation_attempt`
   (migration 0016), `get_run` and the attempt handler are merged, and whether
-  `simulation_attempt` has `step2_start_time` and `rigid_part_names`; list what is missing for
+  `simulation_attempt` has `step2_start_time` and `reaction_files`, and `write_model` returns the
+  file names (research R3); list what is missing for
   T005–T008 in the PR description
 - [ ] T002 [1] Replace the docstring of `backend/src/febio_platform/results/__init__.py` with the
   purpose and public API of [contracts/module-interfaces.md](contracts/module-interfaces.md)
@@ -91,14 +92,17 @@ state rules, the job and its triggers.
 ### Spec 010 additions (in spec 010's open PR if possible, else here)
 
 - [ ] T005 [1] Test in `backend/tests/unit/simulation/test_run_output.py`:
-  `test_req_rn_066_attempt_records_step2_start_time_and_rigid_part_names` (the attempt handler
-  stores `BuiltModel.step2_start_time` and the model names of every rigid part with a fixation or
-  movement, by part id)
+  `test_req_rn_066_attempt_records_step2_start_time_and_reaction_files` (the attempt handler
+  stores `BuiltModel.step2_start_time` and the map `write_model` returned), and in
+  `backend/tests/unit/solver_adapter/test_febio_writer.py`:
+  `test_req_rs_009_write_model_returns_the_reaction_file_of_each_part` (rigid parts "O-Ring" and
+  "O Ring" get different files, and the names are those in `model.feb`)
 - [ ] T006 [1] Migration in `backend/migrations/versions/` (or in pull request 158's 0016):
   `simulation_attempt.step2_start_time double precision NULL`,
-  `simulation_attempt.rigid_part_names jsonb NULL`; model in
-  `backend/src/febio_platform/simulation/internal/models.py`; the attempt handler fills both
-  after `build_model`
+  `simulation_attempt.reaction_files jsonb NULL`; model in
+  `backend/src/febio_platform/simulation/internal/models.py`; `write_model` returns
+  `{part_id: file name}` (protocol, FEBio and stub; adapter contracts of specs 001 and 010); the
+  attempt handler fills the first after `build_model` and the second after `write_model`
 - [ ] T007 [1] Tests in `backend/tests/integration/test_simulation_run_output.py`:
   `test_req_rn_060_run_output_gives_the_last_attempt_and_snapshot`,
   `test_req_rs_010_lock_run_reports_a_deleted_run`,
@@ -123,7 +127,8 @@ state rules, the job and its triggers.
   a log that ended normally with a last time short of the end time). README states that all
   values are synthetic
 - [ ] T010 [1] Tests in `backend/tests/unit/solver_adapter/test_febio_step_values.py`:
-  `test_req_rs_004_reads_time_and_force_per_converged_step` (fixtures a–c, step 0 included),
+  `test_req_rs_004_reads_time_and_force_per_converged_step` (fixtures a–c, step 0 included,
+  forces by part id from the files named in `reaction_files`),
   `test_req_rs_004_sign_of_reaction_force_on_the_contact_fixture` (pull request 158's
   `contact/rigid_Plate.txt`: `Fy < 0` while the plate is pushed along −y, R4),
   `test_req_rs_005_missing_file_is_output_missing`, `test_req_rs_005_cut_off_block_is_output_truncated`,

@@ -77,10 +77,10 @@ pure function `result_state(run, row)`, used by every operation.
 
 Through `simulation.run_output(run_id)` ([contracts/module-interfaces.md](contracts/module-interfaces.md)):
 the run's derived state, whether it was cancelled, its last attempt (number, output folder,
-`force_scale`, `step2_start_time`, `rigid_part_names`, `travel_reached_mm`, `total_travel_mm`,
+`force_scale`, `step2_start_time`, `reaction_files`, `travel_reached_mm`, `total_travel_mm`,
 `sim_time_reached`), the model (`model_kind`, `sector_angle_deg`, axis of the mesh copy), the
 marks, the settings, the snapshot, `setup_id`, `started_at`, `started_by`, and whether the
-setup changed since (REQ-RN-033). `step2_start_time` and `rigid_part_names` are new per
+setup changed since (REQ-RN-033). `step2_start_time` and `reaction_files` are new per
 attempt (research R3).
 
 ## Files

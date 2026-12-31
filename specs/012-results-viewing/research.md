@@ -22,9 +22,11 @@ Each entry: decision, rationale, alternatives considered. Sources are specs 001,
 ## R2 What the solver adapter reads, and what it returns
 
 - **Decision**: A new operation on the `SolverAdapter` protocol,
-  `read_step_values(output_dir, rigid_parts, *, max_bytes) -> StepValues`, that reads FEBio's
+  `read_step_values(output_dir, reaction_files, *, max_bytes) -> StepValues`, that reads FEBio's
   log and its `rigid_body_data` files and returns, for every converged step, the simulation
-  time and, for each named rigid part, the reaction force (x, y, z). It is a pure file
+  time and, for each rigid part in `reaction_files`, the reaction force (x, y, z) by part id.
+  `reaction_files` is the map `{part_id: file name}` that `write_model` returned for the
+  attempt (R3); callers pass it on and never build or interpret a file name. It is a pure file
   reading: no process, no solver. It raises `OutputUnreadable(code, detail)` with the codes
   `output_missing`, `output_truncated`, `output_malformed` and `step_values_too_large`. The
   results module never opens a solver file itself (REQ-RS-011).
@@ -58,16 +60,24 @@ Each entry: decision, rationale, alternatives considered. Sources are specs 001,
 - **Rationale**: The travel is what the user entered, so a finished curve ends exactly at
   the total travel (spec session 2026-12-29). A position read from FEBio would differ by
   rounding only. Spec 010's metadata holds `t₂` (REQ-RN-066).
-- **Dependency**: migration 0016 of pull request 158 stores `force_scale` per attempt but not
-  `t₂`, and not the names the model gives the rigid parts (the `rigid_<name>.txt` files). Both
-  are needed to read an output again later. This plan asks spec 010 to store them per attempt
-  (`step2_start_time`, `rigid_part_names`; [contracts/module-interfaces.md](contracts/module-interfaces.md)),
+- **Dependency**: reading an output again later needs `t₂` and which output file holds the
+  reaction force of which rigid part. Migration 0016 of pull request 158 stores `t₂` since
+  2026-12-31, but the model names of the rigid parts instead of the files. This plan asks spec 010 to store them per attempt
+  (`step2_start_time`, `reaction_files`; [contracts/module-interfaces.md](contracts/module-interfaces.md)),
   in pull request 158 or the next one of spec 010. Until then PR 1 of this feature cannot be
   merged.
+- **File names**: `SolverAdapter.write_model` returns `{part_id: file name}` for the parts whose
+  reaction force the model asks for, for example `rigid_O_Ring_2.txt`, and the attempt stores
+  that map as `reaction_files`. The writer replaces characters FEBio does not accept and
+  numbers names that then clash ("O-Ring", "O Ring"), so a part's name does not give its file.
+  Full file names, not stems, keep the `rigid_….txt` pattern inside the adapter (Principle V).
 - **Alternatives**: Reading the rigid body's position (`x;y;z`) from FEBio as the travel:
   rejected for the reason above, and it would add a second file per part. Recomputing `t₂`
-  and the names from the snapshot by building the model again: rejected, it would make old
-  runs depend on today's model builder.
+  and the file names from the snapshot by building the model again: rejected, it would make old
+  runs depend on today's model builder. Storing the model names of the rigid parts and deriving
+  the files from them: rejected, the number of a clashing name also depends on the deformable
+  parts and on the order of writing, which `jsonb` does not keep, and a later change of the
+  naming rule would break reading old outputs (REQ-RS-009).
 
 ## R4 The mounting force and its sign
 

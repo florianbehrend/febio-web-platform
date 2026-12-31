@@ -65,7 +65,7 @@ type; 2 settings; 1 new frontend feature with 2 screens (3 with PR 5).
 **Depends on**:
 - Spec 010: runs, attempts and their output (PRs #157, #158, #166 and the next ones). PR 1 of
   this feature needs `run_output`, `lock_run`, `on_run_final`, `final_runs` and two new
-  attempt columns (`step2_start_time`, `rigid_part_names`;
+  attempt columns (`step2_start_time`, `reaction_files`;
   [contracts/module-interfaces.md](contracts/module-interfaces.md), research R3). They are
   proposed to spec 010 for its PR 2 or 3; PR 1 here starts when they are merged.
 - PR 2 needs spec 010's run list (#106) only for its entry point.
@@ -188,7 +188,8 @@ No constitution deviation. Contract amendments tracked instead:
 | Amendment | Why | Where |
 |-----------|-----|-------|
 | `SolverAdapter.read_step_values` (and `read_states`) | Keep FEBio's output format inside the adapter (Principle V, REQ-RS-011) | Spec 001/008 adapter contract, PR 1 (PR 5) |
-| `simulation`: `run_output`, `lock_run`, `on_run_final`, `final_runs`; attempt columns `step2_start_time`, `rigid_part_names` | Read an output again later without rebuilding the model; trigger a reading without `simulation` knowing `results` | Spec 010 module-interfaces and data model, before PR 1 |
+| `SolverAdapter.write_model` returns `{part_id: file name}` | The reader needs the file of each part, and the naming rule stays in the adapter (Principle V, REQ-RS-009) | Spec 001/010 adapter contract, with the attempt columns, before PR 1 |
+| `simulation`: `run_output`, `lock_run`, `on_run_final`, `final_runs`; attempt columns `step2_start_time`, `reaction_files` | Read an output again later without rebuilding the model; trigger a reading without `simulation` knowing `results` | Spec 010 module-interfaces and data model, before PR 1 |
 
 ## Open points for the reviewers
 

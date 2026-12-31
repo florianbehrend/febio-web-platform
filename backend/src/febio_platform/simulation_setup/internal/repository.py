@@ -6,8 +6,18 @@ from typing import Any, cast
 
 import structlog
 from sqlalchemy import ColumnElement, CursorResult, delete, func, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
+from febio_platform import identity
+from febio_platform.core.http_preconditions import (
+    MALFORMED_VERSION,
+    NO_VERSION_CHECK,
+    ChangeSource,
+    ExpectedVersion,
+    MalformedVersion,
+    PreconditionFailed,
+    PreconditionRequired,
+)
 from febio_platform.core.ownership import FromAccount, OwnerSource, SingleItem, Unowned
 from febio_platform.simulation_setup.internal.errors import NotSetupOwner, SetupNotFound
 from febio_platform.simulation_setup.internal.models import (
@@ -50,17 +60,60 @@ def check_owner(setup: Setup, actor: uuid.UUID) -> None:
         raise NotSetupOwner(str(setup.id))
 
 
-def lock_setup_for_change(session: Session, setup_id: uuid.UUID, actor: uuid.UUID) -> Setup:
-    """Lock the setup row, then check the owner (REQ-SI-096, REQ-OW-024).
+def check_version(setup: Setup, actor: uuid.UUID, expected_version: ExpectedVersion) -> None:
+    """Refuse a change that was not made on the current version (spec 011, REQ-GR-052,
+    REQ-GR-053).
 
-    Raises ``SetupNotFound``, then ``NotSetupOwner``. Changes that name a part or contact
-    use :func:`lock_setup`, look it up, then call :func:`check_owner`, so that "not found"
-    comes first (REQ-OW-023).
+    Call it after :func:`check_owner`, so that someone who may not change the setup gets that
+    refusal whatever version they name (REQ-GR-055), and before anything is written. Raises
+    ``PreconditionRequired`` without a version, ``MalformedVersion`` with something else than
+    a version and ``PreconditionFailed`` with another one.
+    Logs IDs and versions only (REQ-GR-113).
+    """
+    if expected_version is NO_VERSION_CHECK or expected_version == setup.version:
+        return
+    if expected_version is MALFORMED_VERSION:
+        raise MalformedVersion
+    item = {"account_id": str(actor), "item_kind": "setup", "item_id": str(setup.id)}
+    if expected_version is None:
+        log.info("version_missing", **item)
+        raise PreconditionRequired
+    log.info(
+        "version_conflict",
+        **item,
+        expected_version=expected_version,
+        current_version=setup.version,
+    )
+    changed_by = setup.last_changed_by
+    names = identity.display_names(
+        {changed_by} if changed_by else (), session=object_session(setup)
+    )
+    raise PreconditionFailed(
+        current_version=setup.version,
+        last_changed_by=names.get(changed_by) if changed_by else None,
+        last_changed_at=setup.updated_at,
+        last_changed_by_me=changed_by == actor,
+        last_change_source=setup.last_change_source or "request",
+    )
+
+
+def lock_setup_for_change(
+    session: Session, setup_id: uuid.UUID, actor: uuid.UUID, *, expected_version: ExpectedVersion
+) -> Setup:
+    """Lock the setup row, then check the owner and the version (REQ-SI-096, REQ-OW-024,
+    REQ-GR-055).
+
+    Raises ``SetupNotFound``, then ``NotSetupOwner``, then as :func:`check_version`. Changes
+    that name a part or contact use :func:`lock_setup`, look it up, then call
+    :func:`check_owner` and :func:`check_version`, so that "not found" comes first
+    (REQ-OW-023). ``expected_version`` is the version in ``If-Match``; operations that change
+    no input pass ``NO_VERSION_CHECK`` (REQ-GR-054).
     """
     setup = lock_setup(session, setup_id)
     if setup is None:
         raise SetupNotFound(str(setup_id))
     check_owner(setup, actor)
+    check_version(setup, actor, expected_version)
     return setup
 
 
@@ -79,7 +132,13 @@ def setup_names(session: Session) -> set[str]:
 
 def create_setup(session: Session, name: str, owner_id: uuid.UUID) -> Setup:
     """A new setup that belongs to ``owner_id`` (REQ-OW-002, REQ-OW-003)."""
-    setup = Setup(id=uuid.uuid4(), name=name, owner_id=owner_id)
+    setup = Setup(
+        id=uuid.uuid4(),
+        name=name,
+        owner_id=owner_id,
+        last_changed_by=owner_id,
+        last_change_source="request",
+    )
     session.add(setup)
     session.flush()
     session.refresh(setup)
@@ -91,7 +150,7 @@ def transfer_setups(session: Session, to: uuid.UUID, source: OwnerSource) -> int
 
     One ``UPDATE``, which locks each row it changes, so a change waiting on a setup's lock
     sees the new owner afterwards (REQ-OW-024). Setups that already belong to ``to`` count
-    too. Leaves ``updated_at`` alone: the inputs did not change.
+    too. Leaves the version and the last change alone: the inputs did not change.
     """
     # The condition of the preview's count, so the number stated is the number moved
     # (REQ-AD-031).
@@ -103,9 +162,18 @@ def transfer_setups(session: Session, to: uuid.UUID, source: OwnerSource) -> int
     return result.rowcount
 
 
-def touch(setup: Setup) -> None:
-    """Record that an input of the setup changed."""
+def touch(setup: Setup, actor: uuid.UUID | None, source: ChangeSource = "request") -> int:
+    """Record that ``actor`` changed an input of the setup; return the new version.
+
+    The only place that raises a setup's version (spec 011, REQ-GR-050, REQ-GR-051). Processing
+    that runs later passes ``source="processing"`` and the account whose request started it,
+    or ``None`` when that is not known. Not called for the setup's mesh (REQ-GR-054).
+    """
+    setup.version += 1
+    setup.last_changed_by = actor
+    setup.last_change_source = source
     setup.updated_at = datetime.now(UTC)
+    return setup.version
 
 
 def list_parts(session: Session, setup_id: uuid.UUID) -> list[SetupPart]:

@@ -91,7 +91,8 @@ plan approval) that are tasks of this feature.
 
 **Re-check after Phase 1 design**: PASS. The design adds no dependency. The one new module has
 a defined layer and private internals; all cross-module links are public-surface calls or
-foreign keys by table name, as spec 006 already uses. Nothing needs Complexity Tracking.
+foreign keys by table name, as spec 006 already uses. PR 1 has one deviation from Principle II,
+listed under Complexity Tracking.
 
 ## Project Structure
 
@@ -184,4 +185,6 @@ REQ-GR-123), and the four-caller rows once PR 2 exists.
 
 ## Complexity Tracking
 
-No violations to justify.
+| Deviation | What happened | How it is covered |
+|-----------|---------------|-------------------|
+| PR 1 (#177), Principle II: tests not all written first and seen to fail | Only the tests of `core/http_preconditions` were seen to fail before the code existed. The API integration and contract tests were written before the code but not run against it first; the frontend tests were written after the code. This cannot be repaired afterwards. | Every REQ-ID of PR 1 has tests that run in CI. The approver of PR 1 decides whether to accept this. |

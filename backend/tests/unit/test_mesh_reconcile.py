@@ -197,10 +197,11 @@ def test_req_me_024_timeout_can_be_dismissed_after_reconcile(
     )
     monkeypatch.setattr(mesh_service, "session_scope", lambda: _scope())
     monkeypatch.setattr(
-        mesh_service.repo, "lock_setup_for_change", lambda _s, _id, _actor: SimpleNamespace()
+        mesh_service.repo,
+        "lock_setup_for_change",
+        lambda _s, _id, _actor, *, expected_version: None,
     )
     monkeypatch.setattr(mesh_service.mesh_repo, "get_by_setup", lambda *_a, **_k: mesh)
-    monkeypatch.setattr(mesh_service.repo, "touch", lambda _setup: None)
     monkeypatch.setattr(mesh_service, "reconcile_mesh_generation", lambda _sid: None)
     monkeypatch.setattr(
         mesh_service,

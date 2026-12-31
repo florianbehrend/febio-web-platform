@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Response
 
 from febio_platform import identity
 from febio_platform.core.errors import ProblemError, problem_responses
+from febio_platform.core.http_preconditions import ETAG_HEADERS, IfMatch, etag
 from febio_platform.materials.internal import service
 from febio_platform.materials.internal.errors import (
     MaterialNameTaken,
@@ -94,13 +95,15 @@ def estimate_from_hardness(data: HardnessInput) -> HardnessEstimate:
     operation_id="getMaterial",
     summary="One material",
     response_model=MaterialView,
-    responses=problem_responses(404, 422),
+    responses={200: {"headers": ETAG_HEADERS}, **problem_responses(404, 422)},
 )
-def read_material(material_id: UUID, account: SignedIn) -> MaterialView:
+def read_material(material_id: UUID, account: SignedIn, response: Response) -> MaterialView:
     try:
-        return service.get_material(material_id, viewer=account.account_id)
+        view = service.get_material(material_id, viewer=account.account_id)
     except MaterialNotFound:
         _not_found(material_id)
+    response.headers["ETag"] = etag(view.version)
+    return view
 
 
 @router.put(
@@ -114,11 +117,22 @@ def read_material(material_id: UUID, account: SignedIn) -> MaterialView:
         "without an owner answer 403 for everyone (REQ-OW-005, REQ-OW-022)."
     ),
     response_model=MaterialView,
-    responses=problem_responses(403, 404, 409, 422),
+    responses={
+        200: {"headers": ETAG_HEADERS},
+        **problem_responses(400, 403, 404, 409, 412, 422, 428),
+    },
 )
-def update_material(material_id: UUID, data: MaterialInput, account: SignedIn) -> MaterialView:
+def update_material(
+    material_id: UUID,
+    data: MaterialInput,
+    account: SignedIn,
+    version: IfMatch,
+    response: Response,
+) -> MaterialView:
     try:
-        return service.update_material(material_id, data, actor=account.account_id)
+        view = service.update_material(
+            material_id, data, actor=account.account_id, expected_version=version
+        )
     except MaterialNotFound:
         _not_found(material_id)
     except MaterialReadOnly as exc:
@@ -127,6 +141,8 @@ def update_material(material_id: UUID, data: MaterialInput, account: SignedIn) -
         _not_owner()
     except MaterialNameTaken as exc:
         _name_taken(exc)
+    response.headers["ETag"] = etag(view.version)
+    return view
 
 
 @router.delete(
@@ -140,11 +156,11 @@ def update_material(material_id: UUID, data: MaterialInput, account: SignedIn) -
         "without an owner answer 403 for everyone (REQ-OW-005, REQ-OW-022)."
     ),
     status_code=204,
-    responses=problem_responses(403, 404, 422),
+    responses=problem_responses(400, 403, 404, 412, 422, 428),
 )
-def delete_material(material_id: UUID, account: SignedIn) -> Response:
+def delete_material(material_id: UUID, account: SignedIn, version: IfMatch) -> Response:
     try:
-        service.delete_material(material_id, actor=account.account_id)
+        service.delete_material(material_id, actor=account.account_id, expected_version=version)
     except MaterialNotFound:
         _not_found(material_id)
     except MaterialReadOnly as exc:

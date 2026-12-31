@@ -12,6 +12,7 @@ import structlog
 from febio_platform import geometry, jobs
 from febio_platform.core.config import get_settings
 from febio_platform.core.db import session_scope
+from febio_platform.core.http_preconditions import NO_VERSION_CHECK
 from febio_platform.jobs import JobNotFound, JobStatus, QueueUnavailable
 from febio_platform.simulation_setup.internal import mesh_repository as mesh_repo
 from febio_platform.simulation_setup.internal import repository as repo
@@ -330,7 +331,6 @@ def reconcile_mesh_generation(setup_id: uuid.UUID) -> None:
         mesh.pending_generation_id = None
         mesh.pending_fingerprint = None
         mesh.updated_at = now
-        repo.touch(setup)
     if pending_generation_id is not None:
         delete_generation_files(setup_id, pending_generation_id)
     log.warning(
@@ -374,7 +374,7 @@ def start_mesh_generation(setup_id: uuid.UUID, *, actor: uuid.UUID) -> MeshView:
     from febio_platform.simulation_setup.internal.service import get_setup
 
     with session_scope() as s:
-        repo.lock_setup_for_change(s, setup_id, actor)
+        repo.lock_setup_for_change(s, setup_id, actor, expected_version=NO_VERSION_CHECK)
 
     reconcile_mesh_generation(setup_id)
     detail = get_setup(setup_id, viewer=actor)
@@ -409,7 +409,7 @@ def start_mesh_generation(setup_id: uuid.UUID, *, actor: uuid.UUID) -> MeshView:
 
     settings = get_settings()
     with session_scope() as s:
-        setup = repo.lock_setup_for_change(s, setup_id, actor)
+        repo.lock_setup_for_change(s, setup_id, actor, expected_version=NO_VERSION_CHECK)
         mesh = mesh_repo.get_by_setup(s, setup_id)
         if mesh is not None and _active_generation(
             mesh.pending_job_id, max_wait_seconds=settings.mesh_generation_max_wait_seconds
@@ -507,7 +507,6 @@ def start_mesh_generation(setup_id: uuid.UUID, *, actor: uuid.UUID) -> MeshView:
             fingerprint=fingerprint,
             pending_generation_id=pending_generation_id,
         )
-        repo.touch(setup)
 
     log.info(
         "mesh_generation_started",
@@ -539,7 +538,7 @@ def delete_mesh(setup_id: uuid.UUID, *, actor: uuid.UUID) -> None:
     settings = get_settings()
     reconcile_mesh_generation(setup_id)
     with session_scope() as s:
-        setup = repo.lock_setup_for_change(s, setup_id, actor)
+        repo.lock_setup_for_change(s, setup_id, actor, expected_version=NO_VERSION_CHECK)
         mesh = mesh_repo.get_by_setup(s, setup_id)
         if mesh is None:
             return
@@ -548,7 +547,6 @@ def delete_mesh(setup_id: uuid.UUID, *, actor: uuid.UUID) -> None:
         ):
             raise MeshConflict("Wait until the mesh generation has finished.")
         mesh_repo.delete_mesh(s, setup_id)
-        repo.touch(setup)
     delete_mesh_files(setup_id)
     log.info("mesh_deleted", setup_id=str(setup_id), account_id=str(actor))
 
@@ -557,7 +555,7 @@ def dismiss_mesh_failure(setup_id: uuid.UUID, *, actor: uuid.UUID) -> None:
     settings = get_settings()
     reconcile_mesh_generation(setup_id)
     with session_scope() as s:
-        setup = repo.lock_setup_for_change(s, setup_id, actor)
+        repo.lock_setup_for_change(s, setup_id, actor, expected_version=NO_VERSION_CHECK)
         mesh = mesh_repo.get_by_setup(s, setup_id)
         if mesh is None:
             return
@@ -567,7 +565,6 @@ def dismiss_mesh_failure(setup_id: uuid.UUID, *, actor: uuid.UUID) -> None:
             raise MeshConflict("Wait until the mesh generation has finished.")
         mesh.failure_detail = None
         mesh.failure_dismissed = True
-        repo.touch(setup)
 
 
 def open_mesh_preview(setup_id: uuid.UUID) -> Path:

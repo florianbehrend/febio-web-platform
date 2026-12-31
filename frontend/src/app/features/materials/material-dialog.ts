@@ -29,7 +29,14 @@ import { CommitTypeahead } from '../../core/forms/commit-typeahead';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import type { ApiSchemas } from '../../core/api/api-client';
-import { isConflict, isForbidden, toFormErrors } from '../../core/api/problem';
+import { StaleVersion, isConflict, isForbidden, toFormErrors } from '../../core/api/problem';
+import {
+  StaleItemError,
+  outcomeUnknown,
+  versionAfterLostAnswer,
+} from '../../core/api/version-check';
+import { AuthService } from '../../core/auth/auth.service';
+import { StaleVersionBanner } from '../shared/stale-version-banner/stale-version-banner';
 import {
   DENSITY_UNIT,
   MAX_SHORE_A,
@@ -51,6 +58,13 @@ export interface MaterialDialogData {
    * caller can show the material as it is now (REQ-OW-034). The dialog stays open.
    */
   forbidden?: () => void;
+  /**
+   * Called when the material was changed in the meantime and the user wants to see it as it is
+   * now; the dialog then closes without saving (REQ-GR-075).
+   */
+  reload?: () => void;
+  /** Called with the material as an edit saved it, before the dialog closes. */
+  changed?: (material: Material) => void;
   /**
    * The materials of other users, so a name one of them uses can be explained (REQ-OW-037).
    */
@@ -99,6 +113,7 @@ const anyNumber = numberCheck(() => true, 'Enter a number.');
     MatInputModule,
     MatSelectModule,
     CommitTypeahead,
+    StaleVersionBanner,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -203,6 +218,9 @@ const anyNumber = numberCheck(() => true, 'Enter a number.');
           }
         </div>
 
+        @if (stale(); as stale) {
+          <app-stale-version-banner item="material" [stale]="stale" (discard)="discard()" />
+        }
         <p class="message" role="alert">{{ formMessage() }}</p>
         @if (data.show && nameTakenByOther(); as taken) {
           <button mat-stroked-button type="button" class="show" (click)="showTaken(taken)">
@@ -266,6 +284,11 @@ const anyNumber = numberCheck(() => true, 'Enter a number.');
       align-self: start;
     }
 
+    app-stale-version-banner {
+      flex-shrink: 0;
+      max-width: 44ch;
+    }
+
     .message {
       flex-shrink: 0;
       min-height: 1lh;
@@ -292,7 +315,14 @@ export class MaterialDialog {
   protected readonly minShoreA = MIN_SHORE_A;
   protected readonly maxShoreA = MAX_SHORE_A;
   protected readonly busy = signal(false);
+  private readonly auth = inject(AuthService);
+  /** The version the next save names. */
+  private version = this.data.material?.version ?? 0;
+  /** The answer to the last save was lost: it may have been made (REQ-GR-083). */
+  private lostAnswer = false;
   protected readonly formMessage = signal('');
+  /** Who changed the material in the meantime, after the last save was refused for it. */
+  protected readonly stale = signal<StaleVersion | null>(null);
   /** The material of another user that has the name the last save was refused for. */
   protected readonly nameTakenByOther = signal<Material | null>(null);
 
@@ -467,6 +497,7 @@ export class MaterialDialog {
     // What an earlier save was refused for is no longer the reason (REQ-SI-109).
     this.formMessage.set('');
     this.nameTakenByOther.set(null);
+    this.stale.set(null);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       this.revealRefusal();
@@ -485,28 +516,57 @@ export class MaterialDialog {
     } as ApiSchemas['MaterialInput'];
     const material = this.data.material;
     try {
-      await firstValueFrom(
-        material
-          ? this.api.updateMaterial(material.material_id, body)
-          : this.api.createMaterial(body),
-      );
+      if (material) {
+        const changed = await this.update(material.material_id, body);
+        this.data.changed?.(changed);
+      } else {
+        await firstValueFrom(this.api.createMaterial(body));
+      }
       this.ref.close(true);
     } catch (error) {
-      const taken = isConflict(error) ? this.ofOtherUser(body.name) : null;
-      const owner = taken?.owner_display_name ?? null;
-      this.nameTakenByOther.set(taken);
-      this.showErrors(
-        owner === null
-          ? toFormErrors(error)
-          : { fieldErrors: {}, formError: this.nameTakenBy(owner) },
-      );
-      if (isForbidden(error)) {
-        this.data.forbidden?.();
-      }
-      this.revealRefusal();
+      this.showRefusal(error, body.name);
     }
     this.busy.set(false);
     this.changes.markForCheck();
+  }
+
+  private async update(materialId: string, body: ApiSchemas['MaterialInput']): Promise<Material> {
+    if (this.lostAnswer) {
+      const current = await firstValueFrom(this.api.getMaterial(materialId));
+      const name = this.auth.account()?.display_name;
+      this.version = versionAfterLostAnswer(current, this.version, name);
+      this.lostAnswer = false;
+    }
+    try {
+      return await firstValueFrom(this.api.updateMaterial(materialId, this.version, body));
+    } catch (error) {
+      this.lostAnswer = outcomeUnknown(error);
+      throw error;
+    }
+  }
+
+  private showRefusal(error: unknown, name: string): void {
+    const errors = error instanceof StaleItemError ? error.toFormErrors() : toFormErrors(error);
+    if (errors.stale) {
+      this.stale.set(errors.stale); // its banner takes the focus, which also scrolls to it
+      return;
+    }
+    const taken = isConflict(error) ? this.ofOtherUser(name) : null;
+    const owner = taken?.owner_display_name ?? null;
+    this.nameTakenByOther.set(taken);
+    this.showErrors(
+      owner === null ? errors : { fieldErrors: {}, formError: this.nameTakenBy(owner) },
+    );
+    if (isForbidden(error)) {
+      this.data.forbidden?.();
+    }
+    this.revealRefusal();
+  }
+
+  /** Leave without saving and let the caller show the material as it is now (REQ-GR-075). */
+  protected discard(): void {
+    this.data.reload?.();
+    this.ref.close(false);
   }
 
   /**

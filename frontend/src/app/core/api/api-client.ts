@@ -1,6 +1,6 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import type { components } from './schema';
 
 /** Schemas of the backend API, generated from backend/openapi.json (`npm run api:generate`). */
@@ -8,6 +8,27 @@ export type ApiSchemas = components['schemas'];
 
 /** Mesh view (spec 009). */
 export type MeshViewDto = ApiSchemas['MeshView'];
+
+/**
+ * The answer to a change of an existing setup or material. `version` is the one that change
+ * made, from the `ETag`; the next change of the item names it (spec 011, REQ-GR-052). The
+ * body of a part or contact does not state it. Null when the answer names none.
+ */
+export interface Versioned<T> {
+  body: T;
+  version: number | null;
+}
+
+/** The request options that name the version a change is made on (REQ-GR-052). */
+export function ifMatch(version: number): { headers: { 'If-Match': string } } {
+  return { headers: { 'If-Match': `"${version}"` } };
+}
+
+/** With `W/` as well: a proxy that compresses an answer may weaken its ETag. */
+function versioned<T>(response: HttpResponse<T>): Versioned<T> {
+  const version = /^(?:W\/)?"(\d+)"$/.exec(response.headers.get('ETag') ?? '')?.[1];
+  return { body: response.body as T, version: version === undefined ? null : Number(version) };
+}
 
 /**
  * The only place that knows API paths (ADR-009). Requests go to `/api/…` on the app's own
@@ -56,12 +77,22 @@ export class ApiClient {
     return this.http.get<ApiSchemas['SetupDetail']>(setupPath(setupId));
   }
 
-  renameSetup(setupId: string, name: string): Observable<ApiSchemas['SetupDetail']> {
-    return this.http.patch<ApiSchemas['SetupDetail']>(setupPath(setupId), { name });
+  renameSetup(
+    setupId: string,
+    version: number,
+    name: string,
+  ): Observable<Versioned<ApiSchemas['SetupDetail']>> {
+    return this.http
+      .patch<ApiSchemas['SetupDetail']>(
+        setupPath(setupId),
+        { name },
+        { ...ifMatch(version), observe: 'response' },
+      )
+      .pipe(map(versioned));
   }
 
-  deleteSetup(setupId: string): Observable<void> {
-    return this.http.delete<void>(setupPath(setupId));
+  deleteSetup(setupId: string, version: number): Observable<void> {
+    return this.http.delete<void>(setupPath(setupId), ifMatch(version));
   }
 
   /**
@@ -79,8 +110,16 @@ export class ApiClient {
    * `dismissGeometryImport`: removes a failed upload; the geometry, parts and inputs stay
    * (REQ-SI-105). 409 while the upload is still being processed (REQ-SI-106).
    */
-  dismissGeometryImport(setupId: string): Observable<ApiSchemas['SetupDetail']> {
-    return this.http.delete<ApiSchemas['SetupDetail']>(`${setupPath(setupId)}/geometry-import`);
+  dismissGeometryImport(
+    setupId: string,
+    version: number,
+  ): Observable<Versioned<ApiSchemas['SetupDetail']>> {
+    return this.http
+      .delete<ApiSchemas['SetupDetail']>(`${setupPath(setupId)}/geometry-import`, {
+        ...ifMatch(version),
+        observe: 'response',
+      })
+      .pipe(map(versioned));
   }
 
   /** `startSetupMesh`: 202 with mesh state generating (REQ-ME-001, REQ-ME-003). */
@@ -109,14 +148,19 @@ export class ApiClient {
    */
   uploadSetupGeometry(
     setupId: string,
+    version: number,
     file: File,
     replace: boolean,
-  ): Observable<ApiSchemas['SetupDetail']> {
+  ): Observable<Versioned<ApiSchemas['SetupDetail']>> {
     const body = new FormData();
     body.append('file', file);
-    return this.http.post<ApiSchemas['SetupDetail']>(`${setupPath(setupId)}/geometry`, body, {
-      params: replace ? { replace: 'true' } : {},
-    });
+    return this.http
+      .post<ApiSchemas['SetupDetail']>(`${setupPath(setupId)}/geometry`, body, {
+        ...ifMatch(version),
+        observe: 'response',
+        params: replace ? { replace: 'true' } : {},
+      })
+      .pipe(map(versioned));
   }
 
   /** `getGeometryPreview`: the display model as a binary glTF file (REQ-SI-024). */
@@ -128,13 +172,17 @@ export class ApiClient {
 
   updatePart(
     setupId: string,
+    version: number,
     partId: string,
     change: ApiSchemas['PartUpdate'],
-  ): Observable<ApiSchemas['PartView']> {
-    return this.http.patch<ApiSchemas['PartView']>(
-      `${setupPath(setupId)}/parts/${encodeURIComponent(partId)}`,
-      change,
-    );
+  ): Observable<Versioned<ApiSchemas['PartView']>> {
+    return this.http
+      .patch<ApiSchemas['PartView']>(
+        `${setupPath(setupId)}/parts/${encodeURIComponent(partId)}`,
+        change,
+        { ...ifMatch(version), observe: 'response' },
+      )
+      .pipe(map(versioned));
   }
 
   /**
@@ -143,16 +191,32 @@ export class ApiClient {
    */
   assignPartMaterial(
     setupId: string,
+    version: number,
     partId: string,
     materialId: string,
-  ): Observable<ApiSchemas['PartView']> {
-    return this.http.put<ApiSchemas['PartView']>(partMaterialPath(setupId, partId), {
-      material_id: materialId,
-    });
+  ): Observable<Versioned<ApiSchemas['PartView']>> {
+    return this.http
+      .put<ApiSchemas['PartView']>(
+        partMaterialPath(setupId, partId),
+        {
+          material_id: materialId,
+        },
+        { ...ifMatch(version), observe: 'response' },
+      )
+      .pipe(map(versioned));
   }
 
-  removePartMaterial(setupId: string, partId: string): Observable<ApiSchemas['PartView']> {
-    return this.http.delete<ApiSchemas['PartView']>(partMaterialPath(setupId, partId));
+  removePartMaterial(
+    setupId: string,
+    version: number,
+    partId: string,
+  ): Observable<Versioned<ApiSchemas['PartView']>> {
+    return this.http
+      .delete<ApiSchemas['PartView']>(partMaterialPath(setupId, partId), {
+        ...ifMatch(version),
+        observe: 'response',
+      })
+      .pipe(map(versioned));
   }
 
   // ---- Loads of a part (spec 003, user story 3) ----
@@ -160,39 +224,84 @@ export class ApiClient {
   /** `setPartFixation`: replaces an earlier fixation; 409 names a moved direction (REQ-SI-054). */
   setPartFixation(
     setupId: string,
+    version: number,
     partId: string,
     body: ApiSchemas['Fixation'],
-  ): Observable<ApiSchemas['PartView']> {
-    return this.http.put<ApiSchemas['PartView']>(loadPath(setupId, partId, 'fixation'), body);
+  ): Observable<Versioned<ApiSchemas['PartView']>> {
+    return this.http
+      .put<ApiSchemas['PartView']>(loadPath(setupId, partId, 'fixation'), body, {
+        ...ifMatch(version),
+        observe: 'response',
+      })
+      .pipe(map(versioned));
   }
 
-  removePartFixation(setupId: string, partId: string): Observable<ApiSchemas['PartView']> {
-    return this.http.delete<ApiSchemas['PartView']>(loadPath(setupId, partId, 'fixation'));
+  removePartFixation(
+    setupId: string,
+    version: number,
+    partId: string,
+  ): Observable<Versioned<ApiSchemas['PartView']>> {
+    return this.http
+      .delete<ApiSchemas['PartView']>(loadPath(setupId, partId, 'fixation'), {
+        ...ifMatch(version),
+        observe: 'response',
+      })
+      .pipe(map(versioned));
   }
 
   /** `setPartMovement`: replaces an earlier movement; 409 names a fixed direction (REQ-SI-054). */
   setPartMovement(
     setupId: string,
+    version: number,
     partId: string,
     body: ApiSchemas['Movement'],
-  ): Observable<ApiSchemas['PartView']> {
-    return this.http.put<ApiSchemas['PartView']>(loadPath(setupId, partId, 'movement'), body);
+  ): Observable<Versioned<ApiSchemas['PartView']>> {
+    return this.http
+      .put<ApiSchemas['PartView']>(loadPath(setupId, partId, 'movement'), body, {
+        ...ifMatch(version),
+        observe: 'response',
+      })
+      .pipe(map(versioned));
   }
 
-  removePartMovement(setupId: string, partId: string): Observable<ApiSchemas['PartView']> {
-    return this.http.delete<ApiSchemas['PartView']>(loadPath(setupId, partId, 'movement'));
+  removePartMovement(
+    setupId: string,
+    version: number,
+    partId: string,
+  ): Observable<Versioned<ApiSchemas['PartView']>> {
+    return this.http
+      .delete<ApiSchemas['PartView']>(loadPath(setupId, partId, 'movement'), {
+        ...ifMatch(version),
+        observe: 'response',
+      })
+      .pipe(map(versioned));
   }
 
   setPartForce(
     setupId: string,
+    version: number,
     partId: string,
     body: ApiSchemas['Force'],
-  ): Observable<ApiSchemas['PartView']> {
-    return this.http.put<ApiSchemas['PartView']>(loadPath(setupId, partId, 'force'), body);
+  ): Observable<Versioned<ApiSchemas['PartView']>> {
+    return this.http
+      .put<ApiSchemas['PartView']>(loadPath(setupId, partId, 'force'), body, {
+        ...ifMatch(version),
+        observe: 'response',
+      })
+      .pipe(map(versioned));
   }
 
-  removePartForce(setupId: string, partId: string): Observable<ApiSchemas['PartView']> {
-    return this.http.delete<ApiSchemas['PartView']>(loadPath(setupId, partId, 'force'));
+  removePartForce(
+    setupId: string,
+    version: number,
+    partId: string,
+  ): Observable<Versioned<ApiSchemas['PartView']>> {
+    return this.http
+      .delete<ApiSchemas['PartView']>(loadPath(setupId, partId, 'force'), {
+        ...ifMatch(version),
+        observe: 'response',
+      })
+      .pipe(map(versioned));
   }
 
   // ---- Contacts (spec 003, user story 4) ----
@@ -200,23 +309,38 @@ export class ApiClient {
   /** `createContact`: 409 when the two parts already have a contact (REQ-SI-061). */
   createContact(
     setupId: string,
+    version: number,
     body: ApiSchemas['ContactInput'],
-  ): Observable<ApiSchemas['ContactView']> {
-    return this.http.post<ApiSchemas['ContactView']>(`${setupPath(setupId)}/contacts`, body);
+  ): Observable<Versioned<ApiSchemas['ContactView']>> {
+    return this.http
+      .post<ApiSchemas['ContactView']>(`${setupPath(setupId)}/contacts`, body, {
+        ...ifMatch(version),
+        observe: 'response',
+      })
+      .pipe(map(versioned));
   }
 
   updateContact(
     setupId: string,
+    version: number,
     contactId: string,
     frictionCoefficient: number,
-  ): Observable<ApiSchemas['ContactView']> {
-    return this.http.patch<ApiSchemas['ContactView']>(contactPath(setupId, contactId), {
-      friction_coefficient: frictionCoefficient,
-    });
+  ): Observable<Versioned<ApiSchemas['ContactView']>> {
+    return this.http
+      .patch<ApiSchemas['ContactView']>(
+        contactPath(setupId, contactId),
+        {
+          friction_coefficient: frictionCoefficient,
+        },
+        { ...ifMatch(version), observe: 'response' },
+      )
+      .pipe(map(versioned));
   }
 
-  deleteContact(setupId: string, contactId: string): Observable<void> {
-    return this.http.delete<void>(contactPath(setupId, contactId));
+  deleteContact(setupId: string, version: number, contactId: string): Observable<Versioned<void>> {
+    return this.http
+      .delete<void>(contactPath(setupId, contactId), { ...ifMatch(version), observe: 'response' })
+      .pipe(map(versioned));
   }
 
   // ---- Material library (spec 003, user story 2) ----
@@ -230,16 +354,25 @@ export class ApiClient {
     return this.http.post<ApiSchemas['MaterialView']>(MATERIALS_PATH, body);
   }
 
+  getMaterial(materialId: string): Observable<ApiSchemas['MaterialView']> {
+    return this.http.get<ApiSchemas['MaterialView']>(materialPath(materialId));
+  }
+
   /** `updateMaterial`: replaces all values; parts that use the material keep their copy. */
   updateMaterial(
     materialId: string,
+    version: number,
     body: ApiSchemas['MaterialInput'],
   ): Observable<ApiSchemas['MaterialView']> {
-    return this.http.put<ApiSchemas['MaterialView']>(materialPath(materialId), body);
+    return this.http.put<ApiSchemas['MaterialView']>(
+      materialPath(materialId),
+      body,
+      ifMatch(version),
+    );
   }
 
-  deleteMaterial(materialId: string): Observable<void> {
-    return this.http.delete<void>(materialPath(materialId));
+  deleteMaterial(materialId: string, version: number): Observable<void> {
+    return this.http.delete<void>(materialPath(materialId), ifMatch(version));
   }
 
   /** `copyMaterial`: an editable copy of any material, predefined ones included. */

@@ -18,6 +18,7 @@ from sqlalchemy import func, select
 
 from febio_platform import identity
 from febio_platform.core.db import session_scope
+from febio_platform.core.http_preconditions import NO_VERSION_CHECK
 from febio_platform.geometry.internal.models import Geometry
 from febio_platform.simulation_setup.internal import service
 from febio_platform.simulation_setup.internal.errors import (
@@ -77,10 +78,18 @@ def test_req_si_096_a_fixation_and_a_movement_in_the_same_direction(
     for _ in range(ROUNDS):
         results = at_the_same_moment(
             lambda: service.set_fixation(
-                setup, target, Fixation(x=False, y=True, z=False), actor=actor
+                setup,
+                target,
+                Fixation(x=False, y=True, z=False),
+                actor=actor,
+                expected_version=NO_VERSION_CHECK,
             ),
             lambda: service.set_movement(
-                setup, target, Movement(dx_mm=0, dy_mm=-4.0, dz_mm=0), actor=actor
+                setup,
+                target,
+                Movement(dx_mm=0, dy_mm=-4.0, dz_mm=0),
+                actor=actor,
+                expected_version=NO_VERSION_CHECK,
             ),
         )
         refused = [result for result in results if isinstance(result, Exception)]
@@ -104,11 +113,13 @@ def test_req_si_096_the_same_contact_pair_created_twice(
                 setup,
                 ContactInput(part_a_id=ring, part_b_id=housing, friction_coefficient=0.05),
                 actor=actor,
+                expected_version=NO_VERSION_CHECK,
             ),
             lambda: service.create_contact(
                 setup,
                 ContactInput(part_a_id=housing, part_b_id=ring, friction_coefficient=0.01),
                 actor=actor,
+                expected_version=NO_VERSION_CHECK,
             ),
         )
         refused = [result for result in results if isinstance(result, Exception)]
@@ -137,7 +148,7 @@ def test_req_si_096_duplicate_while_the_original_is_deleted(
 
     def delete_after(delay_s: float, setup_id: str) -> None:
         time.sleep(delay_s)
-        service.delete_setup(uuid.UUID(setup_id), actor=actor)
+        service.delete_setup(uuid.UUID(setup_id), actor=actor, expected_version=NO_VERSION_CHECK)
 
     for round_number in range(20):
         geometry_id = get_setup(api, source)["geometry"]["geometry_id"]

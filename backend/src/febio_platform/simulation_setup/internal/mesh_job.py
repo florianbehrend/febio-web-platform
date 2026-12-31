@@ -367,7 +367,6 @@ def _run(params: MeshGenerationParams) -> dict[str, Any]:
         mesh_row.pending_generation_id = None
         mesh_row.pending_fingerprint = None
         mesh_row.updated_at = datetime.now(UTC)
-        repo.touch(setup)
 
     if (
         previous_generation_id is not None

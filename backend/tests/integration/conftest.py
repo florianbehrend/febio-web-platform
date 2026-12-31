@@ -22,6 +22,7 @@ from febio_platform.identity.internal.sessions import create_session
 from febio_platform.jobs.internal.models import Job
 from febio_platform.jobs.internal.tasks import run_job
 from tests.conftest import BACKEND_DIR, make_settings
+from tests.versioned_client import VersionedClient
 
 pytestmark = pytest.mark.integration
 
@@ -156,7 +157,7 @@ def open_session(sign_in_name: str = TEST_SIGN_IN_NAME) -> str:
 def signed_in_client(make_account: MakeAccount) -> TestClient:
     """API client with a real session cookie for the account ``anna@example.com``."""
     make_account()
-    client = TestClient(create_app(make_settings()))
+    client = VersionedClient(create_app(make_settings()))
     client.cookies.set("febio_session", open_session(), path="/api")
     return client
 
@@ -188,7 +189,7 @@ def api(storage_dir: Path, make_account: MakeAccount) -> TestClient:
     The setup and geometry routes need a session (spec 004, REQ-AU-011).
     """
     make_account()
-    client = TestClient(create_app(make_settings()), raise_server_exceptions=False)
+    client = VersionedClient(create_app(make_settings()), raise_server_exceptions=False)
     client.cookies.set("febio_session", open_session(), path="/api")
     return client
 
@@ -221,7 +222,7 @@ def client_as(api: TestClient, make_account: MakeAccount) -> ClientAs:
 
     def make(sign_in_name: str, display_name: str) -> TestClient:
         make_account(sign_in_name, OTHER_TEST_PASSWORD, display_name)
-        client = TestClient(create_app(make_settings()), raise_server_exceptions=False)
+        client = VersionedClient(create_app(make_settings()), raise_server_exceptions=False)
         client.cookies.set("febio_session", open_session(sign_in_name), path="/api")
         return client
 
@@ -309,7 +310,7 @@ ADMIN_API = "/api/v1/admin"
 
 def signed_in_as(sign_in_name: str) -> TestClient:
     """An API client with a new session of an existing account."""
-    client = TestClient(create_app(make_settings()), raise_server_exceptions=False)
+    client = VersionedClient(create_app(make_settings()), raise_server_exceptions=False)
     client.cookies.set("febio_session", open_session(sign_in_name), path="/api")
     return client
 

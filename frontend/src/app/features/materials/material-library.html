@@ -65,6 +65,7 @@
                   [ownerDisplayName]="material.owner_display_name"
                   [predefined]="material.predefined"
                 />
+                <app-last-changed [by]="material.last_changed_by" [at]="material.last_changed_at" />
               </th>
               <td>{{ modelLabels[material.model] }}</td>
               <td class="number">{{ material.density_kg_m3 }} {{ densityUnit }}</td>

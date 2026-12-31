@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import update
 
-from febio_platform import geometry
+from febio_platform import geometry, jobs
 from febio_platform.core.db import session_scope
 from febio_platform.geometry.internal import glb
 from febio_platform.geometry.internal.models import Geometry, GeometryBody
@@ -611,3 +611,89 @@ def test_req_si_105_dismissing_for_an_unknown_setup(api: TestClient) -> None:
     response = _dismiss(api, setup_id)
     assert response.status_code == 404
     assert response.json()["detail"] == f"Setup {setup_id} does not exist."
+
+
+def test_req_gr_051_import_raises_the_version_for_the_uploader_as_processing(
+    api: TestClient, fixture_file: Files, run_jobs: RunJobs
+) -> None:
+    setup_id = create_setup(api)
+    uploaded = upload(api, setup_id, fixture_file("assembly.step"))
+    assert uploaded.headers["ETag"] == f'"{uploaded.json()["version"]}"' == '"2"'
+    run_jobs()
+
+    setup = get_setup(api, setup_id)
+    assert (setup["version"], setup["last_changed_by"]) == (3, "Anna Example")
+    refused = api.patch(
+        f"/api/v1/setups/{setup_id}", json={"name": "x"}, headers={"If-Match": '"2"'}
+    ).json()
+    assert refused["last_change_source"] == "processing"
+    assert refused["last_changed_by_me"] is True
+
+
+def test_req_gr_051_change_made_before_the_parts_arrived_is_refused(
+    api: TestClient, fixture_file: Files, run_jobs: RunJobs
+) -> None:
+    setup_id = create_setup(api)
+    seen = upload(api, setup_id, fixture_file("assembly.step")).headers["ETag"]
+    run_jobs()
+    before = get_setup(api, setup_id)
+
+    response = api.patch(
+        f"/api/v1/setups/{setup_id}", json={"name": "x"}, headers={"If-Match": seen}
+    )
+
+    assert response.status_code == 412
+    assert get_setup(api, setup_id) == before
+
+
+def _last_change(setup_id: str) -> tuple[object, ...]:
+    with session_scope() as s:
+        setup = s.get_one(Setup, uuid.UUID(setup_id))
+        return (
+            setup.version,
+            setup.last_changed_by,
+            setup.last_change_source,
+            setup.updated_at,
+            setup.pending_geometry_id,
+        )
+
+
+def test_req_gr_051_refused_upload_is_undone_as_a_change_of_its_own(
+    api: TestClient, fixture_file: Files, run_jobs: RunJobs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The version of the upload may have been read, so it is not used again (REQ-GR-053)."""
+    setup_id = _imported(api, fixture_file, run_jobs)
+    before = _last_change(setup_id)
+    version = before[0]
+    assert isinstance(version, int)
+    assert before[2] == "processing"
+
+    def down(*_: object, **__: object) -> None:
+        raise jobs.QueueUnavailable("down")
+
+    monkeypatch.setattr(jobs, "submit_job", down)
+    assert upload(api, setup_id, fixture_file("assembly.iges"), replace=True).status_code == 503
+    after = _last_change(setup_id)
+    assert (after[0], after[2], after[4]) == (version + 2, "request", None)
+    assert after[1] == before[1]
+
+
+def test_req_gr_051_refused_upload_keeps_a_change_that_came_between(
+    api: TestClient, fixture_file: Files, run_jobs: RunJobs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setup_id = _imported(api, fixture_file, run_jobs)
+    version = _last_change(setup_id)[0]
+    assert isinstance(version, int)
+
+    def renamed_then_down(*_: object, **__: object) -> None:
+        response = api.patch(f"/api/v1/setups/{setup_id}", json={"name": "In between"})
+        assert response.status_code == 200, response.text
+        raise jobs.QueueUnavailable("down")
+
+    monkeypatch.setattr(jobs, "submit_job", renamed_then_down)
+    assert upload(api, setup_id, fixture_file("assembly.iges"), replace=True).status_code == 503
+
+    after = _last_change(setup_id)
+    # The upload is taken back; the upload, the rename and the undoing each have a version.
+    assert (after[0], after[2], after[4]) == (version + 3, "request", None)
+    assert get_setup(api, setup_id)["name"] == "In between"

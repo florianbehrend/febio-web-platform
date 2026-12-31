@@ -3,7 +3,8 @@
 Shared by the coverage contract test (REQ-OW-061, no database) and the enforcement integration
 test (REQ-OW-060). A new write operation under ``/api/v1/setups`` or ``/api/v1/materials``
 needs an entry in ``OPEN_TO_EVERY_USER`` (only by changing the spec) or ``OWNER_ONLY_REQUESTS``;
-the contract test fails and names it otherwise (research R5).
+the contract test fails and names it otherwise (research R5). An entry that needs no version of
+the item says so with ``needs_version=False`` (spec 011, REQ-GR-123).
 
 Path placeholders of setup requests are filled from the setup the integration test builds
 (``owned_setup`` in ``tests/integration/conftest.py``): three parts with materials (ready for
@@ -41,6 +42,9 @@ class OwnerOnlyRequest:
     upload: bool = False
     #: The kind of item the request changes, as in the ``ownership_refused`` event.
     item_kind: str = "setup"
+    #: The request names the version of the item in ``If-Match`` (spec 011, REQ-GR-052).
+    #: ``False`` only for the operations of REQ-GR-054, which change none of its inputs.
+    needs_version: bool = True
 
     def url(self, ids: dict[str, str]) -> str:
         return self.path.format(**ids)
@@ -91,9 +95,11 @@ OWNER_ONLY_REQUESTS: dict[str, OwnerOnlyRequest] = {
         "PATCH", _SETUP + "/contacts/{contact_id}", json={"friction_coefficient": 0.2}
     ),
     "deleteContact": OwnerOnlyRequest("DELETE", _SETUP + "/contacts/{contact_id}"),
-    "startSetupMesh": OwnerOnlyRequest("POST", _SETUP + "/mesh"),
-    "deleteSetupMesh": OwnerOnlyRequest("DELETE", _SETUP + "/mesh"),
-    "dismissSetupMeshFailure": OwnerOnlyRequest("DELETE", _SETUP + "/mesh/failure"),
+    "startSetupMesh": OwnerOnlyRequest("POST", _SETUP + "/mesh", needs_version=False),
+    "deleteSetupMesh": OwnerOnlyRequest("DELETE", _SETUP + "/mesh", needs_version=False),
+    "dismissSetupMeshFailure": OwnerOnlyRequest(
+        "DELETE", _SETUP + "/mesh/failure", needs_version=False
+    ),
     "updateMaterial": OwnerOnlyRequest(
         "PUT",
         _MATERIAL,
@@ -116,6 +122,15 @@ def owner_only(item_kind: str) -> list[str]:
         for operation_id, request in OWNER_ONLY_REQUESTS.items()
         if request.item_kind == item_kind
     )
+
+
+def needing_version(item_kind: str, needs_version: bool = True) -> list[str]:
+    """The operations on an item of this kind that do, or do not, name its version, sorted."""
+    return [
+        operation_id
+        for operation_id in owner_only(item_kind)
+        if OWNER_ONLY_REQUESTS[operation_id].needs_version is needs_version
+    ]
 
 
 def fill(value: Any, ids: dict[str, str]) -> Any:

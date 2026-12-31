@@ -17,7 +17,7 @@ import httpx
 import pytest
 
 from tests.conftest import DEPLOY_DIR, REPO_ROOT
-from tests.e2e.conftest import BASE_URL
+from tests.e2e.conftest import BASE_URL, StackClient
 
 pytestmark = [
     pytest.mark.e2e,
@@ -94,7 +94,7 @@ def _signed_in_client(account: tuple[str, str]) -> Iterator[httpx.Client]:
             pass
         time.sleep(1)
     sign_in_name, password = account
-    with httpx.Client(base_url=BASE_URL, timeout=10) as client:
+    with StackClient(base_url=BASE_URL, timeout=10) as client:
         response = client.post(
             "/api/v1/auth/session", json={"sign_in_name": sign_in_name, "password": password}
         )

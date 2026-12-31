@@ -47,6 +47,13 @@ class Material(Base):
         ForeignKey("account.id", ondelete="RESTRICT", name="fk_material_owner"),
         nullable=True,
     )
+    #: The account of the last change; ``None`` = not known, or a predefined material
+    #: (spec 011, REQ-GR-061).
+    last_changed_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("account.id", ondelete="RESTRICT", name="fk_material_last_changed_by"),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

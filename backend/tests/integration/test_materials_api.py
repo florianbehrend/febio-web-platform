@@ -72,6 +72,8 @@ def test_req_si_031_032_the_library_starts_with_steel_and_rubber(api: TestClient
         "version": 1,
         "created_at": steel["created_at"],
         "updated_at": steel["updated_at"],
+        "last_changed_by": None,  # spec 011: nobody changed it (REQ-GR-050)
+        "last_changed_at": steel["last_changed_at"],
         "owner_display_name": None,  # predefined materials have no owner (REQ-OW-005)
         "owner_is_active": None,  # REQ-AD-036
         "may_change": False,
@@ -115,6 +117,8 @@ def test_req_si_033_create_a_material_of_each_model(api: TestClient, body: dict[
         "version": 1,
         "created_at": created["created_at"],
         "updated_at": created["updated_at"],
+        "last_changed_by": "Anna Example",
+        "last_changed_at": created["last_changed_at"],
         "owner_display_name": "Anna Example",  # REQ-OW-001
         "owner_is_active": True,  # REQ-AD-036
         "may_change": True,
@@ -209,6 +213,8 @@ def test_req_si_036_update_replaces_the_values_and_raises_the_version(api: TestC
         "version": 3,
         "created_at": created["created_at"],
         "updated_at": body["updated_at"],
+        "last_changed_by": "Anna Example",
+        "last_changed_at": body["last_changed_at"],
         "owner_display_name": "Anna Example",
         "owner_is_active": True,  # REQ-AD-036
         "may_change": True,
@@ -241,6 +247,8 @@ def test_req_si_036_copy_gives_an_editable_material_with_a_new_name(api: TestCli
         "version": 1,
         "created_at": copy["created_at"],
         "updated_at": copy["updated_at"],
+        "last_changed_by": "Anna Example",
+        "last_changed_at": copy["last_changed_at"],
         "owner_display_name": "Anna Example",  # the copy belongs to the copier (REQ-OW-003)
         "owner_is_active": True,  # REQ-AD-036
         "may_change": True,

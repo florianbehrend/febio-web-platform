@@ -22,6 +22,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from febio_platform.core.db import Base
+from febio_platform.core.http_preconditions import ChangeSource
 from febio_platform.simulation_setup.internal.mesh_defaults import MIN_MESH_SIZE_MM
 
 
@@ -55,15 +56,32 @@ class Setup(Base):
         ForeignKey("account.id", ondelete="RESTRICT", name="fk_setup_owner"),
         nullable=True,
     )
+    #: Raised by ``repository.touch`` with every change of an input (spec 011, REQ-GR-050).
+    version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
+    #: The account of the last change; ``None`` = not known (changes before spec 011).
+    last_changed_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("account.id", ondelete="RESTRICT", name="fk_setup_last_changed_by"),
+        nullable=True,
+    )
+    #: ``request`` or ``processing``, e.g. a geometry import (REQ-GR-051).
+    last_change_source: Mapped[ChangeSource | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    #: The time of the last change of an input; not changed by the mesh (REQ-GR-054, REQ-GR-061).
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
     __table_args__ = (
         CheckConstraint("char_length(name) BETWEEN 1 AND 100", name="ck_setup_name_length"),
+        CheckConstraint("version >= 1", name="ck_setup_version_positive"),
+        CheckConstraint(
+            "last_change_source IN ('request', 'processing')", name="ck_setup_last_change_source"
+        ),
         Index("ix_setup_geometry_id", "geometry_id"),
         Index("ix_setup_pending_geometry_id", "pending_geometry_id"),
         Index("ix_setup_owner_id", "owner_id"),

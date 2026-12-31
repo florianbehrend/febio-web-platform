@@ -67,7 +67,7 @@ def test_req_si_094_every_change_of_a_setup_is_logged_with_what_changed(
         "deleted",
     }
     part_ids = set(ids.values())
-    allowed = {"event", "log_level", "setup_id", "change", "account_id"}
+    allowed = {"event", "log_level", "setup_id", "change", "account_id", "version"}
     # REQ-OW-053: every change names the acting account.
     actor = str(identity.find_account(TEST_SIGN_IN_NAME).account_id)
     for entry in changes:
@@ -146,4 +146,11 @@ def test_req_si_036_every_change_of_a_material_is_logged(api: TestClient, log_ca
     ]
     for entry in entries:
         assert entry["log_level"] == "info"
-        assert set(entry) == {"event", "log_level", "material_id", "change", "account_id"}
+        assert set(entry) == {
+            "event",
+            "log_level",
+            "material_id",
+            "change",
+            "account_id",
+            "version",
+        }

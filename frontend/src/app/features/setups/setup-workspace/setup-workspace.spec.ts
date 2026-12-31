@@ -19,6 +19,7 @@ import { NBR } from '../../materials/testing/material-fixtures';
 import {
   PARTS,
   SETUP_ID,
+  STALE_PROBLEM,
   emptySetup,
   othersSetup,
   pendingImport,
@@ -612,6 +613,75 @@ describe('SetupWorkspace', () => {
           labels.filter((l) => /Choose|Replace|Upload|Dismiss|Remove|Update|Delete|Add/.test(l)),
         ).toEqual([]);
       }
+    });
+  });
+
+  it('REQ-GR-074: the header says who changed the setup last', async () => {
+    await open('geometry', readySetup({ last_changed_by: 'Bert Example' }));
+    expect(text(el.querySelector('header'))).toMatch(/Last changed by Bert Example, .*\d\d:\d\d/);
+  });
+
+  it('REQ-GR-074: the header says so when the last change is not known', async () => {
+    await open('geometry', readySetup({ last_changed_by: null }));
+    expect(text(el.querySelector('header'))).toContain('Last changed: unknown');
+  });
+
+  describe('a setup that was changed in the meantime (REQ-GR-075)', () => {
+    const REFUSED = { status: 412, statusText: 'Precondition Failed' };
+    const banner = (root: ParentNode = el) =>
+      root.querySelector<HTMLElement>('app-stale-version-banner [role="alert"]');
+    const sizeField = () => el.querySelector('app-mesh-step input') as HTMLInputElement;
+    const overlay = () => document.querySelector('.cdk-overlay-container') as HTMLElement;
+
+    async function refuseMeshSize() {
+      await open('mesh', readySetup({ version: 7 }));
+      sizeField().value = '0.33';
+      sizeField().dispatchEvent(new Event('blur'));
+      (await sent(`${URL}/parts/${PARTS[0].part_id}`)).flush(STALE_PROBLEM, REFUSED);
+      await settle();
+    }
+
+    it('REQ-GR-075: the banner takes the focus and the typed value stays', async () => {
+      await refuseMeshSize();
+      expect(text(banner())).toContain('Bert Example changed this setup');
+      expect(document.activeElement).toBe(banner());
+      expect(sizeField().value).toBe('0.33');
+    });
+
+    it('REQ-GR-075: the reload discards the typed value and moves the focus to the step', async () => {
+      await refuseMeshSize();
+      banner()?.querySelector('button')?.click();
+      // The size of the part is the same as before, so only a new step can show it again.
+      (await sent(URL)).flush(readySetup({ version: 8 }));
+      await settle();
+      expect(banner()).toBeNull();
+      expect(sizeField().value).toBe(String(PARTS[0].max_mesh_size_mm));
+      expect(document.activeElement).toBe(el.querySelector('.panel h2'));
+    });
+
+    it('REQ-GR-075: a reload that fails says so and keeps the typed value', async () => {
+      await refuseMeshSize();
+      banner()?.querySelector('button')?.click();
+      (await sent(URL)).flush({}, { status: 503, statusText: 'Service Unavailable' });
+      await settle();
+      expect(text(banner())).toContain('The setup could not be loaded.');
+      expect(sizeField().value).toBe('0.33');
+    });
+
+    it('REQ-GR-075: a refused rename is explained in its dialog, then in the workspace', async () => {
+      await open('geometry', readySetup({ version: 7 }));
+      el.querySelector<HTMLButtonElement>('[aria-label="Rename setup"]')?.click();
+      await settle();
+      overlay().querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+      (await sent(URL)).flush(STALE_PROBLEM, REFUSED);
+      await settle();
+      expect(document.activeElement).toBe(banner(overlay()));
+      expect(banner()).toBeNull();
+
+      const cancel = [...overlay().querySelectorAll('button')].find((b) => text(b) === 'Cancel');
+      cancel?.click();
+      await settle();
+      expect(text(banner())).toContain('Bert Example changed this setup');
     });
   });
 

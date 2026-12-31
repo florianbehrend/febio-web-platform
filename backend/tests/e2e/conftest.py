@@ -1,10 +1,12 @@
 """E2E fixtures: an account created per run with a random password (REQ-AU-071)."""
 
 import os
+import re
 import secrets
 import subprocess
 import time
 from collections.abc import Iterator
+from typing import Any
 
 import httpx
 import pytest
@@ -12,6 +14,23 @@ import pytest
 from tests.conftest import REPO_ROOT
 
 BASE_URL = os.environ.get("E2E_BASE_URL", "http://localhost:8000")
+
+
+_ITEM_PATH = re.compile(r"(/api/v1/(?:setups|materials)/[^/?]+)(/[^?]*)?")
+#: What follows the item in the path of a change that needs no version (REQ-GR-054).
+_NO_VERSION = ("/duplicate", "/copy", "/mesh")
+
+
+class StackClient(httpx.Client):
+    """A client that reads an item before changing it and names that version (REQ-GR-052)."""
+
+    def request(self, method: str, url: Any, **kwargs: Any) -> httpx.Response:
+        item = _ITEM_PATH.match(str(url))
+        if item and method.upper() != "GET" and not (item[2] or "").startswith(_NO_VERSION):
+            version = self.get(item[1]).headers.get("ETag")
+            if version is not None:
+                kwargs["headers"] = {"If-Match": version, **(kwargs.get("headers") or {})}
+        return super().request(method, url, **kwargs)
 
 
 def _wait_until_healthy(timeout_s: float = 120) -> None:
@@ -62,7 +81,7 @@ def e2e_account() -> tuple[str, str]:
 def e2e_client(e2e_account: tuple[str, str]) -> Iterator[httpx.Client]:
     """An HTTP client that has signed in through ``POST /api/v1/auth/session``."""
     sign_in_name, password = e2e_account
-    with httpx.Client(base_url=BASE_URL, timeout=10) as client:
+    with StackClient(base_url=BASE_URL, timeout=10) as client:
         response = client.post(
             "/api/v1/auth/session", json={"sign_in_name": sign_in_name, "password": password}
         )

@@ -61,8 +61,9 @@ export class LoadsStep {
         ? await this.store.setFixation(part.part_id, next)
         : await this.store.removeFixation(part.part_id);
     this.show(part, 'fixation', errors);
-    if (errors) {
-      // After a refusal the checkbox shows what the part really has.
+    if (errors && !errors.stale) {
+      // After a refusal the checkbox shows what the part really has; not when the setup was
+      // changed in the meantime, where what the user chose stays (REQ-GR-075).
       change.source.checked = current[direction];
     }
   }

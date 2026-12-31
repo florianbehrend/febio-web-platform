@@ -1,6 +1,7 @@
 """Account creation and administration (contracts/identity-module.md, REQ-AU-004, REQ-AU-051;
 spec 013: the administrator role and temporary passwords)."""
 
+import contextlib
 import secrets
 import unicodedata
 import uuid
@@ -309,17 +310,20 @@ def revoke_administrator(account_id: uuid.UUID, *, session: Session) -> AccountC
     return AccountChange(account=to_record(account))
 
 
-def display_names(account_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, str]:
+def display_names(
+    account_ids: Collection[uuid.UUID], *, session: Session | None = None
+) -> dict[uuid.UUID, str]:
     """Display names of the given accounts, active or not; unknown IDs are absent.
 
-    One query, so a list of items can show every owner (spec 006, REQ-OW-013).
+    One query, so a list of items can show every owner (spec 006, REQ-OW-013). A caller that
+    holds a row lock passes its ``session``, so that it does not wait for a second connection.
     """
     ids = set(account_ids)
     if not ids:
         return {}
-    with session_scope() as db:
-        rows = db.execute(select(Account.id, Account.display_name).where(Account.id.in_(ids)))
-        return {account_id: name for account_id, name in rows}
+    query = select(Account.id, Account.display_name).where(Account.id.in_(ids))
+    with contextlib.nullcontext(session) if session is not None else session_scope() as db:
+        return {account_id: name for account_id, name in db.execute(query)}
 
 
 def account_summaries(account_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, AccountSummary]:

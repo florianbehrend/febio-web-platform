@@ -115,8 +115,16 @@ specs/                       Specs, plans, tasks
 - Every service function that changes a setup locks the row and then checks the owner
   (`lock_*_for_change` / `check_owner`, spec 006); materials do the same (`NotMaterialOwner`).
   The acting account comes from `identity.current_account` and is passed as `actor=`.
+- A change of an existing setup or material is made on a version (spec 011, REQ-GR-050 to
+  REQ-GR-054): the endpoint reads `If-Match` with `version: IfMatch`
+  (`core.http_preconditions`), passes it as `lock_*_for_change(…, expected_version=)`, which
+  compares it after the access decision, and answers with the new version as `ETag`. Only
+  operations that change no input of the item, such as those on the mesh, pass
+  `NO_VERSION_CHECK`. `repo.touch(setup, actor)` is the only place that raises the version of a
+  setup; call it once per accepted change of its inputs.
 - A new write operation under `/api/v1/setups` or `/api/v1/materials` needs an entry in
-  `backend/tests/ownership_requests.py` (CI fails otherwise, REQ-OW-061).
+  `backend/tests/ownership_requests.py` (CI fails otherwise, REQ-OW-061), with
+  `needs_version=False` if it needs no version (REQ-GR-123).
 - API paths live under `/api/v1`. After changing the API, regenerate the description:
   `uv run python -m febio_platform.app.export_openapi > openapi.json` (CI checks it).
 - Configuration comes only from environment variables via `core.config.Settings`. Add new

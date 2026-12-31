@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   Injector,
+  LOCALE_ID,
   afterNextRender,
   computed,
   inject,
@@ -21,6 +22,8 @@ import { toFormErrors } from '../../core/api/problem';
 import { AuthService } from '../../core/auth/auth.service';
 import { askTransfer, offersTransfer } from '../administration/ownership/transfer-dialog';
 import { visibleItems } from '../shared/own-items';
+import { LastChanged } from '../shared/last-changed/last-changed';
+import { staleVersionText } from '../shared/stale-version-banner/stale-version-text';
 import { OwnerLabel } from '../shared/owner-label/owner-label';
 import { ConfirmDialog, ConfirmDialogData } from '../setups/dialogs/confirm-dialog';
 import { MaterialDialog, MaterialDialogData } from './material-dialog';
@@ -36,6 +39,7 @@ import { MaterialValues } from './material-values';
 @Component({
   selector: 'app-material-library',
   imports: [
+    LastChanged,
     MatButtonModule,
     MatIconModule,
     MatMenuModule,
@@ -53,6 +57,7 @@ export class MaterialLibrary {
   private readonly dialog = inject(MatDialog);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly locale = inject(LOCALE_ID);
   private readonly auth = inject(AuthService);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
@@ -84,15 +89,19 @@ export class MaterialLibrary {
     () => !this.showEveryone() && !(this.materials() ?? []).some((material) => material.may_change),
   );
 
+  /** Raised by each `load()`: the answer to an earlier one is out of date. */
+  private loads = 0;
+
   constructor() {
     this.load();
   }
 
   protected load(): void {
     this.failed.set(false);
+    const load = ++this.loads;
     this.api.listMaterials().subscribe({
-      next: (materials) => this.materials.set(materials),
-      error: () => this.failed.set(true),
+      next: (materials) => load === this.loads && this.materials.set(materials),
+      error: () => load === this.loads && this.failed.set(true),
     });
   }
 
@@ -107,6 +116,10 @@ export class MaterialLibrary {
             material,
             // Refused: someone else owns it now; show it as it is (REQ-OW-034).
             forbidden: () => this.load(),
+            // Changed in the meantime, and the user gives up what they typed (REQ-GR-075).
+            reload: () => this.load(),
+            // At once: the next action needs the new version (REQ-GR-083).
+            changed: (changed) => this.replace(changed),
             ofOthers: this.ofOthers(),
             everyoneShown: this.showEveryone(),
             show: (taken) => (asked.toShow = taken),
@@ -121,6 +134,14 @@ export class MaterialLibrary {
     if (asked.toShow) {
       this.show(asked.toShow);
     }
+  }
+
+  private replace(changed: Material): void {
+    this.materials.update(
+      (materials) =>
+        materials &&
+        materials.map((row) => (row.material_id === changed.material_id ? changed : row)),
+    );
   }
 
   /** The switch was used: the rows change, so the mark of REQ-OW-038 goes. */
@@ -158,7 +179,9 @@ export class MaterialLibrary {
         .afterClosed(),
     );
     if (confirmed) {
-      await this.run(() => firstValueFrom(this.api.deleteMaterial(material.material_id)));
+      await this.run(() =>
+        firstValueFrom(this.api.deleteMaterial(material.material_id, material.version)),
+      );
     }
   }
 
@@ -194,7 +217,10 @@ export class MaterialLibrary {
     try {
       await change();
     } catch (error) {
-      this.message.set(toFormErrors(error).formError ?? '');
+      const { stale, formError } = toFormErrors(error);
+      this.message.set(
+        stale ? staleVersionText('material', stale, this.locale) : (formError ?? ''),
+      );
     }
     this.load();
   }

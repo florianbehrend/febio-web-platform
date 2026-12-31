@@ -1228,6 +1228,27 @@
             ],
             "title": "Estimated From Shore A"
           },
+          "last_changed_at": {
+            "description": "Time of the last change (REQ-GR-061).",
+            "format": "date-time",
+            "title": "Last Changed At",
+            "type": "string"
+          },
+          "last_changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Display name of the account that made the last change; null when it is not known (items last changed before spec 011, predefined materials). REQ-GR-061.",
+            "examples": [
+              "Bert Schmidt"
+            ],
+            "title": "Last Changed By"
+          },
           "material_id": {
             "format": "uuid",
             "title": "Material Id",
@@ -1300,7 +1321,7 @@
             "type": "string"
           },
           "version": {
-            "description": "Starts at 1 and grows by 1 with every change.",
+            "description": "Starts at 1 and grows by 1 with every change. Changes name it in `If-Match` (REQ-GR-050, REQ-GR-052).",
             "title": "Version",
             "type": "integer"
           },
@@ -1323,6 +1344,8 @@
           "version",
           "created_at",
           "updated_at",
+          "last_changed_by",
+          "last_changed_at",
           "owner_display_name",
           "owner_is_active",
           "may_change",
@@ -1792,6 +1815,111 @@
         "title": "PartView",
         "type": "object"
       },
+      "PreconditionFailedProblem": {
+        "description": "Problem Details of a change made on an old version, with the last change of the item\n(spec 011, REQ-GR-053).",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "current_version": {
+            "title": "Current Version",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance"
+          },
+          "last_change_source": {
+            "enum": [
+              "request",
+              "processing"
+            ],
+            "title": "Last Change Source",
+            "type": "string"
+          },
+          "last_changed_at": {
+            "format": "date-time",
+            "title": "Last Changed At",
+            "type": "string"
+          },
+          "last_changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Changed By"
+          },
+          "last_changed_by_me": {
+            "title": "Last Changed By Me",
+            "type": "boolean"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "status",
+          "current_version",
+          "last_changed_by",
+          "last_changed_at",
+          "last_changed_by_me",
+          "last_change_source"
+        ],
+        "title": "PreconditionFailedProblem",
+        "type": "object"
+      },
       "Problem": {
         "description": "RFC 9457 Problem Details.",
         "properties": {
@@ -2098,6 +2226,27 @@
             ],
             "description": "The latest upload that has not been taken over (processing or failed); null otherwise. Inputs that refer to parts are offered only while `geometry` is not null (REQ-SI-027)."
           },
+          "last_changed_at": {
+            "description": "Time of the last change (REQ-GR-061).",
+            "format": "date-time",
+            "title": "Last Changed At",
+            "type": "string"
+          },
+          "last_changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Display name of the account that made the last change; null when it is not known (items last changed before spec 011). REQ-GR-061.",
+            "examples": [
+              "Bert Schmidt"
+            ],
+            "title": "Last Changed By"
+          },
           "may_change": {
             "description": "True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.",
             "title": "May Change",
@@ -2164,6 +2313,12 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "version": {
+            "description": "Starts at 1 and grows by 1 with every change of an input, not with changes of the mesh. Changes name it in `If-Match` (REQ-GR-050, REQ-GR-052).",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -2175,6 +2330,9 @@
           "readiness",
           "created_at",
           "updated_at",
+          "version",
+          "last_changed_by",
+          "last_changed_at",
           "owner_display_name",
           "owner_is_active",
           "may_change"
@@ -2241,6 +2399,27 @@
             ],
             "title": "Geometry Filename"
           },
+          "last_changed_at": {
+            "description": "Time of the last change (REQ-GR-061).",
+            "format": "date-time",
+            "title": "Last Changed At",
+            "type": "string"
+          },
+          "last_changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Display name of the account that made the last change; null when it is not known (items last changed before spec 011). REQ-GR-061.",
+            "examples": [
+              "Bert Schmidt"
+            ],
+            "title": "Last Changed By"
+          },
           "may_change": {
             "description": "True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.",
             "title": "May Change",
@@ -2294,6 +2473,12 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "version": {
+            "description": "Starts at 1 and grows by 1 with every change of an input, not with changes of the mesh. Changes name it in `If-Match` (REQ-GR-050, REQ-GR-052).",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -2303,6 +2488,9 @@
           "part_count",
           "created_at",
           "updated_at",
+          "version",
+          "last_changed_by",
+          "last_changed_at",
           "owner_display_name",
           "owner_is_active",
           "may_change"
@@ -4402,11 +4590,47 @@
               "title": "Material Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -4453,6 +4677,21 @@
             },
             "description": "Not Found"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4467,6 +4706,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -4502,7 +4756,18 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
             "content": {
@@ -4573,6 +4838,27 @@
               "title": "Material Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "requestBody": {
@@ -4594,7 +4880,33 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -4656,6 +4968,21 @@
             },
             "description": "Conflict"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4670,6 +4997,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -4903,11 +5245,47 @@
               "title": "Setup Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -4954,6 +5332,21 @@
             },
             "description": "Not Found"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4968,6 +5361,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -5004,7 +5412,18 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
             "content": {
@@ -5074,6 +5493,27 @@
               "title": "Setup Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "requestBody": {
@@ -5095,7 +5535,33 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -5142,6 +5608,21 @@
             },
             "description": "Not Found"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5156,6 +5637,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -5183,6 +5679,27 @@
               "title": "Setup Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "requestBody": {
@@ -5204,7 +5721,33 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -5266,6 +5809,21 @@
             },
             "description": "Conflict"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5280,6 +5838,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -5316,11 +5889,58 @@
               "title": "Contact Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "responses": {
           "204": {
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -5367,6 +5987,21 @@
             },
             "description": "Not Found"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5381,6 +6016,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -5415,6 +6065,27 @@
               "title": "Contact Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "requestBody": {
@@ -5436,7 +6107,33 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -5483,6 +6180,21 @@
             },
             "description": "Not Found"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5497,6 +6209,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -5650,6 +6377,27 @@
               "title": "Replace",
               "type": "boolean"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "requestBody": {
@@ -5671,7 +6419,33 @@
                 }
               }
             },
-            "description": "File accepted; import queued."
+            "description": "File accepted; import queued.",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -5733,6 +6507,21 @@
             },
             "description": "Conflict"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "413": {
             "content": {
               "application/json": {
@@ -5778,6 +6567,21 @@
             },
             "description": "Unprocessable Content"
           },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
           "503": {
             "content": {
               "application/json": {
@@ -5819,6 +6623,27 @@
               "title": "Setup Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "responses": {
@@ -5830,7 +6655,33 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -5892,6 +6743,21 @@
             },
             "description": "The upload is still being processed (REQ-SI-106)."
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5906,6 +6772,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -6445,6 +7326,27 @@
               "title": "Part Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "requestBody": {
@@ -6466,7 +7368,33 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -6513,6 +7441,21 @@
             },
             "description": "Not Found"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6527,6 +7470,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -6563,6 +7521,27 @@
               "title": "Part Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "responses": {
@@ -6574,7 +7553,33 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -6621,6 +7626,21 @@
             },
             "description": "Not Found"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6635,6 +7655,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -6670,6 +7705,27 @@
               "title": "Part Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "requestBody": {
@@ -6691,7 +7747,33 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -6753,6 +7835,21 @@
             },
             "description": "Conflict"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6767,6 +7864,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -6803,6 +7915,27 @@
               "title": "Part Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "responses": {
@@ -6814,7 +7947,33 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -6861,6 +8020,21 @@
             },
             "description": "Not Found"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6875,6 +8049,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -6910,6 +8099,27 @@
               "title": "Part Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "requestBody": {
@@ -6931,7 +8141,33 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -6978,6 +8214,21 @@
             },
             "description": "Not Found"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6992,6 +8243,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -7028,6 +8294,27 @@
               "title": "Part Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "responses": {
@@ -7039,7 +8326,33 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -7086,6 +8399,21 @@
             },
             "description": "Not Found"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7100,6 +8428,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -7135,6 +8478,27 @@
               "title": "Part Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "requestBody": {
@@ -7156,7 +8520,33 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -7203,6 +8593,21 @@
             },
             "description": "Not Found"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7217,6 +8622,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -7253,6 +8673,27 @@
               "title": "Part Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "responses": {
@@ -7264,7 +8705,33 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -7311,6 +8778,21 @@
             },
             "description": "Not Found"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7325,6 +8807,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [
@@ -7360,6 +8857,27 @@
               "title": "Part Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053).",
+              "examples": [
+                "\"7\""
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "requestBody": {
@@ -7381,7 +8899,33 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "The version of the item, to send in `If-Match` (REQ-GR-050).",
+                "schema": {
+                  "examples": [
+                    "\"7\""
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "401": {
             "content": {
@@ -7443,6 +8987,21 @@
             },
             "description": "Conflict"
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7457,6 +9016,21 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
           }
         },
         "security": [

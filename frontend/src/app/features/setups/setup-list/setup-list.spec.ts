@@ -13,7 +13,7 @@ import {
   CARLAS_SESSION,
   EMRE,
 } from '../../administration/testing/administration-fixtures';
-import { SETUP_ID, emptySetup } from '../testing/setup-fixtures';
+import { SETUP_ID, STALE_PROBLEM, emptySetup } from '../testing/setup-fixtures';
 import { SetupList } from './setup-list';
 
 @Component({ template: '' })
@@ -27,6 +27,9 @@ const SUMMARY: ApiSchemas['SetupSummary'] = {
   geometry_filename: 'seal.step',
   created_at: '2026-12-03T10:00:00Z',
   updated_at: '2026-12-03T11:30:00Z',
+  version: 1,
+  last_changed_by: 'Anna Example',
+  last_changed_at: '2026-12-03T10:00:00Z',
   owner_display_name: 'Anna Example',
   owner_is_active: true,
   may_change: true,
@@ -335,6 +338,95 @@ describe('SetupList page', () => {
       await settle();
       expect(el.querySelector('.message')?.textContent).toContain(
         'Only the owner of this setup can change it.',
+      );
+    });
+  });
+
+  describe('a setup that was changed in the meantime (REQ-GR-075)', () => {
+    const REFUSED = { status: 412, statusText: 'Precondition Failed' };
+
+    it('REQ-GR-075: a refused rename keeps the typed name until the user discards it', async () => {
+      await open([{ ...SUMMARY, version: 7 }]);
+      button(el, 'Rename O-ring seal').click();
+      await settle();
+      await typeName('Seal final');
+      button(overlay(), 'Rename').click();
+      const request = await sent(`/api/v1/setups/${SETUP_ID}`);
+      expect(request.request.headers.get('If-Match')).toBe('"7"');
+      request.flush(STALE_PROBLEM, REFUSED);
+      await settle();
+      const banner = overlay().querySelector('app-stale-version-banner [role="alert"]');
+      expect(banner?.textContent).toContain('Bert Example changed this setup');
+      expect(document.activeElement).toBe(banner);
+      expect((overlay().querySelector('input') as HTMLInputElement).value).toBe('Seal final');
+
+      button(overlay(), 'Discard my changes and reload').click();
+      (await sent('/api/v1/setups')).flush([{ ...SUMMARY, name: 'By Bert', version: 8 }]);
+      await settle();
+      expect(overlay().querySelector('app-name-dialog')).toBeNull();
+      expect(el.querySelector('tbody tr')?.textContent).toContain('By Bert');
+    });
+
+    it('REQ-GR-083: a delete right after a rename names the version the rename made', async () => {
+      await open([{ ...SUMMARY, version: 7 }]);
+      button(el, 'Rename O-ring seal').click();
+      await settle();
+      await typeName('Seal final');
+      button(overlay(), 'Rename').click();
+      (await sent(`/api/v1/setups/${SETUP_ID}`)).flush(
+        emptySetup({ name: 'Seal final', version: 8 }),
+        { headers: { ETag: '"8"' } },
+      );
+      const list = await sent('/api/v1/setups'); // not answered yet
+      await settle();
+      button(el, 'Delete Seal final').click();
+      await settle();
+      button(overlay(), 'Delete').click();
+      const request = await sent(`/api/v1/setups/${SETUP_ID}`);
+      expect(request.request.headers.get('If-Match')).toBe('"8"');
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      (await sent('/api/v1/setups')).flush([]);
+      list.flush([{ ...SUMMARY, name: 'Seal final', version: 8 }]); // late: out of date
+      await settle();
+      expect(el.querySelector('tbody tr')).toBeNull();
+    });
+
+    it('REQ-GR-083: a rename after a lost answer reads the version first', async () => {
+      const loaded = TestBed.inject(AuthService).loadSession();
+      http.expectOne('/api/v1/auth/session').flush({
+        account: { sign_in_name: 'anna@example.com', display_name: 'Anna Example' },
+      });
+      await loaded;
+      await open([{ ...SUMMARY, version: 7 }]);
+      button(el, 'Rename O-ring seal').click();
+      await settle();
+      await typeName('Seal final');
+      button(overlay(), 'Rename').click();
+      (await sent(`/api/v1/setups/${SETUP_ID}`)).flush({}, { status: 502, statusText: 'Bad' });
+      await settle();
+      button(overlay(), 'Rename').click();
+      const read = await sent(`/api/v1/setups/${SETUP_ID}`);
+      expect(read.request.method).toBe('GET');
+      read.flush(emptySetup({ version: 8, last_changed_by: 'Anna Example' }));
+      const retry = await sent(`/api/v1/setups/${SETUP_ID}`);
+      expect(retry.request.headers.get('If-Match')).toBe('"8"');
+      retry.flush(emptySetup({ name: 'Seal final', version: 9 }), { headers: { ETag: '"9"' } });
+      (await sent('/api/v1/setups')).flush([{ ...SUMMARY, name: 'Seal final', version: 9 }]);
+      await settle();
+    });
+
+    it('REQ-GR-075: a refused delete says who changed the setup and reads the list again', async () => {
+      await open([{ ...SUMMARY, version: 7 }]);
+      button(el, 'Delete O-ring seal').click();
+      await settle();
+      button(overlay(), 'Delete').click();
+      const request = await sent(`/api/v1/setups/${SETUP_ID}`);
+      expect(request.request.headers.get('If-Match')).toBe('"7"');
+      request.flush(STALE_PROBLEM, REFUSED);
+      (await sent('/api/v1/setups')).flush([{ ...SUMMARY, version: 8 }]);
+      await settle();
+      expect(el.querySelector('.message')?.textContent).toMatch(
+        /Bert Example changed this setup .*Your change was not saved\./,
       );
     });
   });

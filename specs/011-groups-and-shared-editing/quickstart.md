@@ -30,8 +30,9 @@ Expected: all green; the contract test lists no uncovered operation (REQ-GR-122)
 
 1. As Anna, create a setup and open it in two tabs.
 2. In tab 1 rename a part. In tab 2, without reloading, change a fixation.
-3. Expected: tab 2 shows "Anna changed this setup at …. Your change was not saved." and
-   **Discard my changes and reload**; the fixation is unchanged in the stored setup.
+3. Expected: tab 2 shows "You changed this setup in another tab or window at …. Your change was
+   not saved." and **Discard my changes and reload**; the fixation is unchanged in the stored
+   setup.
 4. `curl -X PATCH …/setups/{id}` without `If-Match` → 428; with `If-Match: "1"` after a change →
    412 with `current_version`.
 5. As Clara, the same request without `If-Match` → 403 with today's message (not 428).

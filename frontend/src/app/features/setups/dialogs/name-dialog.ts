@@ -4,7 +4,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import type { FormErrors } from '../../../core/api/problem';
+import type { FormErrors, StaleVersion } from '../../../core/api/problem';
+import { StaleVersionBanner } from '../../shared/stale-version-banner/stale-version-banner';
 
 export interface NameDialogData {
   title: string;
@@ -13,6 +14,11 @@ export interface NameDialogData {
   initialName: string;
   /** Saves the name; resolves to null on success or to the messages to show. */
   save: (name: string) => Promise<FormErrors | null>;
+  /**
+   * Called after the dialog has closed because the setup was changed in the meantime and the
+   * user wants to see it as it is now (REQ-GR-075).
+   */
+  reload?: () => void;
 }
 
 export const MAX_NAME_LENGTH = 100;
@@ -26,6 +32,7 @@ export const MAX_NAME_LENGTH = 100;
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
+    StaleVersionBanner,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -41,6 +48,9 @@ export const MAX_NAME_LENGTH = 100;
             <mat-error>{{ form.controls.name.getError('server') }}</mat-error>
           }
         </mat-form-field>
+        @if (stale(); as stale) {
+          <app-stale-version-banner item="setup" [stale]="stale" (discard)="discard()" />
+        }
         <p class="message" role="alert">{{ message() }}</p>
       </mat-dialog-content>
       <mat-dialog-actions align="end">
@@ -71,6 +81,7 @@ export class NameDialog {
   protected readonly maxLength = MAX_NAME_LENGTH;
   protected readonly busy = signal(false);
   protected readonly message = signal('');
+  protected readonly stale = signal<StaleVersion | null>(null);
   protected readonly form = inject(NonNullableFormBuilder).group({
     name: [
       this.data.initialName,
@@ -88,10 +99,15 @@ export class NameDialog {
     }
     this.busy.set(true);
     this.message.set('');
+    this.stale.set(null);
     const errors = await this.data.save(this.form.controls.name.value.trim());
     this.busy.set(false);
     if (errors === null) {
       this.ref.close(true);
+      return;
+    }
+    if (errors.stale) {
+      this.stale.set(errors.stale);
       return;
     }
     if (errors.fieldErrors['name']) {
@@ -99,5 +115,10 @@ export class NameDialog {
       this.form.controls.name.markAsTouched();
     }
     this.message.set(errors.formError ?? '');
+  }
+
+  protected discard(): void {
+    this.ref.close(false);
+    this.data.reload?.();
   }
 }

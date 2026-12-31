@@ -36,6 +36,7 @@ def send(
     request: OwnerOnlyRequest,
     ids: dict[str, str],
     fixture_file: Callable[[str], Path],
+    headers: dict[str, str] | None = None,
 ) -> Response:
     url = request.url(ids)
     if request.upload:
@@ -44,9 +45,16 @@ def send(
                 request.method,
                 url,
                 params=request.params,
+                headers=headers,
                 files={"file": ("assembly.step", handle, "application/octet-stream")},
             )
-    return client.request(request.method, url, params=request.params, json=fill(request.json, ids))
+    return client.request(
+        request.method,
+        url,
+        params=request.params,
+        headers=headers,
+        json=fill(request.json, ids),
+    )
 
 
 def ids_of(setup: dict[str, Any]) -> dict[str, str]:

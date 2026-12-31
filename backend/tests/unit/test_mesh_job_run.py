@@ -225,7 +225,6 @@ def test_req_me_057_meshes_with_sizes_recorded_at_start(
 
     monkeypatch.setattr(mesh_job, "session_scope", _scope())
     monkeypatch.setattr(mesh_job.repo, "lock_setup", lambda _s, _id: setup)
-    monkeypatch.setattr(mesh_job.repo, "touch", lambda _setup: None)
     monkeypatch.setattr(mesh_job, "_read_inputs", lambda _s, _id: inputs)
     monkeypatch.setattr(mesh_job.mesh_repo, "get_by_setup", lambda *_a, **_k: mesh_row)
 
@@ -330,7 +329,6 @@ def test_req_me_010_success_writes_pending_generation_then_swaps(
 
     monkeypatch.setattr(mesh_job, "session_scope", _scope())
     monkeypatch.setattr(mesh_job.repo, "lock_setup", lambda _s, _id: setup)
-    monkeypatch.setattr(mesh_job.repo, "touch", lambda _setup: None)
     monkeypatch.setattr(mesh_job, "_read_inputs", lambda _s, _id: inputs)
     monkeypatch.setattr(mesh_job.mesh_repo, "get_by_setup", lambda *_a, **_k: mesh_row)
     monkeypatch.setattr(mesh_job.mesh_repo, "replace_parts", lambda *_a, **_k: None)

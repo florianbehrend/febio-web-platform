@@ -22,6 +22,7 @@ import {
   RUBBER,
   STEEL,
 } from './testing/material-fixtures';
+import { STALE_PROBLEM } from '../setups/testing/setup-fixtures';
 
 const URL = '/api/v1/materials';
 
@@ -260,6 +261,103 @@ describe('MaterialLibrary page', () => {
       await settle();
       await showEveryone();
       expect(labels('NBR 70')).toEqual(['Copy NBR 70']);
+    });
+  });
+
+  it('REQ-GR-074: every row says who changed the material last', async () => {
+    await open([STEEL, { ...NBR, last_changed_by: 'Anna Example' }]);
+    expect(text(row('NBR 70'))).toContain('Last changed by Anna Example, ');
+    expect(text(row('Steel'))).toContain('Last changed: unknown');
+  });
+
+  describe('a material that was changed in the meantime (REQ-GR-075)', () => {
+    const REFUSED = { status: 412, statusText: 'Precondition Failed' };
+
+    it('REQ-GR-075: a refused delete says who changed the material and reads the list again', async () => {
+      await open([{ ...NBR, version: 7 }]);
+      button(el, 'Delete NBR 70').click();
+      await settle();
+      button(overlay(), 'Delete').click();
+      const request = await sent(`${URL}/${NBR.material_id}`);
+      expect(request.request.headers.get('If-Match')).toBe('"7"');
+      request.flush(STALE_PROBLEM, REFUSED);
+      (await sent(URL)).flush([{ ...NBR, version: 8 }]);
+      await settle();
+      expect(el.querySelector('[role="alert"]')?.textContent).toMatch(
+        /Bert Example changed this material .*Your change was not saved\./,
+      );
+    });
+
+    it('REQ-GR-083: a delete right after an edit names the version the edit made', async () => {
+      await open([{ ...NBR, version: 7 }]);
+      button(el, 'Edit NBR 70').click();
+      await settle();
+      button(overlay(), 'Save').click();
+      (await sent(`${URL}/${NBR.material_id}`)).flush({ ...NBR, version: 8 });
+      const list = await sent(URL); // not answered yet
+      await settle();
+      button(el, 'Delete NBR 70').click();
+      await settle();
+      button(overlay(), 'Delete').click();
+      const request = await sent(`${URL}/${NBR.material_id}`);
+      expect(request.request.headers.get('If-Match')).toBe('"8"');
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      (await sent(URL)).flush([]);
+      list.flush([{ ...NBR, version: 8 }]); // late: out of date
+      await settle();
+      expect(el.querySelector('tbody tr')).toBeNull();
+    });
+
+    it.each([
+      { by: 'Bert Example', sent: false },
+      { by: 'Carla Example', sent: true },
+    ])('REQ-GR-083: a save after a lost answer reads the version first: %o', async (last) => {
+      const loaded = TestBed.inject(AuthService).loadSession();
+      http.expectOne('/api/v1/auth/session').flush({
+        account: { sign_in_name: 'carla@example.com', display_name: 'Carla Example' },
+      });
+      await loaded;
+      await open([{ ...NBR, version: 7 }]);
+      button(el, 'Edit NBR 70').click();
+      await settle();
+      button(overlay(), 'Save').click();
+      (await sent(`${URL}/${NBR.material_id}`)).flush({}, { status: 502, statusText: 'Bad' });
+      await settle();
+      button(overlay(), 'Save').click();
+      const read = await sent(`${URL}/${NBR.material_id}`);
+      expect(read.request.method).toBe('GET');
+      read.flush({ ...NBR, version: 8, last_changed_by: last.by });
+      if (last.sent) {
+        const retry = await sent(`${URL}/${NBR.material_id}`);
+        expect(retry.request.headers.get('If-Match')).toBe('"8"');
+        retry.flush({ ...NBR, version: 9 });
+        (await sent(URL)).flush([{ ...NBR, version: 9 }]);
+        await settle();
+      } else {
+        await settle();
+        const banner = overlay().querySelector('app-stale-version-banner [role="alert"]');
+        expect(banner?.textContent).toContain('Bert Example changed this material');
+      }
+    });
+
+    it('REQ-GR-075: a refused save keeps the dialog; the reload closes it and reads the list', async () => {
+      await open([{ ...NBR, version: 7 }]);
+      button(el, 'Edit NBR 70').click();
+      await settle();
+      button(overlay(), 'Save').click();
+      const request = await sent(`${URL}/${NBR.material_id}`);
+      expect(request.request.headers.get('If-Match')).toBe('"7"');
+      request.flush(STALE_PROBLEM, REFUSED);
+      await settle();
+      const banner = overlay().querySelector('app-stale-version-banner [role="alert"]');
+      expect(banner?.textContent).toContain('Bert Example changed this material');
+      expect(document.activeElement).toBe(banner);
+
+      button(overlay(), 'Discard my changes and reload').click();
+      (await sent(URL)).flush([{ ...NBR, density_kg_m3: 1300, version: 8 }]);
+      await settle();
+      expect(overlay().querySelector('app-material-dialog')).toBeNull();
+      expect(text(row('NBR 70'))).toContain('1300');
     });
   });
 

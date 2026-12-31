@@ -8,6 +8,19 @@ a release: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+
+- Version check: a change of a setup or material that someone else, or another tab, has changed
+  in the meantime is refused instead of overwriting that change; the screens say who changed it
+  and when, and keep what was typed (spec 011, REQ-GR-050 to REQ-GR-055, REQ-GR-074,
+  REQ-GR-075, REQ-GR-083).
+
+### Changed
+
+- API: changing or deleting an existing setup or material needs its version in `If-Match`
+  (428 without it, 412 for an old one); answers state it as `ETag` and `version` (spec 011,
+  REQ-GR-050 to REQ-GR-053).
+
 ## [0.1.0] - 2026-12-23
 
 ### Added

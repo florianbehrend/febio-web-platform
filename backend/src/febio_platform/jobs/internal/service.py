@@ -47,13 +47,15 @@ def submit_job(
     params: Mapping[str, Any] | BaseModel,
     *,
     max_runtime_seconds: int | None = None,
+    job_id: uuid.UUID | None = None,
 ) -> JobView:
     """Create a queued job and publish it to its type's queue; never runs it.
 
     REQ-BF-030, REQ-BF-031, REQ-SR-025. ``max_runtime_seconds`` replaces the job type's
     ceiling for this job everywhere it is enforced (REQ-SR-040); it must lie between 1 and the
     ceiling, else :class:`ValueError` is raised before any row is written (REQ-SR-041).
-    Without it, the ceiling applies (REQ-SR-042).
+    Without it, the ceiling applies (REQ-SR-042). Optional ``job_id`` uses that id for the
+    new job, so a caller can store it before the job is published.
 
     The row is committed before publishing so a fast worker always finds it. If publishing
     fails, the row is deleted and :class:`QueueUnavailable` is raised (REQ-BF-037).
@@ -77,6 +79,7 @@ def submit_job(
             validated.model_dump(mode="json"),
             runtime,
             request_id=_current_request_id(),
+            job_id=job_id,
         )
     try:
         run.apply_async(

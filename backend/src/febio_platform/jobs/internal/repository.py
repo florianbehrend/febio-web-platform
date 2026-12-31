@@ -27,9 +27,10 @@ def create_queued(
     params: Mapping[str, Any],
     max_runtime_seconds: int,
     request_id: str | None,
+    job_id: uuid.UUID | None = None,
 ) -> Job:
     job = Job(
-        id=uuid.uuid4(),
+        id=job_id or uuid.uuid4(),
         job_type=job_type,
         status="queued",
         params=dict(params),

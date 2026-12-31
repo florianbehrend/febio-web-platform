@@ -645,9 +645,13 @@ member of the item.
   - spec 009 (mesh generation): REQ-ME-060 (REQ-GR-091) — PR 2. Spec 010 (simulation runs)
     needs no amendment: REQ-RN-050 already lets everyone who may change the setup act on runs.
 - **No administrator role in the app.** The administrator still acts only through commands on the
-  server. An in-app administrator role is a separate issue (#131).
+  server. An in-app administrator role is a separate issue (#131). *Amended by spec 013: an
+  administrator can repair groups in the app (REQ-AD-040 to REQ-AD-045) and sees sign-in names
+  (REQ-AD-070, an exception to REQ-GR-110).*
 - **No history of changes.** The platform records only who changed an item last and when. A
-  history is a separate issue (#132).
+  history is a separate issue (#132). *Amended by spec 014: every setup and user material has a
+  history of changes (REQ-CH-001), and the refusal of REQ-GR-053 offers the changes made in
+  between (REQ-CH-045, REQ-CH-074).*
 - **No notifications** exist in the platform; being added to a group or receiving a sharing shows
   only in the lists.
 - **No merging** of conflicting changes. The setup is the unit of the version; a refused user

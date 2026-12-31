@@ -53,6 +53,17 @@ class Account(Base):
     updated_at: Mapped[datetime] = _now_column()
     password_changed_at: Mapped[datetime] = _now_column()
     last_sign_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Spec 013: the administrator role (REQ-AD-001) and a password set by an administrator
+    #: in the app, which must be changed (REQ-AD-020, REQ-AD-023).
+    is_administrator: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    temporary_password_set_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     __table_args__ = (
         UniqueConstraint("sign_in_name", name="uq_account_sign_in_name"),
@@ -64,6 +75,14 @@ class Account(Base):
         ),
         CheckConstraint(
             "char_length(display_name) BETWEEN 1 AND 100", name="ck_account_display_name_length"
+        ),
+        # A deactivated account is never an administrator (REQ-AD-005).
+        CheckConstraint(
+            "NOT is_administrator OR is_active", name="ck_account_administrator_active"
+        ),
+        CheckConstraint(
+            "must_change_password = (temporary_password_set_at IS NOT NULL)",
+            name="ck_account_temporary_password_consistent",
         ),
     )
 

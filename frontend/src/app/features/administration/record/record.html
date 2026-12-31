@@ -1,0 +1,57 @@
+<header class="head">
+  <h2>Record</h2>
+</header>
+
+<p class="message" role="alert">
+  @if (failed()) {
+    {{ entries() ? 'The older entries could not be loaded.' : 'The record could not be loaded.' }}
+    @if (!entries()) {
+      <button mat-button type="button" (click)="load()">Try again</button>
+    }
+  }
+</p>
+
+@if (entries(); as rows) {
+  @if (rows.length === 0) {
+    <p class="empty">No administrator actions yet.</p>
+  } @else {
+    <div class="table-scroll">
+      <table>
+        <caption class="visually-hidden">
+          Administrator actions, newest first
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Time</th>
+            <th scope="col">Who</th>
+            <th scope="col">Action</th>
+            <th scope="col">Applied to</th>
+            <th scope="col">Outcome</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (entry of rows; track entry.entry_id) {
+            <tr>
+              <td>
+                <time [attr.datetime]="entry.created_at">{{
+                  entry.created_at | date: 'medium'
+                }}</time>
+              </td>
+              <td>{{ actor(entry.actor_kind, entry.actor_name) }}</td>
+              <td>{{ action(entry.action) }}</td>
+              <td>{{ entry.target_name ?? '–' }}</td>
+              <td class="outcome">{{ outcome(entry.outcome, entry.reason) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (nextCursor()) {
+      <button mat-stroked-button type="button" class="older" [disabled]="busy()" (click)="load()">
+        Show older entries
+      </button>
+    }
+  }
+} @else if (busy()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading the record" />
+}

@@ -60,7 +60,21 @@ with a note that operators leave it at `febio4`.
 
 - FEBio is started as `febio4 -i <model>.feb` in the model directory; it writes
   `<model>.log`, the plot file and the `logfile` data files there. The adapter reads only the
-  `.log` file, by offset, so each poll reads new lines only.
+  `.log` file, by offset, so each poll reads new lines only. It reads in pieces of 64 KiB and
+  keeps at most 501 characters of a line, not counting blanks at its start (a line ends at
+  a line feed, a carriage return or both), so its memory does not grow with the log; the
+  latest message is cut and cleaned like a line of the excerpt (REQ-SR-012, issue #159). A
+  step whose time the limit may have cut is counted, but its time is not used. A last line
+  without a line end is read when the run is stopped or collected, and read again as a whole
+  if the log grows afterwards, so a step is never counted twice and a character whose bytes
+  arrive in between stays whole (review of #162). One poll reads at most 4 MiB and the next
+  carries on, while the last read of a run goes to the end of the log; a lock in the reader
+  lets only one thread read at a time, because a stop reads the log while another thread may
+  be reporting progress (issue #168). With the limit the reader can be behind the log, and a
+  converged step in the unread part would be seen too late; a poll that stopped at the limit
+  therefore restarts the stall clock (REQ-SR-034). The price: a run that floods its log
+  without converging is found stalled only once the reader has caught up, or stopped by its
+  time limit.
 - **Total simulation time** is read once in `prepare` from the input file: the sum over
   `Control` (and each `Step`'s `Control`) of `time_steps × step_size`. The input is generated
   by the platform, not uploaded; it is parsed with the standard library's

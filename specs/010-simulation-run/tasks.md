@@ -164,6 +164,11 @@ changing behaviour:
    force across the axis (`movement_across_axis`, `force_across_axis`) instead of writing it.
    Before, a radial or tangential movement was written without a mark, and a moving seat
    with interference ended in a `SolverError`.
+12. Issue #163, after the review of #157: REQ-RN-018 is new. A force in a direction in which
+   its part is held (a prescribed movement, or a fixation in that direction) is refused with
+   `force_without_effect`. Before, it was written to the input and FEBio ignored it. After
+   the review of #167: a part left out of the model is skipped, the check runs before the one
+   of REQ-RN-017, and both reasons use the part's unique name (`Housing_1`).
 
 ---
 

@@ -4,6 +4,134 @@
  */
 
 export interface paths {
+  '/api/v1/admin/accounts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List all accounts
+     * @description All accounts ordered by sign-in name, with their state and no password data (REQ-AD-010). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes no record entry (REQ-AD-068).
+     */
+    get: operations['adminListAccounts'];
+    put?: never;
+    /**
+     * Create an account with a temporary password
+     * @description Creates an active account that is not an administrator. The account must change the password at its first sign-in (REQ-AD-011, REQ-AD-020). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).
+     */
+    post: operations['adminCreateAccount'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/accounts/{account_id}/administrator': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Give an account the administrator role
+     * @description Takes effect at the account's next request (REQ-AD-003, REQ-AD-006). Refused with 409 for a deactivated account. Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).
+     */
+    put: operations['adminGrantAdministrator'];
+    post?: never;
+    /**
+     * Take the administrator role back
+     * @description Takes effect at the account's next request (REQ-AD-003, REQ-AD-006). Refused with 409 when no active administrator would remain (REQ-AD-004). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).
+     */
+    delete: operations['adminRevokeAdministrator'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/accounts/{account_id}/deactivate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Deactivate another account
+     * @description The account can no longer sign in, its sessions end and it loses the administrator role (REQ-AD-013, REQ-AD-005). Refused with 409 for the administrator's own account (REQ-AD-014) and when no active administrator would remain (REQ-AD-004). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).
+     */
+    post: operations['adminDeactivateAccount'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/accounts/{account_id}/reactivate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reactivate a deactivated account
+     * @description The account can sign in again. Its old sessions stay ended and the administrator role does not come back (REQ-AD-013, REQ-AD-005). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).
+     */
+    post: operations['adminReactivateAccount'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/accounts/{account_id}/temporary-password': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set a temporary password for another account
+     * @description Replaces the password, ends all sessions of the account and marks it "must change password" (REQ-AD-012, REQ-AD-020). Refused with 409 for the administrator's own account (REQ-AD-014). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).
+     */
+    put: operations['adminSetTemporaryPassword'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/record': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read the administration record
+     * @description What administrators and server commands did, newest first, in pages (REQ-AD-062). There is no operation that changes or deletes an entry (REQ-AD-063). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes no record entry (REQ-AD-068).
+     */
+    get: operations['adminListRecord'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/auth/password': {
     parameters: {
       query?: never;
@@ -15,7 +143,7 @@ export interface paths {
     put?: never;
     /**
      * Change the signed-in user's password
-     * @description Replaces the password, ends all other sessions of the account and keeps the current one (REQ-AU-028). A wrong current password changes nothing and returns 403, not 401, so the frontend does not treat it as an ended session (REQ-AU-029).
+     * @description Replaces the password, ends all other sessions of the account and keeps the current one (REQ-AU-028). A wrong current password changes nothing and returns 403, not 401, so the frontend does not treat it as an ended session (REQ-AU-029). For an account whose password was set by an administrator, the change removes "must change password", and the new password must differ from the temporary one (REQ-AD-022).
      */
     post: operations['changePassword'];
     delete?: never;
@@ -33,13 +161,13 @@ export interface paths {
     };
     /**
      * Return the signed-in account and session expiry
-     * @description Used by the frontend to find out whether the user is signed in (REQ-AU-015).
+     * @description Used by the frontend to find out whether the user is signed in (REQ-AU-015), whether they are an administrator and whether they must change their password (REQ-AD-008).
      */
     get: operations['getSession'];
     put?: never;
     /**
      * Sign in and start a session
-     * @description Public. On success, sets the `febio_session` cookie (HttpOnly, SameSite=Strict, Path=/api, Secure unless SESSION_COOKIE_SECURE=false) and returns the session. Unknown sign-in name, wrong password and deactivated account all return the identical 401 response (REQ-AU-002, REQ-AU-003). Cross-site requests are refused with 403 (REQ-AU-014).
+     * @description Public. On success, sets the `febio_session` cookie (HttpOnly, SameSite=Strict, Path=/api, Secure unless SESSION_COOKIE_SECURE=false) and returns the session. Unknown sign-in name, wrong password and deactivated account all return the identical 401 response (REQ-AU-002, REQ-AU-003), and so does a temporary password that was not replaced in time (REQ-AD-023). Cross-site requests are refused with 403 (REQ-AU-014).
      */
     post: operations['signIn'];
     /**
@@ -517,6 +645,82 @@ export interface components {
        * @example anna@example.com
        */
       sign_in_name: string;
+    };
+    /**
+     * AdminAccountView
+     * @description An account as an administrator sees it (REQ-AD-010).
+     *
+     *     Sign-in names appear only here, in answers to administrators (REQ-AD-070).
+     */
+    AdminAccountView: {
+      /**
+       * Account Id
+       * Format: uuid
+       */
+      account_id: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Display Name
+       * @example Dan Example
+       */
+      display_name: string;
+      /** Is Active */
+      is_active: boolean;
+      /** Is Administrator */
+      is_administrator: boolean;
+      /** Last Sign In At */
+      last_sign_in_at: string | null;
+      /** Must Change Password */
+      must_change_password: boolean;
+      /**
+       * Sign In Name
+       * @example dan@example.com
+       */
+      sign_in_name: string;
+      /**
+       * Temporary Password Expires At
+       * @description When the temporary password stops signing in; null without a temporary password (REQ-AD-023).
+       */
+      temporary_password_expires_at: string | null;
+    };
+    /**
+     * AdminCreateAccountRequest
+     * @description Body of ``adminCreateAccount`` (REQ-AD-011). Field errors never echo the values.
+     */
+    AdminCreateAccountRequest: {
+      /**
+       * Display Name
+       * @example Dan Example
+       */
+      display_name: string;
+      /**
+       * Sign In Name
+       * @description Stored trimmed and lower-cased; must be unique (REQ-AU-004).
+       * @example dan@example.com
+       */
+      sign_in_name: string;
+      /**
+       * Temporary Password
+       * Format: password
+       * @description Must meet the password rules (REQ-AU-052). The account must change it at the first sign-in (REQ-AD-020). Never returned (REQ-AD-016).
+       */
+      temporary_password: string;
+    };
+    /**
+     * AdminTemporaryPasswordRequest
+     * @description Body of ``adminSetTemporaryPassword`` (REQ-AD-012).
+     */
+    AdminTemporaryPasswordRequest: {
+      /**
+       * Temporary Password
+       * Format: password
+       * @description Must meet the password rules (REQ-AU-052). Never returned (REQ-AD-016).
+       */
+      temporary_password: string;
     };
     /** Body_uploadSetupGeometry */
     Body_uploadSetupGeometry: {
@@ -1247,6 +1451,8 @@ export interface components {
      * @description RFC 9457 Problem Details.
      */
     Problem: {
+      /** Code */
+      code?: string | null;
       /** Detail */
       detail?: string | null;
       /** Instance */
@@ -1274,6 +1480,75 @@ export interface components {
       ready: boolean;
     };
     /**
+     * RecordEntryView
+     * @description One entry of the administration record (REQ-AD-060, REQ-AD-061).
+     */
+    RecordEntryView: {
+      /**
+       * Action
+       * @example account_deactivated
+       */
+      action: string;
+      /**
+       * Actor Kind
+       * @description `administrator` or `server_command` (REQ-AD-065).
+       */
+      actor_kind: string;
+      /**
+       * Actor Name
+       * @description Display name at the time; null for a server command.
+       */
+      actor_name: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Details
+       * @description Numbers and second names of the action, for example `sessions_ended`.
+       */
+      details: {
+        [key: string]: unknown;
+      };
+      /** Entry Id */
+      entry_id: number;
+      /**
+       * Outcome
+       * @description `done` or `refused`.
+       */
+      outcome: string;
+      /**
+       * Reason
+       * @description Reason code of a refused action; null for `done`.
+       * @example last_administrator
+       */
+      reason: string | null;
+      /**
+       * Target Kind
+       * @example account
+       */
+      target_kind: string;
+      /**
+       * Target Name
+       * @description Name at the time of the action (REQ-AD-061).
+       */
+      target_name: string | null;
+    };
+    /**
+     * RecordPage
+     * @description One page of the administration record, newest first (REQ-AD-062).
+     */
+    RecordPage: {
+      /** Entries */
+      entries: components['schemas']['RecordEntryView'][];
+      /**
+       * Next Cursor
+       * @description Pass it as `cursor` for the next, older page; null on the last page.
+       */
+      next_cursor: string | null;
+    };
+    /**
      * SessionView
      * @description The current session (sign-in response and ``GET /api/v1/auth/session``).
      */
@@ -1290,6 +1565,16 @@ export interface components {
        * @example 28800
        */
       idle_timeout_seconds: number;
+      /**
+       * Is Administrator
+       * @description Whether the account has the administrator role (spec 013, REQ-AD-008).
+       */
+      is_administrator: boolean;
+      /**
+       * Must Change Password
+       * @description The password was set by an administrator. Until it is changed, every other protected operation answers 403 with the code password_change_required (REQ-AD-021).
+       */
+      must_change_password: boolean;
     };
     /**
      * SetupDetail
@@ -1446,6 +1731,8 @@ export interface components {
      * @description Problem Details with the list of invalid fields.
      */
     ValidationProblem: {
+      /** Code */
+      code?: string | null;
       /** Detail */
       detail?: string | null;
       /** Errors */
@@ -1500,6 +1787,515 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  adminListAccounts: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AdminAccountView'][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  adminCreateAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AdminCreateAccountRequest'];
+      };
+    };
+    responses: {
+      /** @description The account was created. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AdminAccountView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  adminGrantAdministrator: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        account_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AdminAccountView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  adminRevokeAdministrator: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        account_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AdminAccountView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  adminDeactivateAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        account_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AdminAccountView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  adminReactivateAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        account_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AdminAccountView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  adminSetTemporaryPassword: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        account_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AdminTemporaryPasswordRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AdminAccountView'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  adminListRecord: {
+    parameters: {
+      query?: {
+        /** @description Entries per page. */
+        limit?: number;
+        /** @description `next_cursor` of the page before. */
+        cursor?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RecordPage'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
   changePassword: {
     parameters: {
       query?: never;

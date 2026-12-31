@@ -53,6 +53,16 @@ class SessionView(BaseModel):
         )
     )
     idle_timeout_seconds: int = Field(ge=1, examples=[28800])
+    is_administrator: bool = Field(
+        description="Whether the account has the administrator role (spec 013, REQ-AD-008).",
+    )
+    must_change_password: bool = Field(
+        description=(
+            "The password was set by an administrator. Until it is changed, every other "
+            "protected operation answers 403 with the code password_change_required "
+            "(REQ-AD-021)."
+        ),
+    )
 
 
 class CurrentAccount(BaseModel):
@@ -64,16 +74,41 @@ class CurrentAccount(BaseModel):
     sign_in_name: str
     display_name: str
     session_id: UUID
+    #: Read from the account row at every request, never stored in the session (spec 013,
+    #: research R3, REQ-AD-006).
+    is_administrator: bool = False
+    must_change_password: bool = False
 
 
 class AccountRecord(BaseModel):
-    """An account as shown by the account commands (REQ-AU-054). No password data."""
+    """An account as shown by the account commands and to administrators (REQ-AU-054,
+    REQ-AD-010). No password data."""
 
+    model_config = ConfigDict(frozen=True)
+
+    account_id: UUID
     sign_in_name: str
     display_name: str
     is_active: bool
+    is_administrator: bool
+    must_change_password: bool
+    #: When the temporary password was set; ``None`` without one (REQ-AD-023).
+    temporary_password_set_at: datetime | None
     created_at: datetime
     last_sign_in_at: datetime | None
+
+
+class AccountChange(BaseModel):
+    """What a change of an account did, for the caller's message, log and record entry."""
+
+    model_config = ConfigDict(frozen=True)
+
+    account: AccountRecord
+    sessions_ended: int = 0
+    #: A deactivation took the administrator role away (REQ-AD-005).
+    role_removed: bool = False
+    #: False when the account already was in the asked state: no record entry (REQ-AD-069).
+    changed: bool = True
 
 
 class AccountRef(BaseModel):

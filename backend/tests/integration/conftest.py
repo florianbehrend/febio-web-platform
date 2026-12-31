@@ -41,6 +41,8 @@ TABLES = (
     "job",
     "sign_in_failure",
     "user_session",
+    # Refers to ``account`` (spec 013); emptied before the accounts are deleted.
+    "administration_record",
     "account",
 )
 
@@ -101,9 +103,44 @@ def make_account(clean_db: None) -> MakeAccount:
         password: str = TEST_PASSWORD,
         display_name: str = "Anna Example",
     ) -> identity.AccountRecord:
-        return identity.create_account(sign_in_name, display_name, SecretStr(password))
+        with session_scope() as session:
+            return identity.add_account(
+                sign_in_name, display_name, SecretStr(password), session=session
+            )
 
     return make
+
+
+def account_id_of(sign_in_name: str = TEST_SIGN_IN_NAME) -> uuid.UUID:
+    return identity.find_account(sign_in_name).account_id
+
+
+def deactivate_account(sign_in_name: str) -> int:
+    """Deactivate an account as the server command does; return the sessions ended."""
+    with session_scope() as session:
+        return identity.deactivate(account_id_of(sign_in_name), session=session).sessions_ended
+
+
+def set_account_password(sign_in_name: str, password: str) -> int:
+    """Set a password that is not temporary, as the server command does (REQ-AD-024)."""
+    with session_scope() as session:
+        change = identity.set_permanent_password(
+            account_id_of(sign_in_name), SecretStr(password), session=session
+        )
+    return change.sessions_ended
+
+
+def make_administrator(sign_in_name: str = TEST_SIGN_IN_NAME) -> uuid.UUID:
+    """Give an account the administrator role, as ``accounts grant-admin`` does (spec 013)."""
+    account_id = account_id_of(sign_in_name)
+    with session_scope() as session:
+        identity.grant_administrator(account_id, session=session)
+    return account_id
+
+
+def all_accounts() -> list[identity.AccountRecord]:
+    with session_scope() as session:
+        return identity.account_records(session=session)
 
 
 def open_session(sign_in_name: str = TEST_SIGN_IN_NAME) -> str:
@@ -262,3 +299,34 @@ def owned_material(api: TestClient) -> dict[str, str]:
     )
     assert response.status_code == 201, response.text
     return {"material_id": response.json()["material_id"]}
+
+
+# --- spec 013: administrators ---------------------------------------------------------------
+
+CARLA = "carla@example.com"
+ADMIN_API = "/api/v1/admin"
+
+
+def signed_in_as(sign_in_name: str) -> TestClient:
+    """An API client with a new session of an existing account."""
+    client = TestClient(create_app(make_settings()), raise_server_exceptions=False)
+    client.cookies.set("febio_session", open_session(sign_in_name), path="/api")
+    return client
+
+
+def make_temporary_account(
+    sign_in_name: str, password: str, display_name: str = "Dan Example"
+) -> identity.AccountRecord:
+    """An account as an administrator creates it in the app: it must change the password."""
+    with session_scope() as session:
+        return identity.add_account(
+            sign_in_name, display_name, SecretStr(password), session=session, temporary=True
+        )
+
+
+@pytest.fixture
+def admin_api(make_account: MakeAccount) -> TestClient:
+    """API client signed in as Carla, an administrator (spec 013)."""
+    make_account(CARLA, OTHER_TEST_PASSWORD, "Carla Example")
+    make_administrator(CARLA)
+    return signed_in_as(CARLA)

@@ -3,8 +3,24 @@ import { PRIMARY_OUTLET, Router, UrlTree } from '@angular/router';
 /** URL of the sign-in screen; never a target after signing in. */
 export const SIGN_IN_URL = '/sign-in';
 
+/** URL of the change-password screen (REQ-AU-037, REQ-AD-085). */
+export const CHANGE_PASSWORD_URL = '/account/password';
+
 export function isSignInPage(tree: UrlTree): boolean {
-  return `/${tree.root.children[PRIMARY_OUTLET]?.segments[0]?.path ?? ''}` === SIGN_IN_URL;
+  return pathOf(tree, 1) === SIGN_IN_URL;
+}
+
+export function isChangePasswordPage(tree: UrlTree): boolean {
+  return pathOf(tree, 2) === CHANGE_PASSWORD_URL;
+}
+
+/** The first `count` path segments of a URL, as a path. */
+function pathOf(tree: UrlTree, count: number): string {
+  const segments = tree.root.children[PRIMARY_OUTLET]?.segments ?? [];
+  return `/${segments
+    .slice(0, count)
+    .map((segment) => segment.path)
+    .join('/')}`;
 }
 
 /**

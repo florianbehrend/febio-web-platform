@@ -4,6 +4,8 @@ On the synthetic 3° sector of ``cases.py``: no CAD, no mesher, no database, no 
 """
 
 import math
+import uuid
+from dataclasses import replace
 
 import pytest
 
@@ -17,7 +19,7 @@ from febio_platform.simulation import (
     user_settings,
 )
 from febio_platform.simulation_setup import MeshPart
-from febio_platform.simulation_setup.schemas import Force, Movement
+from febio_platform.simulation_setup.schemas import Fixation, Force, Movement, SetupSnapshot
 from tests.unit.simulation import cases
 
 ALPHA = math.radians(cases.ANGLE_DEG)
@@ -107,10 +109,10 @@ def test_req_rn_006_movement_exact_vector_in_step_2() -> None:
 
 def test_req_rn_006_force_applied_to_part() -> None:
     """REQ-RN-006: a force acts on its part; the sector carries its share (REQ-RN-005)."""
-    snapshot = cases.snapshot(housing_force=Force(fx_n=0.0, fy_n=-12.0, fz_n=0.0))
+    snapshot = cases.snapshot(seal_force=Force(fx_n=0.0, fy_n=-12.0, fz_n=0.0))
     built = _build(snapshot=snapshot)
     [force] = built.model.forces
-    assert force.part_id == str(cases.HOUSING)
+    assert force.part_id == str(cases.SEAL)
     assert force.vector == pytest.approx((0.0, -0.1, 0.0))
     assert built.model.curve(force.curve_id).value(1.0) == 0.0
 
@@ -146,12 +148,13 @@ def test_req_rn_017_moving_seat_across_axis_refused() -> None:
 
 
 def test_req_rn_017_sector_force_across_axis_refused() -> None:
-    """REQ-RN-017: in a sector model a force may only act along the axis."""
-    snapshot = cases.snapshot(housing_force=Force(fx_n=5.0, fy_n=-12.0, fz_n=0.0))
+    """REQ-RN-017: in a sector model a force may only act along the axis. The force is on the
+    free O-ring; on a held part REQ-RN-018 refuses it first."""
+    snapshot = cases.snapshot(seal_force=Force(fx_n=5.0, fy_n=-12.0, fz_n=0.0))
     with pytest.raises(ModelRefused) as caught:
         _build(snapshot=snapshot)
     assert caught.value.code == "force_across_axis"
-    assert "Housing" in caught.value.reason
+    assert "O-Ring" in caught.value.reason
 
 
 def test_req_rn_017_full3d_movement_across_axis_allowed() -> None:
@@ -164,6 +167,109 @@ def test_req_rn_017_full3d_movement_across_axis_allowed() -> None:
     )
     [movement] = [m for m in built.model.rigid_motions if m.part_id == str(cases.HOUSING)]
     assert movement.displacement == (0.5, -4.0, 0.0)
+
+
+def _with_seat(**update: object) -> SetupSnapshot:
+    base = cases.snapshot()
+    parts = tuple(p.model_copy(update=update) if p.part_id == cases.SEAT else p for p in base.parts)
+    return base.model_copy(update={"parts": parts})
+
+
+@pytest.mark.parametrize("kind", ["sector", "full3d"])
+def test_req_rn_018_force_on_moving_part_refused(kind: str) -> None:
+    """REQ-RN-018: a part with a prescribed movement is held in every direction, so a force
+    on it cannot act; the run is refused instead of looking as if the force was applied."""
+    snapshot = cases.snapshot(housing_force=Force(fx_n=0.0, fy_n=-12.0, fz_n=0.0))
+    measurements = cases.measurements()
+    if kind == "full3d":
+        measurements = cases.without_interference(measurements)
+    with pytest.raises(ModelRefused) as caught:
+        _build(snapshot=snapshot, mesh_info=cases.mesh_info(kind), measurements=measurements)
+    assert caught.value.code == "force_without_effect"
+    assert "Housing" in caught.value.reason
+    assert "movement" in caught.value.reason
+
+
+def test_req_rn_018_force_on_fixed_part_refused() -> None:
+    """REQ-RN-018: a force in a direction in which the part is fixed is refused."""
+    snapshot = _with_seat(force=Force(fx_n=0.0, fy_n=3.0, fz_n=0.0))
+    with pytest.raises(ModelRefused) as caught:
+        _build(snapshot=snapshot)
+    assert caught.value.code == "force_without_effect"
+    assert "Seating" in caught.value.reason
+    assert "fixed" in caught.value.reason
+
+
+def test_req_rn_018_force_in_a_free_direction_is_written() -> None:
+    """REQ-RN-018: a part fixed in x and z only still takes a force along y."""
+    snapshot = _with_seat(
+        fixation=Fixation(x=True, y=False, z=True), force=Force(fx_n=0.0, fy_n=3.0, fz_n=0.0)
+    )
+    built = _build(snapshot=snapshot)
+    [force] = built.model.forces
+    assert force.part_id == str(cases.SEAT)
+
+
+def test_req_rn_018_force_within_the_tolerance_is_not_refused() -> None:
+    """REQ-RN-018: a component of at most 1e-6 N in a held direction is rounding."""
+    snapshot = _with_seat(
+        fixation=Fixation(x=True, y=False, z=True), force=Force(fx_n=1e-9, fy_n=3.0, fz_n=0.0)
+    )
+    assert _build(snapshot=snapshot).model.forces
+
+
+def test_req_rn_018_force_on_a_left_out_part_is_not_refused() -> None:
+    """REQ-RN-018: a held-stiff part that touches no deformable part is left out of the model,
+    so a force on it is not refused; the part is listed in the changes."""
+    spare = uuid.UUID("00000000-0000-0000-0000-00000000000d")
+    base = cases.snapshot()
+    part = base.parts[1].model_copy(
+        update={
+            "part_id": spare,
+            "body_id": spare,
+            "name": "Spare",
+            "force": Force(fx_n=0.0, fy_n=3.0, fz_n=0.0),
+        }
+    )
+    snapshot = base.model_copy(update={"parts": (*base.parts, part)})
+    measurements = cases.measurements()
+    outlines = {**measurements.outlines, spare: cases.SEAT_OUTLINE}
+    built = _build(snapshot=snapshot, measurements=replace(measurements, outlines=outlines))
+    assert all(f.part_id != str(spare) for f in built.model.forces)
+    assert any("Spare" in c and "left out" in c for c in built.automatic_changes)
+
+
+def test_req_rn_018_refused_before_the_force_across_the_axis() -> None:
+    """REQ-RN-018: an oblique force on a moving part in a sector is refused as a force that
+    cannot act, which settles both problems, not first as a force across the axis."""
+    snapshot = cases.snapshot(housing_force=Force(fx_n=5.0, fy_n=-12.0, fz_n=0.0))
+    with pytest.raises(ModelRefused) as caught:
+        _build(snapshot=snapshot)
+    assert caught.value.code == "force_without_effect"
+
+
+def _two_housings(**update: object) -> SetupSnapshot:
+    """The seating renamed to "Housing", so the model names the parts Housing_1, Housing_2."""
+    return _with_seat(name="Housing", **update)
+
+
+def test_req_rn_018_reason_names_the_part_uniquely() -> None:
+    """REQ-RN-018: with two parts of the same name, the reason uses the part's unique name."""
+    with pytest.raises(ModelRefused) as caught:
+        _build(snapshot=_two_housings(force=Force(fx_n=0.0, fy_n=3.0, fz_n=0.0)))
+    assert caught.value.code == "force_without_effect"
+    assert "Housing_1" in caught.value.reason
+
+
+def test_req_rn_017_reason_names_the_part_uniquely() -> None:
+    """REQ-RN-017: with two parts of the same name, the reason uses the part's unique name."""
+    snapshot = _two_housings(
+        fixation=Fixation(x=False, y=True, z=False), force=Force(fx_n=2.0, fy_n=0.0, fz_n=0.0)
+    )
+    with pytest.raises(ModelRefused) as caught:
+        _build(snapshot=snapshot)
+    assert caught.value.code == "force_across_axis"
+    assert "Housing_1" in caught.value.reason
 
 
 def test_req_rn_008_rigid_starts_moved_inward() -> None:

@@ -10,11 +10,9 @@ from uuid import UUID
 import pytest
 import structlog
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from sqlalchemy import select, update
 from sqlalchemy.exc import OperationalError
 
-from febio_platform import identity
 from febio_platform.app.accounts import main
 from febio_platform.app.main import create_app
 from febio_platform.core.db import session_scope
@@ -29,7 +27,9 @@ from tests.integration.conftest import (
     TEST_SIGN_IN_NAME,
     WRONG_TEST_PASSWORD,
     MakeAccount,
+    deactivate_account,
     open_session,
+    set_account_password,
 )
 
 pytestmark = pytest.mark.integration
@@ -160,11 +160,11 @@ def _end_by_max_lifetime(client: TestClient, secret: str) -> None:
 
 
 def _end_by_deactivation(_client: TestClient, _: str) -> None:
-    identity.deactivate_account(TEST_SIGN_IN_NAME)
+    deactivate_account(TEST_SIGN_IN_NAME)
 
 
 def _end_by_password_set(_client: TestClient, _: str) -> None:
-    identity.set_password(TEST_SIGN_IN_NAME, SecretStr(NEW_TEST_PASSWORD))
+    set_account_password(TEST_SIGN_IN_NAME, NEW_TEST_PASSWORD)
 
 
 def _end_by_password_change(_client: TestClient, _: str) -> None:

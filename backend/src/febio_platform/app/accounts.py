@@ -4,6 +4,8 @@
     python -m febio_platform.app.accounts set-password --sign-in-name NAME
     python -m febio_platform.app.accounts deactivate --sign-in-name NAME
     python -m febio_platform.app.accounts reactivate --sign-in-name NAME
+    python -m febio_platform.app.accounts grant-admin --sign-in-name NAME
+    python -m febio_platform.app.accounts revoke-admin --sign-in-name NAME
     python -m febio_platform.app.accounts list
 
 Passwords come only from a hidden prompt or, with ``--password-stdin``, from one line of
@@ -12,20 +14,32 @@ input, 2 usage or configuration error, 3 database unreachable.
 
 Log entries (``account_command``, ``session_ended``; service ``cli``) go to stderr, so that
 stdout carries only the messages and the ``list`` table.
+
+Spec 013 (contracts/accounts-cli.md): ``grant-admin`` names the first administrator. Every
+command runs in one transaction: it finds the account, calls the core function of ``identity``
+and writes the entry in the administration record with the actor "server command"
+(REQ-AD-065), then logs ``account_command`` after the commit, or with the refusal (research
+R11). No command may leave the platform without an active administrator (REQ-AD-004). A command
+that finds the account already in the asked state writes no entry and logs the outcome
+``unchanged`` (REQ-AD-069).
 """
 
 import argparse
 import getpass
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import TextIO
 
+import structlog
 from pydantic import SecretStr
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
-from febio_platform import identity
+from febio_platform import administration, identity
 from febio_platform.core.config import load_settings_or_exit
+from febio_platform.core.db import session_scope
 from febio_platform.core.logging import configure_logging
 
 EXIT_OK = 0
@@ -33,7 +47,26 @@ EXIT_REJECTED = 1
 EXIT_USAGE = 2
 EXIT_DATABASE_UNREACHABLE = 3
 
-LIST_COLUMNS = ("SIGN-IN NAME", "DISPLAY NAME", "STATUS", "CREATED", "LAST SIGN-IN")
+LIST_COLUMNS = (
+    "SIGN-IN NAME",
+    "DISPLAY NAME",
+    "STATUS",
+    "CREATED",
+    "LAST SIGN-IN",
+    "ADMINISTRATOR",
+)
+
+log = structlog.get_logger(__name__)
+
+#: Errors that refuse a command (exit 1), with their ``account_command`` outcome.
+_OUTCOMES: dict[type[Exception], str] = {
+    identity.DuplicateSignInName: "duplicate",
+    identity.AccountNotFound: "not_found",
+    identity.PasswordRuleViolation: "rule_violation",
+    identity.InvalidAccountField: "invalid_field",
+    identity.LastAdministrator: "last_administrator",
+    identity.AccountDeactivated: "deactivated",
+}
 
 
 class UsageError(Exception):
@@ -68,6 +101,8 @@ def build_parser() -> argparse.ArgumentParser:
     for name, help_text in (
         ("deactivate", "deactivate the account and end all of its sessions"),
         ("reactivate", "reactivate the account (old sessions stay ended)"),
+        ("grant-admin", "make an active account an administrator"),
+        ("revoke-admin", "take the administrator role back"),
     ):
         command = commands.add_parser(name, help=help_text, allow_abbrev=False)
         command.add_argument("--sign-in-name", required=True)
@@ -114,6 +149,7 @@ def format_account_table(records: Sequence[identity.AccountRecord]) -> str:
             "active" if r.is_active else "deactivated",
             _timestamp(r.created_at),
             _timestamp(r.last_sign_in_at),
+            "yes" if r.is_administrator else "no",
         )
         for r in records
     ]
@@ -124,35 +160,145 @@ def format_account_table(records: Sequence[identity.AccountRecord]) -> str:
     )
 
 
+@contextmanager
+def _account_command(action: str) -> Iterator[dict[str, object]]:
+    """Log one ``account_command`` entry when the block ends (REQ-AU-063).
+
+    The block adds ``account_id`` and ``sessions_ended`` to the yielded fields once known, and
+    ``outcome`` when it is not ``ok`` (``unchanged``, REQ-AD-069).
+    Written after the transaction inside the block has committed, or with the refusal
+    (research R11). Never a name (REQ-AU-061).
+    """
+    fields: dict[str, object] = {}
+    try:
+        yield fields
+    except tuple(_OUTCOMES) as exc:
+        log.warning("account_command", action=action, outcome=_OUTCOMES[type(exc)], **fields)
+        raise
+    outcome = fields.pop("outcome", "ok")
+    log.info("account_command", action=action, outcome=outcome, **fields)
+
+
+def _record(
+    session: Session,
+    action: str,
+    account: identity.AccountRecord,
+    details: dict[str, object] | None = None,
+) -> None:
+    """The entry of a command, in the transaction of its change (REQ-AD-065). If it cannot
+    be written, the change is rolled back with it."""
+    administration.record_command(
+        session,
+        action,
+        target_kind="account",
+        target_id=account.account_id,
+        target_name=account.display_name,
+        details=details,
+    )
+
+
+def _changed(change: identity.AccountChange, fields: dict[str, object]) -> bool:
+    """Whether the command changed the account; if not, it writes no entry (REQ-AD-069)."""
+    if not change.changed:
+        fields["outcome"] = "unchanged"
+    return change.changed
+
+
 def _create(args: argparse.Namespace, stdin: TextIO) -> str:
     password = read_password(args.password_stdin, stdin)
-    record = identity.create_account(args.sign_in_name, args.display_name, password)
-    return f"Account {record.sign_in_name} created."
+    with _account_command("create") as fields, session_scope() as session:
+        account = identity.add_account(
+            args.sign_in_name, args.display_name, password, session=session
+        )
+        fields["account_id"] = str(account.account_id)
+        _record(session, "account_created", account)
+    return f"Account {account.sign_in_name} created."
 
 
-def _shown_name(args: argparse.Namespace) -> str:
-    """The sign-in name as stored: trimmed and lower-cased (REQ-AU-004)."""
-    return str(args.sign_in_name).strip().casefold()
+def _found(
+    args: argparse.Namespace, session: Session, fields: dict[str, object]
+) -> identity.AccountRecord:
+    account = identity.account_by_sign_in_name(args.sign_in_name, session=session)
+    fields["account_id"] = str(account.account_id)
+    return account
 
 
 def _set_password(args: argparse.Namespace, stdin: TextIO) -> str:
     password = read_password(args.password_stdin, stdin)
-    ended = identity.set_password(args.sign_in_name, password)
-    return f"Password of account {_shown_name(args)} set; {_sessions_ended(ended)}."
+    with _account_command("set_password") as fields, session_scope() as session:
+        # The account id is logged only once the password met the rules, as before spec 013.
+        account = _found(args, session, {})
+        # Not temporary: the command is the way back in when no administrator can sign in
+        # (REQ-AD-024).
+        change = identity.set_permanent_password(account.account_id, password, session=session)
+        fields["account_id"] = str(account.account_id)
+        fields["sessions_ended"] = change.sessions_ended
+        _record(
+            session,
+            "password_set_by_command",
+            change.account,
+            {"sessions_ended": change.sessions_ended},
+        )
+    ended = _sessions_ended(change.sessions_ended)
+    return f"Password of account {account.sign_in_name} set; {ended}."
 
 
 def _deactivate(args: argparse.Namespace, _stdin: TextIO) -> str:
-    ended = identity.deactivate_account(args.sign_in_name)
-    return f"Account {_shown_name(args)} deactivated; {_sessions_ended(ended)}."
+    with _account_command("deactivate") as fields, session_scope() as session:
+        account = _found(args, session, fields)
+        change = identity.deactivate(account.account_id, session=session)
+        fields["sessions_ended"] = change.sessions_ended
+        if _changed(change, fields):
+            _record(
+                session,
+                "account_deactivated",
+                change.account,
+                {"sessions_ended": change.sessions_ended, "role_removed": change.role_removed},
+            )
+    message = (
+        f"Account {account.sign_in_name} deactivated; {_sessions_ended(change.sessions_ended)}"
+    )
+    if change.role_removed:
+        message += "; administrator role removed"
+    return message + "."
 
 
 def _reactivate(args: argparse.Namespace, _stdin: TextIO) -> str:
-    identity.reactivate_account(args.sign_in_name)
-    return f"Account {_shown_name(args)} reactivated."
+    with _account_command("reactivate") as fields, session_scope() as session:
+        account = _found(args, session, fields)
+        change = identity.reactivate(account.account_id, session=session)
+        if _changed(change, fields):
+            _record(session, "account_reactivated", change.account)
+    # The same line when it already was active, as before spec 013 (REQ-AD-051).
+    return f"Account {account.sign_in_name} reactivated."
+
+
+def _grant_admin(args: argparse.Namespace, _stdin: TextIO) -> str:
+    with _account_command("grant_admin") as fields, session_scope() as session:
+        account = _found(args, session, fields)
+        change = identity.grant_administrator(account.account_id, session=session)
+        if _changed(change, fields):
+            _record(session, "administrator_granted", change.account)
+    if not change.changed:
+        return f"Account {account.sign_in_name} is already an administrator."
+    return f"Account {account.sign_in_name} is now an administrator."
+
+
+def _revoke_admin(args: argparse.Namespace, _stdin: TextIO) -> str:
+    with _account_command("revoke_admin") as fields, session_scope() as session:
+        account = _found(args, session, fields)
+        change = identity.revoke_administrator(account.account_id, session=session)
+        if _changed(change, fields):
+            _record(session, "administrator_revoked", change.account)
+    if not change.changed:
+        return f"Account {account.sign_in_name} is not an administrator."
+    return f"Account {account.sign_in_name} is no longer an administrator."
 
 
 def _list(_args: argparse.Namespace, _stdin: TextIO) -> str:
-    return format_account_table(identity.list_accounts())
+    # A read: no entry in the administration record (REQ-AD-068).
+    with _account_command("list"), session_scope() as session:
+        return format_account_table(identity.account_records(session=session))
 
 
 COMMANDS: dict[str, Callable[[argparse.Namespace, TextIO], str]] = {
@@ -160,6 +306,8 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, TextIO], str]] = {
     "set-password": _set_password,
     "deactivate": _deactivate,
     "reactivate": _reactivate,
+    "grant-admin": _grant_admin,
+    "revoke-admin": _revoke_admin,
     "list": _list,
 }
 
@@ -192,6 +340,8 @@ def main(argv: Sequence[str] | None = None, stdin: TextIO | None = None) -> int:
         identity.DuplicateSignInName,
         identity.PasswordRuleViolation,
         identity.InvalidAccountField,
+        identity.LastAdministrator,
+        identity.AccountDeactivated,
     ) as exc:
         sys.stderr.write(f"Error: {exc}\n")
         return EXIT_REJECTED

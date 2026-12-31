@@ -250,7 +250,15 @@ container status shows the solver worker as not running or unhealthy.
   and return a handle to the run.
 - **REQ-SR-012**: While a run is active, the solver adapter shall report progress as the
   simulation time reached, the fraction of the model's total simulation time, and the latest
-  message from the solver's log.
+  message from the solver's log. The message shall be at most 500 characters, with the
+  characters of REQ-SR-014 replaced, and the memory the adapter uses to follow the log shall
+  not depend on the size of the log or the length of its lines. One report of progress shall
+  read at most 4 MiB of the log, so that a large or fast-growing log does not delay the
+  checks of REQ-SR-030 to REQ-SR-034 and a stop; the next report carries on where it ended.
+  Reading the log for a progress report and for a stop at the same time shall neither lose a
+  line nor read one twice.
+  *(Limits after the review of #155, issue #159; read limit and concurrent reading after the
+  review of #162, issue #168.)*
 - **REQ-SR-013**: When a run has ended, the solver adapter shall report it as successful only
   if the solver reported normal termination and exited without an error; otherwise as failed.
 - **REQ-SR-014**: When a run has ended, the solver adapter shall report the output files the
@@ -327,7 +335,10 @@ container status shows the solver worker as not running or unhealthy.
 - **REQ-SR-034**: If no time step of a run has converged for the configured stall timeout,
   then the solver adapter shall stop the run, and the system shall set the job's status to
   `failed` with the error code for a stalled solver (REQ-SR-037) and a message that says for
-  how long it stalled and the simulation time it reached.
+  how long it stalled and the simulation time it reached. While the adapter has not yet read
+  the log up to its end (the read limit of REQ-SR-012), that time shall not count towards
+  the stall timeout, so that a run whose log grows faster than it is read is not stopped as
+  stalled. *(Review of #169.)*
 - **REQ-SR-035**: The solver adapter shall not stop a run because its progress suggests it
   will exceed its time limit; only the limit itself (REQ-SR-030) and the stall timeout
   (REQ-SR-034) stop a run.

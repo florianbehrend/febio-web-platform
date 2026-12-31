@@ -47,3 +47,27 @@ class InvalidAccountField(Exception):
         super().__init__(message)
         self.field = field
         self.message = message
+
+
+class AccountIdNotFound(Exception):
+    """No account has the given id (spec 013)."""
+
+
+class LastAdministrator(Exception):
+    """The change would leave the platform without an active administrator (REQ-AD-004)."""
+
+    def __init__(self) -> None:
+        super().__init__("The platform needs at least one active administrator.")
+
+
+class AccountDeactivated(Exception):
+    """The account is deactivated, so it cannot get the administrator role (REQ-AD-003)."""
+
+    def __init__(self) -> None:
+        super().__init__("A deactivated account cannot be an administrator.")
+
+
+class SamePassword(Exception):
+    """The new password is the temporary one the account must replace (REQ-AD-022)."""
+
+    message = "The new password must differ from the temporary password."

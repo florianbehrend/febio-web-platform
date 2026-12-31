@@ -185,7 +185,8 @@ def test_req_rn_031_time_limit_is_outcome_timeout() -> None:
         ("failed", "solver_killed", None, "solver_killed"),
         ("failed", "worker_lost", None, "worker_lost"),
         ("failed", "timeout", None, "timeout"),
-        ("failed", "job_error", None, "prepare_failed"),
+        ("failed", "job_error", None, "platform_error"),
+        ("failed", "job_error", "prepare_failed", "prepare_failed"),
         # a code the system set wins over what the handler recorded before it was stopped
         ("failed", "timeout", "ended_early", "timeout"),
     ],

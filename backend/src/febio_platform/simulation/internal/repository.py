@@ -130,12 +130,6 @@ def create_attempt(
     return attempt
 
 
-def set_attempt_job(s: Session, attempt_id: uuid.UUID, job_id: uuid.UUID) -> None:
-    attempt = s.get(SimulationAttempt, attempt_id)
-    if attempt is not None:
-        attempt.job_id = job_id
-
-
 def record_started(attempt: SimulationAttempt, **metadata: object) -> None:
     """The attempt's model is built: its start and what it consists of (REQ-RN-062)."""
     attempt.started_at = _now()
@@ -225,13 +219,39 @@ def _facts(s: Session, attempts: Sequence[SimulationAttempt]) -> list[AttemptFac
         )
         outcome = effective_outcome(fact)
         if outcome is not None and outcome != attempt.outcome:
-            detail = error.message if outcome == "prepare_failed" and error else None
             attempt.outcome = outcome
-            attempt.reason = reason_text(outcome, detail)
+            attempt.reason = reason_text(outcome)
             attempt.ended_at = attempt.ended_at or finished_at or _now()
             s.flush()
         facts.append(fact)
+    _end_run_if_final(s, attempts, facts)
     return facts
+
+
+def _end_run_if_final(
+    s: Session, attempts: Sequence[SimulationAttempt], facts: Sequence[AttemptFacts]
+) -> None:
+    """Set the run's end when the last attempt's outcome is final (research R7).
+
+    A ``worker_lost`` attempt that is not itself a repeat waits for its repeat (REQ-RN-048).
+    """
+    if not facts:
+        return
+    last = facts[-1]
+    outcome = effective_outcome(last)
+    if outcome is None:
+        return
+    if outcome == "worker_lost" and last.kind != "repeat":
+        return
+    # ended_early or a stall of a default first attempt waits for the retry (REQ-RN-040)
+    if (
+        outcome in ("ended_early", "solver_stalled")
+        and last.kind != "retry"
+        and str(attempts[-1].settings.get("origin", "")) == "default"
+        and all(a.kind != "retry" for a in attempts)
+    ):
+        return
+    end_run(s, attempts[-1].run_id)
 
 
 def read_run(run_id: uuid.UUID) -> RunRecord | None:
@@ -248,8 +268,11 @@ def read_run(run_id: uuid.UUID) -> RunRecord | None:
         if state is RunState.INCOMPLETE and last is not None and last.outcome:
             # the last attempt: the run shows its settings and output (REQ-RN-047)
             travel = last.travel_reached_mm if last.total_travel_mm is not None else None
+            share = None
+            if travel is None and last.sim_time_reached is not None and last.total_time_s:
+                share = last.sim_time_reached / last.total_time_s
             marks = [m for m in marks if m.code != "incomplete"]
-            marks.append(incomplete_mark(travel, last.outcome))
+            marks.append(incomplete_mark(travel, last.outcome, share=share))
         origin = str(last.settings.get("origin", run.settings_origin)) if last else ""
         validated = is_validated(
             state,

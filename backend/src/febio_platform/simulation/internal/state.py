@@ -71,7 +71,7 @@ def effective_outcome(attempt: AttemptFacts) -> str | None:
     if attempt.job_status == "failed":
         if attempt.job_error_code in SYSTEM_CODES:
             return attempt.job_error_code
-        return attempt.outcome or "prepare_failed"
+        return attempt.outcome or "platform_error"
     if attempt.job_status in ("queued", "running"):
         return None
     return attempt.outcome

@@ -4,7 +4,7 @@
 
 Each entry: decision, rationale, alternatives considered. Sources are specs 001, 003, 006,
 008, 009 and 010, ADR-006, ADR-008, ADR-014, the run tables of pull request 158 (migration
-0016) and its FEBio fixture `backend/tests/fixtures/febio/contact/` (FEBio 4.13.0).
+0017) and its FEBio fixture `backend/tests/fixtures/febio/contact/` (FEBio 4.13.0).
 
 ## R1 Where the feature lives
 
@@ -61,7 +61,7 @@ Each entry: decision, rationale, alternatives considered. Sources are specs 001,
   the total travel (spec session 2026-12-29). A position read from FEBio would differ by
   rounding only. Spec 010's metadata holds `t₂` (REQ-RN-066).
 - **Dependency**: reading an output again later needs `t₂` and which output file holds the
-  reaction force of which rigid part. Migration 0016 of pull request 158 stores `t₂` since
+  reaction force of which rigid part. Migration 0017 of pull request 158 stores `t₂` since
   2026-12-31, but the model names of the rigid parts instead of the files. This plan asks spec 010 to store them per attempt
   (`step2_start_time`, `reaction_files`; [contracts/module-interfaces.md](contracts/module-interfaces.md)),
   in pull request 158 or the next one of spec 010. Until then PR 1 of this feature cannot be

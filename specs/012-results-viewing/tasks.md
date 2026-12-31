@@ -66,7 +66,7 @@ component (T032, T040) is merged.
 **Purpose**: Module surface, settings and spec amendments.
 
 - [ ] T001 [1] Check the spec 010 state on `main`: whether `simulation_run`, `simulation_attempt`
-  (migration 0016), `get_run` and the attempt handler are merged, and whether
+  (migration 0017), `get_run` and the attempt handler are merged, and whether
   `simulation_attempt` has `step2_start_time` and `reaction_files`, and `write_model` returns the
   file names (research R3); list what is missing for
   T005–T008 in the PR description
@@ -98,7 +98,7 @@ state rules, the job and its triggers.
   `backend/tests/unit/solver_adapter/test_febio_writer.py`:
   `test_req_rs_009_write_model_returns_the_reaction_file_of_each_part` (rigid parts "O-Ring" and
   "O Ring" get different files, and the names are those in `model.feb`)
-- [ ] T006 [1] Migration in `backend/migrations/versions/` (or in pull request 158's 0016):
+- [ ] T006 [1] Migration in `backend/migrations/versions/` (or in pull request 158's 0017):
   `simulation_attempt.step2_start_time double precision NULL`,
   `simulation_attempt.reaction_files jsonb NULL`; model in
   `backend/src/febio_platform/simulation/internal/models.py`; `write_model` returns

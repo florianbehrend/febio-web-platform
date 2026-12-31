@@ -409,7 +409,9 @@ too.
   the administrator role, deactivates or reactivates an account that is already in the asked
   state, the system shall answer as if the operation succeeded, shall write no entry in the
   administration record, and shall write the log event of REQ-AD-064 or REQ-AU-063 with the
-  outcome `unchanged`.
+  outcome `unchanged`. The same applies to a transfer of ownership, in the app or by the
+  command, that moves no setup and no material; its log event is that of REQ-AD-064 or
+  REQ-OW-052.
 
 **Privacy**
 

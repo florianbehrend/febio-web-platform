@@ -80,11 +80,16 @@ describe('Administration screen', () => {
     ).toEqual([null, null, null, 'page']);
   });
 
-  it('REQ-AD-081: "Ownership" and "Groups" have their addresses and say that they come later', async () => {
+  it('REQ-AD-081: "Ownership" has its address, and "Groups" says that it comes later', async () => {
     await open('/administration/ownership');
-    expect([text('h2'), text('h2 + p')]).toEqual([
-      'Ownership',
-      'Ownership comes with the next step of this feature.',
+    http.expectOne('/api/v1/admin/ownership').flush({
+      deactivated_owners: [],
+      without_owner: { setups: 0, materials: 0 },
+    });
+    await harness.fixture.whenStable();
+    expect([text('h2'), text('.empty')]).toEqual([
+      'Items without an active owner',
+      'Every item has an active owner.',
     ]);
     await open('/administration/groups');
     expect([text('h2'), text('h2 + p')]).toEqual([

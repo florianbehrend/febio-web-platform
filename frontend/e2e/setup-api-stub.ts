@@ -184,6 +184,8 @@ interface State {
   contacts: Contact[];
   /** Display name of the owner; null for a setup without an owner (spec 006). */
   owner: string | null;
+  /** Whether the owner's account is active (spec 013, REQ-AD-036); unused without an owner. */
+  ownerActive: boolean;
   /** The signed-in user owns the setup and may change it (REQ-OW-014). */
   mine: boolean;
   /** Current mesh, if any (spec 009). */
@@ -441,7 +443,11 @@ function versionProblem(
 }
 
 function ownership(state: State) {
-  return { owner_display_name: state.owner, may_change: state.mine && state.owner !== null };
+  return {
+    owner_display_name: state.owner,
+    owner_is_active: state.owner === null ? null : state.ownerActive,
+    may_change: state.mine && state.owner !== null,
+  };
 }
 
 function summary(state: State) {
@@ -542,6 +548,7 @@ export async function stubSetupApi(
     materials: predefinedMaterials(),
     contacts: [],
     owner: viewer,
+    ownerActive: true,
     mine: true,
     mesh: null,
     meshRefusal: null,
@@ -607,7 +614,7 @@ export async function stubSetupApi(
   await page.route('**/api/v1/setups', (route) => {
     if (route.request().method() === 'POST') {
       const name = String(route.request().postDataJSON().name ?? '').trim();
-      Object.assign(state, { exists: true, name, owner: viewer, mine: true });
+      Object.assign(state, { exists: true, name, owner: viewer, ownerActive: true, mine: true });
       return route.fulfill({ status: 201, json: detail(state) });
     }
     // Newest first: a copy is listed above its original.
@@ -683,6 +690,7 @@ export async function stubSetupApi(
       name,
       // The copy belongs to whoever made it (REQ-OW-003).
       owner: viewer,
+      ownerActive: true,
       mine: true,
       // A failed upload is not copied; mesh is never copied (REQ-ME-056).
       pendingFile: null,

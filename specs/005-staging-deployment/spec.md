@@ -160,7 +160,8 @@ creates a user account with the account command; the repository's secret scan fi
   instance does not fall back to plain HTTP for signed-in pages, and the operator sees why in
   the logs.
 - The server's disk fills up (uploaded files, logs, backups, old images): logs are rotated and
-  old images and backups are removed, so that the platform keeps running.
+  old images and backups are removed, so that the platform keeps running. If something else
+  fills the disk, a deployment stops with a clear message and changes nothing (REQ-DP-054).
 - A deployment starts while another is still running: the second waits or is refused; two
   deployments never run at the same time.
 - A geometry import or a later long job is running when a deployment restarts the worker: the
@@ -249,10 +250,16 @@ creates a user account with the account command; the repository's secret scan fi
 - **REQ-DP-050**: The system shall check the health of the staging instance over its public
   HTTPS address at least every 15 minutes from outside the server.
 - **REQ-DP-051**: If the health check fails, then the team shall be notified.
-- **REQ-DP-052**: The staging instance shall limit the disk space used by container logs and
-  shall remove unused container images, so that logs and old versions cannot fill the disk.
+- **REQ-DP-052**: The staging instance shall limit the disk space used by container logs. When a
+  deployment starts, the system shall remove all container images except those in use and those
+  of the last deployed version before it downloads the new ones, so that logs and old versions
+  cannot fill the disk, however many deployments a day has. (Changed on 2026-12-31, issue 189:
+  the clean-up ran only after a successful deployment and kept every image for 7 days.)
 - **REQ-DP-053**: The staging instance shall keep the structured JSON logs of all services
   (ADR-004) readable by operators on the server.
+- **REQ-DP-054**: If less than 5 GB of disk space is free after the removal of REQ-DP-052, then
+  the deployment shall stop before it downloads images, leave the running version unchanged, and
+  state how much space is free and how much is needed.
 
 **Access and secrets**
 

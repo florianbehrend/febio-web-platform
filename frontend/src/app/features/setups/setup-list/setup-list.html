@@ -1,6 +1,6 @@
 <section class="setups">
   <header class="head">
-    <h1>Setups</h1>
+    <h1 #heading tabindex="-1">Setups</h1>
     <div class="head-actions">
       <!--
         aria-label repeats the visible label so Material drops aria-labelledby: axe's
@@ -109,6 +109,24 @@
                     >
                       <mat-icon aria-hidden="true">delete</mat-icon>
                     </button>
+                  }
+                  @if (transferOffered(setup)) {
+                    <button
+                      mat-icon-button
+                      type="button"
+                      #more="matMenuTrigger"
+                      [matMenuTriggerFor]="menu"
+                      [attr.aria-label]="'More actions for ' + setup.name"
+                    >
+                      <mat-icon aria-hidden="true">more_vert</mat-icon>
+                    </button>
+                    <mat-menu #menu="matMenu" xPosition="before">
+                      <ng-template matMenuContent>
+                        <button mat-menu-item type="button" (click)="transfer(setup, more)">
+                          Transfer ownership…
+                        </button>
+                      </ng-template>
+                    </mat-menu>
                   }
                 </td>
               </tr>

@@ -330,7 +330,7 @@ item a new owner.
 
 ### Tests first
 
-- [ ] T038 [P] [US3] [2] Integration tests in `backend/tests/integration/test_admin_ownership.py`:
+- [x] T038 [P] [US3] [2] Integration tests in `backend/tests/integration/test_admin_ownership.py`:
   `test_req_ad_033_overview_lists_deactivated_owners_and_items_without_owner`,
   `test_req_ad_031_preview_states_the_numbers_and_changes_nothing`,
   `test_req_ad_030_transfer_of_one_item_of_a_deactivated_account_and_of_items_without_owner`,
@@ -342,10 +342,10 @@ item a new owner.
   `test_req_ad_068_refused_preview_writes_no_record_entry`,
   `test_req_ad_030_transfer_can_be_limited_to_setups_or_materials`,
   `test_req_ad_032_deactivated_target_unknown_source_and_predefined_material_are_refused`,
-  `test_req_ad_034_transfer_keeps_sharings_and_moves_all_or_nothing`,
+  `test_req_ad_034_transfer_moves_all_or_nothing` (the kept sharings: T045a),
   `test_req_ad_050_administrator_outsider_cannot_change_or_delete_another_users_item`,
   `test_req_ad_065_transfer_command_writes_a_record_entry`
-- [ ] T039 [P] [US3] [2] Vitest in
+- [x] T039 [P] [US3] [2] Vitest in
   `frontend/src/app/features/administration/ownership/ownership.spec.ts`:
   `REQ-AD-086: the overview lists deactivated owners with their numbers`,
   `REQ-AD-083: the transfer states the numbers before it runs and reports them afterwards`;
@@ -354,14 +354,14 @@ item a new owner.
 
 ### Implementation
 
-- [ ] T040 [US3] [2] Add the optional keyword `actor` to `transfer_setups` and
+- [x] T040 [US3] [2] Add the optional keyword `actor` to `transfer_setups` and
   `transfer_materials` (unused until spec 014) and `owner_state`, `count_setups`,
   `count_materials` and `deactivated_owner_counts`, and `owner_is_active` to the setup and
   material views (REQ-AD-036; `owner_state` reads the owner's row `FOR SHARE`), to the
   public surfaces of `backend/src/febio_platform/simulation_setup/` and
   `backend/src/febio_platform/materials/`
   ([contracts/module-interfaces.md](contracts/module-interfaces.md))
-- [ ] T041 [US3] [2] Create `backend/src/febio_platform/administration/internal/ownership.py` and
+- [x] T041 [US3] [2] Create `backend/src/febio_platform/administration/internal/ownership.py` and
   add `adminOwnershipOverview`, `adminPreviewTransfer`, `adminTransferOwnership` to the router,
   reusing `transfer_setups` and `transfer_materials` (with `actor=` the administrator) in one
   transaction with the record entry, and refusing a source with an active owner with
@@ -369,14 +369,24 @@ item a new owner.
   (REQ-AD-035); a refused preview writes no record entry (REQ-AD-068);
   add their entries to `backend/tests/administration_requests.py`; regenerate
   `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`
-- [ ] T042 [US3] [2] In `backend/src/febio_platform/app/ownership.py`: call
+- [x] T042 [US3] [2] In `backend/src/febio_platform/app/ownership.py`: call
   `administration.record_command` in the transaction of the transfer (R11)
-- [ ] T043 [US3] [2] Create `frontend/src/app/features/administration/ownership/` (overview,
+- [x] T043 [US3] [2] Create `frontend/src/app/features/administration/ownership/` (overview,
   transfer dialog); add "Transfer ownership…" for administrators, on items whose owner is
   deactivated or missing (`owner_is_active`), to `frontend/src/app/features/setups/` and
   `frontend/src/app/features/materials/`
-- [ ] T044 [US3] [2] Amend `specs/006-resource-ownership/spec.md` (REQ-OW-040 and the
+- [x] T044 [US3] [2] Amend `specs/006-resource-ownership/spec.md` (REQ-OW-040 and the
   assumptions on the administrator) and make T038–T039 pass
+- [x] T044a [US3] [2] Review of PR 2: a transfer that moves nothing, in the app or by the command,
+  writes no entry and logs `unchanged` (REQ-AD-069); tests `test_req_ad_069_transfer_*` in
+  `test_admin_ownership.py` first
+- [x] T044b [US3] [2] Approving review of PR 2: the transfer log names both accounts by ID
+  (REQ-AD-064); the preview and the refused entry read without row locks (REQ-AD-068); an
+  unknown source account has its own message; `account_is_active` on `account_active_state`;
+  `transfer_setups` and `transfer_materials` select with the preview's condition (REQ-AD-031);
+  the dialog's accounts can be loaded again and the Ownership table is hidden when a reload
+  fails (REQ-AD-086). Tests `test_req_ad_064_transfer_log_*`, `test_req_ad_068_preview_*`,
+  `test_req_ad_032_unknown_source_*` and the Vitest of REQ-AD-086 first
 
 **Checkpoint**: PR 2 is complete.
 
@@ -401,6 +411,9 @@ items of deactivated owners. Needs PR 2 and PR 3 of spec 011.
   `test_req_ad_046_sharing_with_a_group_of_the_acting_administrator_is_refused`,
   `test_req_ad_068_refused_deletion_preview_writes_no_record_entry`,
   `test_req_ad_065_groups_command_writes_record_entries`
+- [ ] T045a [P] [US4] [3] Integration test in
+  `backend/tests/integration/test_admin_ownership.py`, the half of REQ-AD-034 that needs the
+  sharings of spec 011: `test_req_ad_034_transfer_keeps_the_sharings_of_the_items` (REQ-GR-025)
 - [ ] T046 [P] [US4] [3] Extend the four-caller checks of spec 011 in
   `backend/tests/ownership_requests.py` and `backend/tests/integration/test_ownership_enforced.py`
   with the caller `administrator_outsider`:

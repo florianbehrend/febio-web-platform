@@ -28,10 +28,13 @@ from febio_platform.materials.internal.hardness import estimate_neo_hooke_from_s
 from febio_platform.materials.internal.models import RUBBER_50_SHORE_A_ID, STEEL_ID
 from febio_platform.materials.internal.service import (
     copy_material,
+    count_materials,
     create_material,
     delete_material,
     get_material,
     list_materials,
+    material_owner_counts,
+    material_owner_state,
     material_versions,
     transfer_materials,
     update_material,
@@ -56,5 +59,8 @@ __all__ = [
     "material_warnings",
     "router",
     "transfer_materials",
+    "count_materials",
+    "material_owner_counts",
+    "material_owner_state",
     "update_material",
 ]

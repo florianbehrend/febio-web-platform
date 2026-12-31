@@ -6,6 +6,13 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { ApiSchemas } from '../../../core/api/api-client';
+import { AuthService } from '../../../core/auth/auth.service';
+import {
+  ANNA,
+  CARLA,
+  CARLAS_SESSION,
+  EMRE,
+} from '../../administration/testing/administration-fixtures';
 import { SETUP_ID, STALE_PROBLEM, emptySetup } from '../testing/setup-fixtures';
 import { SetupList } from './setup-list';
 
@@ -24,6 +31,7 @@ const SUMMARY: ApiSchemas['SetupSummary'] = {
   last_changed_by: 'Anna Example',
   last_changed_at: '2026-12-03T10:00:00Z',
   owner_display_name: 'Anna Example',
+  owner_is_active: true,
   may_change: true,
 };
 const OTHER: ApiSchemas['SetupSummary'] = {
@@ -55,7 +63,11 @@ describe('SetupList page', () => {
     harness = await RouterTestingHarness.create();
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    // A dialog or menu a test left open must not reach the next test.
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
+  });
 
   async function open(rows: ApiSchemas['SetupSummary'][]) {
     const opened = harness.navigateByUrl('/setups', SetupList);
@@ -245,6 +257,7 @@ describe('SetupList page', () => {
       setup_id: '55555555-5555-4555-8555-555555555555',
       name: 'Old setup',
       owner_display_name: null,
+      owner_is_active: null,
       may_change: false,
     };
     const MINE: ApiSchemas['SetupSummary'] = { ...SUMMARY, owner_display_name: 'Bert Example' };
@@ -367,6 +380,141 @@ describe('SetupList page', () => {
       expect(el.querySelector('.message')?.textContent).toMatch(
         /Bert Example changed this setup .*Your change was not saved\./,
       );
+    });
+  });
+
+  describe('transfer of ownership (spec 013)', () => {
+    const EMRES: ApiSchemas['SetupSummary'] = {
+      ...SUMMARY,
+      setup_id: '66666666-6666-4666-8666-666666666666',
+      name: "Emre's seal",
+      owner_display_name: EMRE.display_name,
+      owner_is_active: false,
+      may_change: false,
+    };
+    const UNOWNED: ApiSchemas['SetupSummary'] = {
+      ...SUMMARY,
+      setup_id: '55555555-5555-4555-8555-555555555555',
+      name: 'Old setup',
+      owner_display_name: null,
+      owner_is_active: null,
+      may_change: false,
+    };
+    const ANNAS: ApiSchemas['SetupSummary'] = {
+      ...SUMMARY,
+      name: "Anna's demo",
+      may_change: false,
+    };
+    const ALL = [EMRES, UNOWNED, ANNAS];
+
+    /** The session says that the signed-in account is an administrator (REQ-AD-008). */
+    async function asAdministrator() {
+      const loaded = TestBed.inject(AuthService).loadSession();
+      http.expectOne('/api/v1/auth/session').flush(CARLAS_SESSION);
+      await loaded;
+    }
+
+    async function openAll() {
+      await open(ALL);
+      (el.querySelector('mat-slide-toggle button') as HTMLButtonElement).click();
+      await settle();
+    }
+
+    function row(name: string): HTMLElement {
+      return [...el.querySelectorAll<HTMLElement>('tbody tr')].find(
+        (candidate) => candidate.querySelector('th a')?.textContent?.trim() === name,
+      )!;
+    }
+
+    function moreActions(name: string): HTMLButtonElement | null {
+      return row(name).querySelector<HTMLButtonElement>(
+        `button[aria-label="More actions for ${name}"]`,
+      );
+    }
+
+    function menuItems(): string[] {
+      return [...overlay().querySelectorAll('[role="menuitem"]')].map(
+        (item) => item.textContent?.trim() ?? '',
+      );
+    }
+
+    it('REQ-AD-086: "Transfer ownership…" is offered only to an administrator and only for a setup whose owner is deactivated or missing', async () => {
+      await asAdministrator();
+      await openAll();
+      for (const name of ["Emre's seal", 'Old setup']) {
+        moreActions(name)!.click();
+        await settle();
+        expect(menuItems()).toEqual(['Transfer ownership…']);
+        overlay().querySelector<HTMLElement>('.cdk-overlay-backdrop')!.click();
+        await settle();
+      }
+      // The owner of this one is active (REQ-AD-036).
+      expect(moreActions("Anna's demo")).toBeNull();
+    });
+
+    it('REQ-AD-086: a user without the role is not offered the transfer', async () => {
+      await openAll();
+      expect(el.querySelectorAll('tbody tr').length).toBe(3);
+      expect(el.querySelector('button[aria-label^="More actions"]')).toBeNull();
+    });
+
+    it('REQ-AD-086: the entry opens the transfer for that one setup and the list is read again', async () => {
+      await asAdministrator();
+      await openAll();
+      moreActions("Emre's seal")!.click();
+      await settle();
+      overlay().querySelector<HTMLElement>('[role="menuitem"]')!.click();
+      (await sent('/api/v1/admin/accounts')).flush([ANNA, CARLA, EMRE]);
+      await settle();
+
+      const dialog = overlay().querySelector('mat-dialog-container') as HTMLElement;
+      expect(dialog.textContent).toContain('Setup "Emre\'s seal"');
+      // One item: there is nothing to choose between setups and materials.
+      expect(dialog.querySelector('mat-radio-group')).toBeNull();
+      dialog.querySelector<HTMLElement>('mat-select')!.click();
+      await settle();
+      const options = [...overlay().querySelectorAll<HTMLElement>('mat-option')];
+      // Without the administrator's own account and the deactivated one (REQ-AD-035).
+      expect(options.map((option) => option.textContent?.trim())).toEqual([
+        'Anna Example (anna@example.com)',
+      ]);
+      options[0].click();
+      await settle();
+
+      const selection = {
+        source: { kind: 'item', item_kind: 'setup', item_id: EMRES.setup_id },
+        only: null,
+        to_account_id: ANNA.account_id,
+      };
+      button(dialog, 'Continue').click();
+      const preview = await sent('/api/v1/admin/ownership/transfers/preview');
+      expect(preview.request.body).toEqual(selection);
+      preview.flush({ setups: 1, materials: 0 });
+      await settle();
+      expect(dialog.querySelector('[role="status"]')?.textContent?.trim()).toBe(
+        '1 setup and 0 materials will get the owner Anna Example.',
+      );
+
+      button(dialog, 'Transfer').click();
+      const transfer = await sent('/api/v1/admin/ownership/transfers');
+      expect(transfer.request.body).toEqual(selection);
+      transfer.flush({ setups: 1, materials: 0 });
+      (await sent('/api/v1/setups')).flush([
+        { ...EMRES, owner_display_name: ANNA.display_name, owner_is_active: true },
+        UNOWNED,
+        ANNAS,
+      ]);
+      await settle();
+      expect(dialog.querySelector('[role="status"]')?.textContent?.trim()).toBe(
+        'Transferred 1 setup and 0 materials.',
+      );
+      button(dialog, 'Close').click();
+      await settle();
+
+      expect(row("Emre's seal").textContent).toContain('Anna Example');
+      expect(moreActions("Emre's seal")).toBeNull();
+      // The menu is gone with the transfer, so the focus goes to the heading of the page.
+      expect(document.activeElement).toBe(el.querySelector('h1'));
     });
   });
 });

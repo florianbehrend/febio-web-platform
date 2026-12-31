@@ -17,10 +17,13 @@ import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/r
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../../core/api/api-client';
 import { toFormErrors } from '../../../core/api/problem';
+import { AuthService } from '../../../core/auth/auth.service';
+import { askTransfer, offersTransfer } from '../../administration/ownership/transfer-dialog';
 import { NotFound } from '../../../pages/not-found/not-found';
 import { NameDialog, NameDialogData } from '../dialogs/name-dialog';
 import { ModelViewer } from '../model-viewer/model-viewer';
@@ -45,7 +48,8 @@ const NOTHING_HIDDEN: readonly string[] = [];
  * One open setup: its name, the steps, the part list and the 3D preview
  * (contracts/ui-screens.md; REQ-SI-024 to REQ-SI-027, REQ-SI-086, REQ-SI-093 to REQ-SI-095,
  * REQ-SI-097 to REQ-SI-100, REQ-SI-103).
- * A setup of someone else, or of no one, is shown read-only with a banner (REQ-OW-033).
+ * A setup of someone else, or of no one, is shown read-only with a banner (REQ-OW-033). An
+ * administrator can transfer a setup whose owner is deactivated or missing (REQ-AD-086).
  */
 @Component({
   selector: 'app-setup-workspace',
@@ -55,6 +59,7 @@ const NOTHING_HIDDEN: readonly string[] = [];
     RouterLinkActive,
     MatButtonModule,
     MatIconModule,
+    MatMenuModule,
     MatProgressBarModule,
     GeometryStep,
     HeldStiffChip,
@@ -83,6 +88,8 @@ export class SetupWorkspace {
   private readonly rows = viewChildren<ElementRef<HTMLElement>>('row');
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   /**
    * Navigation state of "Back" and "Next": the heading of the step they open gets the focus
    * (REQ-SI-103). Read from the navigation that completed, so a cancelled one or a click that
@@ -116,6 +123,11 @@ export class SetupWorkspace {
       this.store.setup()?.readiness.findings.filter((finding) => finding.severity === 'blocking')
         .length ?? 0,
   );
+  /** "Transfer ownership…" is for an administrator and a setup without an active owner. */
+  protected readonly transferOffered = computed(() => {
+    const setup = this.store.setup();
+    return !!setup && this.auth.isAdministrator() && offersTransfer(setup);
+  });
   /** Why the banner's Duplicate failed. */
   protected readonly duplicateError = signal('');
   /** The rename dialog is open; it shows a refusal for the version itself (REQ-GR-075). */
@@ -172,6 +184,30 @@ export class SetupWorkspace {
     } else {
       // The banner had the focus and is gone.
       afterNextRender(() => this.focusStepHeading(), { injector: this.injector });
+    }
+  }
+
+  /**
+   * Give the setup a new owner (REQ-AD-086). `opener` is the menu button; after a transfer
+   * the menu is gone with its only entry, so the focus goes to the name of the setup.
+   */
+  protected async transfer(opener: { focus(): void }): Promise<void> {
+    const setup = this.store.setup();
+    if (!setup) {
+      return;
+    }
+    const transferred = await askTransfer(
+      this.dialog,
+      {
+        source: { kind: 'item', item_kind: 'setup', item_id: setup.setup_id },
+        what: `Setup "${setup.name}"`,
+      },
+      () => this.store.refresh(),
+    );
+    if (transferred) {
+      this.heading()?.nativeElement.focus();
+    } else {
+      opener.focus();
     }
   }
 

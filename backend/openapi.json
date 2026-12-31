@@ -1,6 +1,28 @@
 {
   "components": {
     "schemas": {
+      "AccountSource": {
+        "additionalProperties": false,
+        "description": "Every item of one deactivated account (REQ-AD-030).",
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "account",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "account_id"
+        ],
+        "title": "AccountSource",
+        "type": "object"
+      },
       "AccountView": {
         "description": "The signed-in account as shown to the user (REQ-AU-015).",
         "properties": {
@@ -350,6 +372,36 @@
           "warnings"
         ],
         "title": "ContactView",
+        "type": "object"
+      },
+      "DeactivatedOwner": {
+        "description": "A deactivated account that owns items (REQ-AD-033).",
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "materials": {
+            "title": "Materials",
+            "type": "integer"
+          },
+          "setups": {
+            "title": "Setups",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_id",
+          "display_name",
+          "setups",
+          "materials"
+        ],
+        "title": "DeactivatedOwner",
         "type": "object"
       },
       "Dimensions": {
@@ -788,6 +840,37 @@
         "title": "ImportStatus",
         "type": "string"
       },
+      "ItemSource": {
+        "additionalProperties": false,
+        "description": "One setup or material whose owner is deactivated or missing (REQ-AD-030).",
+        "properties": {
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "item_kind": {
+            "enum": [
+              "setup",
+              "material"
+            ],
+            "title": "Item Kind",
+            "type": "string"
+          },
+          "kind": {
+            "const": "item",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "item_kind",
+          "item_id"
+        ],
+        "title": "ItemSource",
+        "type": "object"
+      },
       "JobError": {
         "description": "Error of a failed job.",
         "properties": {
@@ -1198,6 +1281,18 @@
             ],
             "title": "Owner Display Name"
           },
+          "owner_is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the owner's account is active; null when the material has no owner and for predefined materials. REQ-AD-036.",
+            "title": "Owner Is Active"
+          },
           "parameters": {
             "anyOf": [
               {
@@ -1252,6 +1347,7 @@
           "last_changed_by",
           "last_changed_at",
           "owner_display_name",
+          "owner_is_active",
           "may_change",
           "warnings"
         ],
@@ -1543,6 +1639,43 @@
           "bulk_modulus_mpa"
         ],
         "title": "NeoHookeParameters",
+        "type": "object"
+      },
+      "NoOwnerSource": {
+        "additionalProperties": false,
+        "description": "Every item without an owner; never a predefined material (REQ-OW-043).",
+        "properties": {
+          "kind": {
+            "const": "no_owner",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "NoOwnerSource",
+        "type": "object"
+      },
+      "OwnershipOverview": {
+        "description": "The items without an active owner (REQ-AD-033).",
+        "properties": {
+          "deactivated_owners": {
+            "items": {
+              "$ref": "#/components/schemas/DeactivatedOwner"
+            },
+            "title": "Deactivated Owners",
+            "type": "array"
+          },
+          "without_owner": {
+            "$ref": "#/components/schemas/TransferCounts"
+          }
+        },
+        "required": [
+          "deactivated_owners",
+          "without_owner"
+        ],
+        "title": "OwnershipOverview",
         "type": "object"
       },
       "PartUpdate": {
@@ -2149,6 +2282,18 @@
             ],
             "title": "Owner Display Name"
           },
+          "owner_is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the owner's account is active; null when the setup has no owner. REQ-AD-036.",
+            "title": "Owner Is Active"
+          },
           "parts": {
             "items": {
               "$ref": "#/components/schemas/PartView"
@@ -2189,6 +2334,7 @@
           "last_changed_by",
           "last_changed_at",
           "owner_display_name",
+          "owner_is_active",
           "may_change"
         ],
         "title": "SetupDetail",
@@ -2298,6 +2444,18 @@
             ],
             "title": "Owner Display Name"
           },
+          "owner_is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the owner's account is active; null when the setup has no owner. REQ-AD-036.",
+            "title": "Owner Is Active"
+          },
           "part_count": {
             "title": "Part Count",
             "type": "integer"
@@ -2334,6 +2492,7 @@
           "last_changed_by",
           "last_changed_at",
           "owner_display_name",
+          "owner_is_active",
           "may_change"
         ],
         "title": "SetupSummary",
@@ -2388,6 +2547,81 @@
         ],
         "title": "Step",
         "type": "string"
+      },
+      "TransferCounts": {
+        "description": "How many setups and materials a transfer contains or moved (REQ-AD-031).",
+        "properties": {
+          "materials": {
+            "title": "Materials",
+            "type": "integer"
+          },
+          "setups": {
+            "title": "Setups",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "setups",
+          "materials"
+        ],
+        "title": "TransferCounts",
+        "type": "object"
+      },
+      "TransferSelection": {
+        "additionalProperties": false,
+        "description": "What an administrator transfers and to whom; the body of the preview and of the\ntransfer (REQ-AD-030, REQ-AD-031).",
+        "properties": {
+          "only": {
+            "anyOf": [
+              {
+                "enum": [
+                  "setups",
+                  "materials"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Limits a source of the kind `account` or `no_owner`; not allowed for `item`.",
+            "title": "Only"
+          },
+          "source": {
+            "discriminator": {
+              "mapping": {
+                "account": "#/components/schemas/AccountSource",
+                "item": "#/components/schemas/ItemSource",
+                "no_owner": "#/components/schemas/NoOwnerSource"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ItemSource"
+              },
+              {
+                "$ref": "#/components/schemas/AccountSource"
+              },
+              {
+                "$ref": "#/components/schemas/NoOwnerSource"
+              }
+            ],
+            "title": "Source"
+          },
+          "to_account_id": {
+            "description": "The new owner: an active account, not the caller's own (REQ-AD-035).",
+            "format": "uuid",
+            "title": "To Account Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "to_account_id"
+        ],
+        "title": "TransferSelection",
+        "type": "object"
       },
       "ValidationError": {
         "properties": {
@@ -3252,6 +3486,287 @@
           }
         ],
         "summary": "Set a temporary password for another account",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v1/admin/ownership": {
+      "get": {
+        "description": "The deactivated accounts that own items, with the numbers of setups and materials, and the numbers of items without an owner (REQ-AD-033). Needs the administrator role; every other user gets 403 \"Not allowed\" (REQ-AD-007). Writes no record entry (REQ-AD-068).",
+        "operationId": "adminOwnershipOverview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnershipOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "List the items without an active owner",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v1/admin/ownership/transfers": {
+      "post": {
+        "description": "Moves every selected item or none and answers how many setups and materials moved (REQ-AD-030, REQ-AD-031, REQ-AD-034). The source is one setup or material whose owner is deactivated or missing, every item of a deactivated account, or every item without an owner (REQ-AD-030); otherwise 409 with the reason `owner_active`. The new owner is an active account and not the caller's own (REQ-AD-032, REQ-AD-035). Needs the administrator role; every other user gets 403 \"Not allowed\" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064). A transfer that moves nothing writes no entry (REQ-AD-069).",
+        "operationId": "adminTransferOwnership",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferCounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Give items a new owner",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v1/admin/ownership/transfers/preview": {
+      "post": {
+        "description": "How many setups and materials the selection contains (REQ-AD-031). Refused like the transfer itself. The source is one setup or material whose owner is deactivated or missing, every item of a deactivated account, or every item without an owner (REQ-AD-030); otherwise 409 with the reason `owner_active`. The new owner is an active account and not the caller's own (REQ-AD-032, REQ-AD-035). Needs the administrator role; every other user gets 403 \"Not allowed\" (REQ-AD-007). Changes nothing and writes no record entry, also when it is refused (REQ-AD-068).",
+        "operationId": "adminPreviewTransfer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferCounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Count what a transfer would move",
         "tags": [
           "administration"
         ]

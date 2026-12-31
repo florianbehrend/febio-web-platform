@@ -57,6 +57,7 @@ def test_req_si_002_list_shows_newest_change_first(api: TestClient) -> None:
         "last_changed_at": listed[0]["last_changed_at"],
         # Spec 006 (REQ-OW-013, REQ-OW-014): the creator owns the setup.
         "owner_display_name": "Anna Example",
+        "owner_is_active": True,  # REQ-AD-036
         "may_change": True,
     }
 

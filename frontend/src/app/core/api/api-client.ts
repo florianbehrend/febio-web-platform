@@ -439,6 +439,31 @@ export class ApiClient {
     );
   }
 
+  /** `adminOwnershipOverview`: the items without an active owner, by owner (REQ-AD-033). */
+  adminOwnershipOverview(): Observable<ApiSchemas['OwnershipOverview']> {
+    return this.http.get<ApiSchemas['OwnershipOverview']>(ADMIN_OWNERSHIP_PATH);
+  }
+
+  /** `adminPreviewTransfer`: how many items a transfer contains; changes nothing (REQ-AD-031). */
+  adminPreviewTransfer(
+    body: ApiSchemas['TransferSelection'],
+  ): Observable<ApiSchemas['TransferCounts']> {
+    return this.http.post<ApiSchemas['TransferCounts']>(
+      `${ADMIN_OWNERSHIP_PATH}/transfers/preview`,
+      body,
+    );
+  }
+
+  /**
+   * `adminTransferOwnership`: 409 for a source with an active owner, the own account or a
+   * deactivated account as the new owner (REQ-AD-030, REQ-AD-032, REQ-AD-035).
+   */
+  adminTransferOwnership(
+    body: ApiSchemas['TransferSelection'],
+  ): Observable<ApiSchemas['TransferCounts']> {
+    return this.http.post<ApiSchemas['TransferCounts']>(`${ADMIN_OWNERSHIP_PATH}/transfers`, body);
+  }
+
   /**
    * `adminListRecord`: one page of the administration record, newest first. `cursor` is the
    * `next_cursor` of the page before (REQ-AD-062).
@@ -454,6 +479,7 @@ const SETUPS_PATH = '/api/v1/setups';
 const MATERIALS_PATH = '/api/v1/materials';
 const ADMIN_PATH = '/api/v1/admin';
 const ADMIN_ACCOUNTS_PATH = `${ADMIN_PATH}/accounts`;
+const ADMIN_OWNERSHIP_PATH = `${ADMIN_PATH}/ownership`;
 
 function adminAccountPath(accountId: string): string {
   return `${ADMIN_ACCOUNTS_PATH}/${encodeURIComponent(accountId)}`;

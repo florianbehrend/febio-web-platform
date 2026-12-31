@@ -13,7 +13,7 @@ Added to `core.config.Settings`, `.env.example` and
 
 | Event | Level | Fields | When |
 |-------|-------|--------|------|
-| `administration_action` | info | `action`, `actor_account_id`, `target_kind`, `target_id`, `outcome`, `reason`, numbers from `details` | An operation that changes data completes or is refused (REQ-AD-064); `outcome` is `done`, `refused` or `unchanged` (REQ-AD-069) |
+| `administration_action` | info | `action`, `actor_account_id`, `target_kind`, `target_id`, `outcome`, `reason`, numbers from `details` | An operation that changes data completes or is refused (REQ-AD-064); `outcome` is `done`, `refused` or `unchanged` (REQ-AD-069). A transfer also logs `source`, `to_account_id` and, for a source of the kind `account`, `source_account_id`, so that the event names both accounts without names |
 | `administration_refused` | warning | `account_id`, `operation_id`, `reason` (`not_administrator` or `password_change_required`) | REQ-AD-067 |
 | `account_command` *(existing)* | info | gains the actions `grant_admin`, `revoke_admin`, and the outcome `unchanged` | REQ-AD-065, REQ-AD-069 |
 | `session_ended` *(existing)* | info | unchanged, with the reasons the code has today (`account_deactivated` for a deactivation) | REQ-AU-062 |

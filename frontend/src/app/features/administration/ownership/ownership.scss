@@ -1,0 +1,17 @@
+@use '../part';
+@include part.part;
+
+// The state of the owner is said in a word (REQ-AD-089).
+.label {
+  display: inline-block;
+  padding: 0 var(--app-space-2);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-full);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-medium);
+}
+
+.number {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}

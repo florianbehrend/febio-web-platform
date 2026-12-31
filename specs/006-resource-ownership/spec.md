@@ -259,7 +259,8 @@ contacts, and any input added to setups by later features.
   a setup that user owns, whoever owns the material.
 - **REQ-OW-013**: When the system shows or returns an item, it shall include the display name
   of the item's owner. For an item without an owner it shall say "no owner", and a predefined
-  material keeps its "predefined" label.
+  material keeps its "predefined" label. *Amended by spec 013: it also states whether the
+  owner's account is active (REQ-AD-036).*
 - **REQ-OW-014**: When the system returns an item to a signed-in user, it shall state whether
   that user may change the item.
 
@@ -324,7 +325,10 @@ contacts, and any input added to setups by later features.
   account commands of spec 004, that transfers ownership of items to an active account. It
   selects exactly one of: one material or setup named by its identifier, all items of a given
   account, or all items without an owner. The last two can be limited to materials or to
-  setups.
+  setups. *Amended by spec 013: an administrator can also transfer in the app, there only
+  items whose owner is deactivated or missing and never to their own account (REQ-AD-030,
+  REQ-AD-035); a transfer by the command is written to the administration record
+  (REQ-AD-065).*
 - **REQ-OW-041**: When the transfer command finishes, it shall report how many materials and
   how many setups it transferred.
 - **REQ-OW-042**: If the target account does not exist or is deactivated, the given source

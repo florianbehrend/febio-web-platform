@@ -56,3 +56,35 @@ export function outcomeInWords(outcome: string, reason: string | null): string {
 export function actorInWords(actorKind: string, actorName: string | null): string {
   return actorKind === 'server_command' ? SERVER_COMMAND : (actorName ?? 'Administrator');
 }
+
+/** What an entry needs to say what it applied to. */
+interface Target {
+  action: string;
+  target_kind: string;
+  target_name: string | null;
+  details: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * What the action applied to. A transfer names what went to whom: "Items of Anna Example →
+ * Bert Example", "Items without an owner → Bert Example", "O-ring seal → Bert Example"
+ * (REQ-AD-030); a refused one may name no new owner.
+ */
+export function targetInWords(entry: Target): string {
+  if (entry.action !== 'ownership_transferred') {
+    return entry.target_name ?? '–';
+  }
+  const { source, to_name: to } = entry.details;
+  let what: string;
+  if (entry.target_kind === 'items') {
+    what =
+      entry.target_name !== null
+        ? `Items of ${entry.target_name}`
+        : source === 'account'
+          ? 'Items of an account'
+          : 'Items without an owner';
+  } else {
+    what = entry.target_name ?? (entry.target_kind === 'material' ? 'A material' : 'A setup');
+  }
+  return typeof to === 'string' && to ? `${what} → ${to}` : what;
+}

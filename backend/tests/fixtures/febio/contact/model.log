@@ -1,0 +1,1756 @@
+===========================================================================
+         ________    _________   _______       __     _________            
+        |        |\ |        |\ |       \\    |  |\  /         \\          
+        |    ____|| |    ____|| |    __  ||   |__|| |    ___    ||         
+        |   |\___\| |   |\___\| |   |\_| ||    \_\| |   //  \   ||         
+        |   ||__    |   ||__    |   ||_| ||   |  |\ |  ||    |  ||         
+        |       |\  |       |\  |         \\  |  || |  ||    |  ||         
+        |    ___||  |    ___||  |    ___   || |  || |  ||    |  ||         
+        |   |\__\|  |   |\__\|  |   |\__|  || |  || |  ||    |  ||         
+        |   ||      |   ||___   |   ||__|  || |  || |   \\__/   ||         
+        |   ||      |        |\ |          || |  || |           ||         
+        |___||      |________|| |_________//  |__||  \_________//          
+                                                                           
+      F I N I T E   E L E M E N T S   F O R   B I O M E C H A N I C S      
+                                                                           
+  version 4.13.0.32ae206ff
+  FEBio is a registered trademark.                                         
+  copyright (c) 2006-2026 - All rights reserved                            
+                                                                           
+===========================================================================
+
+
+
+
+
+ FILES USED
+===========================================================================
+	Input file : model.feb
+	Plot file  : model.xplt
+	Log file   : model.log
+
+
+ MESH INFO
+===========================================================================
+	Number of materials ............................ : 2
+	Number of domains .............................. : 2
+	Number of nodes ................................ : 31
+	Number of solid elements ....................... : 8
+	Number of shell elements ....................... : 1
+
+
+ MODULE
+===========================================================================
+	Module type ....................................... : solid
+
+
+ STEP DATA
+===========================================================================
+step   1 - (noname) (type: solid)
+	analysis .......................................... : STATIC (0)
+	time_steps ........................................ : 5
+	step_size ......................................... : 0.2
+	plot_zero_state ................................... : no (0)
+	plot_range ........................................ : 0,-1
+	plot_level ........................................ : PLOT_MAJOR_ITRS (1)
+	output_level ...................................... : OUTPUT_MAJOR_ITRS (1)
+	plot_stride ....................................... : 1
+	output_stride ..................................... : 1
+	adaptor_re_solve .................................. : yes (1)
+	time_stepper: (type: default)
+	  max_retries ..................................... : 20
+	  opt_iter ........................................ : 15
+	  dtmin ........................................... : 1e-07
+	  dtmax ........................................... : 0.2
+	  aggressiveness .................................. : 1
+	  cutback ......................................... : 0.5
+	  dtforce ......................................... : no (0)
+	solver: (type: solid)
+	  symmetric_stiffness ............................. : symmetric (1)
+	  equation_scheme ................................. : staggered (0)
+	  equation_order .................................. : default (0)
+	  optimize_bw ..................................... : no (0)
+	  lstol ........................................... : 0.9
+	  lsmin ........................................... : 0.01
+	  lsiter .......................................... : 5
+	  ls_check_jacobians .............................. : no (0)
+	  max_refs ........................................ : 25
+	  check_zero_diagonal ............................. : no (0)
+	  zero_diagonal_tol ............................... : 0
+	  force_partition ................................. : 0
+	  reform_each_time_step ........................... : yes (1)
+	  reform_augment .................................. : no (0)
+	  diverge_reform .................................. : yes (1)
+	  min_residual .................................... : 1e-06
+	  max_residual .................................... : 0
+	  dtol ............................................ : 0.001
+	  etol ............................................ : 0.01
+	  rtol ............................................ : 0
+	  rhoi ............................................ : -2
+	  alpha ........................................... : 1
+	  beta ............................................ : 0.25
+	  gamma ........................................... : 0.5
+	  logSolve ........................................ : no (0)
+	  arc_length ...................................... : 0
+	  arc_length_scale ................................ : 0
+	qn_method: (type: BFGS)
+	    max_ups ....................................... : 0
+	    max_buffer_size ............................... : 0
+	    cycle_buffer .................................. : yes (1)
+	    cmax .......................................... : 100000
+---------------------------------------------------------------------------
+step   2 - (noname) (type: solid)
+	analysis .......................................... : STATIC (0)
+	time_steps ........................................ : 5
+	step_size ......................................... : 0.2
+	plot_zero_state ................................... : no (0)
+	plot_range ........................................ : 0,-1
+	plot_level ........................................ : PLOT_MAJOR_ITRS (1)
+	output_level ...................................... : OUTPUT_MAJOR_ITRS (1)
+	plot_stride ....................................... : 1
+	output_stride ..................................... : 1
+	adaptor_re_solve .................................. : yes (1)
+	time_stepper: (type: default)
+	  max_retries ..................................... : 20
+	  opt_iter ........................................ : 15
+	  dtmin ........................................... : 1e-07
+	  dtmax ........................................... : 0.2
+	  aggressiveness .................................. : 1
+	  cutback ......................................... : 0.5
+	  dtforce ......................................... : no (0)
+	solver: (type: solid)
+	  symmetric_stiffness ............................. : symmetric (1)
+	  equation_scheme ................................. : staggered (0)
+	  equation_order .................................. : default (0)
+	  optimize_bw ..................................... : no (0)
+	  lstol ........................................... : 0.9
+	  lsmin ........................................... : 0.01
+	  lsiter .......................................... : 5
+	  ls_check_jacobians .............................. : no (0)
+	  max_refs ........................................ : 25
+	  check_zero_diagonal ............................. : no (0)
+	  zero_diagonal_tol ............................... : 0
+	  force_partition ................................. : 0
+	  reform_each_time_step ........................... : yes (1)
+	  reform_augment .................................. : no (0)
+	  diverge_reform .................................. : yes (1)
+	  min_residual .................................... : 1e-06
+	  max_residual .................................... : 0
+	  dtol ............................................ : 0.001
+	  etol ............................................ : 0.01
+	  rtol ............................................ : 0
+	  rhoi ............................................ : -2
+	  alpha ........................................... : 1
+	  beta ............................................ : 0.25
+	  gamma ........................................... : 0.5
+	  logSolve ........................................ : no (0)
+	  arc_length ...................................... : 0
+	  arc_length_scale ................................ : 0
+	qn_method: (type: BFGS)
+	    max_ups ....................................... : 0
+	    max_buffer_size ............................... : 0
+	    cycle_buffer .................................. : yes (1)
+	    cmax .......................................... : 100000
+
+
+
+
+ MATERIAL DATA
+===========================================================================
+  1 - Block (type: Yeoh)
+	density ........................................... : 1.4e-09
+	k ................................................. : 2000
+	pressure_model .................................... : default (0)
+	c1 ................................................ : 0.3901
+	c2 ................................................ : -0.0048
+	c3 ................................................ : 0.0015
+	c4 ................................................ : 0
+	c5 ................................................ : 0
+	c6 ................................................ : 0
+---------------------------------------------------------------------------
+  2 - Plate (type: rigid body)
+	density ........................................... : 7.85e-09
+	E ................................................. : 210000
+	v ................................................. : 0.3
+	override_com ...................................... : yes (1)
+	center_of_mass .................................... : 0.5,1.5,0.5
+
+
+ RIGID BODY DATA
+===========================================================================
+Rigid Body 1:
+	material id    : 2
+	name           : Plate
+	center of mass : 0.5, 1.5, 0.5
+	mass           : 1.413e-08
+	Ixx Ixy Ixz    : -7.065e-09, 3.5325e-09, -8.27181e-25
+	Ixy Iyy Iyz    : 3.5325e-09, 2.1195e-08, 3.5325e-09
+	Ixz Iyz Izz    : -8.27181e-25, 3.5325e-09, -7.065e-09
+
+
+ BOUNDARY CONDITION DATA
+===========================================================================
+  1 -  Type: zero displacement
+	x_dof ............................................. : no (0)
+	y_dof ............................................. : yes (1)
+	z_dof ............................................. : no (0)
+
+
+ CONTACT INTERFACE DATA
+===========================================================================
+contact interface 1 - Type: sliding-elastic
+	laugon ............................................ : PENALTY (0)
+	tolerance ......................................... : 0.1
+	gaptol ............................................ : 0
+	penalty ........................................... : 500
+	auto_penalty ...................................... : no (0)
+	update_penalty .................................... : no (0)
+	two_pass .......................................... : no (0)
+	knmult ............................................ : 1
+	search_tol ........................................ : 0.01
+	symmetric_stiffness ............................... : yes (1)
+	search_radius ..................................... : 1
+	seg_up ............................................ : 0
+	tension ........................................... : no (0)
+	minaug ............................................ : 0
+	maxaug ............................................ : 10
+	node_reloc ........................................ : no (0)
+	fric_coeff ........................................ : 0.05
+	smooth_aug ........................................ : no (0)
+	flip_primary ...................................... : no (0)
+	flip_secondary .................................... : no (0)
+	shell_bottom_primary .............................. : no (0)
+	shell_bottom_secondary ............................ : no (0)
+	offset ............................................ : 0
+
+
+ LOAD CONTROLLER DATA
+===========================================================================
+load controller   1 - lc1 (type: loadcurve)
+	interpolate ....................................... : LINEAR (0)
+	extend ............................................ : CONSTANT (0)
+	points ............................................ : (can't display value)
+---------------------------------------------------------------------------
+load controller   2 - lc2 (type: loadcurve)
+	interpolate ....................................... : LINEAR (0)
+	extend ............................................ : CONSTANT (0)
+	points ............................................ : (can't display value)
+
+
+ OUTPUT DATA
+===========================================================================
+ LINEAR SOLVER DATA
+===========================================================================
+	Default linear solver ............................. : skyline
+
+
+Data Record #1
+===========================================================================
+Step = 0
+Time = 0
+Data = Fx;Fy;Fz
+File = rigid_Plate.txt
+
+Data Record #2
+===========================================================================
+Step = 0
+Time = 0
+Data = contact gap
+File = gap_block_top.txt
+
+ *************************************************************************
+ * Selecting linear solver skyline                                       *
+ *************************************************************************
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * The sliding-elastic contact algorithm runs better with a              *
+ * non-symmetric stiffness matrix.                                       *
+ * You may set symmetric_stiffness flag to 0 in Control section.         *
+ *************************************************************************
+
+===== beginning time step 1 : 0.2 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 1
+ Nonlinear solution status: time= 0.2
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            5.340821e-33    3.515625e+00    0.000000e+00 
+	   energy              9.066838e-33    6.785654e-18    9.066838e-35 
+	   displacement        7.110223e-32    7.110223e-32    7.110223e-38 
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * Problem is diverging. Stiffness matrix will now be reformed           *
+ *************************************************************************
+Reforming stiffness matrix: reformation #2
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 2
+ Nonlinear solution status: time= 0.2
+	stiffness updates             = 0
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 2
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            3.515625e+00    1.718620e-02    0.000000e+00 
+	   energy              6.785654e-18    6.928228e-05    6.785654e-20 
+	   displacement        7.110223e-32    1.423166e-03    1.423166e-09 
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * Problem is diverging. Stiffness matrix will now be reformed           *
+ *************************************************************************
+Reforming stiffness matrix: reformation #3
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 3
+ Nonlinear solution status: time= 0.2
+	stiffness updates             = 0
+	right hand side evaluations   = 4
+	stiffness matrix reformations = 3
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.718620e-02    4.169078e-05    0.000000e+00 
+	   energy              6.928228e-05    3.355901e-07    6.928228e-07 
+	   displacement        7.110223e-32    8.147989e-05    1.376179e-09 
+Reforming stiffness matrix: reformation #4
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 4
+ Nonlinear solution status: time= 0.2
+	stiffness updates             = 0
+	right hand side evaluations   = 7
+	stiffness matrix reformations = 4
+	step from line search         = 0.076336
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.718620e-02    3.519206e-05    0.000000e+00 
+	   energy              6.928228e-05    1.919644e-07    6.928228e-07 
+	   displacement        7.110223e-32    8.641718e-06    1.401526e-09 
+Reforming stiffness matrix: reformation #5
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 5
+ Nonlinear solution status: time= 0.2
+	stiffness updates             = 0
+	right hand side evaluations   = 11
+	stiffness matrix reformations = 5
+	step from line search         = 0.500000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.718620e-02    6.096800e-05    0.000000e+00 
+	   energy              6.928228e-05    1.003860e-05    6.928228e-07 
+	   displacement        7.110223e-32    4.480097e-04    2.058867e-09 
+Reforming stiffness matrix: reformation #6
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 6
+ Nonlinear solution status: time= 0.2
+	stiffness updates             = 0
+	right hand side evaluations   = 15
+	stiffness matrix reformations = 6
+	step from line search         = 0.500000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.718620e-02    1.460281e-02    0.000000e+00 
+	   energy              6.928228e-05    1.813538e-04    6.928228e-07 
+	   displacement        7.110223e-32    1.569979e-03    4.891356e-09 
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * Problem is diverging. Stiffness matrix will now be reformed           *
+ *************************************************************************
+Reforming stiffness matrix: reformation #7
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 7
+ Nonlinear solution status: time= 0.2
+	stiffness updates             = 0
+	right hand side evaluations   = 18
+	stiffness matrix reformations = 7
+	step from line search         = 0.049451
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.460281e-02    1.471721e-02    0.000000e+00 
+	   energy              1.813538e-04    7.577716e-06    1.813538e-06 
+	   displacement        7.110223e-32    5.463789e-05    4.744166e-09 
+Reforming stiffness matrix: reformation #8
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 8
+ Nonlinear solution status: time= 0.2
+	stiffness updates             = 0
+	right hand side evaluations   = 21
+	stiffness matrix reformations = 8
+	step from line search         = 0.017336
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.460281e-02    1.449335e-02    0.000000e+00 
+	   energy              1.813538e-04    3.903558e-06    1.813538e-06 
+	   displacement        7.110223e-32    3.733328e-05    4.727557e-09 
+Reforming stiffness matrix: reformation #9
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 9
+ Nonlinear solution status: time= 0.2
+	stiffness updates             = 0
+	right hand side evaluations   = 25
+	stiffness matrix reformations = 9
+	step from line search         = 0.500000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.460281e-02    4.074583e+01    0.000000e+00 
+	   energy              1.813538e-04    1.207095e-01    1.813538e-06 
+	   displacement        7.110223e-32    8.370718e-02    7.252199e-08 
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * Problem is diverging. Stiffness matrix will now be reformed           *
+ *************************************************************************
+Reforming stiffness matrix: reformation #10
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 10
+
+ *************************************************************************
+ *                                ERROR                                  *
+ * 4 negative jacobians detected.                                        *
+ *************************************************************************
+
+
+------- failed to converge at time : 0.2
+
+Retrying time step. Retry attempt 1 of max 20
+
+
+AUTO STEPPER: retry step, dt = 0.1
+
+
+===== beginning time step 1 : 0.1 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 1
+ Nonlinear solution status: time= 0.1
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            5.340821e-33    8.789063e-01    0.000000e+00 
+	   energy              9.066838e-33    3.392827e-18    9.066838e-35 
+	   displacement        6.475118e-32    6.475118e-32    6.475118e-38 
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * Problem is diverging. Stiffness matrix will now be reformed           *
+ *************************************************************************
+Reforming stiffness matrix: reformation #2
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 2
+ Nonlinear solution status: time= 0.1
+	stiffness updates             = 0
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 2
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            8.789063e-01    1.104078e-03    0.000000e+00 
+	   energy              3.392827e-18    4.460148e-06    3.392827e-20 
+	   displacement        6.475118e-32    3.579074e-04    3.579074e-10 
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * Problem is diverging. Stiffness matrix will now be reformed           *
+ *************************************************************************
+Reforming stiffness matrix: reformation #3
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 3
+ Nonlinear solution status: time= 0.1
+	stiffness updates             = 0
+	right hand side evaluations   = 4
+	stiffness matrix reformations = 3
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.104078e-03    5.629240e-06    0.000000e+00 
+	   energy              4.460148e-06    2.682737e-08    4.460148e-08 
+	   displacement        6.475118e-32    2.253940e-05    3.420736e-10 
+Reforming stiffness matrix: reformation #4
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 4
+ Nonlinear solution status: time= 0.1
+	stiffness updates             = 0
+	right hand side evaluations   = 7
+	stiffness matrix reformations = 4
+	step from line search         = 0.065031
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.104078e-03    5.063882e-06    0.000000e+00 
+	   energy              4.460148e-06    9.643494e-08    4.460148e-08 
+	   displacement        6.475118e-32    3.309909e-06    3.388907e-10 
+Reforming stiffness matrix: reformation #5
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 5
+ Nonlinear solution status: time= 0.1
+	stiffness updates             = 0
+	right hand side evaluations   = 9
+	stiffness matrix reformations = 5
+	step from line search         = 0.334518
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.104078e-03    6.358174e-06    0.000000e+00 
+	   energy              4.460148e-06    3.810728e-08    4.460148e-08 
+	   displacement        6.475118e-32    1.608387e-05    3.553731e-10 
+Reforming stiffness matrix: reformation #6
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 6
+ Nonlinear solution status: time= 0.1
+	stiffness updates             = 0
+	right hand side evaluations   = 12
+	stiffness matrix reformations = 6
+	step from line search         = 0.045271
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.104078e-03    1.250500e-05    0.000000e+00 
+	   energy              4.460148e-06    1.621884e-07    4.460148e-08 
+	   displacement        6.475118e-32    5.013534e-06    3.393629e-10 
+Reforming stiffness matrix: reformation #7
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 7
+ Nonlinear solution status: time= 0.1
+	stiffness updates             = 0
+	right hand side evaluations   = 14
+	stiffness matrix reformations = 7
+	step from line search         = 0.341134
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.104078e-03    1.960598e-05    0.000000e+00 
+	   energy              4.460148e-06    3.221422e-07    4.460148e-08 
+	   displacement        6.475118e-32    2.221257e-05    3.455422e-10 
+Reforming stiffness matrix: reformation #8
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 8
+ Nonlinear solution status: time= 0.1
+	stiffness updates             = 0
+	right hand side evaluations   = 16
+	stiffness matrix reformations = 8
+	step from line search         = 0.387074
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.104078e-03    1.986575e-05    0.000000e+00 
+	   energy              4.460148e-06    3.147113e-07    4.460148e-08 
+	   displacement        6.475118e-32    2.928448e-06    3.363465e-10 
+Reforming stiffness matrix: reformation #9
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 9
+ Nonlinear solution status: time= 0.1
+	stiffness updates             = 0
+	right hand side evaluations   = 17
+	stiffness matrix reformations = 9
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.104078e-03    5.438920e-06    0.000000e+00 
+	   energy              4.460148e-06    1.160535e-07    4.460148e-08 
+	   displacement        6.475118e-32    9.746638e-06    3.368059e-10 
+Reforming stiffness matrix: reformation #10
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 10
+ Nonlinear solution status: time= 0.1
+	stiffness updates             = 0
+	right hand side evaluations   = 21
+	stiffness matrix reformations = 10
+	step from line search         = 0.025720
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.104078e-03    5.912171e-06    0.000000e+00 
+	   energy              4.460148e-06    2.663461e-08    4.460148e-08 
+	   displacement        6.475118e-32    9.470865e-08    3.360819e-10 
+Reforming stiffness matrix: reformation #11
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 11
+ Nonlinear solution status: time= 0.1
+	stiffness updates             = 0
+	right hand side evaluations   = 22
+	stiffness matrix reformations = 11
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.104078e-03    8.609892e-07    0.000000e+00 
+	   energy              4.460148e-06    1.319394e-07    4.460148e-08 
+	   displacement        6.475118e-32    2.164464e-06    3.362339e-10 
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * No force acting on the system.                                        *
+ *************************************************************************
+
+convergence summary
+    number of iterations   : 11
+    number of reformations : 11
+
+------- converged at time : 0.1
+
+
+Data Record #1
+===========================================================================
+Step = 1
+Time = 0.1
+Data = Fx;Fy;Fz
+File = rigid_Plate.txt
+
+Data Record #2
+===========================================================================
+Step = 1
+Time = 0.1
+Data = contact gap
+File = gap_block_top.txt
+
+AUTO STEPPER: increasing time step, dt = 0.116775
+
+
+===== beginning time step 2 : 0.216775 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 1
+ Nonlinear solution status: time= 0.216775
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.208987e+00    2.143493e-03    0.000000e+00 
+	   energy              1.702864e-02    3.684044e-06    1.702864e-04 
+	   displacement        4.931384e-04    4.931384e-04    4.931384e-10 
+Reforming stiffness matrix: reformation #2
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 2
+ Nonlinear solution status: time= 0.216775
+	stiffness updates             = 0
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 2
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.208987e+00    4.153833e-06    0.000000e+00 
+	   energy              1.702864e-02    1.541605e-07    1.702864e-04 
+	   displacement        4.931384e-04    9.327549e-09    4.924190e-10 
+Reforming stiffness matrix: reformation #3
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 3
+ Nonlinear solution status: time= 0.216775
+	stiffness updates             = 0
+	right hand side evaluations   = 4
+	stiffness matrix reformations = 3
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.208987e+00    2.340014e-05    0.000000e+00 
+	   energy              1.702864e-02    4.341031e-07    1.702864e-04 
+	   displacement        4.931384e-04    3.382743e-05    4.635597e-10 
+Reforming stiffness matrix: reformation #4
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 4
+ Nonlinear solution status: time= 0.216775
+	stiffness updates             = 0
+	right hand side evaluations   = 7
+	stiffness matrix reformations = 4
+	step from line search         = 0.104852
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.208987e+00    1.810394e-05    0.000000e+00 
+	   energy              1.702864e-02    2.027661e-07    1.702864e-04 
+	   displacement        4.931384e-04    7.529519e-07    4.609598e-10 
+Reforming stiffness matrix: reformation #5
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 5
+ Nonlinear solution status: time= 0.216775
+	stiffness updates             = 0
+	right hand side evaluations   = 9
+	stiffness matrix reformations = 5
+	step from line search         = 0.494372
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.208987e+00    3.270909e-06    0.000000e+00 
+	   energy              1.702864e-02    1.507040e-07    1.702864e-04 
+	   displacement        4.931384e-04    6.104719e-06    4.637405e-10 
+Reforming stiffness matrix: reformation #6
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 6
+ Nonlinear solution status: time= 0.216775
+	stiffness updates             = 0
+	right hand side evaluations   = 11
+	stiffness matrix reformations = 6
+	step from line search         = 0.498102
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.208987e+00    3.484797e-06    0.000000e+00 
+	   energy              1.702864e-02    3.157304e-08    1.702864e-04 
+	   displacement        4.931384e-04    5.188347e-06    4.592998e-10 
+Reforming stiffness matrix: reformation #7
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 7
+ Nonlinear solution status: time= 0.216775
+	stiffness updates             = 0
+	right hand side evaluations   = 12
+	stiffness matrix reformations = 7
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.208987e+00    8.313686e-07    0.000000e+00 
+	   energy              1.702864e-02    5.149632e-08    1.702864e-04 
+	   displacement        4.931384e-04    1.381578e-06    4.590019e-10 
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * No force acting on the system.                                        *
+ *************************************************************************
+
+convergence summary
+    number of iterations   : 7
+    number of reformations : 7
+
+------- converged at time : 0.216775
+
+
+Data Record #1
+===========================================================================
+Step = 2
+Time = 0.216774842
+Data = Fx;Fy;Fz
+File = rigid_Plate.txt
+
+Data Record #2
+===========================================================================
+Step = 2
+Time = 0.216774842
+Data = contact gap
+File = gap_block_top.txt
+
+AUTO STEPPER: increasing time step, dt = 0.13342
+
+
+===== beginning time step 3 : 0.350195 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 1
+ Nonlinear solution status: time= 0.350195
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.597071e+00    3.728349e-03    0.000000e+00 
+	   energy              2.236304e-02    6.369484e-06    2.236304e-04 
+	   displacement        6.448933e-04    6.448933e-04    6.448933e-10 
+Reforming stiffness matrix: reformation #2
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 2
+ Nonlinear solution status: time= 0.350195
+	stiffness updates             = 0
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 2
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.597071e+00    5.284689e-06    0.000000e+00 
+	   energy              2.236304e-02    2.058053e-07    2.236304e-04 
+	   displacement        6.448933e-04    1.337036e-08    6.439986e-10 
+Reforming stiffness matrix: reformation #3
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 3
+ Nonlinear solution status: time= 0.350195
+	stiffness updates             = 0
+	right hand side evaluations   = 4
+	stiffness matrix reformations = 3
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.597071e+00    3.651857e-05    0.000000e+00 
+	   energy              2.236304e-02    5.725218e-07    2.236304e-04 
+	   displacement        6.448933e-04    4.296303e-05    6.055542e-10 
+Reforming stiffness matrix: reformation #4
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 4
+ Nonlinear solution status: time= 0.350195
+	stiffness updates             = 0
+	right hand side evaluations   = 5
+	stiffness matrix reformations = 4
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.597071e+00    1.345119e-06    0.000000e+00 
+	   energy              2.236304e-02    2.984633e-07    2.236304e-04 
+	   displacement        6.448933e-04    3.604380e-06    6.032828e-10 
+Reforming stiffness matrix: reformation #5
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 5
+ Nonlinear solution status: time= 0.350195
+	stiffness updates             = 0
+	right hand side evaluations   = 6
+	stiffness matrix reformations = 5
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.597071e+00    1.563677e-06    0.000000e+00 
+	   energy              2.236304e-02    1.091392e-07    2.236304e-04 
+	   displacement        6.448933e-04    5.764211e-06    6.000084e-10 
+Reforming stiffness matrix: reformation #6
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 6
+ Nonlinear solution status: time= 0.350195
+	stiffness updates             = 0
+	right hand side evaluations   = 7
+	stiffness matrix reformations = 6
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.597071e+00    4.720687e-07    0.000000e+00 
+	   energy              2.236304e-02    3.866089e-08    2.236304e-04 
+	   displacement        6.448933e-04    8.974531e-07    6.002280e-10 
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * No force acting on the system.                                        *
+ *************************************************************************
+
+convergence summary
+    number of iterations   : 6
+    number of reformations : 6
+
+------- converged at time : 0.350195
+
+
+Data Record #1
+===========================================================================
+Step = 3
+Time = 0.350194715
+Data = Fx;Fy;Fz
+File = rigid_Plate.txt
+
+Data Record #2
+===========================================================================
+Step = 3
+Time = 0.350194715
+Data = contact gap
+File = gap_block_top.txt
+
+AUTO STEPPER: increasing time step, dt = 0.146736
+
+
+===== beginning time step 4 : 0.496931 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 1
+ Nonlinear solution status: time= 0.496931
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.955089e+00    5.594434e-03    0.000000e+00 
+	   energy              2.721200e-02    9.508796e-06    2.721200e-04 
+	   displacement        7.825119e-04    7.825119e-04    7.825119e-10 
+Reforming stiffness matrix: reformation #2
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 2
+ Nonlinear solution status: time= 0.496931
+	stiffness updates             = 0
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 2
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.955089e+00    6.503632e-06    0.000000e+00 
+	   energy              2.721200e-02    2.634588e-07    2.721200e-04 
+	   displacement        7.825119e-04    1.809027e-08    7.814594e-10 
+Reforming stiffness matrix: reformation #3
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 3
+ Nonlinear solution status: time= 0.496931
+	stiffness updates             = 0
+	right hand side evaluations   = 4
+	stiffness matrix reformations = 3
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.955089e+00    4.846058e-05    0.000000e+00 
+	   energy              2.721200e-02    6.830242e-07    2.721200e-04 
+	   displacement        7.825119e-04    5.255565e-05    7.346589e-10 
+Reforming stiffness matrix: reformation #4
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 4
+ Nonlinear solution status: time= 0.496931
+	stiffness updates             = 0
+	right hand side evaluations   = 5
+	stiffness matrix reformations = 4
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.955089e+00    9.741508e-07    0.000000e+00 
+	   energy              2.721200e-02    2.692213e-07    2.721200e-04 
+	   displacement        7.825119e-04    2.041808e-06    7.301667e-10 
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * No force acting on the system.                                        *
+ *************************************************************************
+
+convergence summary
+    number of iterations   : 4
+    number of reformations : 4
+
+------- converged at time : 0.496931
+
+
+Data Record #1
+===========================================================================
+Step = 4
+Time = 0.496930614
+Data = Fx;Fy;Fz
+File = rigid_Plate.txt
+
+Data Record #2
+===========================================================================
+Step = 4
+Time = 0.496930614
+Data = contact gap
+File = gap_block_top.txt
+
+AUTO STEPPER: increasing time step, dt = 0.157389
+
+
+===== beginning time step 5 : 0.654319 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 1
+ Nonlinear solution status: time= 0.654319
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            2.282412e+00    7.625405e-03    0.000000e+00 
+	   energy              3.154483e-02    1.292653e-05    3.154483e-04 
+	   displacement        9.037795e-04    9.037795e-04    9.037795e-10 
+Reforming stiffness matrix: reformation #2
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 2
+ Nonlinear solution status: time= 0.654319
+	stiffness updates             = 0
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 2
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            2.282412e+00    7.288673e-06    0.000000e+00 
+	   energy              3.154483e-02    3.067807e-07    3.154483e-04 
+	   displacement        9.037795e-04    2.233648e-08    9.026416e-10 
+Reforming stiffness matrix: reformation #3
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 3
+ Nonlinear solution status: time= 0.654319
+	stiffness updates             = 0
+	right hand side evaluations   = 4
+	stiffness matrix reformations = 3
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            2.282412e+00    5.935560e-05    0.000000e+00 
+	   energy              3.154483e-02    9.023307e-07    3.154483e-04 
+	   displacement        9.037795e-04    5.812880e-05    8.481515e-10 
+Reforming stiffness matrix: reformation #4
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 4
+ Nonlinear solution status: time= 0.654319
+	stiffness updates             = 0
+	right hand side evaluations   = 5
+	stiffness matrix reformations = 4
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            2.282412e+00    1.179487e-06    0.000000e+00 
+	   energy              3.154483e-02    3.314885e-07    3.154483e-04 
+	   displacement        9.037795e-04    1.840455e-06    8.419187e-10 
+Reforming stiffness matrix: reformation #5
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 5
+ Nonlinear solution status: time= 0.654319
+	stiffness updates             = 0
+	right hand side evaluations   = 6
+	stiffness matrix reformations = 5
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            2.282412e+00    5.249372e-07    0.000000e+00 
+	   energy              3.154483e-02    8.677738e-08    3.154483e-04 
+	   displacement        9.037795e-04    1.825796e-06    8.401771e-10 
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * No force acting on the system.                                        *
+ *************************************************************************
+
+convergence summary
+    number of iterations   : 5
+    number of reformations : 5
+
+------- converged at time : 0.654319
+
+
+Data Record #1
+===========================================================================
+Step = 5
+Time = 0.654319332
+Data = Fx;Fy;Fz
+File = rigid_Plate.txt
+
+Data Record #2
+===========================================================================
+Step = 5
+Time = 0.654319332
+Data = contact gap
+File = gap_block_top.txt
+
+AUTO STEPPER: increasing time step, dt = 0.165911
+
+
+===== beginning time step 6 : 0.82023 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 1
+ Nonlinear solution status: time= 0.82023
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            2.571892e+00    9.700753e-03    0.000000e+00 
+	   energy              3.528223e-02    1.639157e-05    3.528223e-04 
+	   displacement        1.007879e-03    1.007879e-03    1.007879e-09 
+Reforming stiffness matrix: reformation #2
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 2
+ Nonlinear solution status: time= 0.82023
+	stiffness updates             = 0
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 2
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            2.571892e+00    8.079182e-06    0.000000e+00 
+	   energy              3.528223e-02    3.604009e-07    3.528223e-04 
+	   displacement        1.007879e-03    2.811634e-08    1.006631e-09 
+Reforming stiffness matrix: reformation #3
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 3
+ Nonlinear solution status: time= 0.82023
+	stiffness updates             = 0
+	right hand side evaluations   = 4
+	stiffness matrix reformations = 3
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            2.571892e+00    7.059803e-05    0.000000e+00 
+	   energy              3.528223e-02    8.553571e-07    3.528223e-04 
+	   displacement        1.007879e-03    6.817610e-05    9.479304e-10 
+Reforming stiffness matrix: reformation #4
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 4
+ Nonlinear solution status: time= 0.82023
+	stiffness updates             = 0
+	right hand side evaluations   = 5
+	stiffness matrix reformations = 4
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            2.571892e+00    8.768710e-07    0.000000e+00 
+	   energy              3.528223e-02    2.750060e-07    3.528223e-04 
+	   displacement        1.007879e-03    1.593389e-06    9.414714e-10 
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * No force acting on the system.                                        *
+ *************************************************************************
+
+convergence summary
+    number of iterations   : 4
+    number of reformations : 4
+
+------- converged at time : 0.82023
+
+
+Data Record #1
+===========================================================================
+Step = 6
+Time = 0.820230308
+Data = Fx;Fy;Fz
+File = rigid_Plate.txt
+
+Data Record #2
+===========================================================================
+Step = 6
+Time = 0.820230308
+Data = contact gap
+File = gap_block_top.txt
+
+AUTO STEPPER: increasing time step, dt = 0.172729
+
+
+===== beginning time step 7 : 0.992959 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 1
+ Nonlinear solution status: time= 0.992959
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            2.834642e+00    1.179891e-02    0.000000e+00 
+	   energy              3.857669e-02    1.988827e-05    3.857669e-04 
+	   displacement        1.097275e-03    1.097275e-03    1.097275e-09 
+Reforming stiffness matrix: reformation #2
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 2
+ Nonlinear solution status: time= 0.992959
+	stiffness updates             = 0
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 2
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            2.834642e+00    8.779514e-06    0.000000e+00 
+	   energy              3.857669e-02    4.024900e-07    3.857669e-04 
+	   displacement        1.097275e-03    3.252562e-08    1.095979e-09 
+Reforming stiffness matrix: reformation #3
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 3
+ Nonlinear solution status: time= 0.992959
+	stiffness updates             = 0
+	right hand side evaluations   = 4
+	stiffness matrix reformations = 3
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            2.834642e+00    8.240324e-05    0.000000e+00 
+	   energy              3.857669e-02    1.107190e-06    3.857669e-04 
+	   displacement        1.097275e-03    7.162065e-05    1.030696e-09 
+Reforming stiffness matrix: reformation #4
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 4
+ Nonlinear solution status: time= 0.992959
+	stiffness updates             = 0
+	right hand side evaluations   = 5
+	stiffness matrix reformations = 4
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            2.834642e+00    1.214430e-06    0.000000e+00 
+	   energy              3.857669e-02    3.654672e-07    3.857669e-04 
+	   displacement        1.097275e-03    1.810428e-06    1.022914e-09 
+Reforming stiffness matrix: reformation #5
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 5
+ Nonlinear solution status: time= 0.992959
+	stiffness updates             = 0
+	right hand side evaluations   = 6
+	stiffness matrix reformations = 5
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            2.834642e+00    3.913242e-07    0.000000e+00 
+	   energy              3.857669e-02    7.956107e-08    3.857669e-04 
+	   displacement        1.097275e-03    1.350990e-06    1.021082e-09 
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * No force acting on the system.                                        *
+ *************************************************************************
+
+convergence summary
+    number of iterations   : 5
+    number of reformations : 5
+
+------- converged at time : 0.992959
+
+
+Data Record #1
+===========================================================================
+Step = 7
+Time = 0.992959088
+Data = Fx;Fy;Fz
+File = rigid_Plate.txt
+
+Data Record #2
+===========================================================================
+Step = 7
+Time = 0.992959088
+Data = contact gap
+File = gap_block_top.txt
+
+AUTO STEPPER: increasing time step, dt = 0.178183
+
+MUST POINT CONTROLLER: adjusting time step. dt = 0.00704091
+
+
+===== beginning time step 8 : 1 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 1
+ Nonlinear solution status: time= 1
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            4.761329e-03    2.699647e-06    0.000000e+00 
+	   energy              6.443536e-05    7.768218e-08    6.443536e-07 
+	   displacement        1.807743e-06    1.807743e-06    1.807743e-12 
+Reforming stiffness matrix: reformation #2
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 2
+ Nonlinear solution status: time= 1
+	stiffness updates             = 0
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 2
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            4.761329e-03    2.503552e-08    0.000000e+00 
+	   energy              6.443536e-05    7.290704e-09    6.443536e-07 
+	   displacement        1.807743e-06    3.153474e-09    1.775021e-12 
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * No force acting on the system.                                        *
+ *************************************************************************
+
+convergence summary
+    number of iterations   : 2
+    number of reformations : 2
+
+------- converged at time : 1
+
+
+Data Record #1
+===========================================================================
+Step = 8
+Time = 1
+Data = Fx;Fy;Fz
+File = rigid_Plate.txt
+
+Data Record #2
+===========================================================================
+Step = 8
+Time = 1
+Data = contact gap
+File = gap_block_top.txt
+
+
+ N O N L I N E A R   I T E R A T I O N   I N F O R M A T I O N
+
+	Number of time steps completed .................... : 8
+
+	Total number of equilibrium iterations ............ : 44
+
+	Average number of equilibrium iterations .......... : 5.5
+
+	Total number of right hand evaluations ............ : 66
+
+	Total number of stiffness reformations ............ : 44
+
+
+ L I N E A R   S O L V E R   S T A T S
+
+	Total calls to linear solver ........ : 0
+
+	Avg iterations per solve ............ : 0
+
+
+ *************************************************************************
+ * Selecting linear solver skyline                                       *
+ *************************************************************************
+
+ *************************************************************************
+ *                               WARNING                                 *
+ * The sliding-elastic contact algorithm runs better with a              *
+ * non-symmetric stiffness matrix.                                       *
+ * You may set symmetric_stiffness flag to 0 in Control section.         *
+ *************************************************************************
+
+===== beginning time step 1 : 1.2 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 1
+ Nonlinear solution status: time= 1.2
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.390300e+02    8.044985e-06    0.000000e+00 
+	   energy              1.886673e+00    2.073471e-07    1.886673e-02 
+	   displacement        9.723466e-02    9.723466e-02    9.723466e-08 
+Reforming stiffness matrix: reformation #2
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 2
+ Nonlinear solution status: time= 1.2
+	stiffness updates             = 0
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 2
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.390300e+02    1.405930e-08    0.000000e+00 
+	   energy              1.886673e+00    5.272165e-09    1.886673e-02 
+	   displacement        9.723466e-02    1.258983e-08    9.719998e-08 
+
+convergence summary
+    number of iterations   : 2
+    number of reformations : 2
+
+------- converged at time : 1.2
+
+
+Data Record #1
+===========================================================================
+Step = 1
+Time = 1.2
+Data = Fx;Fy;Fz
+File = rigid_Plate.txt
+
+Data Record #2
+===========================================================================
+Step = 1
+Time = 1.2
+Data = contact gap
+File = gap_block_top.txt
+
+===== beginning time step 2 : 1.4 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 1
+ Nonlinear solution status: time= 1.4
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.390612e+02    7.908472e-06    0.000000e+00 
+	   energy              1.886880e+00    2.030859e-07    1.886880e-02 
+	   displacement        9.723464e-02    9.723464e-02    9.723464e-08 
+Reforming stiffness matrix: reformation #2
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 2
+ Nonlinear solution status: time= 1.4
+	stiffness updates             = 0
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 2
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.390612e+02    6.699093e-09    0.000000e+00 
+	   energy              1.886880e+00    3.433503e-09    1.886880e-02 
+	   displacement        9.723464e-02    1.244319e-08    9.719999e-08 
+
+convergence summary
+    number of iterations   : 2
+    number of reformations : 2
+
+------- converged at time : 1.4
+
+
+Data Record #1
+===========================================================================
+Step = 2
+Time = 1.4
+Data = Fx;Fy;Fz
+File = rigid_Plate.txt
+
+Data Record #2
+===========================================================================
+Step = 2
+Time = 1.4
+Data = contact gap
+File = gap_block_top.txt
+
+===== beginning time step 3 : 1.6 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 1
+ Nonlinear solution status: time= 1.6
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.390916e+02    7.779586e-06    0.000000e+00 
+	   energy              1.887081e+00    1.990557e-07    1.887081e-02 
+	   displacement        9.723461e-02    9.723461e-02    9.723461e-08 
+Reforming stiffness matrix: reformation #2
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 2
+ Nonlinear solution status: time= 1.6
+	stiffness updates             = 0
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 2
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.390916e+02    2.563085e-09    0.000000e+00 
+	   energy              1.887081e+00    1.968390e-09    1.887081e-02 
+	   displacement        9.723461e-02    1.230487e-08    9.719999e-08 
+
+convergence summary
+    number of iterations   : 2
+    number of reformations : 2
+
+------- converged at time : 1.6
+
+
+Data Record #1
+===========================================================================
+Step = 3
+Time = 1.6
+Data = Fx;Fy;Fz
+File = rigid_Plate.txt
+
+Data Record #2
+===========================================================================
+Step = 3
+Time = 1.6
+Data = contact gap
+File = gap_block_top.txt
+
+===== beginning time step 4 : 1.8 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 1
+ Nonlinear solution status: time= 1.8
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.391211e+02    7.657880e-06    0.000000e+00 
+	   energy              1.887276e+00    1.952411e-07    1.887276e-02 
+	   displacement        9.723458e-02    9.723458e-02    9.723458e-08 
+Reforming stiffness matrix: reformation #2
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 2
+ Nonlinear solution status: time= 1.8
+	stiffness updates             = 0
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 2
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.391211e+02    6.992842e-10    0.000000e+00 
+	   energy              1.887276e+00    8.925279e-10    1.887276e-02 
+	   displacement        9.723458e-02    1.217431e-08    9.719999e-08 
+
+convergence summary
+    number of iterations   : 2
+    number of reformations : 2
+
+------- converged at time : 1.8
+
+
+Data Record #1
+===========================================================================
+Step = 4
+Time = 1.8
+Data = Fx;Fy;Fz
+File = rigid_Plate.txt
+
+Data Record #2
+===========================================================================
+Step = 4
+Time = 1.8
+Data = contact gap
+File = gap_block_top.txt
+
+===== beginning time step 5 : 2 =====
+
+
+Reforming stiffness matrix: reformation #1
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 1
+ Nonlinear solution status: time= 2
+	stiffness updates             = 0
+	right hand side evaluations   = 2
+	stiffness matrix reformations = 1
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.391498e+02    7.542942e-06    0.000000e+00 
+	   energy              1.887467e+00    1.916299e-07    1.887467e-02 
+	   displacement        9.723456e-02    9.723456e-02    9.723456e-08 
+Reforming stiffness matrix: reformation #2
+
+===== reforming stiffness matrix:
+	Nr of equations ........................... : 74
+	Nr of nonzeroes in stiffness matrix ....... : 1967
+ 2
+ Nonlinear solution status: time= 2
+	stiffness updates             = 0
+	right hand side evaluations   = 3
+	stiffness matrix reformations = 2
+	step from line search         = 1.000000
+	convergence norms :     INITIAL         CURRENT         REQUIRED
+	   residual            1.391498e+02    2.169771e-10    0.000000e+00 
+	   energy              1.887467e+00    3.959480e-10    1.887467e-02 
+	   displacement        9.723456e-02    1.205108e-08    9.719999e-08 
+
+convergence summary
+    number of iterations   : 2
+    number of reformations : 2
+
+------- converged at time : 2
+
+
+Data Record #1
+===========================================================================
+Step = 5
+Time = 2
+Data = Fx;Fy;Fz
+File = rigid_Plate.txt
+
+Data Record #2
+===========================================================================
+Step = 5
+Time = 2
+Data = contact gap
+File = gap_block_top.txt
+
+
+ N O N L I N E A R   I T E R A T I O N   I N F O R M A T I O N
+
+	Number of time steps completed .................... : 5
+
+	Total number of equilibrium iterations ............ : 10
+
+	Average number of equilibrium iterations .......... : 2
+
+	Total number of right hand evaluations ............ : 15
+
+	Total number of stiffness reformations ............ : 10
+
+
+ L I N E A R   S O L V E R   S T A T S
+
+	Total calls to linear solver ........ : 0
+
+	Avg iterations per solve ............ : 0
+
+
+
+ N O N L I N E A R   I T E R A T I O N   S U M M A R Y
+
+	Number of time steps completed .................... : 13
+
+	Total number of equilibrium iterations ............ : 54
+
+	Total number of right hand evaluations ............ : 81
+
+	Total number of stiffness reformations ............ : 54
+
+	Time in linear solver: 0:00:00
+
+
+ Elapsed time : 0:00:00
+
+ T I M I N G   I N F O R M A T I O N
+
+	Input time ...................... : 0:00:00 (0.00321008 sec)
+
+	Initialization time ............. : 0:00:00 (0.00156546 sec)
+
+	Solve time ...................... : 0:00:00 (0.0433534 sec)
+
+	   IO-time (plot, dmp, data) .... : 0:00:00 (0.0311972 sec)
+
+	   serialization ................ : 0:00:00 (0.000278543 sec)
+
+	   reforming stiffness .......... : 0:00:00 (0.00458559 sec)
+
+	   evaluating stiffness ......... : 0:00:00 (0.00462508 sec)
+
+	   evaluating residual .......... : 0:00:00 (0.00113237 sec)
+
+	   model update ................. : 0:00:00 (0.00371837 sec)
+
+	   QN updates ................... : 0:00:00 (4.995e-06 sec)
+
+	   time in linear solver ........ : 0:00:00 (0.000838963 sec)
+
+	Total elapsed time .............. : 0:00:00 (0.0524079 sec)
+
+
+ N O R M A L   T E R M I N A T I O N
+

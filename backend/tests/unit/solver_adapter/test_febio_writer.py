@@ -57,6 +57,30 @@ def test_req_rn_066_feb_output_section() -> None:
     assert [(g.get("data"), g.get("surface")) for g in gap] == [("contact gap", "block_top")]
 
 
+def test_req_rn_066_write_model_returns_reaction_files(tmp_path: Path) -> None:
+    """REQ-RN-066: ``write_model`` names the reaction force file of each requested rigid part,
+    so the output can be read again without building the model again (spec 012 REQ-RS-009)."""
+    adapter = sa.FebioSolverAdapter(Settings())  # type: ignore[call-arg]
+    written = adapter.write_model(contact_model(), tmp_path / "a")
+    assert written.reaction_files == {"plate": "rigid_Plate.txt"}
+    files = [r.get("file") for r in _root().iterfind("Output/logfile/rigid_body_data")]
+    assert files == ["rigid_Plate.txt"]
+
+
+def test_req_rn_066_reaction_files_after_a_name_clash(tmp_path: Path) -> None:
+    """REQ-RN-066: names that differ only in characters FEBio does not accept ("O-Ring" and
+    "O Ring") get their own file, and ``write_model`` returns the name actually written."""
+    model = contact_model()
+    block = dataclasses.replace(model.deformable_parts[0], name="O-Ring")
+    plate = dataclasses.replace(model.rigid_parts[0], name="O Ring")
+    model = dataclasses.replace(model, deformable_parts=(block,), rigid_parts=(plate,))
+    adapter = sa.FebioSolverAdapter(Settings())  # type: ignore[call-arg]
+    written = adapter.write_model(model, tmp_path / "a")
+    assert written.reaction_files == {"plate": "rigid_O_Ring_2.txt"}
+    files = [r.get("file") for r in _root(model).iterfind("Output/logfile/rigid_body_data")]
+    assert files == ["rigid_O_Ring_2.txt"]
+
+
 def test_req_rn_003_feb_nodes_elements_and_numbering() -> None:
     root = _root()
     nodes = root.findall("Mesh/Nodes/node")

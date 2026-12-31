@@ -738,6 +738,18 @@ def test_req_sr_036_threaded_start_falls_back_without_preexec(
     assert warnings and warnings[0]["threads"] == 2
 
 
+@needs_linux
+def test_req_rn_063_result_holds_max_penetration(
+    adapter: FebioSolverAdapter, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-RN-063 (spec 010 research R9): the largest contact gap the run wrote."""
+    result = adapter.wait(adapter.run(adapter.prepare(model_dir, {})), poll_seconds=0.05)
+    assert result.max_penetration_mm is None
+    monkeypatch.setenv("FAKE_FEBIO_GAP", "0.0037")
+    result = adapter.wait(adapter.run(adapter.prepare(model_dir, {})), poll_seconds=0.05)
+    assert result.max_penetration_mm == pytest.approx(0.0037)
+
+
 @pytest.mark.parametrize(
     ("code", "text"),
     [

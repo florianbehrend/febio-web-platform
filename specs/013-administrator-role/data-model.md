@@ -72,7 +72,8 @@ Reason codes for `refused`: `last_administrator`, `own_account`, `not_found`,
 2. Role (`require_administrator`): not an administrator → 403 (REQ-AD-007). No record entry;
    one log event (REQ-AD-067).
 3. Validate the request body (422).
-4. For changes of the role or the active state: take the advisory lock, before any row lock on
+4. For changes of the role or the active state and for a temporary password: take the advisory
+   lock, before any row lock on
    an account (research R4). Only then lock the account row. Account rows are always locked
    with `FOR NO KEY UPDATE`.
 5. Check the rules of the action (own account, last administrator, target exists and is active,
@@ -82,7 +83,8 @@ Reason codes for `refused`: `last_administrator`, `own_account`, `not_found`,
 ## States
 
 **Role**: not an administrator → administrator (granted by an administrator or the command) →
-not an administrator (revoked, or the account deactivated). Never the last one (REQ-AD-004).
+not an administrator (revoked, or the account deactivated). Never the last one whose
+password is not temporary (REQ-AD-004).
 
 **Password**: normal → temporary (created or reset by an administrator in the app) → normal
 (changed by the user, or set by the server command). A temporary password that is older than the

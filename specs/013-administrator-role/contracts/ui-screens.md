@@ -23,8 +23,9 @@ Table: display name, sign-in name, state (active / deactivated), administrator, 
 password", created, last sign-in. Actions per row in a menu: "Set temporary password",
 "Deactivate" / "Reactivate", "Make administrator" / "Remove administrator role". Actions that
 REQ-AD-004 or REQ-AD-014 refuse are disabled with the reason as a description ("This is your
-own account." / "The platform needs at least one active administrator."). "Make administrator"
-is disabled for a deactivated account: "A deactivated account cannot be an administrator.
+own account." / "The platform needs at least one active administrator whose password is not
+temporary."). An administrator marked "must change password" does not count as the one that
+remains. "Make administrator" is disabled for a deactivated account: "A deactivated account cannot be an administrator.
 Reactivate it first." (REQ-AD-003).
 
 - "Create account": sign-in name, display name, temporary password, with the password rules

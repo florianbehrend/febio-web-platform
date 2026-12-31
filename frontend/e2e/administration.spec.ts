@@ -451,7 +451,7 @@ test.describe('Administration (spec 013, PR 1)', () => {
     const removeRole = page.getByRole('menuitem', { name: 'Remove administrator role' });
     await expect(removeRole).toBeDisabled();
     await expect(removeRole).toHaveAccessibleDescription(
-      'The platform needs at least one active administrator.',
+      'The platform needs at least one active administrator whose password is not temporary.',
     );
   });
 
@@ -658,7 +658,7 @@ test.describe('Administration (spec 013, PR 1)', () => {
         await page.goto('/administration/record');
         await expect(page.getByRole('table').getByRole('row')).toHaveCount(3);
         await expect(page.getByRole('table')).toContainText(
-          'Refused: the platform needs at least one active administrator',
+          'Refused: the platform needs at least one active administrator whose password is not temporary',
         );
         expect(await shownTheme(page)).toBe(theme);
         expect(await violationsOnceSettled(page)).toEqual([]);

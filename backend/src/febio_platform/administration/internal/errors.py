@@ -43,7 +43,7 @@ def last_administrator() -> Refused:
         "last_administrator",
         409,
         "Last administrator",
-        "The platform needs at least one active administrator.",
+        "The platform needs at least one active administrator whose password is not temporary.",
     )
 
 

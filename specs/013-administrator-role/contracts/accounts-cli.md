@@ -8,7 +8,7 @@
 | Command | Effect | Refused when |
 |---------|--------|--------------|
 | `grant-admin --sign-in-name NAME` | Makes the account an administrator | The account does not exist or is deactivated |
-| `revoke-admin --sign-in-name NAME` | Takes the role back | The account does not exist; it is the last active administrator (REQ-AD-004) |
+| `revoke-admin --sign-in-name NAME` | Takes the role back | The account does not exist; no other active administrator whose password is not temporary would remain (REQ-AD-004) |
 
 Both print one line with the outcome, write one structured log event `account_command` with the
 action and outcome (REQ-AU-063) and one record entry with the actor "server command"
@@ -23,7 +23,7 @@ command writes no record entry and logs `account_command` with the outcome `unch
 ## Changed commands
 
 - `list`: one more column, `administrator` (`yes` or `no`) (REQ-AD-002).
-- `deactivate`: refuses the last active administrator (REQ-AD-004); otherwise also takes the
+- `deactivate`: refuses an administrator like `revoke-admin` (REQ-AD-004); otherwise also takes the
   role away and says so (REQ-AD-005).
 - `set-password`: the password is not temporary and clears "must change password"
   (REQ-AD-024).

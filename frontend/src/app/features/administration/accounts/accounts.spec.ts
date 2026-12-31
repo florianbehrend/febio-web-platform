@@ -13,7 +13,8 @@ type Account = ApiSchemas['AdminAccountView'];
 
 const URL = '/api/v1/admin/accounts';
 const OWN_ACCOUNT = 'This is your own account.';
-const LAST_ADMINISTRATOR = 'The platform needs at least one active administrator.';
+const LAST_ADMINISTRATOR =
+  'The platform needs at least one active administrator whose password is not temporary.';
 const DEACTIVATED = 'A deactivated account cannot be an administrator. Reactivate it first.';
 const PASSWORD = 'a-temporary-password-1';
 
@@ -244,6 +245,28 @@ describe('Accounts (Administration)', () => {
       await settle();
       expect(dialog()).toBeNull();
     }
+  });
+
+  it('REQ-AD-004: an administrator with a temporary password does not count as the last one', async () => {
+    const dan = { ...DAN, is_administrator: true };
+    await open([CARLA, dan]);
+    const own = await menu(CARLA);
+    expect([label(own[2]), disabled(own[2]), reason(own[2])]).toEqual([
+      'Remove administrator role',
+      true,
+      LAST_ADMINISTRATOR,
+    ]);
+    await closeMenu();
+    // Carla remains, so Dan's role can be taken back.
+    expect((await menu(dan)).map(disabled)).toEqual([false, false, false]);
+  });
+
+  it('REQ-AD-004: with only temporary passwords nobody can lose the role, as on the server', async () => {
+    const dan = { ...DAN, is_administrator: true };
+    await open([{ ...CARLA, must_change_password: true }, dan]);
+    const actions = await menu(dan);
+    expect(actions.map(disabled)).toEqual([false, true, true]);
+    expect(reason(actions[2])).toBe(LAST_ADMINISTRATOR);
   });
 
   it('REQ-AD-082, REQ-AD-003: a deactivated account cannot be made an administrator', async () => {

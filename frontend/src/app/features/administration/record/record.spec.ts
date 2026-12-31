@@ -77,7 +77,7 @@ describe('Record (Administration)', () => {
         'Carla Example',
         'Took the administrator role back',
         'Carla Example',
-        'Refused: the platform needs at least one active administrator',
+        'Refused: the platform needs at least one active administrator whose password is not temporary',
       ],
       [when(noTarget.created_at), 'Carla Example', 'Created an account', '–', 'Refused: not found'],
     ]);

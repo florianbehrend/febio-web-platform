@@ -100,7 +100,8 @@ def create_account(
     description=(
         'Replaces the password, ends all sessions of the account and marks it "must change '
         "password\" (REQ-AD-012, REQ-AD-020). Refused with 409 for the administrator's own "
-        "account (REQ-AD-014). " + _NOT_ALLOWED + _RECORDED
+        "account (REQ-AD-014) and when no other active administrator whose password is not "
+        "temporary would remain (REQ-AD-004). " + _NOT_ALLOWED + _RECORDED
     ),
     response_model=AdminAccountView,
     responses=problem_responses(403, 404, 409, 422),
@@ -122,9 +123,8 @@ def set_temporary_password(
     description=(
         "The account can no longer sign in, its sessions end and it loses the administrator "
         "role (REQ-AD-013, REQ-AD-005). Refused with 409 for the administrator's own account "
-        "(REQ-AD-014) and when no active administrator would remain (REQ-AD-004). "
-        + _NOT_ALLOWED
-        + _RECORDED
+        "(REQ-AD-014) and when no other active administrator whose password is not temporary "
+        "would remain (REQ-AD-004). " + _NOT_ALLOWED + _RECORDED
     ),
     response_model=AdminAccountView,
     responses=problem_responses(403, 404, 409),
@@ -175,7 +175,8 @@ def grant_administrator(
     summary="Take the administrator role back",
     description=(
         "Takes effect at the account's next request (REQ-AD-003, REQ-AD-006). Refused with "
-        "409 when no active administrator would remain (REQ-AD-004). " + _NOT_ALLOWED + _RECORDED
+        "409 when no other active administrator whose password is not temporary would "
+        "remain (REQ-AD-004). " + _NOT_ALLOWED + _RECORDED
     ),
     response_model=AdminAccountView,
     responses=problem_responses(403, 404, 409),

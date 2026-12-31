@@ -5,18 +5,14 @@ Dan's account was created by an administrator in the app, so he must change the 
 
 import statistics
 import time
-from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import update
 
 from febio_platform.app.accounts import main
 from febio_platform.app.main import create_app
-from febio_platform.core.db import session_scope
-from febio_platform.identity.internal.models import Account
-from febio_platform.identity.internal.sessions import utc_now
 from tests.administration_requests import ADMIN_TEMPORARY_PASSWORD
+from tests.asgi_upload import post_large_upload
 from tests.conftest import make_settings
 from tests.integration.administration_helpers import Log, account_rows, assert_refused, events
 from tests.integration.conftest import (
@@ -25,6 +21,7 @@ from tests.integration.conftest import (
     TEST_SIGN_IN_NAME,
     WRONG_TEST_PASSWORD,
     MakeAccount,
+    age_temporary_password,
     make_temporary_account,
     signed_in_as,
 )
@@ -53,13 +50,15 @@ def sign_in_status(name: str, password: str, **settings: object) -> int:
     return client.post(SESSION, json={"sign_in_name": name, "password": password}).status_code
 
 
-def age_temporary_password(sign_in_name: str, days: float) -> None:
-    with session_scope() as session:
-        session.execute(
-            update(Account)
-            .where(Account.sign_in_name == sign_in_name)
-            .values(temporary_password_set_at=utc_now() - timedelta(days=days))
-        )
+def test_req_ad_021_upload_is_refused_before_its_body_is_read(dan: TestClient) -> None:
+    """Issue 185: as without a session, nothing of a large file reaches the platform."""
+    secret = dan.cookies["febio_session"]
+
+    status, problem, read = post_large_upload([(b"cookie", f"febio_session={secret}".encode())])
+
+    assert status == 403
+    assert problem["code"] == "password_change_required"
+    assert read == 0
 
 
 def test_req_ad_021_only_session_change_password_and_sign_out_are_allowed(

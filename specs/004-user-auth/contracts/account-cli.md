@@ -26,7 +26,8 @@ printf '%s\n' "$PASSWORD" | docker compose exec -T api python -m febio_platform.
 
 Changes of spec 013 ([accounts-cli.md](../../013-administrator-role/contracts/accounts-cli.md)):
 `deactivate` also takes the administrator role away and says so; `deactivate` and
-`revoke-admin` refuse the last active administrator (REQ-AD-004); a password set with
+`revoke-admin` refuse the last active administrator whose password is not temporary
+(REQ-AD-004); a password set with
 `set-password` is not temporary and clears "must change password" (REQ-AD-024); every
 change writes one entry in the administration record with the actor "server command"
 (REQ-AD-065).

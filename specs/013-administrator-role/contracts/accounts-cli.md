@@ -29,7 +29,8 @@ command writes no record entry and logs `account_command` with the outcome `unch
   (REQ-AD-024).
 - `create`, `set-password`, `deactivate`, `reactivate`, and the commands `ownership transfer`
   (REQ-OW-040) and `groups` (REQ-GR-100): each change writes one record entry with the actor
-  "server command" (REQ-AD-065). Their log events are unchanged.
+  "server command" (REQ-AD-065). Their log events are unchanged, except that a transfer that
+  moves nothing writes no entry and logs the outcome `unchanged` (REQ-AD-069).
 
 ## First administrator
 

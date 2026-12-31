@@ -6,10 +6,10 @@ come only in request bodies, typed as secrets (REQ-AD-016).
 """
 
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 
 class AdminAccountView(BaseModel):
@@ -97,3 +97,75 @@ class RecordPage(BaseModel):
     next_cursor: str | None = Field(
         description="Pass it as `cursor` for the next, older page; null on the last page."
     )
+
+
+class ItemSource(BaseModel):
+    """One setup or material whose owner is deactivated or missing (REQ-AD-030)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["item"]
+    item_kind: Literal["setup", "material"]
+    item_id: UUID
+
+
+class AccountSource(BaseModel):
+    """Every item of one deactivated account (REQ-AD-030)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["account"]
+    account_id: UUID
+
+
+class NoOwnerSource(BaseModel):
+    """Every item without an owner; never a predefined material (REQ-OW-043)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["no_owner"]
+
+
+class TransferSelection(BaseModel):
+    """What an administrator transfers and to whom; the body of the preview and of the
+    transfer (REQ-AD-030, REQ-AD-031)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: Annotated[ItemSource | AccountSource | NoOwnerSource, Field(discriminator="kind")]
+    only: Literal["setups", "materials"] | None = Field(
+        default=None,
+        description="Limits a source of the kind `account` or `no_owner`; not allowed for `item`.",
+    )
+    to_account_id: UUID = Field(
+        description="The new owner: an active account, not the caller's own (REQ-AD-035)."
+    )
+
+    @model_validator(mode="after")
+    def _only_for_several_items(self) -> Self:
+        if self.only is not None and isinstance(self.source, ItemSource):
+            raise ValueError("`only` cannot be used with a single item.")
+        return self
+
+
+class TransferCounts(BaseModel):
+    """How many setups and materials a transfer contains or moved (REQ-AD-031)."""
+
+    setups: int
+    materials: int
+
+
+class DeactivatedOwner(BaseModel):
+    """A deactivated account that owns items (REQ-AD-033)."""
+
+    account_id: UUID
+    display_name: str
+    setups: int
+    materials: int
+
+
+class OwnershipOverview(BaseModel):
+    """The items without an active owner (REQ-AD-033)."""
+
+    deactivated_owners: list[DeactivatedOwner]
+    without_owner: TransferCounts

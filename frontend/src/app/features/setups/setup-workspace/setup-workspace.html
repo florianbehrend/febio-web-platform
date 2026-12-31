@@ -19,11 +19,29 @@
             <a routerLink="/setups">Setups</a>
             <mat-icon aria-hidden="true">chevron_right</mat-icon>
           </nav>
-          <h1>{{ setup.name }}</h1>
+          <h1 #heading tabindex="-1">{{ setup.name }}</h1>
           @if (!store.readOnly()) {
             <button mat-icon-button type="button" aria-label="Rename setup" (click)="rename()">
               <mat-icon aria-hidden="true">edit</mat-icon>
             </button>
+          }
+          @if (transferOffered()) {
+            <button
+              mat-icon-button
+              type="button"
+              aria-label="More actions"
+              #more="matMenuTrigger"
+              [matMenuTriggerFor]="menu"
+            >
+              <mat-icon aria-hidden="true">more_vert</mat-icon>
+            </button>
+            <mat-menu #menu="matMenu">
+              <ng-template matMenuContent>
+                <button mat-menu-item type="button" (click)="transfer(more)">
+                  Transfer ownership…
+                </button>
+              </ng-template>
+            </mat-menu>
           }
         </div>
         @if (store.partsEnabled()) {

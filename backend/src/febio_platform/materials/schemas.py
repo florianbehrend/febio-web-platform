@@ -184,6 +184,12 @@ class MaterialView(BaseModel):
         ),
         examples=["Anna Schmidt"],
     )
+    owner_is_active: bool | None = Field(
+        description=(
+            "Whether the owner's account is active; null when the material has no owner and "
+            "for predefined materials. REQ-AD-036."
+        ),
+    )
     may_change: bool = Field(
         description=(
             "True exactly when the signed-in account owns the material and may change and "

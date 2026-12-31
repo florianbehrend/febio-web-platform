@@ -111,6 +111,15 @@ class AccountChange(BaseModel):
     changed: bool = True
 
 
+class AccountSummary(BaseModel):
+    """What the views of items show of an owner (REQ-OW-013, REQ-AD-036). No sign-in name."""
+
+    model_config = ConfigDict(frozen=True)
+
+    display_name: str
+    is_active: bool
+
+
 class AccountRef(BaseModel):
     """An account found by sign-in name, for the ownership transfer (spec 006, REQ-OW-042).
 

@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Any, cast
 
 import structlog
-from sqlalchemy import CursorResult, delete, func, select, update
+from sqlalchemy import ColumnElement, CursorResult, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from febio_platform.core.ownership import FromAccount, OwnerSource, SingleItem, Unowned
@@ -93,14 +93,9 @@ def transfer_setups(session: Session, to: uuid.UUID, source: OwnerSource) -> int
     sees the new owner afterwards (REQ-OW-024). Setups that already belong to ``to`` count
     too. Leaves ``updated_at`` alone: the inputs did not change.
     """
-    statement = update(Setup).values(owner_id=to)
-    match source:
-        case FromAccount(account_id=account_id):
-            statement = statement.where(Setup.owner_id == account_id)
-        case Unowned():
-            statement = statement.where(Setup.owner_id.is_(None))
-        case SingleItem(item_id=item_id):
-            statement = statement.where(Setup.id == item_id)
+    # The condition of the preview's count, so the number stated is the number moved
+    # (REQ-AD-031).
+    statement = update(Setup).values(owner_id=to).where(_selected_by(source))
     result = cast(
         CursorResult[Any],
         session.execute(statement.execution_options(synchronize_session=False)),
@@ -182,3 +177,39 @@ def contact_of_pair(
             Contact.part_b_id == part_b_id,
         )
     ).first()
+
+
+def _selected_by(source: OwnerSource) -> ColumnElement[bool]:
+    """The condition for the setups that ``source`` selects."""
+    match source:
+        case FromAccount(account_id=account_id):
+            return Setup.owner_id == account_id
+        case Unowned():
+            return Setup.owner_id.is_(None)
+        case SingleItem(item_id=item_id):
+            return Setup.id == item_id
+
+
+def count_setups(session: Session, source: OwnerSource) -> int:
+    """How many setups a transfer of ``source`` would move (REQ-AD-031)."""
+    statement = select(func.count()).select_from(Setup)
+    return int(session.scalar(statement.where(_selected_by(source))) or 0)
+
+
+def owner_counts(session: Session) -> dict[uuid.UUID | None, int]:
+    """The number of setups per owner; the key ``None`` counts those without an owner
+    (REQ-AD-033)."""
+    statement = select(Setup.owner_id, func.count())
+    rows = session.execute(statement.group_by(Setup.owner_id))
+    return {owner_id: count for owner_id, count in rows}
+
+
+def name_and_owner(
+    session: Session, setup_id: uuid.UUID, *, lock: bool
+) -> tuple[str, uuid.UUID | None] | None:
+    """The setup's name and owner, or ``None``; locks the row when ``lock`` (REQ-AD-030)."""
+    if lock:
+        setup = lock_setup(session, setup_id)
+        return (setup.name, setup.owner_id) if setup is not None else None
+    row = session.execute(select(Setup.name, Setup.owner_id).where(Setup.id == setup_id)).first()
+    return (row.name, row.owner_id) if row is not None else None

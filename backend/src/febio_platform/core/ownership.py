@@ -5,6 +5,7 @@ not import each other's types. Imports no feature module.
 """
 
 from dataclasses import dataclass
+from typing import Literal
 from uuid import UUID
 
 
@@ -28,3 +29,20 @@ class SingleItem:
 
 
 OwnerSource = FromAccount | Unowned | SingleItem
+
+
+OwnerState = Literal["active", "deactivated", "none", "predefined"]
+
+
+@dataclass(frozen=True)
+class ItemOwner:
+    """One setup or material and the state of its owner, for an administrator's transfer
+    (spec 013, REQ-AD-030).
+
+    ``state`` is ``none`` for an item without an owner and ``predefined`` for a predefined
+    material, which never has one (REQ-OW-043).
+    """
+
+    name: str
+    owner_id: UUID | None
+    state: OwnerState

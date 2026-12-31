@@ -33,7 +33,8 @@ Every operation needs the administrator role; otherwise 403 "not allowed" (REQ-A
 also when the request is refused. The operations marked "no" write neither, also when they
 are refused (REQ-AD-068). A grant, revoke, deactivation or reactivation of an account that is
 already in the asked state answers 200 with the account, writes no entry and logs
-`administration_action` with `outcome` `unchanged` (REQ-AD-069).
+`administration_action` with `outcome` `unchanged` (REQ-AD-069). So does a transfer that moves
+nothing: it answers 200 with both numbers 0.
 
 | Operation | Method and path | Changes data | PR | Requirement |
 |-----------|-----------------|--------------|----|-------------|
@@ -76,7 +77,16 @@ No administrator operation lies under `/setups` or `/materials` (research R13).
   deactivated account, and one of the kind `item` an item whose owner is deactivated or missing
   (REQ-AD-030); otherwise 409 with the reason `owner_active`, for the preview too.
   `to_account_id` must not be the caller's own account; otherwise 409 with the reason
-  `own_account`, for the preview too (REQ-AD-035).
+  `own_account`, for the preview too (REQ-AD-035). `only` is not allowed with a source of the
+  kind `item` (422). An `item_id` that names no item of the given `item_kind` is 404.
+  An unknown `to_account_id` is 404 "This account does not exist."; an unknown source account
+  is 404 "The account whose items you chose does not exist.", so the dialog does not read it as
+  being about the new owner.
+- `adminPreviewTransfer` reads without row locks: it changes nothing and holds up no edit of
+  an item or change of an account (REQ-AD-068). Only `adminTransferOwnership` takes the locks
+  of `contracts/module-interfaces.md`, because its checks must hold until it commits. The
+  preview and the transfer count with the same condition, so the numbers stated are the numbers
+  moved unless the data changes in between (REQ-AD-031, REQ-AD-083).
 - `adminOwnershipOverview`: `{deactivated_owners: [{account_id, display_name, setups,
   materials}], without_owner: {setups, materials}}`.
 - `adminListGroups`: the group view of spec 011 plus `has_active_manager`.

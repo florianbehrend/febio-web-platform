@@ -332,6 +332,11 @@ class SetupSummary(BaseModel):
         ),
         examples=["Anna Schmidt"],
     )
+    owner_is_active: bool | None = Field(
+        description=(
+            "Whether the owner's account is active; null when the setup has no owner. REQ-AD-036."
+        ),
+    )
     may_change: bool = Field(
         description=(
             "True exactly when the signed-in account owns the setup and may change and delete "
@@ -414,6 +419,11 @@ class SetupDetail(BaseModel):
             "spec 006 that were not transferred). REQ-OW-013."
         ),
         examples=["Anna Schmidt"],
+    )
+    owner_is_active: bool | None = Field(
+        description=(
+            "Whether the owner's account is active; null when the setup has no owner. REQ-AD-036."
+        ),
     )
     may_change: bool = Field(
         description=(

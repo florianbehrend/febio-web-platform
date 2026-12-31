@@ -5,6 +5,13 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { ApiSchemas } from '../../core/api/api-client';
+import { AuthService } from '../../core/auth/auth.service';
+import {
+  ANNA,
+  CARLA,
+  CARLAS_SESSION,
+  EMRE,
+} from '../administration/testing/administration-fixtures';
 import { MaterialLibrary } from './material-library';
 import {
   ANNAS,
@@ -36,7 +43,11 @@ describe('MaterialLibrary page', () => {
     harness = await RouterTestingHarness.create();
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    // A dialog or menu a test left open must not reach the next test.
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
+  });
 
   async function open(rows: ApiSchemas['MaterialView'][]) {
     const opened = harness.navigateByUrl('/materials', MaterialLibrary);
@@ -473,5 +484,113 @@ describe('MaterialLibrary page', () => {
     (await sent(URL)).flush([RUBBER, STEEL, NBR]);
     await settle();
     expect(overlay().querySelector('h2')).toBeNull();
+  });
+
+  describe('transfer of ownership (spec 013)', () => {
+    const EMRES: ApiSchemas['MaterialView'] = {
+      ...ANNAS,
+      material_id: 'cccccccc-0000-4000-8000-000000000005',
+      name: 'HNBR 75',
+      owner_display_name: EMRE.display_name,
+      owner_is_active: false,
+    };
+    const ALL = [STEEL, NBR, ANNAS, OLD, EMRES];
+
+    /** The session says that the signed-in account is an administrator (REQ-AD-008). */
+    async function asAdministrator() {
+      const loaded = TestBed.inject(AuthService).loadSession();
+      http.expectOne('/api/v1/auth/session').flush(CARLAS_SESSION);
+      await loaded;
+    }
+
+    async function openAll() {
+      await open(ALL);
+      (el.querySelector('mat-slide-toggle button') as HTMLButtonElement).click();
+      await settle();
+    }
+
+    function moreActions(name: string): HTMLButtonElement | null {
+      return row(name).querySelector<HTMLButtonElement>(
+        `button[aria-label="More actions for ${name}"]`,
+      );
+    }
+
+    it('REQ-AD-086: "Transfer ownership…" is offered only to an administrator and only for a material whose owner is deactivated or missing', async () => {
+      await asAdministrator();
+      await openAll();
+      for (const name of ['HNBR 75', 'Old silicone']) {
+        moreActions(name)!.click();
+        await settle();
+        expect(
+          [...overlay().querySelectorAll('[role="menuitem"]')].map((item) => text(item)),
+        ).toEqual(['Transfer ownership…']);
+        overlay().querySelector<HTMLElement>('.cdk-overlay-backdrop')!.click();
+        await settle();
+      }
+      // Active owners (REQ-AD-036), and a predefined material never has an owner (REQ-OW-043).
+      for (const name of ['NBR 70', 'FKM 80', 'Steel']) {
+        expect(moreActions(name)).toBeNull();
+      }
+    });
+
+    it('REQ-AD-086: a user without the role is not offered the transfer', async () => {
+      await openAll();
+      expect(el.querySelectorAll('tbody tr').length).toBe(5);
+      expect(el.querySelector('button[aria-label^="More actions"]')).toBeNull();
+    });
+
+    it('REQ-AD-086: the entry opens the transfer for that one material and the list is read again', async () => {
+      await asAdministrator();
+      await openAll();
+      moreActions('Old silicone')!.click();
+      await settle();
+      overlay().querySelector<HTMLElement>('[role="menuitem"]')!.click();
+      (await sent('/api/v1/admin/accounts')).flush([ANNA, CARLA, EMRE]);
+      await settle();
+
+      const dialog = overlay().querySelector('mat-dialog-container') as HTMLElement;
+      expect(text(dialog)).toContain('Material "Old silicone"');
+      expect(dialog.querySelector('mat-radio-group')).toBeNull();
+      dialog.querySelector<HTMLElement>('mat-select')!.click();
+      await settle();
+      overlay().querySelector<HTMLElement>('mat-option')!.click();
+      await settle();
+
+      const selection = {
+        source: { kind: 'item', item_kind: 'material', item_id: OLD.material_id },
+        only: null,
+        to_account_id: ANNA.account_id,
+      };
+      button(dialog, 'Continue').click();
+      const preview = await sent('/api/v1/admin/ownership/transfers/preview');
+      expect(preview.request.body).toEqual(selection);
+      preview.flush({ setups: 0, materials: 1 });
+      await settle();
+      expect(text(dialog.querySelector('[role="status"]')!)).toBe(
+        '0 setups and 1 material will get the owner Anna Example.',
+      );
+
+      button(dialog, 'Transfer').click();
+      const transfer = await sent('/api/v1/admin/ownership/transfers');
+      expect(transfer.request.body).toEqual(selection);
+      transfer.flush({ setups: 0, materials: 1 });
+      (await sent(URL)).flush([
+        STEEL,
+        NBR,
+        ANNAS,
+        { ...OLD, owner_display_name: ANNA.display_name, owner_is_active: true },
+        EMRES,
+      ]);
+      await settle();
+      expect(text(dialog.querySelector('[role="status"]')!)).toBe(
+        'Transferred 0 setups and 1 material.',
+      );
+      button(dialog, 'Close').click();
+      await settle();
+
+      expect(text(row('Old silicone'))).toContain('Anna Example');
+      expect(moreActions('Old silicone')).toBeNull();
+      expect(document.activeElement).toBe(el.querySelector('h1'));
+    });
   });
 });

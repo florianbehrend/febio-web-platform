@@ -161,6 +161,24 @@ describe('ApiClient (ADR-009)', () => {
       expect(http.expectOne('/api/v1/admin/record?cursor=b2xkZXI').request.method).toBe('GET');
     });
 
+    it('REQ-AD-030, REQ-AD-031, REQ-AD-033: ownership uses the documented paths and methods', () => {
+      api.adminOwnershipOverview().subscribe();
+      expect(http.expectOne('/api/v1/admin/ownership').request.method).toBe('GET');
+
+      const selection = {
+        source: { kind: 'account' as const, account_id: ID },
+        only: 'setups' as const,
+        to_account_id: '3f0c1b0e-0000-4000-8000-0000000000bb',
+      };
+      api.adminPreviewTransfer(selection).subscribe();
+      const preview = http.expectOne('/api/v1/admin/ownership/transfers/preview');
+      expect([preview.request.method, preview.request.body]).toEqual(['POST', selection]);
+
+      api.adminTransferOwnership(selection).subscribe();
+      const transfer = http.expectOne('/api/v1/admin/ownership/transfers');
+      expect([transfer.request.method, transfer.request.body]).toEqual(['POST', selection]);
+    });
+
     it('REQ-SI-091: encodes the account ID', () => {
       api.adminDeactivateAccount('../record').subscribe();
       http.expectOne('/api/v1/admin/accounts/..%2Frecord/deactivate');

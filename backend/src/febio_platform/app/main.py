@@ -19,6 +19,7 @@ from febio_platform import (
     identity,
     jobs,
     materials,
+    simulation,
     simulation_setup,
 )
 from febio_platform.app import health
@@ -106,6 +107,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     include_protected(app, administration.router)
     # /health reports the solver worker even before a solver job type exists (spec 008).
     jobs.declare_worker_queue(SOLVER_QUEUE)
+    simulation.register_job_types(settings, solver_queue=SOLVER_QUEUE)
     if settings.dummy_jobs_enabled:
         jobs.register_dummy_job_type(settings)
         register_solver_smoke(settings)

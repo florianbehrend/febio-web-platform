@@ -89,6 +89,23 @@ issue #97 (scope of the wedge model).
 - The run step says that the mesh size of a held-stiff part has no effect (REQ-RN-067), and
   file sizes are recorded, logged and shown (REQ-RN-062).
 
+### Analysis of the sharp-corner path (2026-12-30)
+
+- The corner check finds the second example model's housing corner (0.130 mm inside the
+  seal's band, #117), so a run started through the start confirmation uses the sharp-corner
+  settings from its first attempt and is not retried. SC-004 therefore covers both ways the
+  settings are reached: after the corner warning, and by the automatic retry of a run with
+  default settings.
+- Only rigid parts with a prescribed movement are checked for corners: the seal slides over
+  them, while a seat touches the seal from the start through the interference fit
+  (REQ-RN-013).
+- A corner counts as reachable only when it lies at least 0.02 mm inside the seal's band, so
+  that the reference case, whose lead-in opens 3 µm outside it, does not get a warning from a
+  change of a few µm in its sections (research R4).
+- The sharp-corner settings include two-pass contact, as measured in #117; it changes the
+  force by 4 to 6 % on the second model, so the result names it (REQ-RN-041, REQ-RN-042).
+- An attempt that could not be prepared is not retried (REQ-RN-040).
+
 ## User Scenarios & Testing *(mandatory)*
 
 The user is the product designer of spec 003: they know the component but are not a
@@ -199,9 +216,11 @@ the run as incomplete.
 **Why this priority**: The second example model fails with the default settings (#117).
 Without a retry and a partial result, the designer gets nothing from such a setup.
 
-**Independent Test**: Run the second example model and check that the first attempt stops,
-the retry runs automatically and its result names the changes; force a second failure and
-check that the user can change the settings or leave the run as incomplete.
+**Independent Test**: Start the second example model and check that the start confirmation
+warns about the corner and the run finishes on its first attempt with the sharp-corner
+settings. Run its input with default settings and check that the first attempt stops, the
+retry runs automatically and its result names the changes. Force a second failure and check
+that the user can change the settings or leave the run as incomplete.
 
 **Acceptance Scenarios**:
 
@@ -377,11 +396,11 @@ referenced by the tests, commits and pull requests that implement them.
   mark the run's result "not validated: contact between two deformable parts".
 - **REQ-RN-013**: When the user asks to start a run, the system shall check the setup's current
   inputs in the background, before showing the start confirmation: for sharp corners of rigid
-  parts that a deformable part can reach during the movement, using a fixed, repeatable rule
-  stated in the plan; where the mesh is full 3D, for contact partners that overlap at the
-  start (REQ-RN-015); for a setup without a deformable part (REQ-RN-004); where the mesh is
-  a sector, for movements and forces across the axis (REQ-RN-017); and for forces that
-  cannot act (REQ-RN-018).
+  parts with a prescribed movement that a deformable part can reach during the movement,
+  using a fixed, repeatable rule stated in the plan (research R4); where the mesh is full 3D,
+  for contact partners that overlap at the start (REQ-RN-015); for a setup without a
+  deformable part (REQ-RN-004); where the mesh is a sector, for movements and forces across
+  the axis (REQ-RN-017); and for forces that cannot act (REQ-RN-018).
 - **REQ-RN-014**: Where the mesh is full 3D, the system shall generate the input without
   symmetry and without an interference step, and mark the result "full 3D, not validated";
   where the mesh contains tetrahedral elements, the mark shall add that they can overestimate
@@ -449,11 +468,14 @@ referenced by the tests, commits and pull requests that implement them.
   could not be prepared.
 - **REQ-RN-032**: When an attempt ends, the system shall keep with the run the solver's output
   files (REQ-SR-014), the log excerpt, the travel reached, the reason if it ended early, the
-  run time and the metadata of REQ-RN-063.
+  run time and the metadata of REQ-RN-063. This includes an attempt that reaches the time
+  limit (REQ-RN-038) or is ended by an error in the platform (REQ-RN-039).
 - **REQ-RN-033**: While a setup input of REQ-RN-030 differs from a run's snapshot, the run list
   shall say that the setup has changed since that run.
 - **REQ-RN-034**: When the user cancels a waiting, running or retrying run, the system shall
   stop it with the solver adapter's stop operation (REQ-SR-076) and show it as "cancelled".
+  A run whose last attempt ends with normal termination at the full travel before the stop
+  takes effect shall be shown as "finished".
 - **REQ-RN-035**: When a setup is deleted, the system shall cancel its active runs and delete all
   its runs and their files. Any other change of the setup, including a new geometry
   (REQ-SI-018) or a deleted or regenerated mesh, shall not change its runs.
@@ -464,23 +486,31 @@ referenced by the tests, commits and pull requests that implement them.
   then the system shall apply them one after the other, as in REQ-SI-096.
 - **REQ-RN-038**: Each run shall have a maximum run time from configuration: one value for
   sector runs and a larger one for full 3D runs (REQ-SR-040). If an attempt reaches it, then
-  the attempt shall end with the reason "time limit reached". Every run uses the solver
-  runtime's default stall timeout (REQ-SR-034, REQ-SR-043).
+  the attempt shall end with the reason "time limit reached". The system shall stop the solver
+  early enough before the job's maximum run time that the attempt's output is kept and the
+  run ends (REQ-RN-032). Every run uses the solver runtime's default stall timeout
+  (REQ-SR-034, REQ-SR-043).
+- **REQ-RN-039**: If an error in the platform, other than an input that cannot be prepared
+  (REQ-RN-001), ends an attempt, then the system shall end the attempt with the code
+  `platform_error` and the reason "an error in the platform stopped the attempt" followed by
+  the error message, keep what the solver wrote (REQ-RN-032), and end the run.
 
 **Retry, changed settings and partial result**
 
 - **REQ-RN-040**: If an attempt with default settings ends without reaching the full travel
   because the solver ended early or stalled (`solver_stalled`, REQ-SR-037), then the system
   shall show the run as "retrying" and solve it once more with the sharp-corner settings. An
-  attempt that was cancelled, reached the time limit (`timeout`), was killed (`solver_killed`)
-  or lost its worker (`worker_lost`, REQ-RN-048) shall not lead to this retry.
+  attempt that was cancelled, reached the time limit (`timeout`), was killed (`solver_killed`),
+  lost its worker (`worker_lost`, REQ-RN-048), could not be prepared (`prepare_failed`) or
+  was ended by an error in the platform (`platform_error`, REQ-RN-039) shall not lead to this
+  retry.
 - **REQ-RN-041**: The sharp-corner settings shall round sharp corners of rigid parts by
-  0.1 mm, divide rigid profiles into segments of at most 0.03 mm, and use a contact penalty of
-  100, as measured in #117.
+  0.1 mm, divide rigid profiles into segments of at most 0.03 mm, use two-pass contact and a
+  contact penalty of 100, as measured in #117.
 - **REQ-RN-042**: The result of an attempt with the sharp-corner settings shall name each
-  change ("corners rounded by 0.1 mm, softer contact") and be marked "settings changed, not
-  validated"; the system shall record the largest penetration of a deformable part into a
-  rigid part for it.
+  change ("corners rounded by 0.1 mm, finer rigid profiles, two-pass contact, softer
+  contact") and be marked "settings changed, not validated"; the system shall record the
+  largest penetration of a deformable part into a rigid part for it.
 - **REQ-RN-043**: When the last attempt of a run ends early and no retry follows, the system
   shall show the run as "incomplete" or "failed" (REQ-RN-031) with the travel reached, the
   reason and the log excerpt, and shall offer the owner two choices: change settings and run
@@ -497,9 +527,10 @@ referenced by the tests, commits and pull requests that implement them.
 - **REQ-RN-046**: A run to which REQ-RN-043 applies shall keep offering to change settings for as
   long as it exists.
 - **REQ-RN-047**: The result of an incomplete run shall say that it is incomplete, up to which
-  travel, and why, naming the reason by its code (ended early, `solver_stalled`, `timeout`,
-  `solver_killed`, `worker_lost`, could not be prepared) in plain words; the metadata of an
-  incomplete run shall state that its highest force is not a peak mounting force.
+  travel its last attempt reached, and why that attempt ended, naming the reason by its code
+  (ended early, `solver_stalled`, `timeout`, `solver_killed`, `worker_lost`, could not be
+  prepared, `platform_error`) in plain words; the metadata of an incomplete run shall state
+  that its highest force is not a peak mounting force.
 - **REQ-RN-048**: If an attempt's job fails as `worker_lost` (REQ-SR-032, REQ-SR-036), then the
   system shall start the same attempt again once, with the same settings, without counting it
   as the retry of REQ-RN-040, from a part of the system that keeps running when workers
@@ -567,11 +598,11 @@ referenced by the tests, commits and pull requests that implement them.
   belongs to (first or second step of REQ-RN-009); the travel of each part with a prescribed
   movement (mm), counted from the start of the second step, so it is 0 during the first step
   (fitting and seating); the reaction force (N, x, y and z) on each rigid part that has a
-  fixation or a prescribed movement; the contact gap (mm, negative for penetration) and the
-  contact pressure (MPa) of each deformable part's contact surfaces; and the displacement (mm)
-  of every node and the Cauchy stress (MPa) of every element of the deformable parts. The
-  run's metadata shall hold the force scale factor of REQ-RN-005, the units and the
-  simulation time at which the second step begins.
+  fixation or a prescribed movement; the contact gap (mm, positive where the part penetrates
+  the surface it touches) and the contact pressure (MPa) of each deformable part's contact
+  surfaces; and the displacement (mm) of every node and the Cauchy stress (MPa) of every
+  element of the deformable parts. The run's metadata shall hold the force scale factor of
+  REQ-RN-005, the units and the simulation time at which the second step begins.
 - **REQ-RN-067**: The run step shall say that the mesh size of a held-stiff part has no effect
   on the run, because rigid parts are modelled on the section outline of their geometry
   (REQ-RN-003).
@@ -629,7 +660,10 @@ Expected outcome for this feature, with default settings and a 3° sector mesh:
   "finished" within 15 minutes of being started.
 - **SC-003**: A run start is confirmed within 2 seconds in 100 % of the acceptance tests.
 - **SC-004**: The second example model, which stops with default settings (#117), ends
-  "finished" after the automatic retry, without any input from the user.
+  "finished" with the sharp-corner settings, without any input from the user beyond
+  confirming the start: started through the start confirmation, its first attempt uses them
+  after the corner warning (REQ-RN-021); started with default settings, the automatic retry
+  uses them (REQ-RN-040).
 - **SC-005**: Every run that is not validated shows at least one mark that says why, in 100 %
   of the acceptance tests.
 - **SC-006**: A designer who has not used the feature before can start a run of the reference

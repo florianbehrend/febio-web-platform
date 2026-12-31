@@ -105,8 +105,9 @@ Measured in solver spike 2 (#42, `spikes/042-mesher-idealisation/`) on 2026-12-1
 The wedge is the default, not the only path. An upload the wedge cannot represent, or a run
 that stops early, moves to the next step below. **Only the plain wedge was measured in
 spike 2, and only for the reference type of assembly; the settings of step 2 were measured
-afterwards in #117. The steps below are planned work, proposed in the review of this ADR;
-none of them is promised in a spec yet.**
+afterwards in #117. Steps 2 and 4, and the corner check before the run, are specified in
+spec 010 (REQ-RN-013, REQ-RN-021, REQ-RN-040 to REQ-RN-047); steps 1 and 3 are planned
+work, proposed in the review of this ADR, and not promised in a spec yet.**
 
 1. **Extend the wedge.** These cases stay a wedge model and need only generator work:
    - an assembly tilted against the global axes is rotated onto its own axis first;
@@ -130,14 +131,17 @@ none of them is promised in a spec yet.**
    Augmented-Lagrangian contact did not help in the two runs tried (friction 0.01, 0.05 mm
    segments).
 
-   **Open for the simulation spec (#45):** −4.9 % uses up nearly all of the proposed 5 %
-   tolerance, on top of the unexplained spread of about 5 % between meshes. Part of that
-   −4.9 % is not the retry: the default run at friction 0.05 already gave 5.024 N here
-   against 5.136 N in spike 2 (see the spike notes). A retried run
-   can therefore fall outside the tolerance. The spec decides whether retried runs get their
-   own tolerance or only a clear mark on the result.
-   If the corner check (see Consequences) reports a corner before the run, the job can start
-   with these settings directly.
+   **Settled in spec 010 (#45):** −4.9 % uses up nearly all of the proposed 5 % tolerance,
+   on top of the unexplained spread of about 5 % between meshes. Part of that −4.9 % is not
+   the retry: the default run at friction 0.05 already gave 5.024 N here against 5.136 N in
+   spike 2 (see the spike notes). Retried runs therefore get no tolerance of their own: they
+   are never validated and carry the mark "settings changed, not validated" with every
+   change named (REQ-RN-042, REQ-RN-065).
+   If the corner check (see Consequences) reports a corner before the run, the run starts
+   with these settings directly and is not retried (REQ-RN-021). This is the case for the
+   second example model, whose housing corner lies 0.130 mm inside the seal's path; the
+   check counts a corner only from 0.02 mm inside, because the reference's lead-in opens
+   only 3 µm outside it (spec 010 research R4).
 3. **Half-model or full 3D with hexahedra.** If the seal is a body of revolution but another
    part is not, the seal's section mesh is revolved by 180° when the assembly and its loading
    share a mirror plane, otherwise by 360°: about 15,000 or 30,000 hex8 at the density of

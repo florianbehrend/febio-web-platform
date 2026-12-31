@@ -1,6 +1,7 @@
 """Migrations apply, roll back, and block startup on failure (REQ-BF-021 to REQ-BF-023)."""
 
 import shutil
+import uuid
 from pathlib import Path
 
 import pytest
@@ -21,7 +22,7 @@ BROKEN_REVISION = '''"""broken on purpose"""
 from alembic import op
 
 revision = "9999"
-down_revision = "0015"
+down_revision = "0018"
 branch_labels = None
 depends_on = None
 
@@ -297,3 +298,147 @@ def test_req_me_016_geometry_revolution_columns_exist_after_0015(
     get_engine().dispose()
     geometry_cols = {col["name"] for col in inspect(get_engine()).get_columns("geometry")}
     assert "analysis_job_id" in geometry_cols
+
+
+def test_req_rn_031_simulation_tables(migrated_database: None) -> None:
+    """REQ-RN-031 (spec 010 data-model.md): run and attempt tables, their checks and keys."""
+    cfg = alembic_config()
+    inspector = inspect(get_engine())
+    tables = {"simulation_run", "simulation_attempt"}
+    assert tables <= set(inspector.get_table_names())
+    runs = {c["name"]: c for c in inspector.get_columns("simulation_run")}
+    for name in (
+        "id",
+        "setup_id",
+        "started_by",
+        "started_at",
+        "fingerprint",
+        "snapshot_fingerprint",
+        "model_kind",
+        "has_tetrahedra",
+        "settings_origin",
+        "settings",
+        "marks",
+        "storage_key",
+    ):
+        assert runs[name]["nullable"] is False, name
+    for name in ("sector_angle_deg", "rerun_of", "cancel_requested_at", "ended_at"):
+        assert runs[name]["nullable"] is True, name
+    attempts = {c["name"]: c for c in inspector.get_columns("simulation_attempt")}
+    for name in ("id", "run_id", "number", "kind", "job_id", "settings", "automatic_changes"):
+        assert attempts[name]["nullable"] is False, name
+    for name in (
+        "repeat_of",
+        "outcome",
+        "reason",
+        "travel_reached_mm",
+        "total_travel_mm",
+        "sim_time_reached",
+        "total_time_s",
+        "run_time_s",
+        "nodes",
+        "elements",
+        "contact_pairs",
+        "time_steps",
+        "max_penetration_mm",
+        "log_excerpt",
+        "files_bytes",
+        "force_scale",
+        "step2_start_time",
+        "reaction_files",
+        "started_at",
+        "ended_at",
+    ):
+        assert attempts[name]["nullable"] is True, name
+    run_fks = {
+        fk["referred_table"] + "." + fk["constrained_columns"][0]: fk
+        for fk in inspector.get_foreign_keys("simulation_run")
+    }
+    assert run_fks["setup.setup_id"]["options"]["ondelete"] == "CASCADE"
+    assert run_fks["simulation_run.rerun_of"]["options"]["ondelete"] == "SET NULL"
+    [attempt_fk] = [
+        fk
+        for fk in inspector.get_foreign_keys("simulation_attempt")
+        if fk["referred_table"] == "simulation_run"
+    ]
+    assert attempt_fk["options"]["ondelete"] == "CASCADE"
+    uniques = inspector.get_unique_constraints("simulation_attempt")
+    assert any(u["column_names"] == ["run_id", "number"] for u in uniques)
+    indexes = inspector.get_indexes("simulation_run")
+    assert not any(i["unique"] for i in indexes)
+    assert any(i["column_names"][:2] == ["setup_id", "fingerprint"] for i in indexes)
+    run_checks = " ".join(c["sqltext"] for c in inspector.get_check_constraints("simulation_run"))
+    for value in ("sector", "full3d", "default", "sharp_corner", "user"):
+        assert value in run_checks
+    attempt_checks = " ".join(
+        c["sqltext"] for c in inspector.get_check_constraints("simulation_attempt")
+    )
+    for value in (
+        "first",
+        "retry",
+        "repeat",
+        "normal",
+        "ended_early",
+        "solver_stalled",
+        "timeout",
+        "solver_killed",
+        "worker_lost",
+        "cancelled",
+        "prepare_failed",
+        "platform_error",
+    ):
+        assert value in attempt_checks
+
+    command.downgrade(cfg, "0015")
+    get_engine().dispose()
+    assert not tables & set(inspect(get_engine()).get_table_names())
+    command.upgrade(cfg, "head")
+    get_engine().dispose()
+    assert tables <= set(inspect(get_engine()).get_table_names())
+
+
+def _attempt_checks() -> str:
+    checks = inspect(get_engine()).get_check_constraints("simulation_attempt")
+    return " ".join(c["sqltext"] for c in checks)
+
+
+def test_req_rn_039_platform_error_outcome_round_trips(migrated_database: None) -> None:
+    """REQ-RN-039: 0018 adds ``platform_error``; its downgrade turns it into ``ended_early``."""
+    cfg = alembic_config()
+    assert "platform_error" in _attempt_checks()
+    setup_id, run_id = uuid.uuid4(), uuid.uuid4()
+    with get_engine().begin() as conn:
+        conn.execute(text("INSERT INTO setup (id, name) VALUES (:id, 'r')"), {"id": setup_id})
+        conn.execute(
+            text(
+                "INSERT INTO simulation_run (id, setup_id, started_by, started_at, fingerprint, "
+                "snapshot_fingerprint, model_kind, has_tetrahedra, settings_origin, settings, "
+                "storage_key) VALUES (:run, :setup, gen_random_uuid(), now(), repeat('f', 64), "
+                "repeat('s', 64), 'sector', false, 'default', '{}', 'runs/x')"
+            ),
+            {"run": run_id, "setup": setup_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO simulation_attempt (id, run_id, number, kind, job_id, settings, "
+                "outcome) VALUES (gen_random_uuid(), :run, 1, 'first', gen_random_uuid(), '{}', "
+                "'platform_error')"
+            ),
+            {"run": run_id},
+        )
+    try:
+        command.downgrade(cfg, "0017")
+        get_engine().dispose()
+        assert "platform_error" not in _attempt_checks()
+        with get_engine().begin() as conn:
+            outcomes = conn.execute(
+                text("SELECT outcome FROM simulation_attempt WHERE run_id = :run"),
+                {"run": run_id},
+            ).all()
+        assert outcomes == [("ended_early",)]
+    finally:
+        command.upgrade(cfg, "head")
+        get_engine().dispose()
+        with get_engine().begin() as conn:
+            conn.execute(text("DELETE FROM setup WHERE id = :id"), {"id": setup_id})
+    assert "platform_error" in _attempt_checks()

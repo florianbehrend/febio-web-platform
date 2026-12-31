@@ -401,7 +401,9 @@ def test_req_rn_041_sharp_corner_settings_change_outlines_and_contact() -> None:
     sharp = _build(settings=SHARP_CORNER_SETTINGS)
     assert len(_rigid(sharp, cases.HOUSING).facets) > len(_rigid(default, cases.HOUSING).facets)
     assert all(c.penalty == 100 and c.two_pass for c in sharp.model.contacts)
-    assert sharp.automatic_changes == ("corners rounded by 0.1 mm, softer contact",)
+    assert sharp.automatic_changes == (
+        "corners rounded by 0.1 mm, finer rigid profiles, two-pass contact, softer contact",
+    )
     assert [m.code for m in sharp.marks] == ["settings_changed"]
     assert sharp.marks[0].text == "settings changed, not validated"
     user = _build(

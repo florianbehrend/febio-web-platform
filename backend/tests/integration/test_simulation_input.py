@@ -30,23 +30,12 @@ from febio_platform.simulation import (
 )
 from febio_platform.simulation_setup import copy_mesh, load_mesh_part, snapshot_setup
 from tests.conftest import reference_model
-from tests.integration.reference_helpers import enter_reference_case, ok
+from tests.integration.reference_helpers import YEOH, enter_reference_case, ok
 
 pytestmark = pytest.mark.integration
 
 netgen = pytest.importorskip("netgen")
 
-YEOH = {
-    "name": "Partner rubber (Yeoh)",
-    "model": "yeoh",
-    "density_kg_m3": 1400,
-    "parameters": {
-        "c10_mpa": 0.3901,
-        "c20_mpa": -0.0048,
-        "c30_mpa": 0.0015,
-        "bulk_modulus_mpa": 2000,
-    },
-}
 #: Writes the generated inputs here when set, to run them in the solver image by hand.
 KEEP_DIR = os.environ.get("SIMULATION_INPUT_KEEP_DIR")
 

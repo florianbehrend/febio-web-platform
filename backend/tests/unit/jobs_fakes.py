@@ -26,9 +26,15 @@ class FakeJobs:
     failures: dict[uuid.UUID, tuple[str, str]] = field(default_factory=dict)
     results: dict[uuid.UUID, Mapping[str, Any]] = field(default_factory=dict)
 
-    def add(self, job_type: str, max_runtime_seconds: int, params: Mapping[str, Any]) -> Job:
+    def add(
+        self,
+        job_type: str,
+        max_runtime_seconds: int,
+        params: Mapping[str, Any],
+        job_id: uuid.UUID | None = None,
+    ) -> Job:
         job = Job(
-            id=uuid.uuid4(),
+            id=job_id or uuid.uuid4(),
             job_type=job_type,
             status="queued",
             params=dict(params),
@@ -55,8 +61,9 @@ def fake_jobs(monkeypatch: pytest.MonkeyPatch) -> FakeJobs:
         params: Mapping[str, Any],
         max_runtime_seconds: int,
         request_id: str | None,
+        job_id: uuid.UUID | None = None,
     ) -> Job:
-        return fake.add(job_type, max_runtime_seconds, params)
+        return fake.add(job_type, max_runtime_seconds, params, job_id=job_id)
 
     def mark_running(_s: object, job_id: uuid.UUID, _worker: str) -> bool:
         job = fake.rows[job_id]

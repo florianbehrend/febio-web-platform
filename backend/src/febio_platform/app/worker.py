@@ -10,7 +10,7 @@ is decided by the queues it consumes (research R7).
 
 from celery.signals import beat_init
 
-from febio_platform import simulation_setup
+from febio_platform import simulation, simulation_setup
 from febio_platform.app import worker_signals
 from febio_platform.app.solver_jobs import SOLVER_QUEUE
 from febio_platform.app.solver_smoke import register_solver_smoke
@@ -25,6 +25,7 @@ if settings.dummy_jobs_enabled:
     register_dummy_job_type()
     register_solver_smoke(settings)
 simulation_setup.register_job_types(settings)
+simulation.register_job_types(settings, solver_queue=SOLVER_QUEUE)
 worker_signals.connect(settings)
 
 

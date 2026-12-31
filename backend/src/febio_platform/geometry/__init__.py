@@ -10,7 +10,8 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
   :func:`export_section_brep`, :func:`export_section_breps`, :func:`set_analysis_job_id`,
   :func:`begin_revolution_analysis`, :func:`record_analysis_failure`,
   :func:`list_ready_geometries_missing_analysis`, :func:`project_section_points`,
-  :func:`distances_to_section_outline` for mesh generation (spec 009);
+  :func:`distances_to_section_outline` for mesh generation (spec 009), and
+  :func:`load_cad_kernel`, which the mesher calls before it imports Netgen (ADR-013);
 - :func:`section_outlines`, :func:`radial_interference`, :func:`axial_play` and the schemas
   :class:`Axis` and :class:`Outline` for the model of a run (spec 010); they read the CAD
   file, so only job handlers call them;
@@ -46,6 +47,7 @@ from febio_platform.geometry.internal.service import (
     get_geometry,
     get_revolution_analysis,
     list_ready_geometries_missing_analysis,
+    load_cad_kernel,
     open_preview,
     process_geometry,
     project_section_points,
@@ -91,6 +93,7 @@ __all__ = [
     "distances_to_section_outline",
     "get_revolution_analysis",
     "list_ready_geometries_missing_analysis",
+    "load_cad_kernel",
     "project_section_points",
     "radial_interference",
     "record_analysis_failure",

@@ -299,6 +299,19 @@ class OutputRequests:
 
 
 @dataclass(frozen=True)
+class WrittenModel:
+    """What ``write_model`` wrote that a reader of the output needs later (REQ-RN-066).
+
+    The file names are the solver's own, so the output can be read again without building
+    the model again (spec 012 REQ-RS-009).
+    """
+
+    #: ``{part_id: file name}`` of the reaction force file of each part in
+    #: ``OutputRequests.rigid_reaction_forces``, relative to the run's output directory.
+    reaction_files: dict[str, str]
+
+
+@dataclass(frozen=True)
 class ModelDescription:
     """Everything a solver needs to solve one run (spec 010 research R2)."""
 

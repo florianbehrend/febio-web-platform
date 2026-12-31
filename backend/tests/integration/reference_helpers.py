@@ -18,6 +18,18 @@ FIXED = {"x": True, "y": True, "z": True}
 MOUNTING = {"dx_mm": 0, "dy_mm": -4.0, "dz_mm": 0}
 MESH_SIZES = {"Housing": 0.4, "Seating": 1.0, "O-Ring": 0.1}
 MATERIALS = {"Housing": STEEL_ID, "Seating": STEEL_ID, "O-Ring": RUBBER_50_SHORE_A_ID}
+#: The partner's seal material as entered through the API (spec 010 "Reference Case").
+YEOH = {
+    "name": "Partner rubber (Yeoh)",
+    "model": "yeoh",
+    "density_kg_m3": 1400,
+    "parameters": {
+        "c10_mpa": 0.3901,
+        "c20_mpa": -0.0048,
+        "c30_mpa": 0.0015,
+        "bulk_modulus_mpa": 2000,
+    },
+}
 
 
 def ok(response: Any, status: int = 200) -> dict[str, Any]:

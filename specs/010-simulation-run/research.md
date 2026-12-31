@@ -37,6 +37,10 @@ sharp-corner study (#117).
 - **Consequence**: The `SolverAdapter` protocol gains `write_model(model, model_dir)`. That
   is an amendment of spec 001's solver adapter contract (REQ-BF-054), recorded with spec
   008's own amendment (REQ-SR-076) and made in this feature's first pull request.
+  `write_model` returns a `WrittenModel` with the names of the reaction force files
+  (`{part_id: file name}`), which the attempt stores, so the output can be read again
+  later without building the model again and FEBio's file naming stays in the adapter
+  (spec 012 REQ-RS-009; added in pull request 158).
 
 ## R3 Section outlines and the interference search
 
@@ -64,6 +68,16 @@ sharp-corner study (#117).
   The result is stored per setup together with the fingerprint of the inputs it was computed
   from (R6). Starting a run requires a check for the current fingerprint and an explicit
   `confirmed: true` (REQ-RN-013, REQ-RN-027).
+- **The corner rule (REQ-RN-013)**: a corner of the outline of a rigid part with a prescribed
+  movement is *sharp* when the angle between its two profile segments, inside the part, is
+  below 160°. It is *reachable* when it lies at least 0.02 mm inside the radial band of the
+  seal stretched over its seat, and ahead of the seal within the travel plus the seal's axial
+  size. The 0.02 mm margin keeps the result stable: the reference assembly's lead-in opens
+  3 µm outside the band (spike 2), so without a margin a change of a few µm in the sections
+  would warn on the reference and stop it from being validated; the second example model's
+  corner lies 0.130 mm inside the band (#117). Only moving parts are checked: the seal slides
+  over them, while a seat touches the seal from the start through the interference fit and
+  is not passed over.
 - **Rationale**: The check reads CAD geometry, which must never happen in a request (AGENTS:
   uploaded files are parsed only in jobs), but the user must see its warnings before the run
   starts (REQ-RN-021 to REQ-RN-023). Keeping it separate from the run keeps the run states of
@@ -117,7 +131,8 @@ sharp-corner study (#117).
 ## R7 Run state
 
 - **Decision**: Stored per run: `cancel_requested`, and per attempt the outcome
-  (`normal`, `ended_early`, `no_step`, `prepare_failed`) with travel reached. The API state is
+  (`normal`, `ended_early`, `prepare_failed`, or a code the system set, see data-model.md)
+  with travel reached; "no step converged" is derived from the travel reached. The API state is
   derived: `waiting` (latest attempt's job queued), `running` (first attempt running),
   `retrying` (retry attempt queued or running), `finished`, `incomplete`, `failed`,
   `cancelled` (REQ-RN-031). A repeat after `worker_lost` keeps the state of the attempt it
@@ -139,7 +154,10 @@ sharp-corner study (#117).
 
 - **Decision**: The adapter writes the contact gap of the deformable parts' contact surfaces
   to its output (the spike's logged `contact gap`), and `collect_results()` returns the
-  largest negative gap as `max_penetration_mm` in a new optional field of `SolverResult`.
+  largest gap as `max_penetration_mm` in a new optional field of `SolverResult`. FEBio's
+  sliding-elastic contact gap is positive where a surface penetrates its partner (checked
+  with FEBio 4.13 in PR 2, `tests/fixtures/febio/contact/`; spike 2's `curve.py` read it the
+  same way); the first version of this entry and REQ-RN-066 had the sign the wrong way round.
 - **Rationale**: REQ-RN-063 and ADR-014 ask for it; reading it needs FEBio's output format,
   which only the adapter may know.
 

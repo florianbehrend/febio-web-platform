@@ -11,7 +11,10 @@ def test_req_rn_001_stub_writes_model(tmp_path: Path) -> None:
     """REQ-RN-001: ``write_model`` is part of the protocol; the stub keeps the description."""
     adapter = StubSolverAdapter()
     assert isinstance(adapter, SolverAdapter)
-    adapter.write_model(_model(), tmp_path / "run")
+    written = adapter.write_model(_model(), tmp_path / "run")
+    assert written.reaction_files == {
+        part_id: f"rigid_{part_id}.json" for part_id in _model().outputs.rigid_reaction_forces
+    }
     first = (tmp_path / "run" / "model.json").read_bytes()
     data = json.loads(first)
     assert data["title"] == "test"

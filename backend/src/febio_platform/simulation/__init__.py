@@ -14,19 +14,23 @@ pull requests of #45:
   builder needs, from the CAD kernel; call it only from job handlers (#103);
 - :class:`RunSettings`, :class:`SettingsOrigin`, ``DEFAULT_SETTINGS``,
   ``SHARP_CORNER_SETTINGS`` and :func:`user_settings` (REQ-RN-010, REQ-RN-041, REQ-RN-044);
-- later: ``register_job_types``, ``router``, ``remove_orphan_run_files``,
-  ``recover_lost_attempts`` (#104, #105).
+- :func:`register_job_types`: ``simulation_attempt`` on the solver queue, one solve of a
+  run's input with its outputs kept (#104, REQ-SR-025);
+- later: ``router``, ``remove_orphan_run_files``, ``recover_lost_attempts`` (#105).
 
 Uses ``simulation_setup``, ``geometry``, ``jobs`` and ``solver_adapter`` through their public
 surface only. Everything in ``internal/`` is private (ADR-006).
 """
 
+from febio_platform.core.config import Settings
+from febio_platform.simulation.internal.attempt_job import register_attempt_job_type
 from febio_platform.simulation.internal.measure import measure_geometry
 from febio_platform.simulation.internal.model_builder import (
     BuiltModel,
     GeometryMeasurements,
     build_model,
 )
+from febio_platform.simulation.internal.progress import Progress, progress_at
 from febio_platform.simulation.internal.roles import (
     ModelRefused,
     Roles,
@@ -42,11 +46,19 @@ from febio_platform.simulation.internal.settings import (
 )
 from febio_platform.simulation.schemas import Mark, RunSettings, SettingsOrigin, SharpCorner
 
+
+def register_job_types(settings: Settings, *, solver_queue: str) -> None:
+    """Register the simulation job types; ``solver_queue`` is the solver worker's queue,
+    named by the composition root (REQ-SR-025)."""
+    register_attempt_job_type(settings, queue=solver_queue)
+
+
 __all__ = [
     "BuiltModel",
     "DEFAULT_SETTINGS",
     "GeometryMeasurements",
     "ModelRefused",
+    "Progress",
     "Roles",
     "SHARP_CORNER_SETTINGS",
     "USER_LIMITS",
@@ -58,6 +70,8 @@ __all__ = [
     "assign_roles",
     "build_model",
     "measure_geometry",
+    "progress_at",
+    "register_job_types",
     "travel_direction",
     "user_settings",
 ]

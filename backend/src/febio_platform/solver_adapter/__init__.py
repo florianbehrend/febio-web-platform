@@ -42,6 +42,7 @@ from febio_platform.solver_adapter.schemas import (
     Surface,
     SymmetryPlane,
     Vec3,
+    WrittenModel,
 )
 
 
@@ -190,6 +191,8 @@ class SolverResult:
     #: Largest penetration of a deformable part into a rigid part (mm, positive), where the
     #: model asked for the contact gap (spec 010 research R9).
     max_penetration_mm: float | None = None
+    #: Converged time steps (spec 010 REQ-RN-062); ``None`` where the solver does not say.
+    time_steps: int | None = None
 
 
 OnPoll = Callable[[SolverProgress], None]
@@ -199,11 +202,12 @@ OnPoll = Callable[[SolverProgress], None]
 class SolverAdapter(Protocol):
     """Interface every solver implementation satisfies."""
 
-    def write_model(self, model: ModelDescription, model_dir: Path) -> None:
+    def write_model(self, model: ModelDescription, model_dir: Path) -> WrittenModel:
         """Write the solver input for ``model`` into ``model_dir`` (spec 010 research R2).
 
-        Writes the same bytes for equal descriptions (REQ-RN-011). Raise ``SolverError`` if
-        the description cannot be written for this solver.
+        Writes the same bytes for equal descriptions (REQ-RN-011) and returns the names of
+        the output files a reader needs (REQ-RN-066). Raise ``SolverError`` if the
+        description cannot be written for this solver.
         """
         ...
 
@@ -273,6 +277,7 @@ __all__ = [
     "Surface",
     "SymmetryPlane",
     "Vec3",
+    "WrittenModel",
     "OnPoll",
     "SolverAdapter",
     "SolverError",

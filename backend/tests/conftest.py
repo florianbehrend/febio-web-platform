@@ -22,7 +22,13 @@ from febio_platform import identity
 from febio_platform.app.main import create_app
 from febio_platform.core import config, db
 from febio_platform.core.config import Settings
+from febio_platform.geometry import load_cad_kernel
 from febio_platform.identity import CurrentAccount
+
+# Netgen ships its own Open CASCADE libraries and whichever copy loads first serves both;
+# with Netgen's, OCP can neither read nor write STEP and IGES. Some test modules import
+# netgen when they are collected, so the CAD kernel is loaded here, before any of them.
+load_cad_kernel()
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_DIR.parent
@@ -174,6 +180,18 @@ def reference_model(name: str) -> Path:
     path = REFERENCE_MODELS_DIR / name
     if not path.is_file():
         pytest.skip(f"provided model {name} is not available (tests/fixtures/geometry/README.md)")
+    return path
+
+
+def reference_model_for_module(name: str) -> Path:
+    """Like :func:`reference_model`, for a module whose tests all need the model: skips the
+    whole module, before session fixtures such as the database are set up."""
+    path = REFERENCE_MODELS_DIR / name
+    if not path.is_file():
+        pytest.skip(
+            f"provided model {name} is not available (tests/fixtures/geometry/README.md)",
+            allow_module_level=True,
+        )
     return path
 
 

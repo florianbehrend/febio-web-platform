@@ -7,6 +7,7 @@ import { MatSelect, MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { CommitTypeahead } from '../../../core/forms/commit-typeahead';
 import { ApiClient } from '../../../core/api/api-client';
+import type { FormErrors } from '../../../core/api/problem';
 import { MODEL_LABELS, Material, hardnessLabel } from '../../materials/material-format';
 import { MaterialValues } from '../../materials/material-values';
 import { visibleItems } from '../../shared/own-items';
@@ -81,18 +82,22 @@ export class MaterialsStep {
 
   protected async choose(part: Part, select: MatSelect): Promise<void> {
     if (select.value) {
-      await this.assign(part, select.value);
+      const errors = await this.assign(part, select.value);
+      if (errors?.stale) {
+        return; // what the user chose stays (REQ-GR-075)
+      }
     }
     // After a refusal the select shows what the part really has.
     select.value = this.chosenId(this.current(part));
   }
 
-  protected async assign(part: Part, materialId: string): Promise<void> {
+  protected async assign(part: Part, materialId: string): Promise<FormErrors | null> {
     const errors = await this.store.assignMaterial(part.part_id, materialId);
     this.setError(
       part.part_id,
       errors ? (errors.fieldErrors['material_id'] ?? errors.formError ?? '') : '',
     );
+    return errors;
   }
 
   protected async remove(part: Part): Promise<void> {

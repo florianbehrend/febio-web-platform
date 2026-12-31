@@ -25,6 +25,8 @@ import { NotFound } from '../../../pages/not-found/not-found';
 import { NameDialog, NameDialogData } from '../dialogs/name-dialog';
 import { ModelViewer } from '../model-viewer/model-viewer';
 import { SetupStore } from '../setup.store';
+import { LastChanged } from '../../shared/last-changed/last-changed';
+import { StaleVersionBanner } from '../../shared/stale-version-banner/stale-version-banner';
 import { SETUP_STEPS, isSetupStep } from '../steps';
 import { GeometryStep } from '../steps/geometry-step';
 import { HELD_STIFF_EXPLANATION, HeldStiffChip } from '../steps/held-stiff-chip';
@@ -57,12 +59,14 @@ const NOTHING_HIDDEN: readonly string[] = [];
     GeometryStep,
     HeldStiffChip,
     InteractionsStep,
+    LastChanged,
     LoadsStep,
     MaterialsStep,
     MeshStep,
     ModelViewer,
     NotFound,
     ReadinessStep,
+    StaleVersionBanner,
   ],
   providers: [SetupStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -114,6 +118,10 @@ export class SetupWorkspace {
   );
   /** Why the banner's Duplicate failed. */
   protected readonly duplicateError = signal('');
+  /** The rename dialog is open; it shows a refusal for the version itself (REQ-GR-075). */
+  protected readonly renaming = signal(false);
+  /** Why the setup could not be read again from the banner. */
+  protected readonly reloadError = signal('');
   /** The row that Tab reaches: the selected one, or the first. */
   protected readonly tabStop = computed(
     () => this.store.selectedPartId() ?? this.store.parts()[0]?.part_id ?? null,
@@ -140,14 +148,31 @@ export class SetupWorkspace {
   }
 
   protected rename(): void {
-    this.dialog.open<NameDialog, NameDialogData>(NameDialog, {
-      data: {
-        title: 'Rename setup',
-        action: 'Rename',
-        initialName: this.store.setup()?.name ?? '',
-        save: (name) => this.store.renameSetup(name),
-      },
-    });
+    this.renaming.set(true);
+    this.dialog
+      .open<NameDialog, NameDialogData>(NameDialog, {
+        data: {
+          title: 'Rename setup',
+          action: 'Rename',
+          initialName: this.store.setup()?.name ?? '',
+          save: (name) => this.store.renameSetup(name),
+          reload: () => void this.reload(),
+        },
+      })
+      .afterClosed()
+      .subscribe(() => this.renaming.set(false));
+  }
+
+  /** Discard what was typed and show the setup as it is now (REQ-GR-075). */
+  protected async reload(): Promise<void> {
+    this.reloadError.set('');
+    const failure = await this.store.reload();
+    if (failure) {
+      this.reloadError.set(failure);
+    } else {
+      // The banner had the focus and is gone.
+      afterNextRender(() => this.focusStepHeading(), { injector: this.injector });
+    }
   }
 
   /** Make an own copy of the setup and open it (REQ-OW-033, REQ-OW-003). */

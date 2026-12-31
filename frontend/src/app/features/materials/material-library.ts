@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   Injector,
+  LOCALE_ID,
   afterNextRender,
   computed,
   inject,
@@ -17,6 +18,8 @@ import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import { toFormErrors } from '../../core/api/problem';
 import { visibleItems } from '../shared/own-items';
+import { LastChanged } from '../shared/last-changed/last-changed';
+import { staleVersionText } from '../shared/stale-version-banner/stale-version-text';
 import { OwnerLabel } from '../shared/owner-label/owner-label';
 import { ConfirmDialog, ConfirmDialogData } from '../setups/dialogs/confirm-dialog';
 import { MaterialDialog, MaterialDialogData } from './material-dialog';
@@ -30,6 +33,7 @@ import { MaterialValues } from './material-values';
 @Component({
   selector: 'app-material-library',
   imports: [
+    LastChanged,
     MatButtonModule,
     MatIconModule,
     MatProgressBarModule,
@@ -46,6 +50,7 @@ export class MaterialLibrary {
   private readonly dialog = inject(MatDialog);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly locale = inject(LOCALE_ID);
 
   protected readonly modelLabels = MODEL_LABELS;
   protected readonly densityUnit = DENSITY_UNIT;
@@ -98,6 +103,8 @@ export class MaterialLibrary {
             material,
             // Refused: someone else owns it now; show it as it is (REQ-OW-034).
             forbidden: () => this.load(),
+            // Changed in the meantime, and the user gives up what they typed (REQ-GR-075).
+            reload: () => this.load(),
             ofOthers: this.ofOthers(),
             everyoneShown: this.showEveryone(),
             show: (taken) => (asked.toShow = taken),
@@ -149,7 +156,9 @@ export class MaterialLibrary {
         .afterClosed(),
     );
     if (confirmed) {
-      await this.run(() => firstValueFrom(this.api.deleteMaterial(material.material_id)));
+      await this.run(() =>
+        firstValueFrom(this.api.deleteMaterial(material.material_id, material.version)),
+      );
     }
   }
 
@@ -159,7 +168,10 @@ export class MaterialLibrary {
     try {
       await change();
     } catch (error) {
-      this.message.set(toFormErrors(error).formError ?? '');
+      const { stale, formError } = toFormErrors(error);
+      this.message.set(
+        stale ? staleVersionText('material', stale, this.locale) : (formError ?? ''),
+      );
     }
     this.load();
   }

@@ -46,11 +46,27 @@ export function emptySetup(overrides: Partial<Setup> = {}): Setup {
     readiness: MISSING,
     created_at: '2026-12-03T10:00:00Z',
     updated_at: '2026-12-03T10:00:00Z',
+    version: 1,
+    last_changed_by: 'Anna Example',
+    last_changed_at: '2026-12-03T10:00:00Z',
     owner_display_name: 'Anna Example',
     may_change: true,
     ...overrides,
   };
 }
+
+/** The body of a 412 answer: Bert changed the setup in the meantime (REQ-GR-053). */
+export const STALE_PROBLEM: ApiSchemas['PreconditionFailedProblem'] = {
+  type: 'about:blank',
+  title: 'Precondition Failed',
+  status: 412,
+  detail: 'The item was changed in the meantime. Your change was not saved.',
+  current_version: 8,
+  last_changed_by: 'Bert Example',
+  last_changed_at: '2026-12-03T14:02:00Z',
+  last_changed_by_me: false,
+  last_change_source: 'request',
+};
 
 export function pendingImport(
   status: ApiSchemas['ImportStatus'],

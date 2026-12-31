@@ -1,5 +1,12 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  LOCALE_ID,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -12,6 +19,7 @@ import type { ApiSchemas } from '../../../core/api/api-client';
 import { isForbidden, toFormErrors } from '../../../core/api/problem';
 import { visibleItems } from '../../shared/own-items';
 import { OwnerLabel } from '../../shared/owner-label/owner-label';
+import { staleVersionText } from '../../shared/stale-version-banner/stale-version-text';
 import { ConfirmDialog, ConfirmDialogData } from '../dialogs/confirm-dialog';
 import { NameDialog, NameDialogData } from '../dialogs/name-dialog';
 
@@ -40,6 +48,7 @@ export class SetupList {
   private readonly api = inject(ApiClient);
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
+  private readonly locale = inject(LOCALE_ID);
 
   protected readonly setups = signal<SetupSummary[] | null>(null);
   protected readonly failed = signal(false);
@@ -94,7 +103,7 @@ export class SetupList {
         initialName: setup.name,
         save: async (name) => {
           try {
-            await firstValueFrom(this.api.renameSetup(setup.setup_id, name));
+            await firstValueFrom(this.api.renameSetup(setup.setup_id, setup.version, name));
             this.load();
             return null;
           } catch (error) {
@@ -105,6 +114,7 @@ export class SetupList {
             return toFormErrors(error);
           }
         },
+        reload: () => this.load(),
       },
     });
   }
@@ -140,9 +150,11 @@ export class SetupList {
     }
     this.message.set('');
     try {
-      await firstValueFrom(this.api.deleteSetup(setup.setup_id));
+      await firstValueFrom(this.api.deleteSetup(setup.setup_id, setup.version));
     } catch (error) {
-      this.message.set(toFormErrors(error).formError ?? '');
+      const { stale, formError } = toFormErrors(error);
+      // Nothing was typed, so the list is read again at once (REQ-GR-075).
+      this.message.set(stale ? staleVersionText('setup', stale, this.locale) : (formError ?? ''));
     }
     this.load();
   }

@@ -6,7 +6,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { ApiSchemas } from '../../../core/api/api-client';
-import { SETUP_ID, emptySetup } from '../testing/setup-fixtures';
+import { SETUP_ID, STALE_PROBLEM, emptySetup } from '../testing/setup-fixtures';
 import { SetupList } from './setup-list';
 
 @Component({ template: '' })
@@ -20,6 +20,9 @@ const SUMMARY: ApiSchemas['SetupSummary'] = {
   geometry_filename: 'seal.step',
   created_at: '2026-12-03T10:00:00Z',
   updated_at: '2026-12-03T11:30:00Z',
+  version: 1,
+  last_changed_by: 'Anna Example',
+  last_changed_at: '2026-12-03T10:00:00Z',
   owner_display_name: 'Anna Example',
   may_change: true,
 };
@@ -322,6 +325,47 @@ describe('SetupList page', () => {
       await settle();
       expect(el.querySelector('.message')?.textContent).toContain(
         'Only the owner of this setup can change it.',
+      );
+    });
+  });
+
+  describe('a setup that was changed in the meantime (REQ-GR-075)', () => {
+    const REFUSED = { status: 412, statusText: 'Precondition Failed' };
+
+    it('REQ-GR-075: a refused rename keeps the typed name until the user discards it', async () => {
+      await open([{ ...SUMMARY, version: 7 }]);
+      button(el, 'Rename O-ring seal').click();
+      await settle();
+      await typeName('Seal final');
+      button(overlay(), 'Rename').click();
+      const request = await sent(`/api/v1/setups/${SETUP_ID}`);
+      expect(request.request.headers.get('If-Match')).toBe('"7"');
+      request.flush(STALE_PROBLEM, REFUSED);
+      await settle();
+      const banner = overlay().querySelector('app-stale-version-banner [role="alert"]');
+      expect(banner?.textContent).toContain('Bert Example changed this setup');
+      expect(document.activeElement).toBe(banner);
+      expect((overlay().querySelector('input') as HTMLInputElement).value).toBe('Seal final');
+
+      button(overlay(), 'Discard my changes and reload').click();
+      (await sent('/api/v1/setups')).flush([{ ...SUMMARY, name: 'By Bert', version: 8 }]);
+      await settle();
+      expect(overlay().querySelector('app-name-dialog')).toBeNull();
+      expect(el.querySelector('tbody tr')?.textContent).toContain('By Bert');
+    });
+
+    it('REQ-GR-075: a refused delete says who changed the setup and reads the list again', async () => {
+      await open([{ ...SUMMARY, version: 7 }]);
+      button(el, 'Delete O-ring seal').click();
+      await settle();
+      button(overlay(), 'Delete').click();
+      const request = await sent(`/api/v1/setups/${SETUP_ID}`);
+      expect(request.request.headers.get('If-Match')).toBe('"7"');
+      request.flush(STALE_PROBLEM, REFUSED);
+      (await sent('/api/v1/setups')).flush([{ ...SUMMARY, version: 8 }]);
+      await settle();
+      expect(el.querySelector('.message')?.textContent).toMatch(
+        /Bert Example changed this setup .*Your change was not saved\./,
       );
     });
   });

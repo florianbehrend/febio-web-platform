@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   MAX_UPLOAD_BYTES,
+  NOT_SAVED_MESSAGE,
   SAVE_FAILED_MESSAGE,
   UPLOAD_TOO_LARGE_MESSAGE,
   isNotFound,
@@ -24,6 +25,34 @@ describe('toFormErrors (REQ-SI-092)', () => {
       fieldErrors: { name: 'Enter a name.', 'parameters.c10_mpa': 'Must be greater than 0.' },
       formError: null,
     });
+  });
+
+  it('REQ-GR-053: a 412 answer returns the extension members', () => {
+    const stale = {
+      current_version: 8,
+      last_changed_by: 'Bert',
+      last_changed_at: '2026-12-03T14:02:00Z',
+      last_changed_by_me: false,
+      last_change_source: 'request',
+    };
+    expect(toFormErrors(problem(412, { detail: 'Changed.', ...stale }))).toEqual({
+      fieldErrors: {},
+      formError: NOT_SAVED_MESSAGE,
+      stale,
+    });
+  });
+
+  it('REQ-GR-053: a 412 answer without them shows its detail', () => {
+    expect(toFormErrors(problem(412, { detail: 'Changed.' }))).toEqual({
+      fieldErrors: {},
+      formError: 'Changed.',
+    });
+  });
+
+  it('REQ-GR-075: a 428 answer, which only a broken client gets, shows the general sentence', () => {
+    expect(toFormErrors(problem(428, { detail: 'Send the version.' })).formError).toBe(
+      SAVE_FAILED_MESSAGE,
+    );
   });
 
   it('keeps the first message of a field and strips query and path prefixes', () => {

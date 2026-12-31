@@ -25,6 +25,7 @@
               <mat-icon aria-hidden="true">edit</mat-icon>
             </button>
           }
+          <app-last-changed [by]="setup.last_changed_by" [at]="setup.last_changed_at" />
         </div>
         @if (store.partsEnabled()) {
           <a
@@ -78,18 +79,29 @@
 
       <div class="columns">
         <div class="panel" #panel>
-          @if (step() === 'geometry') {
-            <app-geometry-step />
-          } @else if (step() === 'materials') {
-            <app-materials-step />
-          } @else if (step() === 'loads') {
-            <app-loads-step />
-          } @else if (step() === 'interactions') {
-            <app-interactions-step />
-          } @else if (step() === 'mesh') {
-            <app-mesh-step />
-          } @else {
-            <app-readiness-step />
+          @if (!renaming() && store.staleVersion(); as stale) {
+            <app-stale-version-banner
+              item="setup"
+              [stale]="stale"
+              [error]="reloadError()"
+              (discard)="reload()"
+            />
+          }
+          <!-- Each reload starts the step anew, without the values typed before (REQ-GR-075). -->
+          @for (visit of [store.reloads()]; track visit) {
+            @if (step() === 'geometry') {
+              <app-geometry-step />
+            } @else if (step() === 'materials') {
+              <app-materials-step />
+            } @else if (step() === 'loads') {
+              <app-loads-step />
+            } @else if (step() === 'interactions') {
+              <app-interactions-step />
+            } @else if (step() === 'mesh') {
+              <app-mesh-step />
+            } @else {
+              <app-readiness-step />
+            }
           }
 
           <section class="parts">

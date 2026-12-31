@@ -1,8 +1,14 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom, tap } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
-import type { ApiSchemas } from '../../core/api/api-client';
-import { FormErrors, isForbidden, isNotFound, toFormErrors } from '../../core/api/problem';
+import type { ApiSchemas, Versioned } from '../../core/api/api-client';
+import {
+  FormErrors,
+  StaleVersion,
+  isForbidden,
+  isNotFound,
+  toFormErrors,
+} from '../../core/api/problem';
 
 export type SetupDetail = ApiSchemas['SetupDetail'];
 export type Part = ApiSchemas['PartView'];
@@ -12,8 +18,12 @@ export type LoadState = 'loading' | 'loaded' | 'not-found' | 'error';
 /** How often the setup is read again while its geometry is being processed (REQ-SI-014). */
 export const POLL_INTERVAL_MS = 1000;
 
-/** A save that waits for the running ones. */
+/** Shown in the banner when the setup cannot be read again (REQ-GR-075). */
+export const RELOAD_FAILED_MESSAGE = 'The setup could not be loaded. Try again.';
+
+/** A save that waits for the one before it. */
 interface Queued {
+  setupId: string;
   run: () => Promise<FormErrors | null>;
   done: (errors: FormErrors | null) => void;
 }
@@ -35,14 +45,32 @@ export class SetupStore {
   private readonly selectedContact = signal<string | null>(null);
   private readonly pending = signal(0);
   private readonly sending = signal(0);
-  /** Saves that wait for the running ones, in the order they were asked for (REQ-SI-094). */
+  private readonly stale = signal<FormErrors | null>(null);
+  private readonly reloadCount = signal(0);
+  /**
+   * Saves that wait for the one before them, in the order they were asked for (REQ-SI-094,
+   * REQ-GR-083). Only one save runs at a time, because each names the version the one before
+   * it made.
+   */
   private readonly queue = new Map<string, Queued>();
+  private queued = 0;
+  /** The last known version by setup: a save that waits can outlast the setup being open. */
+  private readonly versions = new Map<string, number>();
+  /** Raised when the setup was changed here: an answer read before that is out of date. */
+  private epoch = 0;
 
   readonly setup = this.detail.asReadonly();
   readonly loadState = this.state.asReadonly();
   readonly selectedPartId = this.selected.asReadonly();
   /** The contact a readiness finding led to, until a part is selected (REQ-SI-087). */
   readonly selectedContactId = this.selectedContact.asReadonly();
+  /**
+   * Who changed the setup in the meantime, after a save was refused for its version
+   * (REQ-GR-075). Until `reload()` nothing is saved or read, so what the user typed stays.
+   */
+  readonly staleVersion = computed<StaleVersion | null>(() => this.stale()?.stale ?? null);
+  /** Raised by each `reload()`: the open step starts anew, without the values typed before. */
+  readonly reloads = this.reloadCount.asReadonly();
   readonly saving = computed(() => this.pending() > 0);
   /** A geometry file is being sent; false during every other save (REQ-SI-107). */
   readonly uploading = computed(() => this.sending() > 0);
@@ -76,6 +104,8 @@ export class SetupStore {
   load(setupId: string): void {
     this.stopPolling();
     this.setupId = setupId;
+    this.epoch += 1;
+    this.stale.set(null);
     this.detail.set(null);
     this.selected.set(null);
     this.selectedContact.set(null);
@@ -88,6 +118,33 @@ export class SetupStore {
   /** Read the open setup again. */
   refresh(): void {
     this.read(false);
+  }
+
+  /**
+   * Discard what was typed and show the setup as it is now, after a save was refused for its
+   * version (REQ-GR-075). Resolves to null, or to the message to show: then nothing changed.
+   */
+  async reload(): Promise<string | null> {
+    const setupId = this.id();
+    let setup: SetupDetail | null = null;
+    try {
+      setup = await firstValueFrom(this.api.getSetup(setupId));
+    } catch (error) {
+      if (!isNotFound(error)) {
+        return RELOAD_FAILED_MESSAGE;
+      }
+    }
+    if (setupId !== this.setupId || this.destroyed) {
+      return null;
+    }
+    this.stale.set(null);
+    this.reloadCount.update((n) => n + 1);
+    if (setup) {
+      this.show(setup);
+    } else {
+      this.state.set('not-found');
+    }
+    return null;
   }
 
   select(partId: string): void {
@@ -117,14 +174,21 @@ export class SetupStore {
   }
 
   renameSetup(name: string): Promise<FormErrors | null> {
-    return this.change(this.api.renameSetup(this.id(), name), (setup) => this.show(setup));
+    const setupId = this.id();
+    return this.save(
+      (version) => this.api.renameSetup(setupId, version, name),
+      (setup) => this.show(setup),
+    );
   }
 
   async upload(file: File, replace: boolean): Promise<FormErrors | null> {
-    const request = this.api.uploadSetupGeometry(this.id(), file, replace);
+    const setupId = this.id();
     this.sending.update((n) => n + 1);
     try {
-      return await this.change(request, (setup) => this.show(setup));
+      return await this.save(
+        (version) => this.api.uploadSetupGeometry(setupId, version, file, replace),
+        (setup) => this.show(setup),
+      );
     } finally {
       this.sending.update((n) => n - 1);
     }
@@ -132,12 +196,16 @@ export class SetupStore {
 
   /** Remove a failed upload; the setup keeps its geometry and inputs (REQ-SI-105). */
   dismissImport(): Promise<FormErrors | null> {
-    return this.change(this.api.dismissGeometryImport(this.id()), (setup) => this.show(setup));
+    const setupId = this.id();
+    return this.save(
+      (version) => this.api.dismissGeometryImport(setupId, version),
+      (setup) => this.show(setup),
+    );
   }
 
   /** The readiness report names parts, so the setup is read again after a rename. */
   renamePart(partId: string, name: string): Promise<FormErrors | null> {
-    return this.changePart(this.api.updatePart(this.id(), partId, { name }));
+    return this.savePart((id, version) => this.api.updatePart(id, version, partId, { name }));
   }
 
   /**
@@ -145,9 +213,11 @@ export class SetupStore {
    * its turn (REQ-SI-094); resolves to null as well when a later size replaced it.
    */
   setMeshSize(partId: string, maxMeshSizeMm: number): Promise<FormErrors | null> {
-    // Built now, for the setup that is open now, also when it is sent later.
-    const request = this.api.updatePart(this.id(), partId, { max_mesh_size_mm: maxMeshSizeMm });
-    return this.inTurn(`mesh:${partId}`, () => this.changePart(request));
+    return this.savePart(
+      (id, version) =>
+        this.api.updatePart(id, version, partId, { max_mesh_size_mm: maxMeshSizeMm }),
+      `mesh:${partId}`,
+    );
   }
 
   /** The field has its saved value again: a size that still waits is not sent. */
@@ -157,53 +227,58 @@ export class SetupStore {
 
   /** Assign a library material; the same material again takes its current values. */
   assignMaterial(partId: string, materialId: string): Promise<FormErrors | null> {
-    return this.changePart(this.api.assignPartMaterial(this.id(), partId, materialId));
+    return this.savePart((id, version) =>
+      this.api.assignPartMaterial(id, version, partId, materialId),
+    );
   }
 
   removeMaterial(partId: string): Promise<FormErrors | null> {
-    return this.changePart(this.api.removePartMaterial(this.id(), partId));
+    return this.savePart((id, version) => this.api.removePartMaterial(id, version, partId));
   }
 
   /** Fix the part in the given directions; replaces an earlier fixation (REQ-SI-050). */
   setFixation(partId: string, fixation: ApiSchemas['Fixation']): Promise<FormErrors | null> {
-    return this.changePart(this.api.setPartFixation(this.id(), partId, fixation));
+    return this.savePart((id, version) => this.api.setPartFixation(id, version, partId, fixation));
   }
 
   removeFixation(partId: string): Promise<FormErrors | null> {
-    return this.changePart(this.api.removePartFixation(this.id(), partId));
+    return this.savePart((id, version) => this.api.removePartFixation(id, version, partId));
   }
 
   setMovement(partId: string, movement: ApiSchemas['Movement']): Promise<FormErrors | null> {
-    return this.changePart(this.api.setPartMovement(this.id(), partId, movement));
+    return this.savePart((id, version) => this.api.setPartMovement(id, version, partId, movement));
   }
 
   removeMovement(partId: string): Promise<FormErrors | null> {
-    return this.changePart(this.api.removePartMovement(this.id(), partId));
+    return this.savePart((id, version) => this.api.removePartMovement(id, version, partId));
   }
 
   setForce(partId: string, force: ApiSchemas['Force']): Promise<FormErrors | null> {
-    return this.changePart(this.api.setPartForce(this.id(), partId, force));
+    return this.savePart((id, version) => this.api.setPartForce(id, version, partId, force));
   }
 
   removeForce(partId: string): Promise<FormErrors | null> {
-    return this.changePart(this.api.removePartForce(this.id(), partId));
+    return this.savePart((id, version) => this.api.removePartForce(id, version, partId));
   }
 
   createContact(input: ApiSchemas['ContactInput']): Promise<FormErrors | null> {
-    return this.change(this.api.createContact(this.id(), input), (created) =>
-      this.changeContacts((contacts) => [...contacts, created]),
+    const setupId = this.id();
+    return this.save(
+      (version) => this.api.createContact(setupId, version, input),
+      (created) => this.changeContacts((contacts) => [...contacts, created]),
     );
   }
 
   /** Change the friction of a contact. During another save it waits its turn (REQ-SI-094). */
   updateContact(contactId: string, frictionCoefficient: number): Promise<FormErrors | null> {
-    const request = this.api.updateContact(this.id(), contactId, frictionCoefficient);
-    return this.inTurn(`contact:${contactId}`, () =>
-      this.change(request, (changed) =>
+    const setupId = this.id();
+    return this.save(
+      (version) => this.api.updateContact(setupId, version, contactId, frictionCoefficient),
+      (changed) =>
         this.changeContacts((contacts) =>
           contacts.map((c) => (c.contact_id === changed.contact_id ? changed : c)),
         ),
-      ),
+      `contact:${contactId}`,
     );
   }
 
@@ -213,8 +288,10 @@ export class SetupStore {
   }
 
   deleteContact(contactId: string): Promise<FormErrors | null> {
-    return this.change(this.api.deleteContact(this.id(), contactId), () =>
-      this.changeContacts((contacts) => contacts.filter((c) => c.contact_id !== contactId)),
+    const setupId = this.id();
+    return this.save(
+      (version) => this.api.deleteContact(setupId, version, contactId),
+      () => this.changeContacts((contacts) => contacts.filter((c) => c.contact_id !== contactId)),
     );
   }
 
@@ -225,11 +302,19 @@ export class SetupStore {
   }
 
   /** Show the changed part at once, then read the setup again: its readiness may differ. */
-  private changePart(request: Observable<Part>): Promise<FormErrors | null> {
-    return this.change(request, (changed) => {
-      this.replacePart(changed);
-      this.refresh();
-    });
+  private savePart(
+    send: (setupId: string, version: number) => Observable<Versioned<Part>>,
+    key?: string,
+  ): Promise<FormErrors | null> {
+    const setupId = this.id();
+    return this.save(
+      (version) => send(setupId, version),
+      (changed) => {
+        this.replacePart(changed);
+        this.refresh();
+      },
+      key,
+    );
   }
 
   private replacePart(changed: Part): void {
@@ -250,16 +335,51 @@ export class SetupStore {
   }
 
   /**
-   * Run a save now, or after the running ones (REQ-SI-094). A later save with the same key
-   * replaces one that still waits. The queue belongs to the store, so a save that waits is
+   * Save a change of the setup that is open now, on the version of the answer before it
+   * (REQ-GR-083). The request is built when it is sent, because only then that is known.
+   */
+  private save<T>(
+    send: (version: number) => Observable<Versioned<T>>,
+    apply: (body: T) => void,
+    key?: string,
+  ): Promise<FormErrors | null> {
+    const setupId = this.id();
+    return this.change(
+      () =>
+        send(this.versions.get(setupId) ?? 0).pipe(
+          tap(({ version }) => {
+            if (version !== null) {
+              this.versions.set(setupId, version);
+            }
+          }),
+        ),
+      ({ body }) => apply(body),
+      key,
+    );
+  }
+
+  /**
+   * Run a change now, or after the ones before it (REQ-SI-094). A later one with the same key
+   * replaces one that still waits. The queue belongs to the store, so a change that waits is
    * still sent when the user has gone on to another step.
    */
-  private inTurn(key: string, run: () => Promise<FormErrors | null>): Promise<FormErrors | null> {
+  private change<T>(
+    send: () => Observable<T>,
+    apply: (result: T) => void,
+    key = `change:${++this.queued}`,
+  ): Promise<FormErrors | null> {
+    const setupId = this.id();
+    const refused = this.stale();
+    if (refused) {
+      // It would be refused as well: the user has to reload the setup first (REQ-GR-075).
+      return Promise.resolve(refused);
+    }
+    const run = () => this.run(setupId, send, apply);
     if (!this.saving() && this.queue.size === 0) {
       return run();
     }
     this.forget(key);
-    return new Promise((resolve) => this.queue.set(key, { run, done: resolve }));
+    return new Promise((done) => this.queue.set(key, { setupId, run, done }));
   }
 
   private forget(key: string): void {
@@ -267,11 +387,14 @@ export class SetupStore {
     this.queue.delete(key);
   }
 
-  /** End every save that waits, without sending it, with the given answer. */
-  private dropQueued(answer: FormErrors): void {
-    const waiting = [...this.queue.values()];
-    this.queue.clear();
-    waiting.forEach((queued) => queued.done(answer));
+  /** End every change of the setup that waits, without sending it, with the given answer. */
+  private dropQueued(setupId: string, answer: FormErrors): void {
+    for (const [key, queued] of [...this.queue]) {
+      if (queued.setupId === setupId) {
+        this.queue.delete(key);
+        queued.done(answer);
+      }
+    }
   }
 
   private runNext(): void {
@@ -285,24 +408,40 @@ export class SetupStore {
   }
 
   /** Run a change; resolves to null on success or to the messages to show. */
-  private async change<T>(
-    request: Observable<T>,
+  private async run<T>(
+    setupId: string,
+    send: () => Observable<T>,
     apply: (result: T) => void,
   ): Promise<FormErrors | null> {
     this.pending.update((n) => n + 1);
     try {
-      apply(await firstValueFrom(request));
+      const result = await firstValueFrom(send());
+      if (setupId === this.setupId) {
+        this.epoch += 1;
+        apply(result);
+      }
       return null;
     } catch (error) {
+      const refused = toFormErrors(error);
       if (isForbidden(error)) {
         // Ownership has moved: read the setup again, so the screen becomes read-only, and
         // send none of the saves that wait: each would be refused the same way (REQ-OW-034).
-        const refused = { ...toFormErrors(error), forbidden: true };
-        this.dropQueued(refused);
-        this.refresh();
-        return refused;
+        refused.forbidden = true;
+        this.dropQueued(setupId, refused);
+        if (setupId === this.setupId) {
+          this.refresh();
+        }
+      } else if (refused.stale) {
+        // The saves that wait were made on the same old version (REQ-GR-083). Nothing is read
+        // until the user asks for it, so that what they typed stays (REQ-GR-075).
+        this.dropQueued(setupId, refused);
+        if (setupId === this.setupId) {
+          this.epoch += 1;
+          this.stopPolling();
+          this.stale.set(refused);
+        }
       }
-      return toFormErrors(error);
+      return refused;
     } finally {
       this.pending.update((n) => n - 1);
       this.runNext();
@@ -311,14 +450,17 @@ export class SetupStore {
 
   private read(polling: boolean): void {
     const setupId = this.id();
+    const epoch = this.epoch;
+    // An answer read before a change made here is dropped: the change reads the setup again.
+    const outdated = () => setupId !== this.setupId || epoch !== this.epoch || this.destroyed;
     this.api.getSetup(setupId).subscribe({
       next: (setup) => {
-        if (setupId === this.setupId && !this.destroyed) {
+        if (!outdated()) {
           this.show(setup);
         }
       },
       error: (error: unknown) => {
-        if (setupId !== this.setupId || this.destroyed) {
+        if (outdated()) {
           return;
         }
         if (polling) {
@@ -332,6 +474,7 @@ export class SetupStore {
   }
 
   private show(setup: SetupDetail): void {
+    this.versions.set(setup.setup_id, setup.version);
     this.detail.set(setup);
     this.state.set('loaded');
     if (!setup.mesh?.preview_available) {
@@ -358,8 +501,12 @@ export class SetupStore {
    * is pending (REQ-ME-064).
    */
   async startMesh(): Promise<FormErrors | null> {
-    const refused = await this.change(this.api.startSetupMesh(this.id()), () => this.refresh());
-    if (refused && !refused.forbidden) {
+    const setupId = this.id();
+    const refused = await this.change(
+      () => this.api.startSetupMesh(setupId),
+      () => this.refresh(),
+    );
+    if (refused && !refused.forbidden && !refused.stale && setupId === this.setupId) {
       // A refused start may have submitted the geometry analysis again (REQ-ME-016).
       this.refresh();
     }
@@ -367,11 +514,19 @@ export class SetupStore {
   }
 
   deleteMesh(): Promise<FormErrors | null> {
-    return this.change(this.api.deleteSetupMesh(this.id()), () => this.refresh());
+    const setupId = this.id();
+    return this.change(
+      () => this.api.deleteSetupMesh(setupId),
+      () => this.refresh(),
+    );
   }
 
   dismissMeshFailure(): Promise<FormErrors | null> {
-    return this.change(this.api.dismissSetupMeshFailure(this.id()), () => this.refresh());
+    const setupId = this.id();
+    return this.change(
+      () => this.api.dismissSetupMeshFailure(setupId),
+      () => this.refresh(),
+    );
   }
 
   /** Body IDs hidden in the 3D mesh view (REQ-ME-042). */

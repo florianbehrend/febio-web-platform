@@ -31,6 +31,8 @@ interface Material {
   version: number;
   created_at: string;
   updated_at: string;
+  last_changed_by: string | null;
+  last_changed_at: string;
 }
 
 /** The copy a part holds, with the library version it was taken from. */
@@ -60,6 +62,8 @@ function predefinedMaterials(): Material[] {
       version: 1,
       created_at: CREATED,
       updated_at: CREATED,
+      last_changed_by: null,
+      last_changed_at: CREATED,
       owner_display_name: null,
       may_change: false,
       warnings: [],
@@ -75,6 +79,8 @@ function predefinedMaterials(): Material[] {
       version: 1,
       created_at: CREATED,
       updated_at: CREATED,
+      last_changed_by: null,
+      last_changed_at: CREATED,
       owner_display_name: null,
       may_change: false,
       warnings: [],
@@ -184,6 +190,11 @@ interface State {
   mesh: MeshStub | null;
   /** When set, a mesh start is refused with this reason (REQ-ME-013). */
   meshRefusal: string | null;
+  /** The version a change has to name, and the last change (spec 011, REQ-GR-050 to 053). */
+  version: number;
+  lastChangedBy: string | null;
+  lastChangedAt: string;
+  lastChangeSource: 'request' | 'processing';
 }
 
 function newParts(): Part[] {
@@ -376,7 +387,56 @@ function detail(state: State) {
     mesh: state.mesh,
     created_at: '2026-12-03T10:00:00Z',
     updated_at: now,
+    ...lastChange(state),
     ...ownership(state),
+  };
+}
+
+function lastChange(state: State) {
+  return {
+    version: state.version,
+    last_changed_by: state.lastChangedBy,
+    last_changed_at: state.lastChangedAt,
+  };
+}
+
+/** What someone else, or the user elsewhere, did to the setup in the meantime. */
+export function changedInTheMeantime(state: State, by: string, at: string): void {
+  Object.assign(state, {
+    version: state.version + 1,
+    lastChangedBy: by,
+    lastChangedAt: at,
+    lastChangeSource: 'request',
+  });
+}
+
+/** The answer to a change that names no version, or an old one; null when it may go on. */
+function versionProblem(
+  route: Route,
+  item: { version: number; by: string | null; at: string; source: string },
+  viewer: string,
+) {
+  const named = route.request().headers()['if-match'];
+  if (named === undefined) {
+    return problem(428, 'Precondition Required', 'Send the version of the item in If-Match.');
+  }
+  if (named === `"${item.version}"`) {
+    return null;
+  }
+  return {
+    status: 412,
+    contentType: 'application/problem+json',
+    body: JSON.stringify({
+      type: 'about:blank',
+      title: 'Precondition Failed',
+      status: 412,
+      detail: 'The item was changed in the meantime. Your change was not saved.',
+      current_version: item.version,
+      last_changed_by: item.by,
+      last_changed_at: item.at,
+      last_changed_by_me: item.by === viewer,
+      last_change_source: item.source,
+    }),
   };
 }
 
@@ -393,6 +453,7 @@ function summary(state: State) {
     geometry_filename: state.hasGeometry ? state.filename : null,
     created_at: '2026-12-03T10:00:00Z',
     updated_at: '2026-12-03T10:05:00Z',
+    ...lastChange(state),
     ...ownership(state),
   };
 }
@@ -484,6 +545,10 @@ export async function stubSetupApi(
     mine: true,
     mesh: null,
     meshRefusal: null,
+    version: 1,
+    lastChangedBy: initial.owner === undefined ? viewer : initial.owner,
+    lastChangedAt: '2026-12-03T10:05:00Z',
+    lastChangeSource: 'request',
     ...initial,
   };
 
@@ -495,6 +560,45 @@ export async function stubSetupApi(
   };
   const noSetup = (route: Route) =>
     route.fulfill(problem(404, 'Not Found', 'The setup does not exist.'));
+
+  /**
+   * Route the calls about one setup. A change has to name the current version, and one that is
+   * accepted makes the next version and states it (REQ-GR-051 to REQ-GR-053).
+   */
+  const onSetup = (pattern: string, handler: (route: Route) => Promise<void>) =>
+    page.route(pattern, (route) => {
+      const setup = setupOf(route);
+      if (!setup || route.request().method() === 'GET' || !ownership(setup).may_change) {
+        return handler(route);
+      }
+      const refused = versionProblem(
+        route,
+        {
+          version: setup.version,
+          by: setup.lastChangedBy,
+          at: setup.lastChangedAt,
+          source: setup.lastChangeSource,
+        },
+        viewer,
+      );
+      if (refused) {
+        return route.fulfill(refused);
+      }
+      const fulfill: Route['fulfill'] = (answer = {}) => {
+        if ((answer.status ?? 200) >= 300) {
+          return route.fulfill(answer);
+        }
+        setup.version += 1;
+        Object.assign(setup, { lastChangedBy: viewer, lastChangeSource: 'request' });
+        const json = answer.json as { setup_id?: string } | undefined;
+        return route.fulfill({
+          ...answer,
+          ...(json?.setup_id ? { json: { ...json, ...lastChange(setup) } } : {}),
+          headers: { ETag: `"${setup.version}"` },
+        });
+      };
+      return handler(Object.create(route, { fulfill: { value: fulfill } }) as Route);
+    });
 
   await page.route('**/api/v1/geometries/*/preview', (route) =>
     route.fulfill({ contentType: 'model/gltf-binary', body: PREVIEW }),
@@ -511,7 +615,7 @@ export async function stubSetupApi(
     return route.fulfill({ json: existing.map(summary) });
   });
 
-  await page.route('**/api/v1/setups/*', (route) => {
+  await onSetup('**/api/v1/setups/*', (route) => {
     const method = route.request().method();
     const state = setupOf(route);
     if (!state) {
@@ -541,6 +645,8 @@ export async function stubSetupApi(
           hasGeometry: true,
           filename: state.pendingFile,
           parts: newParts(),
+          version: state.version + 1,
+          lastChangeSource: 'processing',
         });
       }
     }
@@ -583,6 +689,8 @@ export async function stubSetupApi(
       failure: null,
       mesh: null,
       uploads: [],
+      version: 1,
+      lastChangedBy: viewer,
       parts: structuredClone(source.parts).map((part) => ({
         ...part,
         part_id: newId.get(part.part_id)!,
@@ -602,7 +710,7 @@ export async function stubSetupApi(
     return route.fulfill({ status: 201, json: detail(copy) });
   });
 
-  await page.route('**/api/v1/setups/*/geometry**', (route) => {
+  await onSetup('**/api/v1/setups/*/geometry**', (route) => {
     const state = setupOf(route);
     if (!state) {
       return noSetup(route);
@@ -636,7 +744,7 @@ export async function stubSetupApi(
   });
 
   // Registered after the upload route, whose pattern also matches this path.
-  await page.route('**/api/v1/setups/*/geometry-import', (route) => {
+  await onSetup('**/api/v1/setups/*/geometry-import', (route) => {
     const state = setupOf(route);
     if (!state) {
       return noSetup(route);
@@ -654,7 +762,7 @@ export async function stubSetupApi(
     return route.fulfill({ status: 200, json: detail(state) });
   });
 
-  await page.route('**/api/v1/setups/*/parts/*', (route) => {
+  await onSetup('**/api/v1/setups/*/parts/*', (route) => {
     const state = setupOf(route);
     if (!state) {
       return noSetup(route);
@@ -699,7 +807,7 @@ export async function stubSetupApi(
     return route.fulfill({ json: partView(state, part) });
   });
 
-  await page.route('**/api/v1/setups/*/parts/*/material', (route) => {
+  await onSetup('**/api/v1/setups/*/parts/*/material', (route) => {
     const state = setupOf(route);
     if (!state) {
       return noSetup(route);
@@ -736,7 +844,7 @@ export async function stubSetupApi(
 
   // ---- Loads of a part: one fixation, movement and force each ----
 
-  await page.route('**/api/v1/setups/*/parts/*/{fixation,movement,force}', (route) => {
+  await onSetup('**/api/v1/setups/*/parts/*/{fixation,movement,force}', (route) => {
     const state = setupOf(route);
     if (!state) {
       return noSetup(route);
@@ -788,7 +896,7 @@ export async function stubSetupApi(
 
   // ---- Contacts: one per pair of parts ----
 
-  await page.route('**/api/v1/setups/*/contacts', (route) => {
+  await onSetup('**/api/v1/setups/*/contacts', (route) => {
     const state = setupOf(route);
     if (!state) {
       return noSetup(route);
@@ -815,7 +923,7 @@ export async function stubSetupApi(
     return route.fulfill({ status: 201, json: contactView(contact) });
   });
 
-  await page.route('**/api/v1/setups/*/contacts/*', (route) => {
+  await onSetup('**/api/v1/setups/*/contacts/*', (route) => {
     const state = setupOf(route);
     if (!state) {
       return noSetup(route);
@@ -862,6 +970,8 @@ export async function stubSetupApi(
       version: 1,
       created_at: CREATED,
       updated_at: CREATED,
+      last_changed_by: viewer,
+      last_changed_at: CREATED,
       // The new material belongs to the signed-in user (REQ-OW-001).
       owner_display_name: viewer,
       may_change: true,
@@ -893,6 +1003,22 @@ export async function stubSetupApi(
         ),
       );
     }
+    const refused =
+      method === 'GET'
+        ? null
+        : versionProblem(
+            route,
+            {
+              version: material.version,
+              by: material.last_changed_by,
+              at: material.last_changed_at,
+              source: 'request',
+            },
+            viewer,
+          );
+    if (refused) {
+      return route.fulfill(refused);
+    }
     if (method === 'DELETE') {
       state.materials = state.materials.filter((m) => m !== material);
       return route.fulfill({ status: 204 });
@@ -902,7 +1028,10 @@ export async function stubSetupApi(
       if (nameTaken(body.name, material)) {
         return route.fulfill(problem(409, 'Conflict', 'Another material already has this name.'));
       }
-      Object.assign(material, body, { version: material.version + 1 });
+      Object.assign(material, body, {
+        version: material.version + 1,
+        last_changed_by: viewer,
+      });
     }
     return route.fulfill({ json: material });
   });
@@ -921,6 +1050,7 @@ export async function stubSetupApi(
       name: `${source.name} copy`,
       predefined: false,
       version: 1,
+      last_changed_by: viewer,
       // The copy belongs to the signed-in user (REQ-OW-003).
       owner_display_name: viewer,
       may_change: true,

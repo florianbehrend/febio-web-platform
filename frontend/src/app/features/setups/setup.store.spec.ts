@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { SetupStore } from './setup.store';
+import { RELOAD_FAILED_MESSAGE, SetupStore } from './setup.store';
 import {
   PARTS,
   SETUP_ID,
+  STALE_PROBLEM,
   emptySetup,
   othersSetup,
   pendingImport,
@@ -315,5 +316,172 @@ describe('SetupStore', () => {
     http.expectNone(`${URL}/parts/${PARTS[1].part_id}`);
     http.expectOne(URL).flush(othersSetup());
     expect(store.readOnly()).toBe(true);
+  });
+
+  describe('the version of the setup (spec 011, REQ-GR-083)', () => {
+    const partUrl = (index: number) => `${URL}/parts/${PARTS[index].part_id}`;
+    const made = (version: number) => ({ headers: { ETag: `"${version}"` } });
+    const refusal = { status: 412, statusText: 'Precondition Failed' };
+    /** The answer to a promise by now, or "open". */
+    const now = <T>(promise: Promise<T>) => Promise.race([promise, Promise.resolve('open')]);
+
+    beforeEach(() => {
+      store.load(SETUP_ID);
+      http.expectOne(URL).flush(readySetup({ version: 7 }));
+    });
+
+    it('REQ-GR-083: two saves of one setup go one after the other with the version of the previous answer', async () => {
+      const first = store.renamePart(PARTS[0].part_id, 'Housing');
+      const second = store.setForce(PARTS[1].part_id, { fx_n: 0, fy_n: -1, fz_n: 0 });
+      const third = store.deleteContact('c1');
+
+      const rename = http.expectOne(partUrl(0));
+      expect(rename.request.headers.get('If-Match')).toBe('"7"');
+      http.expectNone(`${partUrl(1)}/force`);
+      rename.flush({ ...PARTS[0], name: 'Housing' }, made(8));
+      expect(await first).toBeNull();
+
+      // Sent before the setup was read again: the version comes from the answer.
+      const read = http.expectOne(URL);
+      const force = http.expectOne(`${partUrl(1)}/force`);
+      expect(force.request.headers.get('If-Match')).toBe('"8"');
+      force.flush(PARTS[1], made(9));
+      expect(await second).toBeNull();
+
+      const remove = http.expectOne(`${URL}/contacts/c1`);
+      expect(remove.request.headers.get('If-Match')).toBe('"9"');
+      remove.flush(null, { status: 204, statusText: 'No Content', ...made(10) });
+      expect(await third).toBeNull();
+      read.flush(readySetup({ version: 8 })); // late, see below
+      http.match(URL).forEach((request) => request.flush(readySetup({ version: 10 })));
+      expect(store.setup()?.version).toBe(10);
+    });
+
+    it('REQ-GR-083: a setup read before a save was answered does not bring back the old state', async () => {
+      store.refresh();
+      const read = http.expectOne(URL);
+      const saved = store.renameSetup('Seal v2');
+      http
+        .expectOne((request) => request.method === 'PATCH')
+        .flush(readySetup({ name: 'Seal v2', version: 8 }), made(8));
+      await saved;
+      read.flush(readySetup({ version: 7 }));
+      expect(store.setup()?.name).toBe('Seal v2');
+
+      void store.renameSetup('Seal v3');
+      expect(http.expectOne(URL).request.headers.get('If-Match')).toBe('"8"');
+    });
+
+    it('REQ-GR-083: a refused save leaves the version for the next one', async () => {
+      const refused = store.renamePart(PARTS[0].part_id, 'Assembly.2');
+      const next = store.renamePart(PARTS[1].part_id, 'Seating');
+      http
+        .expectOne(partUrl(0))
+        .flush({ detail: 'In use.' }, { status: 409, statusText: 'Conflict' });
+      expect((await refused)?.formError).toBe('In use.');
+      const request = http.expectOne(partUrl(1));
+      expect(request.request.headers.get('If-Match')).toBe('"7"');
+      request.flush(PARTS[1], made(8));
+      expect(await next).toBeNull();
+      http.expectOne(URL).flush(readySetup({ version: 8 }));
+    });
+
+    it('REQ-GR-083: a save that waits goes to its own setup when another one is opened', async () => {
+      const COPY_ID = '44444444-4444-4444-8444-444444444444';
+      const first = store.renamePart(PARTS[0].part_id, 'Housing');
+      const second = store.renamePart(PARTS[1].part_id, 'Seating');
+      store.load(COPY_ID);
+      http
+        .expectOne(`/api/v1/setups/${COPY_ID}`)
+        .flush(readySetup({ setup_id: COPY_ID, name: 'Copy', version: 1 }));
+      http.expectOne(partUrl(0)).flush(PARTS[0], made(8));
+      await first;
+      const waiting = http.expectOne(partUrl(1));
+      expect(waiting.request.headers.get('If-Match')).toBe('"8"');
+      waiting.flush(STALE_PROBLEM, refusal);
+      expect((await second)?.stale).toBeDefined();
+      // Neither the answer nor the refusal of the other setup touches the one that is open.
+      expect(store.setup()?.name).toBe('Copy');
+      expect(store.staleVersion()).toBeNull();
+      void store.renameSetup('Copy 2');
+      const rename = http.expectOne(`/api/v1/setups/${COPY_ID}`);
+      expect(rename.request.headers.get('If-Match')).toBe('"1"');
+    });
+
+    it('REQ-GR-083: a 412 discards the queued saves', async () => {
+      const first = store.renamePart(PARTS[0].part_id, 'Housing');
+      const second = store.renamePart(PARTS[1].part_id, 'Seating');
+      http.expectOne(partUrl(0)).flush(STALE_PROBLEM, refusal);
+      expect((await first)?.stale?.last_changed_by).toBe('Bert Example');
+      expect((await second)?.stale?.last_changed_by).toBe('Bert Example');
+      http.expectNone(partUrl(1));
+      expect(store.saving()).toBe(false);
+    });
+
+    it('REQ-GR-075: after a 412 nothing is read or sent until the user reloads', async () => {
+      const refused = store.renameSetup('Mine');
+      http.expectOne(URL).flush(STALE_PROBLEM, refusal);
+      await refused;
+      expect(store.staleVersion()?.current_version).toBe(8);
+      const again = await now(store.renamePart(PARTS[0].part_id, 'Housing'));
+      expect(again).toMatchObject({ stale: { current_version: 8 } });
+      vi.advanceTimersByTime(5000);
+      http.expectNone(() => true);
+
+      const reloaded = store.reload();
+      http.expectOne(URL).flush(readySetup({ name: 'By Bert', version: 8 }));
+      expect(await reloaded).toBeNull();
+      expect(store.staleVersion()).toBeNull();
+      expect(store.reloads()).toBe(1);
+      expect(store.setup()?.name).toBe('By Bert');
+
+      void store.renameSetup('Mine');
+      expect(http.expectOne(URL).request.headers.get('If-Match')).toBe('"8"');
+    });
+
+    it('REQ-GR-075: a 412 ends the polling, so what was typed is not replaced', async () => {
+      store.refresh();
+      http
+        .expectOne(URL)
+        .flush(readySetup({ version: 7, geometry_import: pendingImport('processing') }));
+      vi.advanceTimersByTime(1000);
+      const poll = http.expectOne(URL);
+      const refused = store.renamePart(PARTS[0].part_id, 'Housing');
+      http.expectOne(partUrl(0)).flush(STALE_PROBLEM, refusal);
+      await refused;
+      poll.flush(readySetup({ name: 'By Bert', version: 8 }));
+      expect(store.setup()?.name).toBe('O-ring seal');
+      vi.advanceTimersByTime(5000);
+      http.expectNone(URL);
+    });
+
+    it('REQ-GR-075: a reload that fails keeps the banner and what was typed', async () => {
+      const refused = store.renameSetup('Mine');
+      http.expectOne(URL).flush(STALE_PROBLEM, refusal);
+      await refused;
+      const failed = store.reload();
+      http.expectOne(URL).flush({}, { status: 503, statusText: 'Service Unavailable' });
+      expect(await failed).toBe(RELOAD_FAILED_MESSAGE);
+      expect(store.staleVersion()).not.toBeNull();
+      expect(store.reloads()).toBe(0);
+      expect(store.loadState()).toBe('loaded');
+
+      const gone = store.reload();
+      http.expectOne(URL).flush({}, { status: 404, statusText: 'Not Found' });
+      expect(await gone).toBeNull();
+      expect(store.loadState()).toBe('not-found');
+    });
+
+    it('REQ-GR-054: a mesh operation names no version and keeps the known one', async () => {
+      const started = store.startMesh();
+      const start = http.expectOne(`${URL}/mesh`);
+      expect(start.request.headers.has('If-Match')).toBe(false);
+      start.flush({ state: 'generating' });
+      await started;
+      void store.renameSetup('Seal v2');
+      const requests = http.match(URL);
+      const patch = requests.find(({ request }) => request.method === 'PATCH');
+      expect(patch?.request.headers.get('If-Match')).toBe('"7"');
+    });
   });
 });

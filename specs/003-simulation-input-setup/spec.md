@@ -674,7 +674,11 @@ and MUST be referenced by commits, tests and pull requests (Principle I).
 - **REQ-SI-096**: If two changes to the same setup, or a change and a deletion or
   duplication of it, arrive at the same time, then the system shall apply them one after
   the other, so that every rule of this specification holds for what is stored, and shall
-  refuse the later one with the reason if it would break a rule.
+  refuse the later one with the reason if it would break a rule or was made on an older
+  version than the current one (spec 011, REQ-GR-053). Every requirement of this
+  specification that changes or deletes an existing setup or material applies only to a
+  change that names the current version of that item (spec 011, REQ-GR-050 to REQ-GR-052);
+  creating, copying and duplicating need none (REQ-GR-054).
 
 **Moving through a setup** (issue #54)
 

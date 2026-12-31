@@ -1221,6 +1221,18 @@ export interface components {
       /** Estimated From Shore A */
       estimated_from_shore_a?: number | null;
       /**
+       * Last Changed At
+       * Format: date-time
+       * @description Time of the last change (REQ-GR-061).
+       */
+      last_changed_at: string;
+      /**
+       * Last Changed By
+       * @description Display name of the account that made the last change; null when it is not known (items last changed before spec 011, predefined materials). REQ-GR-061.
+       * @example Bert Schmidt
+       */
+      last_changed_by: string | null;
+      /**
        * Material Id
        * Format: uuid
        */
@@ -1257,7 +1269,7 @@ export interface components {
       updated_at: string;
       /**
        * Version
-       * @description Starts at 1 and grows by 1 with every change.
+       * @description Starts at 1 and grows by 1 with every change. Changes name it in `If-Match` (REQ-GR-050, REQ-GR-052).
        */
       version: number;
       /**
@@ -1447,6 +1459,46 @@ export interface components {
       volume_mm3: number;
     };
     /**
+     * PreconditionFailedProblem
+     * @description Problem Details of a change made on an old version, with the last change of the item
+     *     (spec 011, REQ-GR-053).
+     */
+    PreconditionFailedProblem: {
+      /** Code */
+      code?: string | null;
+      /** Current Version */
+      current_version: number;
+      /** Detail */
+      detail?: string | null;
+      /** Instance */
+      instance?: string | null;
+      /**
+       * Last Change Source
+       * @enum {string}
+       */
+      last_change_source: 'request' | 'processing';
+      /**
+       * Last Changed At
+       * Format: date-time
+       */
+      last_changed_at: string;
+      /** Last Changed By */
+      last_changed_by: string | null;
+      /** Last Changed By Me */
+      last_changed_by_me: boolean;
+      /** Request Id */
+      request_id?: string | null;
+      /** Status */
+      status: number;
+      /** Title */
+      title: string;
+      /**
+       * Type
+       * @default about:blank
+       */
+      type: string;
+    };
+    /**
      * Problem
      * @description RFC 9457 Problem Details.
      */
@@ -1595,6 +1647,18 @@ export interface components {
       /** @description The latest upload that has not been taken over (processing or failed); null otherwise. Inputs that refer to parts are offered only while `geometry` is not null (REQ-SI-027). */
       geometry_import: components['schemas']['GeometryImport'] | null;
       /**
+       * Last Changed At
+       * Format: date-time
+       * @description Time of the last change (REQ-GR-061).
+       */
+      last_changed_at: string;
+      /**
+       * Last Changed By
+       * @description Display name of the account that made the last change; null when it is not known (items last changed before spec 011). REQ-GR-061.
+       * @example Bert Schmidt
+       */
+      last_changed_by: string | null;
+      /**
        * May Change
        * @description True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.
        */
@@ -1622,6 +1686,11 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      /**
+       * Version
+       * @description Starts at 1 and grows by 1 with every change of an input, not with changes of the mesh. Changes name it in `If-Match` (REQ-GR-050, REQ-GR-052).
+       */
+      version: number;
     };
     /**
      * SetupDuplicateInput
@@ -1658,6 +1727,18 @@ export interface components {
       /** Geometry Filename */
       geometry_filename?: string | null;
       /**
+       * Last Changed At
+       * Format: date-time
+       * @description Time of the last change (REQ-GR-061).
+       */
+      last_changed_at: string;
+      /**
+       * Last Changed By
+       * @description Display name of the account that made the last change; null when it is not known (items last changed before spec 011). REQ-GR-061.
+       * @example Bert Schmidt
+       */
+      last_changed_by: string | null;
+      /**
        * May Change
        * @description True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.
        */
@@ -1684,6 +1765,11 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      /**
+       * Version
+       * @description Starts at 1 and grows by 1 with every change of an input, not with changes of the mesh. Changes name it in `If-Match` (REQ-GR-050, REQ-GR-052).
+       */
+      version: number;
     };
     /**
      * Severity
@@ -2780,6 +2866,8 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -2821,7 +2909,10 @@ export interface operations {
   updateMaterial: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         material_id: string;
       };
@@ -2836,10 +2927,22 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['MaterialView'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Unauthorized */
@@ -2882,6 +2985,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -2892,12 +3005,25 @@ export interface operations {
           'application/problem+json': components['schemas']['ValidationProblem'];
         };
       };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
     };
   };
   deleteMaterial: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         material_id: string;
       };
@@ -2911,6 +3037,16 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
       };
       /** @description Unauthorized */
       401: {
@@ -2942,6 +3078,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -2950,6 +3096,16 @@ export interface operations {
         content: {
           'application/json': components['schemas']['ValidationProblem'];
           'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
     };
@@ -3104,6 +3260,8 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -3145,7 +3303,10 @@ export interface operations {
   deleteSetup: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
       };
@@ -3160,6 +3321,16 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       /** @description Unauthorized */
       401: {
         headers: {
@@ -3190,6 +3361,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -3200,12 +3381,25 @@ export interface operations {
           'application/problem+json': components['schemas']['ValidationProblem'];
         };
       };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
     };
   };
   renameSetup: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
       };
@@ -3220,10 +3414,22 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['SetupDetail'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Unauthorized */
@@ -3256,6 +3462,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -3266,12 +3482,25 @@ export interface operations {
           'application/problem+json': components['schemas']['ValidationProblem'];
         };
       };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
     };
   };
   createContact: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
       };
@@ -3286,10 +3515,22 @@ export interface operations {
       /** @description Successful Response */
       201: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['ContactView'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Unauthorized */
@@ -3332,6 +3573,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -3342,12 +3593,25 @@ export interface operations {
           'application/problem+json': components['schemas']['ValidationProblem'];
         };
       };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
     };
   };
   deleteContact: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
         contact_id: string;
@@ -3359,9 +3623,21 @@ export interface operations {
       /** @description Successful Response */
       204: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
       };
       /** @description Unauthorized */
       401: {
@@ -3393,6 +3669,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -3403,12 +3689,25 @@ export interface operations {
           'application/problem+json': components['schemas']['ValidationProblem'];
         };
       };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
     };
   };
   updateContact: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
         contact_id: string;
@@ -3424,10 +3723,22 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['ContactView'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Unauthorized */
@@ -3460,6 +3771,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -3468,6 +3789,16 @@ export interface operations {
         content: {
           'application/json': components['schemas']['ValidationProblem'];
           'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
     };
@@ -3543,7 +3874,10 @@ export interface operations {
       query?: {
         replace?: boolean;
       };
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
       };
@@ -3558,10 +3892,22 @@ export interface operations {
       /** @description File accepted; import queued. */
       202: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['SetupDetail'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Unauthorized */
@@ -3604,6 +3950,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Content Too Large */
       413: {
         headers: {
@@ -3634,6 +3990,16 @@ export interface operations {
           'application/problem+json': components['schemas']['ValidationProblem'];
         };
       };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
       /** @description Service Unavailable */
       503: {
         headers: {
@@ -3649,7 +4015,10 @@ export interface operations {
   dismissGeometryImport: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
       };
@@ -3660,10 +4029,22 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['SetupDetail'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Unauthorized */
@@ -3706,6 +4087,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -3714,6 +4105,16 @@ export interface operations {
         content: {
           'application/json': components['schemas']['ValidationProblem'];
           'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
     };
@@ -4053,7 +4454,10 @@ export interface operations {
   updatePart: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
         part_id: string;
@@ -4069,10 +4473,22 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Unauthorized */
@@ -4105,6 +4521,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -4115,12 +4541,25 @@ export interface operations {
           'application/problem+json': components['schemas']['ValidationProblem'];
         };
       };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
     };
   };
   setPartFixation: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
         part_id: string;
@@ -4136,10 +4575,22 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Unauthorized */
@@ -4182,6 +4633,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -4192,12 +4653,25 @@ export interface operations {
           'application/problem+json': components['schemas']['ValidationProblem'];
         };
       };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
     };
   };
   removePartFixation: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
         part_id: string;
@@ -4209,10 +4683,22 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Unauthorized */
@@ -4245,6 +4731,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -4255,12 +4751,25 @@ export interface operations {
           'application/problem+json': components['schemas']['ValidationProblem'];
         };
       };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
     };
   };
   setPartForce: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
         part_id: string;
@@ -4276,10 +4785,22 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Unauthorized */
@@ -4312,6 +4833,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -4322,12 +4853,25 @@ export interface operations {
           'application/problem+json': components['schemas']['ValidationProblem'];
         };
       };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
     };
   };
   removePartForce: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
         part_id: string;
@@ -4339,10 +4883,22 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Unauthorized */
@@ -4375,6 +4931,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -4385,12 +4951,25 @@ export interface operations {
           'application/problem+json': components['schemas']['ValidationProblem'];
         };
       };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
     };
   };
   assignPartMaterial: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
         part_id: string;
@@ -4406,10 +4985,22 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Unauthorized */
@@ -4442,6 +5033,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -4452,12 +5053,25 @@ export interface operations {
           'application/problem+json': components['schemas']['ValidationProblem'];
         };
       };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
     };
   };
   removePartMaterial: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
         part_id: string;
@@ -4469,10 +5083,22 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Unauthorized */
@@ -4505,6 +5131,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -4515,12 +5151,25 @@ export interface operations {
           'application/problem+json': components['schemas']['ValidationProblem'];
         };
       };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
     };
   };
   setPartMovement: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
         part_id: string;
@@ -4536,10 +5185,22 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Unauthorized */
@@ -4582,6 +5243,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -4592,12 +5263,25 @@ export interface operations {
           'application/problem+json': components['schemas']['ValidationProblem'];
         };
       };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
     };
   };
   removePartMovement: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the item this change was made on, in double quotes, as in the `ETag` of the last answer. Required: without it the answer is 428, with another version than the current one 412 (REQ-GR-052, REQ-GR-053). */
+        'If-Match'?: string | null;
+      };
       path: {
         setup_id: string;
         part_id: string;
@@ -4609,10 +5293,22 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          /** @description The version of the item, to send in `If-Match` (REQ-GR-050). */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['PartView'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       /** @description Unauthorized */
@@ -4645,6 +5341,16 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreconditionFailedProblem'];
+          'application/problem+json': components['schemas']['PreconditionFailedProblem'];
+        };
+      };
       /** @description Unprocessable Content */
       422: {
         headers: {
@@ -4653,6 +5359,16 @@ export interface operations {
         content: {
           'application/json': components['schemas']['ValidationProblem'];
           'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
     };

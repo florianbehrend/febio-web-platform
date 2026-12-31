@@ -8,7 +8,7 @@ import yaml
 
 from febio_platform.app.main import create_app
 from tests.conftest import REPO_ROOT, make_settings
-from tests.ownership_requests import OWNER_ONLY_REQUESTS
+from tests.ownership_requests import ITEM_WRITE_REQUESTS
 
 DESIGN_PATH = REPO_ROOT / "specs/006-resource-ownership/contracts/openapi.yaml"
 #: Schemas that carry the ownership fields (REQ-OW-013, REQ-OW-014).
@@ -55,7 +55,7 @@ def test_req_gr_052_item_writes_document_412_and_428() -> None:
         for item in paths.values()
         for operation in item.values()
     }
-    for operation_id, request in OWNER_ONLY_REQUESTS.items():
+    for operation_id, request in ITEM_WRITE_REQUESTS.items():
         responses = operations[operation_id]["responses"]
         documented = {status for status in ("400", "412", "428") if status in responses}
         expected = {"400", "412", "428"} if request.needs_version else set()

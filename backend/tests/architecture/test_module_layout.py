@@ -18,6 +18,7 @@ MODULES = [
     "simulation",
     "results",
     "identity",
+    "groups",
     "materials",
     "administration",
 ]
@@ -97,3 +98,20 @@ def test_req_ad_050_no_module_below_imports_administration() -> None:
     config = tomllib.loads((BACKEND_DIR / "pyproject.toml").read_text())
     [layers] = [c for c in config["tool"]["importlinter"]["contracts"] if c["type"] == "layers"]
     assert layers["layers"][:2] == ["febio_platform.app", "febio_platform.administration"]
+
+
+def test_req_gr_124_groups_imports_only_identity_and_core() -> None:
+    """``groups`` sits between the feature modules and ``identity`` (spec 011, research R1)."""
+    config = tomllib.loads((BACKEND_DIR / "pyproject.toml").read_text())
+    [layers] = [c for c in config["tool"]["importlinter"]["contracts"] if c["type"] == "layers"]
+    position = layers["layers"].index("febio_platform.groups")
+    assert layers["layers"][position + 1 :] == ["febio_platform.identity", "febio_platform.core"]
+    imported = {
+        node.module.split(".")[1]
+        for path in (SRC / "groups").rglob("*.py")
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.ImportFrom)
+        and node.module
+        and node.module.startswith("febio_platform.")
+    }
+    assert imported <= {"groups", "identity", "core"}

@@ -18,6 +18,9 @@ depend on :func:`require_administrator`. The account functions (:func:`add_accou
 account id and the caller's session and write no log event: the caller, the ``administration``
 module or an account command, owns the transaction and writes the record entry in it
 (specs/013-administrator-role/contracts/module-interfaces.md).
+
+Spec 011: :func:`active_accounts` and ``accounts_router`` list the accounts a group manager can
+choose from, without sign-in names (REQ-GR-011).
 """
 
 from febio_platform.identity.internal.accounts import (
@@ -26,6 +29,7 @@ from febio_platform.identity.internal.accounts import (
     account_is_active,
     account_records,
     account_summaries,
+    active_accounts,
     add_account,
     deactivate,
     display_names,
@@ -63,9 +67,10 @@ from febio_platform.identity.internal.protection import (
     include_public,
 )
 from febio_platform.identity.internal.sessions import temporary_password_expires_at
-from febio_platform.identity.router import public_router, router
+from febio_platform.identity.router import accounts_router, public_router, router
 from febio_platform.identity.schemas import (
     AccountChange,
+    AccountOption,
     AccountRecord,
     AccountRef,
     AccountSummary,
@@ -83,6 +88,7 @@ __all__ = [
     "AccountDeactivated",
     "AccountIdNotFound",
     "AccountNotFound",
+    "AccountOption",
     "AccountRecord",
     "AccountSummary",
     "AccountRef",
@@ -103,6 +109,8 @@ __all__ = [
     "account_is_active",
     "account_summaries",
     "account_records",
+    "accounts_router",
+    "active_accounts",
     "add_account",
     "assert_all_routes_protected",
     "current_account",

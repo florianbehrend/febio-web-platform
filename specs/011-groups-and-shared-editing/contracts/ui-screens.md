@@ -54,6 +54,8 @@ inline).
 - **Share with this group** (members): dialog with tabs **Setups** and **Materials**, only the
   user's own items not yet shared with this group, a name search, checkboxes, **Share selected**.
   Empty: "You own no setups or materials yet."
+- **Leave group** asks first, because only a manager can add the user again.
+- PR 2 has only setups on this page and in its dialogs; the materials and the tabs come with PR 3.
 - **Delete group** confirmation: "Delete “O-ring team”? 3 setups and 1 material will no longer be
   shared with it. The items themselves are not deleted."
 

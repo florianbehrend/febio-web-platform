@@ -13,6 +13,7 @@ from febio_platform import geometry, jobs
 from febio_platform.core.config import get_settings
 from febio_platform.core.db import session_scope
 from febio_platform.core.http_preconditions import NO_VERSION_CHECK
+from febio_platform.core.ownership import Need, allows
 from febio_platform.jobs import JobNotFound, JobStatus, QueueUnavailable
 from febio_platform.simulation_setup.internal import mesh_repository as mesh_repo
 from febio_platform.simulation_setup.internal import repository as repo
@@ -177,13 +178,14 @@ def _mesh_view(
     setup_id: uuid.UUID,
     *,
     viewer: uuid.UUID,
-    owner_id: uuid.UUID | None,
 ) -> MeshView | None:
     settings = get_settings()
     with session_scope() as s:
         setup = repo.get_setup(s, setup_id)
         if setup is None:
             raise SetupNotFound(str(setup_id))
+        # The owner and the members of a group the setup is shared with (REQ-GR-091).
+        access = repo.access_of(s, setup, viewer)
         mesh = mesh_repo.get_by_setup(s, setup_id)
         if mesh is None:
             return None
@@ -247,7 +249,7 @@ def _mesh_view(
         out_of_date_reason=out_of_date_reason,
         failure_detail=failure,
         started_at=started_at,
-        may_change=owner_id is not None and owner_id == viewer,
+        may_change=allows(access, Need.CHANGE, owner_active=True),
         geometry_analysis=geometry_analysis_view(geometry_id, reconcile=False),
         parts=[
             MeshPartStats(
@@ -357,12 +359,7 @@ def get_mesh(setup_id: uuid.UUID, *, viewer: uuid.UUID) -> MeshView | None:
 
 def read_mesh(setup_id: uuid.UUID, *, viewer: uuid.UUID) -> MeshView | None:
     """Mesh view without locking or writing (GET setup)."""
-    with session_scope() as s:
-        setup = repo.get_setup(s, setup_id)
-        if setup is None:
-            raise SetupNotFound(str(setup_id))
-        owner_id = setup.owner_id
-    return _mesh_view(setup_id, viewer=viewer, owner_id=owner_id)
+    return _mesh_view(setup_id, viewer=viewer)
 
 
 def start_mesh_generation(setup_id: uuid.UUID, *, actor: uuid.UUID) -> MeshView:

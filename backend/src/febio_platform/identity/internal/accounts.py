@@ -42,6 +42,7 @@ from febio_platform.identity.internal.rate_limit import (
 from febio_platform.identity.internal.sessions import end_all_sessions, utc_now
 from febio_platform.identity.schemas import (
     AccountChange,
+    AccountOption,
     AccountRecord,
     AccountRef,
     AccountSummary,
@@ -343,6 +344,17 @@ def account_summaries(account_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, Acc
             account_id: AccountSummary(display_name=name, is_active=active)
             for account_id, name, active in rows
         }
+
+
+def active_accounts() -> list[AccountOption]:
+    """Every active account by display name, to choose members of a group (REQ-GR-011)."""
+    with session_scope() as db:
+        rows = db.execute(
+            select(Account.id, Account.display_name)
+            .where(Account.is_active.is_(True))
+            .order_by(func.lower(Account.display_name), Account.id)
+        )
+        return [AccountOption(id=account_id, display_name=name) for account_id, name in rows]
 
 
 def account_active_state(

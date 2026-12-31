@@ -39,6 +39,7 @@ test.describe('US1: upload a geometry and name its parts', () => {
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText([
       'Setups',
       'Materials',
+      'Groups',
     ]);
   });
 

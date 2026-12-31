@@ -54,7 +54,8 @@ change settings). Members may call all of them (REQ-GR-090, REQ-GR-091).
 ### Groups
 
 `GroupSummary = {id, name, member_count, i_am_member, i_am_manager}`
-`GroupDetail = GroupSummary + {members: [{account_id, display_name, manager, active}]}`
+`GroupDetail = GroupSummary + {members: [{account_id, display_name, me, manager, active}]}`;
+`me` marks the signed-in account, so that a screen can offer to leave without knowing its own ID.
 
 | Operation | Method and path | Who | Answers |
 |-----------|-----------------|-----|---------|
@@ -64,7 +65,7 @@ change settings). Members may call all of them (REQ-GR-090, REQ-GR-091).
 | `renameGroup` | `PATCH /groups/{group_id}` `{name}` | manager | 200; 403; 404; 409; 422 |
 | `deleteGroup` | `DELETE /groups/{group_id}` | manager | 204; 403; 404 |
 | `addGroupMember` | `PUT /groups/{group_id}/members/{account_id}` | manager | 200 `GroupDetail` (idempotent); 403; 404 group or account; 422 account deactivated |
-| `setGroupManager` | `PATCH /groups/{group_id}/members/{account_id}` `{manager}` | manager | 200; 403; 404; 409 last manager |
+| `setGroupManager` | `PATCH /groups/{group_id}/members/{account_id}` `{manager}` | manager | 200; 403; 404; 409 last manager; 422 account deactivated |
 | `removeGroupMember` | `DELETE /groups/{group_id}/members/{account_id}` | manager, or the member themself (leave) | 204; 403; 404; 409 last manager |
 
 `403` detail: "Only a manager of this group can change it." `409` last manager: "Name another

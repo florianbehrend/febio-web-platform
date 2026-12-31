@@ -16,6 +16,7 @@ from febio_platform import (
     __version__,
     administration,
     geometry,
+    groups,
     identity,
     jobs,
     materials,
@@ -63,7 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="FEBio Web Platform API",
         version=__version__,
         description=(
-            "Health, authentication, jobs, and simulation input setup: setups, geometry "
+            "Health, authentication, groups, jobs, and simulation input setup: setups, geometry "
             "upload, parts and the material library."
         ),
         openapi_url="/api/v1/openapi.json",
@@ -98,6 +99,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     include_public(app, health.router)
     include_public(app, public_router)
     include_protected(app, identity.router)
+    include_protected(app, identity.accounts_router)
+    include_protected(app, groups.router)
     include_protected(app, jobs.router)
     simulation_setup.register_job_types(settings)
     include_protected(app, simulation_setup.router)

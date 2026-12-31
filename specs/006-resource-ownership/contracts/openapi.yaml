@@ -11,7 +11,9 @@ info:
        (REQ-OW-050).
     2. Every operation in `x-owner-only-operations` answers `403` with Problem Details when the
        signed-in account does not own the item (REQ-OW-020 to REQ-OW-022). It answers `404`
-       first when the item does not exist (REQ-OW-023).
+       first when the item does not exist (REQ-OW-023). Since spec 011 the members of a group a
+       setup is shared with may use these operations too, except `deleteSetup`, `shareSetup` and
+       `unshareSetup` (REQ-GR-030, REQ-GR-031).
     3. The operations in `x-open-to-every-user` stay open to every signed-in user; the new item
        belongs to the caller (REQ-OW-003, REQ-OW-011, REQ-OW-061).
     4. No operation accepts an owner in its body: unknown fields answer `422` (REQ-OW-004).
@@ -21,6 +23,7 @@ info:
     Checked by backend/tests/contract/test_ownership_coverage.py (PR 1: setups; PR 2: materials).
 
 x-open-to-every-user:
+  - createGroup # spec 011; groups have their own rules (tests/ownership_requests.py)
   - createMaterial
   - copyMaterial
   - estimateNeoHookeFromHardness
@@ -44,7 +47,9 @@ x-owner-only-operations:
     - setPartFixation
     - setPartForce
     - setPartMovement
+    - shareSetup # spec 011; the owner alone, also when the setup is shared
     - startSetupMesh
+    - unshareSetup # spec 011; the owner alone, also when the setup is shared
     - updateContact
     - updatePart
     - uploadSetupGeometry

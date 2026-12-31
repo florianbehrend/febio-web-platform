@@ -53,6 +53,19 @@ export const routes: Routes = [
       import('./features/materials/material-library').then((m) => m.MaterialLibrary),
   },
   {
+    // Spec 011: groups and what is shared with them (REQ-GR-077, REQ-GR-078).
+    path: 'groups',
+    title: 'Groups · FEBio Web Platform',
+    canActivate: signedIn,
+    loadComponent: () => import('./features/groups/group-list').then((m) => m.GroupList),
+  },
+  {
+    path: 'groups/:groupId',
+    title: 'Group · FEBio Web Platform',
+    canActivate: signedIn,
+    loadComponent: () => import('./features/groups/group-page').then((m) => m.GroupPage),
+  },
+  {
     // Spec 013: only an administrator gets the screen (REQ-AD-080); its four parts have their
     // own addresses (REQ-AD-081). "Groups" comes with PR 3.
     path: 'administration',

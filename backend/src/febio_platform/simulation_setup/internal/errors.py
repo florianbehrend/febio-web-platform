@@ -55,4 +55,17 @@ class ContactPartUnknown(LookupError):
 
 
 class NotSetupOwner(Exception):
-    """The actor does not own the setup (REQ-OW-021, REQ-OW-022)."""
+    """The actor may not change the setup (REQ-OW-021, REQ-OW-022).
+
+    For someone who is neither the owner nor a member of a group the setup is shared with
+    (spec 011, REQ-GR-033). A member who tries what only the owner may do gets
+    ``core.ownership.OwnerOnlyAction``.
+    """
+
+
+class NotOwnersGroup(Exception):
+    """The owner is not a member of the group to share with (REQ-GR-021)."""
+
+
+class ShareNeedsOwner(Exception):
+    """A setup without an owner cannot be shared (REQ-GR-023)."""

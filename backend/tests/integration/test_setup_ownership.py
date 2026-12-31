@@ -144,7 +144,8 @@ def test_req_ow_010_non_owner_reads_list_detail_readiness_and_preview(
 
     berts_view = get_setup(bert, setup_id)
 
-    assert {**berts_view, "may_change": True} == annas_view  # every input, read-only
+    rights = ("owned_by_me", "may_change", "may_delete", "may_share")
+    assert {**berts_view, **dict.fromkeys(rights, True)} == annas_view  # every input, read-only
     assert bert.get(f"/api/v1/setups/{setup_id}/readiness").json() == annas_view["readiness"]
     assert bert.get(berts_view["geometry"]["preview_url"]).status_code == 200
     assert _listed(bert, setup_id)["name"] == "O-ring demo"

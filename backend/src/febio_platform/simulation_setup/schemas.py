@@ -17,6 +17,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from febio_platform.geometry import Axis, GeometryFormat
+from febio_platform.groups import GroupRef
 from febio_platform.materials.schemas import MaterialModel, MaterialParameters
 from febio_platform.simulation_setup.internal.mesh_defaults import MIN_MESH_SIZE_MM
 from febio_platform.simulation_setup.internal.naming import normalise_name
@@ -352,11 +353,25 @@ class SetupSummary(BaseModel):
             "Whether the owner's account is active; null when the setup has no owner. REQ-AD-036."
         ),
     )
+    owned_by_me: bool = Field(description="Whether the signed-in account owns the setup.")
     may_change: bool = Field(
         description=(
-            "True exactly when the signed-in account owns the setup and may change and delete "
-            "it (REQ-OW-014). Always false for a setup without an owner."
+            "Whether the signed-in account may change the setup: its owner and the members of "
+            "the groups it is shared with (REQ-GR-060). Always false for a setup without an "
+            "owner."
         ),
+    )
+    may_delete: bool = Field(
+        description="Whether the signed-in account may delete the setup: only its owner."
+    )
+    may_share: bool = Field(
+        description=(
+            "Whether the signed-in account may choose the groups the setup is shared with: only "
+            "its owner."
+        )
+    )
+    shared_with: list[GroupRef] = Field(
+        description="The groups whose members may change the setup, by name (REQ-GR-060)."
     )
 
 
@@ -455,11 +470,25 @@ class SetupDetail(BaseModel):
             "Whether the owner's account is active; null when the setup has no owner. REQ-AD-036."
         ),
     )
+    owned_by_me: bool = Field(description="Whether the signed-in account owns the setup.")
     may_change: bool = Field(
         description=(
-            "True exactly when the signed-in account owns the setup and may change and delete "
-            "it (REQ-OW-014). Always false for a setup without an owner."
+            "Whether the signed-in account may change the setup: its owner and the members of "
+            "the groups it is shared with (REQ-GR-060). Always false for a setup without an "
+            "owner."
         ),
+    )
+    may_delete: bool = Field(
+        description="Whether the signed-in account may delete the setup: only its owner."
+    )
+    may_share: bool = Field(
+        description=(
+            "Whether the signed-in account may choose the groups the setup is shared with: only "
+            "its owner."
+        )
+    )
+    shared_with: list[GroupRef] = Field(
+        description="The groups whose members may change the setup, by name (REQ-GR-060)."
     )
 
 

@@ -1,8 +1,9 @@
 """HTTP endpoints of the identity module (specs/004-user-auth/contracts/openapi.yaml).
 
 ``public_router`` holds sign-in, the only public identity operation (REQ-AU-012); include it
-with ``include_public``. ``router`` holds the session and password operations; include it
-with ``include_protected``.
+with ``include_public``. ``router`` holds the session and password operations and
+``accounts_router`` the list of accounts to choose from (spec 011); include both with
+``include_protected``.
 """
 
 import math
@@ -15,7 +16,7 @@ from sqlalchemy.exc import OperationalError
 from febio_platform.core.config import Settings
 from febio_platform.core.db import session_scope
 from febio_platform.core.errors import FieldError, ProblemError, problem_responses
-from febio_platform.identity.internal.accounts import change_password
+from febio_platform.identity.internal.accounts import active_accounts, change_password
 from febio_platform.identity.internal.dependencies import require_session
 from febio_platform.identity.internal.errors import (
     CurrentPasswordIncorrect,
@@ -28,6 +29,7 @@ from febio_platform.identity.internal.rate_limit import RateLimited
 from febio_platform.identity.internal.sessions import end_session, session_view, sign_in, utc_now
 from febio_platform.identity.internal.tokens import clear_session_cookie, set_session_cookie
 from febio_platform.identity.schemas import (
+    AccountOption,
     ChangePasswordRequest,
     CurrentAccount,
     SessionView,
@@ -38,6 +40,7 @@ log = structlog.get_logger(__name__)
 
 public_router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+accounts_router = APIRouter(prefix="/api/v1/accounts", tags=["accounts"])
 
 #: The same dependency that include_protected adds; FastAPI runs it once per request.
 SignedIn = Annotated[CurrentAccount, Depends(require_session)]
@@ -208,3 +211,14 @@ def change_password_endpoint(
             errors=[FieldError(field="new_password", message=exc.message)],
         ) from None
     return Response(status_code=204)
+
+
+@accounts_router.get(
+    "",
+    operation_id="listAccounts",
+    summary="List the active accounts by display name, to choose group members (REQ-GR-011)",
+    description="Identifiers are opaque. Sign-in names are never returned (REQ-GR-110).",
+    response_model=list[AccountOption],
+)
+def list_accounts() -> list[AccountOption]:
+    return active_accounts()

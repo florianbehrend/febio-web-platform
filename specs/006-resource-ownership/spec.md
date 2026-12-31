@@ -22,7 +22,7 @@
 ### Session 2026-12-05
 
 - Q: Right after the migration nothing has an owner, so the "own items" default would show every user an empty setup list until the administrator runs the transfer. How is that avoided? → A: The default view also shows items without an owner. Like predefined materials, they are shared and read-only, so nothing disappears after the deploy and no deploy step can be forgotten. This refines the previous session's answer on the list default.
-- Q: The screens never see account IDs (REQ-OW-050). How do they tell which items are the user's own? → A: From the flag of REQ-OW-014 ("may change"): an item the user may change is their own. The screens filter the full list themselves; the API gets no new filter parameter.
+- Q: The screens never see account IDs (REQ-OW-050). How do they tell which items are the user's own? → A: From the flag of REQ-OW-014 ("may change"): an item the user may change is their own. The screens filter the full list themselves; the API gets no new filter parameter. *Amended by spec 011 (REQ-GR-060, REQ-GR-070): "may change" is also true for a member of a group a setup is shared with, so own setups are told by the statement "owns", and the default view also shows the shared ones.*
 
 ### Session 2026-12-13 (issue 79, walk-through T065)
 
@@ -262,7 +262,9 @@ contacts, and any input added to setups by later features.
   material keeps its "predefined" label. *Amended by spec 013: it also states whether the
   owner's account is active (REQ-AD-036).*
 - **REQ-OW-014**: When the system returns an item to a signed-in user, it shall state whether
-  that user may change the item.
+  that user may change the item. (Amended by spec 011, REQ-GR-060, for setups: it also states
+  whether the user owns, may delete and may share the setup, and "may change" includes the
+  members of the groups it is shared with.)
 
 **Changing and deleting**
 
@@ -294,10 +296,12 @@ contacts, and any input added to setups by later features.
   signed-in user may change. For every other material it shall offer only copy.
 - **REQ-OW-032**: The list of setups shall show the owner of every setup. It shall offer
   rename and delete only for setups the signed-in user may change. For every other setup it
-  shall offer only open and duplicate.
+  shall offer only open and duplicate. (Amended by spec 011, REQ-GR-071 and REQ-GR-072: delete
+  and share only for setups the user may delete and share; a shared setup also names its groups.)
 - **REQ-OW-033**: When a user opens a setup they may not change, the input screens shall show
   every input read-only, say who owns the setup (or that it has no owner), and offer to
-  duplicate it.
+  duplicate it. (By spec 011, REQ-GR-030 and REQ-GR-072, the members of a setup may change it,
+  so they get the input screens.)
 - **REQ-OW-034**: If the system refuses a change as forbidden, then the screen shall show the
   error message at the place of the action and show the item's current state again.
 - **REQ-OW-035**: When a user opens the material library, the setup list or the material choice
@@ -305,7 +309,9 @@ contacts, and any input added to setups by later features.
   and the predefined materials, and shall offer a "Show everyone's" switch. While the switch is
   on, the screen shall show every item (REQ-OW-010). The screen shall tell the user's own items
   by the flag of REQ-OW-014 and items without an owner by REQ-OW-013, never by an account ID
-  (REQ-OW-050); the list operations of the API keep returning every item.
+  (REQ-OW-050); the list operations of the API keep returning every item. (Amended by spec 011,
+  REQ-GR-070, for setups: the screen also shows the setups shared with a group of the user, and
+  tells the user's own by the "owns" statement of REQ-GR-060.)
 - **REQ-OW-036**: While the list shown under REQ-OW-035 contains no items the user owns, the
   screen shall say so and point to creating an item and to the "Show everyone's" switch.
 - **REQ-OW-037**: If the system refuses to save a material because its name is already used,
@@ -339,7 +345,8 @@ contacts, and any input added to setups by later features.
   reason.
 - **REQ-OW-044**: While the account that owns an item is deactivated, the system shall keep
   the item visible, with the owner's display name, and shall refuse changes to it by every
-  user until it is transferred.
+  user until it is transferred. (Amended by spec 011, REQ-GR-035, for setups: members keep
+  changing a shared setup while its owner is deactivated; nobody can delete or share it.)
 
 **Privacy and logs**
 
@@ -362,13 +369,16 @@ contacts, and any input added to setups by later features.
   the operations on the fixed list of REQ-OW-061, as a signed-in user who is not the owner. Each
   call shall refer to an existing item and use a request that the owner's call would accept.
   The check shall fail unless every call is refused as "forbidden" (REQ-OW-020, REQ-OW-021) and
-  the item is unchanged.
+  the item is unchanged. (Extended by spec 011, REQ-GR-120, for setups: the check calls each
+  operation as the owner, a member, an outsider and a member of another group.)
 - **REQ-OW-061**: When CI runs and an operation that changes or deletes a material or a setup
   is neither covered by the check of REQ-OW-060 nor on the fixed list of operations open to
   every signed-in user, CI shall fail and name the operation. An operation changes a material
   or a setup if it uses any method other than GET under `/api/v1/materials` or
   `/api/v1/setups`. The fixed list is exactly: `createMaterial`, `copyMaterial`,
-  `estimateNeoHookeFromHardness`, `createSetup` and `duplicateSetup` (REQ-SI-006). Creating
+  `estimateNeoHookeFromHardness`, `createSetup`, `duplicateSetup` (REQ-SI-006) and, since
+  spec 011, `createGroup`; the operations under `/api/v1/groups` are covered in the same way
+  (REQ-GR-121, REQ-GR-122). Creating
   anything inside an existing setup, for example a contact, is a change to that setup.
 - **REQ-OW-062**: When CI runs, the tests for this feature shall run with the existing gates:
   lint, type checks, boundary checks, and coverage at or above 70% for backend and frontend.
@@ -415,7 +425,9 @@ contacts, and any input added to setups by later features.
   Nobody but the owner can change an item, including the administrator inside the app. The
   administrator acts only through the command on the server. *Amended by spec 013: an
   administrator can also transfer ownership in the app (REQ-AD-030), and still cannot change
-  the contents of other users' items (REQ-AD-050).*
+  the contents of other users' items (REQ-AD-050).* *Amended by spec 011: there are groups of
+  accounts, and the members of a group may change the setups shared with it (REQ-GR-030). The
+  owner alone deletes and shares a setup (REQ-GR-031, REQ-GR-032).*
 - **The administrator finds a single item's identifier** in the address of the setup's page
   or in the item as the API returns it. No search by name is offered.
 - **Users cannot hand over their own items.** Only the administrator transfers ownership.
@@ -432,7 +444,8 @@ contacts, and any input added to setups by later features.
 - **Jobs and geometry previews**: the job status and the 3D preview stay readable by every
   signed-in user, which matches "everyone can read". Simulation runs and results (issues #45,
   #46) belong to a setup. Their specs must apply this rule to them: anyone can read them, and
-  only the setup's owner may start or delete them.
+  only the setup's owner may start or delete them. *Amended by spec 011, REQ-GR-090: the owner
+  and the members of the setup may start, cancel and delete its runs.*
 - **Duplicating a setup** (REQ-SI-006) exists since pull request #37 (`duplicateSetup`). This
   feature adds REQ-OW-003 and REQ-OW-011 to it: the duplicate belongs to the user who made it,
   and every signed-in user may duplicate any setup.

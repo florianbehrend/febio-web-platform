@@ -14,7 +14,7 @@ Changes to public surfaces (`__init__.py`, `schemas.py`, `router.py`), ADR-006.
 ## `identity`
 
 - `router.py`: `listAccounts`.
-- `__init__.py`: `active_accounts() -> list[AccountRef]` (id, display name).
+- `__init__.py`: `active_accounts() -> list[AccountOption]` (id, display name).
 
 ## `groups` (new module, layer between features and identity)
 
@@ -27,8 +27,9 @@ GroupRef                                                 # schemas: {id, name}
 router                                                   # the group operations
 # for the administrator command only:
 list_groups_detail() -> list[GroupDetail]
-make_manager(group_id: UUID, account_id: UUID) -> None
-delete_group(group_id: UUID) -> None
+lock_group(session, group_id: UUID) -> GroupRef          # for the rest of the transaction
+make_manager(session, group_id: UUID, account_id: UUID) -> bool  # False: already a manager
+delete_group(session, group_id: UUID) -> None
 ```
 
 All functions that take a `Session` take it as the first argument when called inside another
@@ -44,8 +45,9 @@ layers contract gains `febio_platform.groups` between the feature layer and `ide
 - `GeometryImportParams.requested_by` (research R7).
 - `share_setup`, `unshare_setup` and the router operations of [rest-api.md](rest-api.md).
 - `may_start_runs(setup_id, actor) -> bool` for issue #45 (research R14).
-- `setups_shared_with(group_id) -> int` and `share_as_administrator(...)`,
-  `unshare_as_administrator(...)` for the administrator command.
+- `setups_shared_with(session, group_id) -> int` and `share_as_administrator(session, ...)`,
+  `unshare_as_administrator(session, ...)` for the administrator command; the last two return the
+  name of the setup.
 
 ## `materials`
 

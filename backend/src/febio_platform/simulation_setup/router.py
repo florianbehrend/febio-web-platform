@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
 
-from febio_platform import geometry, identity, jobs
+from febio_platform import geometry, groups, identity, jobs
 from febio_platform.core.config import get_settings
 from febio_platform.core.errors import ProblemError, problem_responses
 from febio_platform.core.http_preconditions import ETAG_HEADERS, IfMatch, etag
@@ -27,6 +27,7 @@ from febio_platform.simulation_setup.internal.errors import (
     LoadConflict,
     MaterialUnknown,
     MeshSizeTooLarge,
+    NotOwnersGroup,
     NotSetupOwner,
     PartNameTaken,
     PartNotFound,
@@ -74,7 +75,9 @@ def _part_not_found(setup_id: UUID, part_id: UUID) -> NoReturn:
 
 
 def _not_owner() -> NoReturn:
-    """The answer to a change by someone who does not own the setup (REQ-OW-021, research R4)."""
+    """The answer to a change by someone who may not change the setup (REQ-OW-021, research R4).
+
+    The same words whether or not the setup is shared (spec 011, REQ-GR-033)."""
     raise ProblemError(403, "Forbidden", NOT_OWNER_MESSAGE) from None
 
 
@@ -206,6 +209,62 @@ def duplicate_setup(
         _setup_not_found(setup_id)
     except DuplicateConflict as exc:
         raise ProblemError(409, "Conflict", str(exc)) from None
+
+
+def _group_not_found(group_id: UUID) -> NoReturn:
+    raise ProblemError(404, "Not Found", f"Group {group_id} does not exist.") from None
+
+
+@router.put(
+    "/{setup_id}/shares/{group_id}",
+    operation_id="shareSetup",
+    tags=["setups"],
+    summary="Share a setup with a group, whose members may then change it (REQ-GR-020)",
+    description=(
+        "Only the owner shares a setup, and only with groups they are a member of. Names no "
+        "version and does not change it (REQ-GR-026). Can be repeated."
+    ),
+    status_code=204,
+    responses=problem_responses(403, 404, 422),
+)
+def share_setup(setup_id: UUID, group_id: UUID, account: SignedIn) -> Response:
+    try:
+        service.share_setup(setup_id, group_id, actor=account.account_id)
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+    except groups.GroupNotFound:
+        _group_not_found(group_id)
+    except NotSetupOwner:
+        _not_owner()
+    except NotOwnersGroup:
+        raise ProblemError(
+            422, "Unprocessable Content", "You can share only with groups you are a member of."
+        ) from None
+    return Response(status_code=204)
+
+
+@router.delete(
+    "/{setup_id}/shares/{group_id}",
+    operation_id="unshareSetup",
+    tags=["setups"],
+    summary="Take back the sharing of a setup with a group (REQ-GR-022)",
+    description=(
+        "As the owner of the setup or as a manager of the group. Names no version and does not "
+        "change it (REQ-GR-026). Can be repeated."
+    ),
+    status_code=204,
+    responses=problem_responses(403, 404, 422),
+)
+def unshare_setup(setup_id: UUID, group_id: UUID, account: SignedIn) -> Response:
+    try:
+        service.unshare_setup(setup_id, group_id, actor=account.account_id)
+    except SetupNotFound:
+        _setup_not_found(setup_id)
+    except groups.GroupNotFound:
+        _group_not_found(group_id)
+    except NotSetupOwner:
+        _not_owner()
+    return Response(status_code=204)
 
 
 @router.get(

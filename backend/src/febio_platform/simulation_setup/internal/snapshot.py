@@ -114,7 +114,7 @@ def _mesh_state(setup_id: uuid.UUID) -> str:
     # The derived state of spec 009, without reconciling or writing anything.
     from febio_platform.simulation_setup.internal.mesh_service import _mesh_view
 
-    view = _mesh_view(setup_id, viewer=uuid.UUID(int=0), owner_id=None)
+    view = _mesh_view(setup_id, viewer=uuid.UUID(int=0))
     return "missing" if view is None else view.state
 
 

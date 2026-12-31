@@ -1,0 +1,45 @@
+<section class="card">
+  <header class="head">
+    <h1>Groups</h1>
+    <button mat-flat-button type="button" (click)="create()">
+      <mat-icon aria-hidden="true">add</mat-icon>
+      Create group
+    </button>
+  </header>
+
+  <p class="empty">
+    Share your setups with a group, and all of its members can work on them. Everyone else can look
+    at them and make a copy.
+  </p>
+
+  <p class="message" role="alert">
+    @if (failed()) {
+      The groups could not be loaded.
+      <button mat-button type="button" (click)="load()">Try again</button>
+    }
+  </p>
+
+  @for (section of sections(); track section.title; let index = $index) {
+    <section class="part" [attr.aria-labelledby]="'groups-' + index">
+      <h2 [id]="'groups-' + index">{{ section.title }}</h2>
+      @if (section.groups.length) {
+        <ul>
+          @for (group of section.groups; track group.id) {
+            <li>
+              <a [routerLink]="['/groups', group.id]">{{ group.name }}</a>
+              <span
+                >{{ group.member_count }}
+                {{ group.member_count === 1 ? 'member' : 'members' }}</span
+              >
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="empty">{{ section.none }}</p>
+      }
+    </section>
+  }
+  @if (!sections() && !failed()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Loading the groups" />
+  }
+</section>

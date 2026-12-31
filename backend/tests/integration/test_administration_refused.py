@@ -11,8 +11,11 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 
 from febio_platform import identity
+from febio_platform.core.db import session_scope
+from febio_platform.simulation_setup.internal.models import Setup
 from tests.administration_requests import (
     ADMIN_REQUESTS,
     ADMIN_TEMPORARY_PASSWORD,
@@ -31,6 +34,7 @@ from tests.integration.conftest import (
     make_temporary_account,
     signed_in_as,
 )
+from tests.integration.geometry_helpers import create_setup
 
 pytestmark = pytest.mark.integration
 
@@ -72,6 +76,11 @@ def test_req_ad_090_the_requests_of_the_table_succeed_for_an_administrator(
     """Otherwise a refusal above could come from a broken request, not from the role."""
     make_account()
     ids = {"account_id": str(account_id_of(TEST_SIGN_IN_NAME))}
+    # The transfer of the table moves the items without an owner; one that moves nothing
+    # writes no entry (REQ-AD-069).
+    create_setup(admin_api, "Old")
+    with session_scope() as session:
+        session.execute(update(Setup).values(owner_id=None))
     order = [
         "adminListAccounts",
         "adminCreateAccount",

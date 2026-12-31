@@ -58,4 +58,5 @@ One event per run, written by `app.ownership` ([configuration-and-logs.md](confi
 
 A transfer that ran writes one entry `ownership_transferred` in the administration record, in
 the transaction of the transfer, with the actor "server command" and the numbers of setups and
-materials (REQ-AD-065). A refused transfer changes nothing and writes no entry.
+materials (REQ-AD-065). A refused transfer changes nothing and writes no entry. A transfer that
+moves nothing writes no entry either and logs the outcome `unchanged` (REQ-AD-069).

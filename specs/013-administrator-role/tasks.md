@@ -342,7 +342,7 @@ item a new owner.
   `test_req_ad_068_refused_preview_writes_no_record_entry`,
   `test_req_ad_030_transfer_can_be_limited_to_setups_or_materials`,
   `test_req_ad_032_deactivated_target_unknown_source_and_predefined_material_are_refused`,
-  `test_req_ad_034_transfer_keeps_sharings_and_moves_all_or_nothing`,
+  `test_req_ad_034_transfer_moves_all_or_nothing` (the kept sharings: T045a),
   `test_req_ad_050_administrator_outsider_cannot_change_or_delete_another_users_item`,
   `test_req_ad_065_transfer_command_writes_a_record_entry`
 - [x] T039 [P] [US3] [2] Vitest in
@@ -377,6 +377,9 @@ item a new owner.
   `frontend/src/app/features/materials/`
 - [x] T044 [US3] [2] Amend `specs/006-resource-ownership/spec.md` (REQ-OW-040 and the
   assumptions on the administrator) and make T038–T039 pass
+- [x] T044a [US3] [2] Review of PR 2: a transfer that moves nothing, in the app or by the command,
+  writes no entry and logs `unchanged` (REQ-AD-069); tests `test_req_ad_069_transfer_*` in
+  `test_admin_ownership.py` first
 
 **Checkpoint**: PR 2 is complete.
 
@@ -401,6 +404,9 @@ items of deactivated owners. Needs PR 2 and PR 3 of spec 011.
   `test_req_ad_046_sharing_with_a_group_of_the_acting_administrator_is_refused`,
   `test_req_ad_068_refused_deletion_preview_writes_no_record_entry`,
   `test_req_ad_065_groups_command_writes_record_entries`
+- [ ] T045a [P] [US4] [3] Integration test in
+  `backend/tests/integration/test_admin_ownership.py`, the half of REQ-AD-034 that needs the
+  sharings of spec 011: `test_req_ad_034_transfer_keeps_the_sharings_of_the_items` (REQ-GR-025)
 - [ ] T046 [P] [US4] [3] Extend the four-caller checks of spec 011 in
   `backend/tests/ownership_requests.py` and `backend/tests/integration/test_ownership_enforced.py`
   with the caller `administrator_outsider`:

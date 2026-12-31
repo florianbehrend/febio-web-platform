@@ -2,7 +2,7 @@
 REQ-AD-050, REQ-AD-065, REQ-AD-068; contracts/rest-api.md).
 
 Carla is the administrator, Anna and Bert are users. Sharings (REQ-AD-034, REQ-GR-025) come
-with spec 011; until then the test covers "all or none".
+with spec 011; the test of the kept sharings is task T045a of spec 013 (PR 3).
 """
 
 import threading
@@ -440,7 +440,7 @@ def test_req_ad_032_deactivated_target_unknown_source_and_predefined_material_ar
     assert owners() == before
 
 
-def test_req_ad_034_transfer_keeps_sharings_and_moves_all_or_nothing(
+def test_req_ad_034_transfer_moves_all_or_nothing(
     api: TestClient,
     bert: TestClient,
     admin_api: TestClient,
@@ -462,6 +462,27 @@ def test_req_ad_034_transfer_keeps_sharings_and_moves_all_or_nothing(
     assert response.status_code == 500
     assert owners() == before
     assert [entry.outcome for entry in record_entries()] == []  # nothing happened
+
+
+def test_req_ad_069_transfer_that_moves_nothing_writes_no_entry_and_logs_unchanged(
+    api: TestClient, bert: TestClient, admin_api: TestClient, log_capture: Log
+) -> None:
+    create_setup(api, "Anna's")
+    deactivate_account(TEST_SIGN_IN_NAME)
+    before = owners()
+    log_capture.clear()
+
+    for body in (of_account(TEST_SIGN_IN_NAME, only="materials"), of_no_owner()):
+        response = admin_api.post(TRANSFERS, json=body)
+        assert response.status_code == 200, response.text
+        assert response.json() == {"setups": 0, "materials": 0}
+
+    assert owners() == before
+    assert record_entries() == []
+    logged = events(log_capture, "administration_action")
+    assert [(e["action"], e["outcome"], e["log_level"]) for e in logged] == [
+        ("ownership_transferred", "unchanged", "info")
+    ] * 2
 
 
 def test_req_ad_050_administrator_outsider_cannot_change_or_delete_another_users_item(
@@ -511,3 +532,17 @@ def test_req_ad_065_transfer_command_writes_a_record_entry(
         "setups": 1,
         "materials": 1,
     }
+
+
+def test_req_ad_069_transfer_command_that_moves_nothing_writes_no_entry_and_logs_unchanged(
+    api: TestClient, bert: TestClient, capsys: pytest.CaptureFixture[str]
+) -> None:
+    create_setup(api, "Anna's")
+    capsys.readouterr()
+
+    assert ownership.main(["transfer", "--to", BERT, "--unowned"]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == "Transferred 0 materials and 0 setups to Bert Example.\n"
+    assert '"outcome": "unchanged"' in captured.err
+    assert record_entries() == []

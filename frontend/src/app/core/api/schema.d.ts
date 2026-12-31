@@ -143,7 +143,7 @@ export interface paths {
     put?: never;
     /**
      * Give items a new owner
-     * @description Moves every selected item or none and answers how many setups and materials moved (REQ-AD-030, REQ-AD-031, REQ-AD-034). The source is one setup or material whose owner is deactivated or missing, every item of a deactivated account, or every item without an owner (REQ-AD-030); otherwise 409 with the reason `owner_active`. The new owner is an active account and not the caller's own (REQ-AD-032, REQ-AD-035). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064).
+     * @description Moves every selected item or none and answers how many setups and materials moved (REQ-AD-030, REQ-AD-031, REQ-AD-034). The source is one setup or material whose owner is deactivated or missing, every item of a deactivated account, or every item without an owner (REQ-AD-030); otherwise 409 with the reason `owner_active`. The new owner is an active account and not the caller's own (REQ-AD-032, REQ-AD-035). Needs the administrator role; every other user gets 403 "Not allowed" (REQ-AD-007). Writes one entry in the administration record and one log event, also when it is refused (REQ-AD-060, REQ-AD-064). A transfer that moves nothing writes no entry (REQ-AD-069).
      */
     post: operations['adminTransferOwnership'];
     delete?: never;

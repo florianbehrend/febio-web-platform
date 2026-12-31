@@ -15,7 +15,8 @@ Predefined materials never get an owner: ``--unowned`` and ``--from`` skip them,
 
 A transfer that ran is written to the administration record in the same transaction, with
 the actor "server command" (spec 013, REQ-AD-065). A refused transfer changes nothing and
-writes no entry.
+writes no entry. Neither does one that moves no item; it logs the outcome ``unchanged``
+(REQ-AD-069).
 """
 
 import argparse
@@ -157,7 +158,8 @@ def _transfer(args: argparse.Namespace, fields: dict[str, Any]) -> str:
                 raise Refused("item_predefined", str(exc)) from None
         if isinstance(source, SingleItem) and setups + moved == 0:
             raise Refused("item_not_found", f"No setup or material has the ID {source.item_id}.")
-        _record(session, source, item, target.account_id, setups=setups, materials=moved)
+        if setups + moved:  # a transfer that moves nothing writes no entry (REQ-AD-069)
+            _record(session, source, item, target.account_id, setups=setups, materials=moved)
 
     fields["materials"], fields["setups"] = moved, setups
     name = identity.display_names([target.account_id]).get(target.account_id, args.to)
@@ -233,7 +235,8 @@ def main(argv: Sequence[str] | None = None, stdin: TextIO | None = None) -> int:
         return _refuse(fields, exc.outcome, str(exc))
     except OperationalError:
         return _refuse(fields, "database_unavailable", "The database is unreachable.")
-    log.info("ownership_transferred", **fields, outcome="ok")
+    outcome = "ok" if fields["setups"] + fields["materials"] else "unchanged"  # REQ-AD-069
+    log.info("ownership_transferred", **fields, outcome=outcome)
     sys.stdout.write(message + "\n")
     return EXIT_OK
 

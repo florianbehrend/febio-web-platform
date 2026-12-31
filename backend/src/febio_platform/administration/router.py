@@ -281,7 +281,11 @@ def preview_transfer(administrator: Administrator, body: TransferSelection) -> T
     summary="Give items a new owner",
     description=(
         "Moves every selected item or none and answers how many setups and materials moved "
-        "(REQ-AD-030, REQ-AD-031, REQ-AD-034). " + _TRANSFER_RULES + _NOT_ALLOWED + _RECORDED
+        "(REQ-AD-030, REQ-AD-031, REQ-AD-034). "
+        + _TRANSFER_RULES
+        + _NOT_ALLOWED
+        + _RECORDED
+        + " A transfer that moves nothing writes no entry (REQ-AD-069)."
     ),
     response_model=TransferCounts,
     responses=problem_responses(403, 404, 409, 422),

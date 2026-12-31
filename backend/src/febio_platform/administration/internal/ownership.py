@@ -194,7 +194,7 @@ def _log(
     counts: TransferCounts,
 ) -> None:
     """One ``administration_action`` entry: identifiers and numbers, no names (REQ-AD-064)."""
-    write = log.info if outcome == "done" else log.warning
+    write = log.warning if outcome == "refused" else log.info
     write(
         "administration_action",
         action=ACTION,
@@ -240,7 +240,8 @@ def _refuse(actor: CurrentAccount, selection: TransferSelection, refusal: Refuse
 
 def transfer(actor: CurrentAccount, selection: TransferSelection) -> TransferCounts:
     """Give the selected items the new owner, all or none, and record it (REQ-AD-030,
-    REQ-AD-034). Returns how many setups and materials moved (REQ-AD-031)."""
+    REQ-AD-034). Returns how many setups and materials moved (REQ-AD-031). A transfer that
+    moves nothing writes no entry and logs ``unchanged`` (REQ-AD-069)."""
     try:
         with session_scope() as session:
             plan = _plan(session, actor, selection)
@@ -263,23 +264,26 @@ def transfer(actor: CurrentAccount, selection: TransferSelection) -> TransferCou
                 except materials.MaterialReadOnly:  # checked in _plan; kept as a guard
                     raise errors.predefined_material(plan.target_name or "") from None
             counts = TransferCounts(setups=moved_setups, materials=moved_materials)
-            details: dict[str, Any] = {
-                "source": selection.source.kind,
-                "from_name": plan.from_name,
-                "to_name": plan.to_name,
-                "setups": counts.setups,
-                "materials": counts.materials,
-            }
-            add_entry(
-                session,
-                actor=actor,
-                action=ACTION,
-                target_kind=plan.target_kind,
-                target_id=plan.target_id,
-                target_name=plan.target_name,
-                details=details,
-            )
+            moved = counts.setups + counts.materials > 0
+            if moved:
+                details: dict[str, Any] = {
+                    "source": selection.source.kind,
+                    "from_name": plan.from_name,
+                    "to_name": plan.to_name,
+                    "setups": counts.setups,
+                    "materials": counts.materials,
+                }
+                add_entry(
+                    session,
+                    actor=actor,
+                    action=ACTION,
+                    target_kind=plan.target_kind,
+                    target_id=plan.target_id,
+                    target_name=plan.target_name,
+                    details=details,
+                )
     except Refused as refusal:
         raise _refuse(actor, selection, refusal) from None
-    _log(actor, selection, plan.target_kind, plan.target_id, "done", None, counts)
+    outcome = "done" if moved else "unchanged"
+    _log(actor, selection, plan.target_kind, plan.target_id, outcome, None, counts)
     return counts

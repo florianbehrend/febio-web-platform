@@ -33,7 +33,8 @@ Every operation needs the administrator role; otherwise 403 "not allowed" (REQ-A
 also when the request is refused. The operations marked "no" write neither, also when they
 are refused (REQ-AD-068). A grant, revoke, deactivation or reactivation of an account that is
 already in the asked state answers 200 with the account, writes no entry and logs
-`administration_action` with `outcome` `unchanged` (REQ-AD-069).
+`administration_action` with `outcome` `unchanged` (REQ-AD-069). So does a transfer that moves
+nothing: it answers 200 with both numbers 0.
 
 | Operation | Method and path | Changes data | PR | Requirement |
 |-----------|-----------------|--------------|----|-------------|

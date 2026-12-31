@@ -123,6 +123,10 @@ class SimulationAttempt(Base):
     log_excerpt: Mapped[str | None] = mapped_column(Text, nullable=True)
     files_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     force_scale: Mapped[float | None] = mapped_column(Float, nullable=True)
+    #: Simulation time at which step 2 begins (REQ-RN-066); null until the model is built.
+    step2_start_time: Mapped[float | None] = mapped_column(Float, nullable=True)
+    #: ``{part_id: model name}`` of the rigid parts, for reading the output again later.
+    rigid_part_names: Mapped[dict[str, str] | None] = mapped_column(JSONB, nullable=True)
     automatic_changes: Mapped[list[Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )

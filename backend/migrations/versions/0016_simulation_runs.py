@@ -98,6 +98,8 @@ def upgrade() -> None:
         sa.Column("log_excerpt", sa.Text(), nullable=True),
         sa.Column("files_bytes", sa.BigInteger(), nullable=True),
         sa.Column("force_scale", sa.Float(), nullable=True),
+        sa.Column("step2_start_time", sa.Float(), nullable=True),
+        sa.Column("rigid_part_names", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.Column(
             "automatic_changes",
             postgresql.JSONB(astext_type=sa.Text()),

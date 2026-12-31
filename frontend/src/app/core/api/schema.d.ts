@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+  '/api/v1/accounts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the active accounts by display name, to choose group members (REQ-GR-011)
+     * @description Identifiers are opaque. Sign-in names are never returned (REQ-GR-110).
+     */
+    get: operations['listAccounts'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/accounts': {
     parameters: {
       query?: never;
@@ -258,6 +278,71 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  '/api/v1/groups': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List all groups, the signed-in user's first, then by name (REQ-GR-010) */
+    get: operations['listGroups'];
+    put?: never;
+    /** Create a group; the caller is its only member and manager (REQ-GR-001) */
+    post: operations['createGroup'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/groups/{group_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A group with its members by display name (REQ-GR-010) */
+    get: operations['getGroup'];
+    put?: never;
+    post?: never;
+    /**
+     * Delete a group and every sharing with it, as a manager (REQ-GR-008)
+     * @description The setups and materials shared with the group stay with their owners.
+     */
+    delete: operations['deleteGroup'];
+    options?: never;
+    head?: never;
+    /** Rename a group, as a manager (REQ-GR-004) */
+    patch: operations['renameGroup'];
+    trace?: never;
+  };
+  '/api/v1/groups/{group_id}/members/{account_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Add an active account to a group, as a manager (REQ-GR-004, REQ-GR-005)
+     * @description Changes nothing for an account that already is a member.
+     */
+    put: operations['addGroupMember'];
+    post?: never;
+    /**
+     * Remove a member as a manager, or leave the group (REQ-GR-004, REQ-GR-006)
+     * @description With the caller's own account every member leaves the group.
+     */
+    delete: operations['removeGroupMember'];
+    options?: never;
+    head?: never;
+    /** Make a member a manager or stop them being one, as a manager (REQ-GR-004) */
+    patch: operations['setGroupManager'];
     trace?: never;
   };
   '/api/v1/health': {
@@ -686,10 +771,52 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/setups/{setup_id}/shares/{group_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Share a setup with a group, whose members may then change it (REQ-GR-020)
+     * @description Only the owner shares a setup, and only with groups they are a member of. Names no version and does not change it (REQ-GR-026). Can be repeated.
+     */
+    put: operations['shareSetup'];
+    post?: never;
+    /**
+     * Take back the sharing of a setup with a group (REQ-GR-022)
+     * @description As the owner of the setup or as a manager of the group. Names no version and does not change it (REQ-GR-026). Can be repeated.
+     */
+    delete: operations['unshareSetup'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /**
+     * AccountOption
+     * @description An active account to choose, e.g. as a member of a group (spec 011, REQ-GR-011).
+     *
+     *     The identifier is opaque and may be shown; the sign-in name never is (REQ-GR-110).
+     */
+    AccountOption: {
+      /**
+       * Display Name
+       * @example Anna Schmidt
+       */
+      display_name: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+    };
     /**
      * AccountSource
      * @description Every item of one deactivated account (REQ-AD-030).
@@ -1073,6 +1200,122 @@ export interface components {
        * Format: date-time
        */
       uploaded_at: string;
+    };
+    /**
+     * GroupDetail
+     * @description A group with its members by display name (REQ-GR-010, REQ-GR-078).
+     */
+    GroupDetail: {
+      /**
+       * I Am Manager
+       * @description Whether the signed-in account may change the group.
+       */
+      i_am_manager: boolean;
+      /**
+       * I Am Member
+       * @description Whether the signed-in account is a member.
+       */
+      i_am_member: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Member Count */
+      member_count: number;
+      /** Members */
+      members: components['schemas']['GroupMember'][];
+      /**
+       * Name
+       * @example O-ring team
+       */
+      name: string;
+    };
+    /**
+     * GroupManagerInput
+     * @description Whether a member is a manager of the group (REQ-GR-004).
+     */
+    GroupManagerInput: {
+      /** Manager */
+      manager: boolean;
+    };
+    /**
+     * GroupMember
+     * @description One member of a group (REQ-GR-010). Never with a sign-in name (REQ-GR-110).
+     */
+    GroupMember: {
+      /**
+       * Account Id
+       * Format: uuid
+       */
+      account_id: string;
+      /**
+       * Active
+       * @description False for a deactivated account, which stays a member (REQ-GR-012).
+       */
+      active: boolean;
+      /**
+       * Display Name
+       * @example Bert Schmidt
+       */
+      display_name: string;
+      /** Manager */
+      manager: boolean;
+    };
+    /**
+     * GroupNameInput
+     * @description Name of a group: 1 to 80 characters after trimming (REQ-GR-002).
+     */
+    GroupNameInput: {
+      /**
+       * Name
+       * @example O-ring team
+       */
+      name: string;
+    };
+    /**
+     * GroupRef
+     * @description A group as items name it (REQ-GR-060).
+     */
+    GroupRef: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Name
+       * @example O-ring team
+       */
+      name: string;
+    };
+    /**
+     * GroupSummary
+     * @description One row of the list of groups (REQ-GR-010, REQ-GR-077).
+     */
+    GroupSummary: {
+      /**
+       * I Am Manager
+       * @description Whether the signed-in account may change the group.
+       */
+      i_am_manager: boolean;
+      /**
+       * I Am Member
+       * @description Whether the signed-in account is a member.
+       */
+      i_am_member: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Member Count */
+      member_count: number;
+      /**
+       * Name
+       * @example O-ring team
+       */
+      name: string;
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -1799,13 +2042,28 @@ export interface components {
       last_changed_by: string | null;
       /**
        * May Change
-       * @description True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.
+       * @description Whether the signed-in account may change the setup: its owner and the members of the groups it is shared with (REQ-GR-060). Always false for a setup without an owner.
        */
       may_change: boolean;
+      /**
+       * May Delete
+       * @description Whether the signed-in account may delete the setup: only its owner.
+       */
+      may_delete: boolean;
+      /**
+       * May Share
+       * @description Whether the signed-in account may choose the groups the setup is shared with: only its owner.
+       */
+      may_share: boolean;
       /** @description Current mesh state and statistics, if any (spec 009). */
       mesh?: components['schemas']['MeshView'] | null;
       /** Name */
       name: string;
+      /**
+       * Owned By Me
+       * @description Whether the signed-in account owns the setup.
+       */
+      owned_by_me: boolean;
       /**
        * Owner Display Name
        * @description Display name of the owner; null when the setup has no owner (setups from before spec 006 that were not transferred). REQ-OW-013.
@@ -1825,6 +2083,11 @@ export interface components {
        * Format: uuid
        */
       setup_id: string;
+      /**
+       * Shared With
+       * @description The groups whose members may change the setup, by name (REQ-GR-060).
+       */
+      shared_with: components['schemas']['GroupRef'][];
       /**
        * Updated At
        * Format: date-time
@@ -1884,11 +2147,26 @@ export interface components {
       last_changed_by: string | null;
       /**
        * May Change
-       * @description True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.
+       * @description Whether the signed-in account may change the setup: its owner and the members of the groups it is shared with (REQ-GR-060). Always false for a setup without an owner.
        */
       may_change: boolean;
+      /**
+       * May Delete
+       * @description Whether the signed-in account may delete the setup: only its owner.
+       */
+      may_delete: boolean;
+      /**
+       * May Share
+       * @description Whether the signed-in account may choose the groups the setup is shared with: only its owner.
+       */
+      may_share: boolean;
       /** Name */
       name: string;
+      /**
+       * Owned By Me
+       * @description Whether the signed-in account owns the setup.
+       */
+      owned_by_me: boolean;
       /**
        * Owner Display Name
        * @description Display name of the owner; null when the setup has no owner (setups from before spec 006 that were not transferred). REQ-OW-013.
@@ -1909,6 +2187,11 @@ export interface components {
        * Format: uuid
        */
       setup_id: string;
+      /**
+       * Shared With
+       * @description The groups whose members may change the setup, by name (REQ-GR-060).
+       */
+      shared_with: components['schemas']['GroupRef'][];
       /**
        * Updated At
        * Format: date-time
@@ -2055,6 +2338,36 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  listAccounts: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AccountOption'][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   adminListAccounts: {
     parameters: {
       query?: never;
@@ -2994,6 +3307,489 @@ export interface operations {
       };
       /** @description Not Found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  listGroups: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GroupSummary'][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  createGroup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GroupNameInput'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GroupDetail'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  getGroup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GroupDetail'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  deleteGroup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  renameGroup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GroupNameInput'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GroupDetail'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  addGroupMember: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: string;
+        account_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GroupDetail'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  removeGroupMember: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: string;
+        account_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  setGroupManager: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: string;
+        account_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GroupManagerInput'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GroupDetail'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -5765,6 +6561,128 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  shareSetup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
+        };
+      };
+    };
+  };
+  unshareSetup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        setup_id: string;
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };

@@ -49,7 +49,8 @@ class Setup(Base):
         ForeignKey("geometry.id", ondelete="RESTRICT", name="fk_setup_pending_geometry"),
         nullable=True,
     )
-    #: The account that may change the setup (spec 006, REQ-OW-002); ``None`` = no owner.
+    #: The account that owns the setup (spec 006, REQ-OW-002); ``None`` = no owner. Members of
+    #: the groups it is shared with may change it too (:class:`SetupShare`).
     #: A foreign key to identity's table by name, like ``geometry_id`` (research R1).
     owner_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid,
@@ -86,6 +87,32 @@ class Setup(Base):
         Index("ix_setup_pending_geometry_id", "pending_geometry_id"),
         Index("ix_setup_owner_id", "owner_id"),
     )
+
+
+class SetupShare(Base):
+    """A setup is shared with a group, whose members may change it (spec 011, REQ-GR-020).
+
+    The foreign keys delete the sharings together with the setup or the group (REQ-GR-008,
+    research R2). ``account_group`` is a table of the groups module, linked by name.
+    """
+
+    __tablename__ = "setup_share"
+
+    setup_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("setup.id", ondelete="CASCADE", name="fk_setup_share_setup"),
+        primary_key=True,
+    )
+    group_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("account_group.id", ondelete="CASCADE", name="fk_setup_share_group"),
+        primary_key=True,
+    )
+    shared_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (Index("ix_setup_share_group_id", "group_id"),)
 
 
 def _finite(*columns: str) -> str:

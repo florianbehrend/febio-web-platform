@@ -130,3 +130,15 @@ class AccountRef(BaseModel):
 
     account_id: UUID
     is_active: bool
+
+
+class AccountOption(BaseModel):
+    """An active account to choose, e.g. as a member of a group (spec 011, REQ-GR-011).
+
+    The identifier is opaque and may be shown; the sign-in name never is (REQ-GR-110).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID
+    display_name: str = Field(examples=["Anna Schmidt"])

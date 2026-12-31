@@ -73,7 +73,11 @@ def _detail(with_geometry: bool = False) -> SetupDetail:
         last_changed_at=NOW,
         owner_display_name="Test User",
         owner_is_active=True,
+        owned_by_me=True,
         may_change=True,
+        may_delete=True,
+        may_share=True,
+        shared_with=[],
     )
     return detail.model_copy(update={"readiness": simulation_setup.evaluate_readiness(detail)})
 
@@ -131,7 +135,11 @@ def test_req_si_001_002_endpoints_return_what_the_service_gives(
         last_changed_at=NOW,
         owner_display_name="Test User",
         owner_is_active=True,
+        owned_by_me=True,
         may_change=True,
+        may_delete=True,
+        may_share=True,
+        shared_with=[],
     )
     calls: list[tuple[object, ...]] = []
     monkeypatch.setattr(service, "list_setups", lambda viewer: [summary])

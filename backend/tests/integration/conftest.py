@@ -3,6 +3,7 @@
 import os
 import uuid
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,9 @@ pytestmark = pytest.mark.integration
 #: Tables emptied after each test, children first. Tables of later migrations are skipped
 #: until they exist.
 TABLES = (
+    "setup_share",
+    "group_member",
+    "account_group",
     "setup_mesh_part",
     "setup_mesh",
     "contact",
@@ -300,6 +304,75 @@ def owned_material(api: TestClient) -> dict[str, str]:
     )
     assert response.status_code == 201, response.text
     return {"material_id": response.json()["material_id"]}
+
+
+# --- spec 011: groups and shared setups ------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Team:
+    """Anna's group "O-ring team" and the people around it (specs/011, "User Scenarios")."""
+
+    group_id: str
+    other_group_id: str
+    #: Manager of "O-ring team" and owner of the items.
+    anna: TestClient
+    #: Plain member of "O-ring team".
+    bert: TestClient
+    #: In no group.
+    clara: TestClient
+    #: Manager of "Materials team", not in "O-ring team".
+    dora: TestClient
+    #: Account IDs by first name in lower case; Emil is a second plain member.
+    account_ids: dict[str, str]
+
+
+def create_group(client: TestClient, name: str) -> str:
+    response = client.post("/api/v1/groups", json={"name": name})
+    assert response.status_code == 201, response.text
+    group_id: str = response.json()["id"]
+    return group_id
+
+
+def add_member(client: TestClient, group_id: str, account_id: str) -> None:
+    response = client.put(f"/api/v1/groups/{group_id}/members/{account_id}")
+    assert response.status_code == 200, response.text
+
+
+@pytest.fixture
+def team(api: TestClient, client_as: ClientAs, make_account: MakeAccount) -> Team:
+    bert = client_as("bert@example.com", "Bert Example")
+    clara = client_as("clara@example.com", "Clara Example")
+    dora = client_as("dora@example.com", "Dora Example")
+    make_account("emil@example.com", OTHER_TEST_PASSWORD, "Emil Example")
+    account_ids = {
+        name: str(account_id_of(f"{name}@example.com"))
+        for name in ("anna", "bert", "clara", "dora", "emil")
+    }
+    group_id = create_group(api, "O-ring team")
+    add_member(api, group_id, account_ids["bert"])
+    add_member(api, group_id, account_ids["emil"])
+    return Team(
+        group_id=group_id,
+        other_group_id=create_group(dora, "Materials team"),
+        anna=api,
+        bert=bert,
+        clara=clara,
+        dora=dora,
+        account_ids=account_ids,
+    )
+
+
+def share_setup(client: TestClient, setup_id: str, group_id: str) -> None:
+    response = client.put(f"/api/v1/setups/{setup_id}/shares/{group_id}")
+    assert response.status_code == 204, response.text
+
+
+@pytest.fixture
+def shared_setup(owned_setup: dict[str, str], team: Team) -> dict[str, str]:
+    """``owned_setup`` shared with "O-ring team" (``group_id``)."""
+    share_setup(team.anna, owned_setup["setup_id"], team.group_id)
+    return {**owned_setup, "group_id": team.group_id}
 
 
 # --- spec 013: administrators ---------------------------------------------------------------

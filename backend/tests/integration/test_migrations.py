@@ -297,3 +297,25 @@ def test_req_me_016_geometry_revolution_columns_exist_after_0015(
     get_engine().dispose()
     geometry_cols = {col["name"] for col in inspect(get_engine()).get_columns("geometry")}
     assert "analysis_job_id" in geometry_cols
+
+
+def test_req_gr_001_020_group_tables_exist_after_0018(migrated_database: None) -> None:
+    """Groups, members and sharings of setups (spec 011, data-model.md); round trip."""
+    cfg = alembic_config()
+    tables = {"account_group", "group_member", "setup_share"}
+    try:
+        command.downgrade(cfg, "0017")
+        get_engine().dispose()
+        assert not tables & set(inspect(get_engine()).get_table_names())
+    finally:
+        command.upgrade(cfg, "head")
+        get_engine().dispose()
+    inspector = inspect(get_engine())
+    assert tables <= set(inspector.get_table_names())
+    for table in ("group_member", "setup_share"):
+        [to_group] = [
+            key
+            for key in inspector.get_foreign_keys(table)
+            if key["referred_table"] == "account_group"
+        ]
+        assert to_group["options"]["ondelete"] == "CASCADE"

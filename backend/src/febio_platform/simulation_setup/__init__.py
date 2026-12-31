@@ -4,7 +4,11 @@ Public API (``specs/003-simulation-input-setup/contracts/module-interfaces.md``)
 
 - :func:`get_setup` returns the full view of a setup (parts with material, loads and mesh
   size, contacts, import state, readiness, owner); ``viewer`` is the signed-in account and
-  decides only ``may_change`` (spec 006);
+  decides only what they may do with it (spec 011, REQ-GR-060);
+- :func:`may_start_runs` is the rule for runs: the owner and the members of the groups the
+  setup is shared with (REQ-GR-090);
+- :func:`share_as_administrator`, :func:`unshare_as_administrator` and
+  :func:`setups_shared_with` serve the ``groups`` command (REQ-GR-100, REQ-GR-102);
 - :func:`transfer_setups` gives setups another owner inside the caller's transaction; the
   ownership transfer command and ``administration`` call it (spec 006, REQ-OW-040; spec 013,
   REQ-AD-030). For the administrator's transfer: :func:`count_setups` (preview),
@@ -30,14 +34,14 @@ Parts with a fixation or a movement are "held stiff" (research R13). Material co
 stored as E/ν (linear elastic), C10/C01/K (Neo-Hooke, Mooney-Rivlin) or C10/C20/C30/K (Yeoh)
 in MPa and density in kg/m³, and must be converted for the solver (research R11).
 
-Uses ``geometry``, ``materials`` and ``jobs`` through their public surface only.
+Uses ``geometry``, ``materials``, ``jobs`` and ``groups`` through their public surface only.
 Everything in ``internal/`` is private (ADR-006).
 """
 
 from febio_platform.simulation_setup.internal.analysis_job import (
     submit_missing_revolution_analyses,
 )
-from febio_platform.simulation_setup.internal.errors import SetupNotFound
+from febio_platform.simulation_setup.internal.errors import SetupNotFound, ShareNeedsOwner
 from febio_platform.simulation_setup.internal.mesh_job import register_job_types
 from febio_platform.simulation_setup.internal.mesh_service import (
     reconcile_pending_mesh_generations,
@@ -46,9 +50,13 @@ from febio_platform.simulation_setup.internal.readiness import evaluate_readines
 from febio_platform.simulation_setup.internal.service import (
     count_setups,
     get_setup,
+    may_start_runs,
     setup_owner_counts,
     setup_owner_state,
+    setups_shared_with,
+    share_as_administrator,
     transfer_setups,
+    unshare_as_administrator,
 )
 from febio_platform.simulation_setup.internal.snapshot import (
     MeshNotReady,
@@ -83,12 +91,14 @@ __all__ = [
     "PartSnapshot",
     "SetupNotFound",
     "SetupSnapshot",
+    "ShareNeedsOwner",
     "copy_mesh",
     "load_mesh_part",
     "snapshot_and_copy_mesh",
     "snapshot_setup",
     "evaluate_readiness",
     "get_setup",
+    "may_start_runs",
     "register_job_types",
     "reconcile_pending_mesh_generations",
     "submit_missing_revolution_analyses",
@@ -97,5 +107,8 @@ __all__ = [
     "count_setups",
     "setup_owner_counts",
     "setup_owner_state",
+    "setups_shared_with",
+    "share_as_administrator",
+    "unshare_as_administrator",
     "upload_too_large_detail",
 ]

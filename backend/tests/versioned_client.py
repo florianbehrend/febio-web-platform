@@ -21,7 +21,7 @@ from febio_platform.core.http_preconditions import etag
 
 _ITEM_PATH = re.compile(r"/api/v1/(setup|material)s/([0-9a-f-]{36})(/[^?]*)?")
 #: What follows the item in the path of a change that needs no version (REQ-GR-054).
-_NO_VERSION = ("/duplicate", "/copy", "/mesh")
+_NO_VERSION = ("/duplicate", "/copy", "/mesh", "/shares")
 
 
 def current_version(path: str) -> int | None:

@@ -18,6 +18,21 @@ SPEC_001 = REPO_ROOT / "specs/001-backend-foundation/contracts/openapi.yaml"
 SPEC_003 = REPO_ROOT / "specs/003-simulation-input-setup/contracts/openapi.yaml"
 SPEC_009 = REPO_ROOT / "specs/009-mesh-generation/contracts/openapi.yaml"
 AUTH_OPERATIONS = {"signIn", "getSession", "signOut", "changePassword"}
+#: Groups and shared editing (spec 011): ``listAccounts`` only reads, and the group and sharing
+#: operations use accounts that already exist.
+GROUP_OPERATIONS = {
+    "listAccounts",
+    "listGroups",
+    "getGroup",
+    "createGroup",
+    "renameGroup",
+    "deleteGroup",
+    "addGroupMember",
+    "setGroupManager",
+    "removeGroupMember",
+    "shareSetup",
+    "unshareSetup",
+}
 
 
 def _operation_ids(schema: dict[str, Any]) -> set[str]:
@@ -42,6 +57,7 @@ def test_req_au_055_no_operation_creates_accounts() -> None:
         | _operation_ids(_design(SPEC_003))
         | _operation_ids(_design(SPEC_009))
         | AUTH_OPERATIONS
+        | GROUP_OPERATIONS
         # Spec 013: administrator-only operations (REQ-AD-007).
         | ADMIN_REQUESTS.keys()
     )

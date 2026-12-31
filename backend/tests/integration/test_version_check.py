@@ -22,8 +22,8 @@ from tests.integration.conftest import ClientAs, account_id_of
 from tests.integration.geometry_helpers import count, get_setup, stored_folders
 from tests.integration.test_ownership_enforced import send
 from tests.ownership_requests import (
+    ITEM_WRITE_REQUESTS,
     OPEN_TO_EVERY_USER,
-    OWNER_ONLY_REQUESTS,
     needing_version,
 )
 from tests.versioned_client import without_version
@@ -86,7 +86,7 @@ def test_req_gr_052_every_item_write_without_if_match_is_428_and_changes_nothing
     files_before = (count(Geometry), stored_folders(storage_dir))
 
     with without_version(api):
-        response = send(api, OWNER_ONLY_REQUESTS[operation_id], placeholders, fixture_file)
+        response = send(api, ITEM_WRITE_REQUESTS[operation_id], placeholders, fixture_file)
 
     assert response.status_code == 428, response.text
     assert response.headers["content-type"].startswith(PROBLEM)
@@ -112,7 +112,7 @@ def test_req_gr_053_every_item_write_with_an_old_version_is_412_and_changes_noth
 
     response = send(
         api,
-        OWNER_ONLY_REQUESTS[operation_id],
+        ITEM_WRITE_REQUESTS[operation_id],
         placeholders,
         fixture_file,
         headers={"If-Match": old},
@@ -137,7 +137,7 @@ def test_req_gr_051_every_accepted_item_write_raises_the_version_and_returns_it(
     url = item_url(kind, placeholders)
     before = api.get(url).json()["version"]
 
-    response = send(api, OWNER_ONLY_REQUESTS[operation_id], placeholders, fixture_file)
+    response = send(api, ITEM_WRITE_REQUESTS[operation_id], placeholders, fixture_file)
 
     assert response.is_success, response.text
     if operation_id in {"deleteSetup", "deleteMaterial"}:
@@ -162,7 +162,13 @@ def test_req_gr_123_every_write_operation_is_marked_for_the_version_check(
         for kind in ("setup", "material")
         for operation_id in needing_version(kind, needs_version=False)
     }
-    assert exempt == {"startSetupMesh", "deleteSetupMesh", "dismissSetupMeshFailure"}
+    assert exempt == {
+        "startSetupMesh",
+        "deleteSetupMesh",
+        "dismissSetupMeshFailure",
+        "shareSetup",
+        "unshareSetup",
+    }
     reads_if_match = set()
     writes = set()
     for path, item in create_app(make_settings()).openapi()["paths"].items():
@@ -172,7 +178,8 @@ def test_req_gr_123_every_write_operation_is_marked_for_the_version_check(
             writes.add(operation["operationId"])
             if "if-match" in {p["name"].lower() for p in operation.get("parameters", [])}:
                 reads_if_match.add(operation["operationId"])
-    assert writes == versioned | exempt | OPEN_TO_EVERY_USER
+    # Groups have no version.
+    assert writes == versioned | exempt | (OPEN_TO_EVERY_USER - {"createGroup"})
     assert reads_if_match == versioned
 
 

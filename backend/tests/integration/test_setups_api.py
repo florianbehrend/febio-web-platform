@@ -58,7 +58,11 @@ def test_req_si_002_list_shows_newest_change_first(api: TestClient) -> None:
         # Spec 006 (REQ-OW-013, REQ-OW-014): the creator owns the setup.
         "owner_display_name": "Anna Example",
         "owner_is_active": True,  # REQ-AD-036
+        "owned_by_me": True,
         "may_change": True,
+        "may_delete": True,
+        "may_share": True,
+        "shared_with": [],  # REQ-GR-060
     }
 
     time.sleep(0.02)

@@ -1,14 +1,17 @@
 """Queries of the simulation_setup module."""
 
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any, cast
 
 import structlog
 from sqlalchemy import ColumnElement, CursorResult, delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
-from febio_platform import identity
+from febio_platform import groups, identity
 from febio_platform.core.http_preconditions import (
     MALFORMED_VERSION,
     NO_VERSION_CHECK,
@@ -18,7 +21,17 @@ from febio_platform.core.http_preconditions import (
     PreconditionFailed,
     PreconditionRequired,
 )
-from febio_platform.core.ownership import FromAccount, OwnerSource, SingleItem, Unowned
+from febio_platform.core.ownership import (
+    Access,
+    FromAccount,
+    Need,
+    OwnerOnlyAction,
+    OwnerSource,
+    SingleItem,
+    Unowned,
+    allows,
+    decide,
+)
 from febio_platform.simulation_setup.internal.errors import NotSetupOwner, SetupNotFound
 from febio_platform.simulation_setup.internal.models import (
     Contact,
@@ -27,6 +40,7 @@ from febio_platform.simulation_setup.internal.models import (
     PrescribedMovement,
     Setup,
     SetupPart,
+    SetupShare,
 )
 
 log = structlog.get_logger(__name__)
@@ -46,25 +60,70 @@ def lock_setup(session: Session, setup_id: uuid.UUID) -> Setup | None:
     ).first()
 
 
-def check_owner(setup: Setup, actor: uuid.UUID) -> None:
-    """Refuse a change unless ``actor`` owns the setup (REQ-OW-021, REQ-OW-022, REQ-OW-024).
+def shared_groups(
+    session: Session, setup_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, frozenset[uuid.UUID]]:
+    """The groups each of the setups is shared with, in one query; absent when none."""
+    if not setup_ids:
+        return {}
+    found: dict[uuid.UUID, set[uuid.UUID]] = {}
+    rows = session.execute(
+        select(SetupShare.setup_id, SetupShare.group_id).where(SetupShare.setup_id.in_(setup_ids))
+    )
+    for setup_id, group_id in rows:
+        found.setdefault(setup_id, set()).add(group_id)
+    return {setup_id: frozenset(group_ids) for setup_id, group_ids in found.items()}
 
-    Call it after :func:`lock_setup`, so the owner is the one at the moment of the change,
-    and before anything is written. A setup without an owner refuses everyone. Logs one
-    ``ownership_refused`` event without names or request content (REQ-OW-051).
+
+def access_of(session: Session, setup: Setup, actor: uuid.UUID) -> Access:
+    """Whether ``actor`` is the owner, a member or an outsider of the setup (REQ-GR-034).
+
+    Reads the sharings and the actor's groups in the caller's transaction. For a change, call
+    it after :func:`lock_setup` (spec 011, research R3).
     """
-    if setup.owner_id is None or setup.owner_id != actor:
-        log.warning(
-            "ownership_refused", account_id=str(actor), item_kind="setup", item_id=str(setup.id)
-        )
-        raise NotSetupOwner(str(setup.id))
+    shared = shared_groups(session, [setup.id]).get(setup.id, frozenset())
+    mine = groups.groups_of(session, actor) if shared else frozenset[uuid.UUID]()
+    return decide(setup.owner_id, shared, actor, mine)
+
+
+def check_access(
+    session: Session, setup: Setup, actor: uuid.UUID, need: Need = Need.CHANGE
+) -> None:
+    """Refuse a request unless ``actor`` may do what it needs (REQ-OW-021, REQ-GR-030 to
+    REQ-GR-036).
+
+    Call it after :func:`lock_setup`, so the owner and the sharings are those at the moment of
+    the change, and before anything is written. Raises ``NotSetupOwner`` for an outsider and
+    ``OwnerOnlyAction`` for a member. Logs one ``ownership_refused`` event without names or
+    request content (REQ-OW-051, REQ-GR-112).
+    """
+    access = access_of(session, setup, actor)
+    # The owner's state matters only for what only the owner may do (REQ-GR-035).
+    owner_active = need is Need.CHANGE or bool(
+        setup.owner_id
+        and identity.account_active_state(session=session, account_id=setup.owner_id, lock=False)
+    )
+    if allows(access, need, owner_active=owner_active):
+        return
+    member = access is Access.MEMBER
+    log.warning(
+        "ownership_refused",
+        account_id=str(actor),
+        item_kind="setup",
+        item_id=str(setup.id),
+        member=member,
+        need=need.value,
+    )
+    if member:
+        raise OwnerOnlyAction("setup", need)
+    raise NotSetupOwner(str(setup.id))
 
 
 def check_version(setup: Setup, actor: uuid.UUID, expected_version: ExpectedVersion) -> None:
     """Refuse a change that was not made on the current version (spec 011, REQ-GR-052,
     REQ-GR-053).
 
-    Call it after :func:`check_owner`, so that someone who may not change the setup gets that
+    Call it after :func:`check_access`, so that someone who may not change the setup gets that
     refusal whatever version they name (REQ-GR-055), and before anything is written. Raises
     ``PreconditionRequired`` without a version, ``MalformedVersion`` with something else than
     a version and ``PreconditionFailed`` with another one.
@@ -98,23 +157,63 @@ def check_version(setup: Setup, actor: uuid.UUID, expected_version: ExpectedVers
 
 
 def lock_setup_for_change(
-    session: Session, setup_id: uuid.UUID, actor: uuid.UUID, *, expected_version: ExpectedVersion
+    session: Session,
+    setup_id: uuid.UUID,
+    actor: uuid.UUID,
+    *,
+    need: Need = Need.CHANGE,
+    expected_version: ExpectedVersion,
 ) -> Setup:
-    """Lock the setup row, then check the owner and the version (REQ-SI-096, REQ-OW-024,
+    """Lock the setup row, then check the access and the version (REQ-SI-096, REQ-GR-034,
     REQ-GR-055).
 
-    Raises ``SetupNotFound``, then ``NotSetupOwner``, then as :func:`check_version`. Changes
-    that name a part or contact use :func:`lock_setup`, look it up, then call
-    :func:`check_owner` and :func:`check_version`, so that "not found" comes first
-    (REQ-OW-023). ``expected_version`` is the version in ``If-Match``; operations that change
-    no input pass ``NO_VERSION_CHECK`` (REQ-GR-054).
+    Raises ``SetupNotFound``, then as :func:`check_access` for ``need``, then as
+    :func:`check_version`. Changes that name a part or contact use :func:`lock_setup`, look it
+    up, then call :func:`check_access` and :func:`check_version`, so that "not found" comes
+    first (REQ-OW-023). ``expected_version`` is the version in ``If-Match``; operations that
+    change no input pass ``NO_VERSION_CHECK`` (REQ-GR-054).
     """
     setup = lock_setup(session, setup_id)
     if setup is None:
         raise SetupNotFound(str(setup_id))
-    check_owner(setup, actor)
+    check_access(session, setup, actor, need)
     check_version(setup, actor, expected_version)
     return setup
+
+
+def add_share(session: Session, setup_id: uuid.UUID, group_id: uuid.UUID) -> bool:
+    """Share the setup with the group; ``False`` when it already is.
+
+    Raises ``GroupNotFound`` when the group was deleted since it was looked up: the foreign key
+    is the last word.
+    """
+    statement = insert(SetupShare).values(setup_id=setup_id, group_id=group_id)
+    try:
+        added = session.execute(
+            statement.on_conflict_do_nothing().returning(SetupShare.group_id)
+        ).first()
+    except IntegrityError as exc:
+        diag = getattr(exc.orig, "diag", None)
+        if getattr(diag, "constraint_name", None) == "fk_setup_share_group":
+            raise groups.GroupNotFound(str(group_id)) from None
+        raise
+    return added is not None
+
+
+def remove_share(session: Session, setup_id: uuid.UUID, group_id: uuid.UUID) -> bool:
+    """Take the sharing back; ``False`` when there was none."""
+    removed = session.execute(
+        delete(SetupShare)
+        .where(SetupShare.setup_id == setup_id, SetupShare.group_id == group_id)
+        .returning(SetupShare.group_id)
+    ).first()
+    return removed is not None
+
+
+def count_shared_with(session: Session, group_id: uuid.UUID) -> int:
+    """How many setups are shared with the group (REQ-GR-102)."""
+    query = select(func.count()).select_from(SetupShare).where(SetupShare.group_id == group_id)
+    return session.scalar(query) or 0
 
 
 def get_setup(session: Session, setup_id: uuid.UUID) -> Setup | None:

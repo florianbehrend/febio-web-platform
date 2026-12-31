@@ -130,7 +130,11 @@ def setup(
         last_changed_at=NOW,
         owner_display_name="Anna Example",
         owner_is_active=True,
+        owned_by_me=True,
         may_change=True,
+        may_delete=True,
+        may_share=True,
+        shared_with=[],
     )
 
 

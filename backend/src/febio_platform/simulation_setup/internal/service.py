@@ -1,9 +1,10 @@
 """Setups and their parts (spec 003, data-model.md "Lifecycle rules").
 
-Every function that changes a setup locks the setup row first (REQ-SI-096), then checks the
-owner and ``expected_version``, the version of the setup the change was made on. Each of them
-therefore also raises ``PreconditionRequired`` and ``PreconditionFailed`` after ``NotSetupOwner``
-(spec 011, REQ-GR-052 to REQ-GR-055), which its docstring does not repeat. Geometries are
+Every function that changes a setup locks the setup row first (REQ-SI-096), then checks that the
+actor is the owner or a member of a group the setup is shared with (spec 011, REQ-GR-030), then
+``expected_version``, the version of the setup the change was made on. Each of them therefore
+also raises ``PreconditionRequired`` and ``PreconditionFailed`` after ``NotSetupOwner``
+(REQ-GR-052 to REQ-GR-055), which its docstring does not repeat. Geometries are
 never deleted by "check that nobody uses it, then delete": the delete is tried and the
 database's refusal means "still in use".
 """
@@ -19,11 +20,11 @@ import structlog
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from febio_platform import geometry, identity, jobs, materials
+from febio_platform import geometry, groups, identity, jobs, materials
 from febio_platform.core.config import get_settings
 from febio_platform.core.db import session_scope
 from febio_platform.core.http_preconditions import ExpectedVersion
-from febio_platform.core.ownership import ItemOwner, OwnerSource
+from febio_platform.core.ownership import Access, ItemOwner, Need, OwnerSource, allows, decide
 from febio_platform.geometry import GeometryNotFound, GeometryStatus, GeometryView
 from febio_platform.simulation_setup.internal import loads
 from febio_platform.simulation_setup.internal import models as orm
@@ -37,9 +38,11 @@ from febio_platform.simulation_setup.internal.errors import (
     LoadConflict,
     MaterialUnknown,
     MeshSizeTooLarge,
+    NotOwnersGroup,
     PartNameTaken,
     PartNotFound,
     SetupNotFound,
+    ShareNeedsOwner,
     UploadConflict,
 )
 from febio_platform.simulation_setup.internal.import_state import import_state
@@ -194,15 +197,44 @@ def _accounts(rows: list[Setup]) -> Accounts:
     return identity.account_summaries({account_id for account_id in ids if account_id is not None})
 
 
+@dataclass(frozen=True)
+class _Sharing:
+    """The sharings of the setups in an answer, and what its reader is to them (REQ-GR-060)."""
+
+    viewer: uuid.UUID
+    viewer_groups: frozenset[uuid.UUID]
+    shared: dict[uuid.UUID, frozenset[uuid.UUID]]
+    refs: dict[uuid.UUID, groups.GroupRef]
+
+    def access(self, setup: Setup) -> Access:
+        shared = self.shared.get(setup.id, frozenset())
+        return decide(setup.owner_id, shared, self.viewer, self.viewer_groups)
+
+    def shared_with(self, setup: Setup) -> list[groups.GroupRef]:
+        """By name; a group deleted since the sharings were read is left out."""
+        ids = self.shared.get(setup.id, frozenset())
+        found = [self.refs[group_id] for group_id in ids if group_id in self.refs]
+        return sorted(found, key=lambda ref: (ref.name.casefold(), str(ref.id)))
+
+
+def _read_sharing(session: Session, rows: list[Setup], viewer: uuid.UUID) -> _Sharing:
+    """Three queries, however many setups there are (spec 011, research R8)."""
+    shared = repo.shared_groups(session, [setup.id for setup in rows])
+    ids = {group_id for group_ids in shared.values() for group_id in group_ids}
+    return _Sharing(
+        viewer, groups.groups_of(session, viewer), shared, groups.group_refs(session, ids)
+    )
+
+
 def _detail(
     setup: Setup,
     inputs: _Inputs,
     *,
-    viewer: uuid.UUID,
+    sharing: _Sharing,
     accounts: Accounts,
     include_mesh: bool = True,
 ) -> SetupDetail:
-    """The full view of a setup as ``viewer`` sees it (REQ-OW-013, REQ-OW-014)."""
+    """The full view of a setup as the reader of ``sharing`` sees it (REQ-OW-013, REQ-GR-060)."""
     parts = inputs.parts
     current = _geometry_or_none(setup.geometry_id)
     info = None
@@ -256,7 +288,7 @@ def _detail(
     analysis_view = None
     if include_mesh and setup.geometry_id is not None:
         try:
-            mesh_view = mesh_svc.read_mesh(setup.id, viewer=viewer)
+            mesh_view = mesh_svc.read_mesh(setup.id, viewer=sharing.viewer)
         except SetupNotFound:
             mesh_view = None
         if info is not None:
@@ -267,6 +299,10 @@ def _detail(
             )
     owner = accounts.get(setup.owner_id) if setup.owner_id else None
     changed_by = accounts.get(setup.last_changed_by) if setup.last_changed_by else None
+    access = sharing.access(setup)
+    # An answer to the owner is also right when an administrator deactivates them meanwhile:
+    # their session ends, and the change itself checks again (REQ-GR-034, REQ-GR-035).
+    owner_active = owner is not None and owner.is_active
     detail = SetupDetail(
         setup_id=setup.id,
         name=setup.name,
@@ -285,7 +321,11 @@ def _detail(
         # Never the owner's ID or sign-in name (REQ-OW-050).
         owner_display_name=owner.display_name if owner else None,
         owner_is_active=owner.is_active if owner else None,
-        may_change=setup.owner_id is not None and setup.owner_id == viewer,
+        owned_by_me=access is Access.OWNER,
+        may_change=allows(access, Need.CHANGE, owner_active=owner_active),
+        may_delete=allows(access, Need.DELETE, owner_active=owner_active),
+        may_share=allows(access, Need.SHARE, owner_active=owner_active),
+        shared_with=sharing.shared_with(setup),
     )
     return detail.model_copy(update={"readiness": evaluate_readiness(detail)})
 
@@ -311,24 +351,26 @@ def get_setup(setup_id: uuid.UUID, *, viewer: uuid.UUID) -> SetupDetail:
     """Full view of a setup with parts, import state and readiness.
 
     Every signed-in user may read every setup (REQ-OW-010); ``viewer`` only decides
-    ``may_change``.
+    ``owned_by_me``, ``may_change``, ``may_delete`` and ``may_share`` (REQ-GR-060).
     """
     with session_scope() as s:
         setup = repo.get_setup(s, setup_id)
         if setup is None:
             raise SetupNotFound(str(setup_id))
         inputs = _read_inputs(s, setup_id)
-    return _detail(setup, inputs, viewer=viewer, accounts=_accounts([setup]))
+        sharing = _read_sharing(s, [setup], viewer)
+    return _detail(setup, inputs, sharing=sharing, accounts=_accounts([setup]))
 
 
 def list_setups(*, viewer: uuid.UUID) -> list[SetupSummary]:
     """All setups, whoever owns them, newest change first (REQ-SI-002, REQ-OW-010)."""
     with session_scope() as s:
         rows = [(setup, _read_inputs(s, setup.id)) for setup in repo.list_setups(s)]
+        sharing = _read_sharing(s, [setup for setup, _ in rows], viewer)
     accounts = _accounts([setup for setup, _ in rows])
     summaries = []
     for setup, inputs in rows:
-        detail = _detail(setup, inputs, viewer=viewer, accounts=accounts, include_mesh=False)
+        detail = _detail(setup, inputs, sharing=sharing, accounts=accounts, include_mesh=False)
         summaries.append(
             SetupSummary(
                 setup_id=detail.setup_id,
@@ -343,7 +385,11 @@ def list_setups(*, viewer: uuid.UUID) -> list[SetupSummary]:
                 last_changed_at=detail.last_changed_at,
                 owner_display_name=detail.owner_display_name,
                 owner_is_active=detail.owner_is_active,
+                owned_by_me=detail.owned_by_me,
                 may_change=detail.may_change,
+                may_delete=detail.may_delete,
+                may_share=detail.may_share,
+                shared_with=detail.shared_with,
             )
         )
     return summaries
@@ -435,13 +481,16 @@ def delete_setup(
     """Delete the setup with its inputs and, if unused elsewhere, its geometries.
 
     Answers at once even while an import is running: the worker later finds no row and
-    discards its work (REQ-SI-004, REQ-SI-009). Raises ``SetupNotFound``, ``NotSetupOwner``.
+    discards its work (REQ-SI-004, REQ-SI-009). Raises ``SetupNotFound``, ``NotSetupOwner``, and
+    ``OwnerOnlyAction`` for a member (REQ-GR-031).
     Mesh files are removed with the setup (REQ-ME-054).
     """
     from febio_platform.simulation_setup.internal.mesh_storage import delete_mesh_files
 
     with session_scope() as s:
-        setup = repo.lock_setup_for_change(s, setup_id, actor, expected_version=expected_version)
+        setup = repo.lock_setup_for_change(
+            s, setup_id, actor, need=Need.DELETE, expected_version=expected_version
+        )
         geometry_ids = (setup.geometry_id, setup.pending_geometry_id)
         s.delete(setup)
     delete_mesh_files(setup_id)
@@ -454,6 +503,109 @@ def delete_setup(
         version=setup.version,
         account_id=str(actor),
     )
+
+
+def _share_event(
+    event: str, setup_id: uuid.UUID, group_id: uuid.UUID, actor: uuid.UUID, **fields: bool
+) -> None:
+    """One event per sharing made or taken back, with IDs only (REQ-GR-111)."""
+    log.info(
+        event,
+        account_id=str(actor),
+        item_kind="setup",
+        item_id=str(setup_id),
+        group_id=str(group_id),
+        **fields,
+    )
+
+
+def _require_group(session: Session, group_id: uuid.UUID) -> None:
+    if not groups.group_refs(session, [group_id]):
+        raise groups.GroupNotFound(str(group_id))
+
+
+def share_setup(setup_id: uuid.UUID, group_id: uuid.UUID, *, actor: uuid.UUID) -> None:
+    """Share the setup with a group its owner is in (REQ-GR-020); again changes nothing.
+
+    Needs no version and raises none (REQ-GR-026), but takes the setup's lock, so sharing and
+    changes run one after the other (REQ-GR-034). Raises ``SetupNotFound``, ``GroupNotFound``,
+    ``NotSetupOwner``, ``OwnerOnlyAction`` for a member, and ``NotOwnersGroup``.
+    """
+    with session_scope() as s:
+        setup = repo.lock_setup(s, setup_id)
+        if setup is None:
+            raise SetupNotFound(str(setup_id))
+        _require_group(s, group_id)  # "not found" comes first (REQ-OW-023)
+        repo.check_access(s, setup, actor, Need.SHARE)
+        if not groups.is_member(s, group_id, actor):
+            raise NotOwnersGroup(str(group_id))
+        added = repo.add_share(s, setup_id, group_id)
+    if added:
+        _share_event("item_shared", setup_id, group_id, actor)
+
+
+def unshare_setup(setup_id: uuid.UUID, group_id: uuid.UUID, *, actor: uuid.UUID) -> None:
+    """Take a sharing back, as the owner or as a manager of that group (REQ-GR-022).
+
+    The owner may also take back the sharing with a group they have left. Raises
+    ``SetupNotFound``, ``GroupNotFound``, ``NotSetupOwner`` and ``OwnerOnlyAction``.
+    """
+    with session_scope() as s:
+        setup = repo.lock_setup(s, setup_id)
+        if setup is None:
+            raise SetupNotFound(str(setup_id))
+        _require_group(s, group_id)
+        by_manager = setup.owner_id != actor and groups.is_manager(s, group_id, actor)
+        if not by_manager:
+            repo.check_access(s, setup, actor, Need.SHARE)
+        removed = repo.remove_share(s, setup_id, group_id)
+    if removed:
+        _share_event("item_unshared", setup_id, group_id, actor, by_manager=by_manager)
+
+
+def share_as_administrator(session: Session, setup_id: uuid.UUID, group_id: uuid.UUID) -> str:
+    """Share any setup that has an owner with any group (REQ-GR-100); return the setup's name.
+
+    For the administrator, in the caller's transaction and without an access decision: the
+    owner may be deactivated and need not be in the group. The caller has looked the group up
+    and writes the log event (research R13). Raises ``SetupNotFound``, ``ShareNeedsOwner``.
+    """
+    setup = repo.lock_setup(session, setup_id)
+    if setup is None:
+        raise SetupNotFound(str(setup_id))
+    if setup.owner_id is None:
+        raise ShareNeedsOwner(str(setup_id))
+    repo.add_share(session, setup_id, group_id)
+    return setup.name
+
+
+def unshare_as_administrator(session: Session, setup_id: uuid.UUID, group_id: uuid.UUID) -> str:
+    """Take any sharing back (REQ-GR-100), as :func:`share_as_administrator`. Raises
+    ``SetupNotFound``."""
+    setup = repo.lock_setup(session, setup_id)
+    if setup is None:
+        raise SetupNotFound(str(setup_id))
+    repo.remove_share(session, setup_id, group_id)
+    return setup.name
+
+
+def setups_shared_with(session: Session, group_id: uuid.UUID) -> int:
+    """How many setups are shared with the group (REQ-GR-102)."""
+    return repo.count_shared_with(session, group_id)
+
+
+def may_start_runs(setup_id: uuid.UUID, actor: uuid.UUID) -> bool:
+    """Whether ``actor`` may start, cancel and delete runs of the setup and change the settings
+    of an incomplete one: the owner and the members (REQ-GR-090, REQ-RN-050).
+
+    Raises ``SetupNotFound``. A change in the same transaction locks the setup and decides
+    again.
+    """
+    with session_scope() as s:
+        setup = repo.get_setup(s, setup_id)
+        if setup is None:
+            raise SetupNotFound(str(setup_id))
+        return allows(repo.access_of(s, setup, actor), Need.CHANGE, owner_active=True)
 
 
 DUPLICATE_WHILE_PROCESSING_MESSAGE = (
@@ -584,7 +736,7 @@ def update_part(
         part = repo.get_part(s, setup_id, part_id)
         if part is None:
             raise PartNotFound(str(part_id))
-        repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
+        repo.check_access(s, setup, actor)  # after "not found" (REQ-OW-023)
         repo.check_version(setup, actor, expected_version)
         if change.name is not None:
             if repo.part_name_taken(s, setup_id, change.name, except_part_id=part_id):
@@ -651,7 +803,7 @@ def assign_material(
         part = repo.get_part(s, setup_id, part_id)
         if part is None:
             raise PartNotFound(str(part_id))
-        repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
+        repo.check_access(s, setup, actor)  # after "not found" (REQ-OW-023)
         repo.check_version(setup, actor, expected_version)
         if material is None:  # reported after an unknown setup or part
             raise MaterialUnknown(str(material_id))
@@ -690,7 +842,7 @@ def remove_material(
         part = repo.get_part(s, setup_id, part_id)
         if part is None:
             raise PartNotFound(str(part_id))
-        repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
+        repo.check_access(s, setup, actor)  # after "not found" (REQ-OW-023)
         repo.check_version(setup, actor, expected_version)
         part.material_snapshot = None
         part.material_source_id = None
@@ -728,7 +880,7 @@ def _change_part(
         part = repo.get_part(s, setup_id, part_id)
         if part is None:
             raise PartNotFound(str(part_id))
-        repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
+        repo.check_access(s, setup, actor)  # after "not found" (REQ-OW-023)
         repo.check_version(setup, actor, expected_version)
         apply(s, part)
         version = repo.touch(setup, actor)
@@ -934,7 +1086,7 @@ def update_contact(
         row = repo.get_contact(s, setup_id, contact_id)
         if row is None:
             raise ContactNotFound(str(contact_id))
-        repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
+        repo.check_access(s, setup, actor)  # after "not found" (REQ-OW-023)
         repo.check_version(setup, actor, expected_version)
         row.friction_coefficient = friction_coefficient
         version = repo.touch(setup, actor)
@@ -961,7 +1113,7 @@ def delete_contact(
         row = repo.get_contact(s, setup_id, contact_id)
         if row is None:
             raise ContactNotFound(str(contact_id))
-        repo.check_owner(setup, actor)  # after "not found" (REQ-OW-023)
+        repo.check_access(s, setup, actor)  # after "not found" (REQ-OW-023)
         repo.check_version(setup, actor, expected_version)
         s.delete(row)
         version = repo.touch(setup, actor)

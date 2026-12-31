@@ -157,7 +157,10 @@ call to the Anthropic Claude API per proposal, run as a job, **on demo setups on
    when that number is in the input: the designer's question or a value already in the
    setup (for example the friction of the other contact). Otherwise the field is empty and
    marked "to be filled in by you", and the operation cannot be accepted until the designer
-   fills it in. Each proposed number carries where it came from.
+   fills it in. Each proposed number carries where it came from. A movement or force is
+   proposed as an axis, a sign and a size, so only the size is a number that needs a
+   source; the vector (size on that axis, zero on the others) is built when the operation
+   is accepted. A full vector is allowed only when all of it is in the input.
 5. The backend **validates** the proposal (schema, aliases resolve to items of the setup,
    materials exist and are predefined, values in the ranges the endpoints accept,
    numbers traceable to the input), drops invalid operations, and **runs the readiness
@@ -191,8 +194,13 @@ The assistant module never writes to a setup. Accepted operations are applied by
 - **Permissions**: the endpoint applies **the same permission rule as the other setup
   writes**: today the owner (spec 006), and with spec 011 also the members of a shared setup
   (REQ-GR-030), with the same refusal for outsiders (REQ-GR-033). It is protected, gets an
-  entry in `tests/ownership_requests.py` (REQ-OW-061), and appears in `openapi.json`. The
-  same rule decides who may ask for a proposal.
+  entry in `tests/ownership_requests.py` (REQ-OW-061) with its history expectation (spec
+  014, REQ-CH-090), and appears in `openapi.json`. The same rule decides who may ask for a
+  proposal.
+- **Who sees a proposal**: only the user who asked for it may read it and accept or reject
+  its operations; for everyone else, including other members of a shared setup, it does
+  not exist ("not found"). The question text is deleted 30 days after the request; the
+  operations, decisions and token counts stay.
 
 This keeps "propose only" strict: the model proposes, the assistant module validates and
 predicts, the designer confirms, and the module that owns setups writes.
@@ -271,8 +279,9 @@ predicts, the designer confirms, and the module that owns setups writes.
 
 **Only demo setups are sent.** A demo setup is a setup the platform created from the
 generated test geometry (two rings and a torus with neutral names). The platform sets the
-demo mark; users cannot set it. Duplicating a demo setup keeps the mark; replacing its
-geometry with an upload removes it. On any other setup the assistant says that it is only
+demo mark; users cannot set it. Duplicating a demo setup keeps the mark. The mark is
+removed as soon as an upload to the setup is accepted (stored as its pending file), not when
+the import finishes, so a file of unknown origin never sits in a demo setup. On any other setup the assistant says that it is only
 available on demo setups and makes no call.
 
 **How a demo setup is created.** The generator now lives under `backend/tests/fixtures/`,
@@ -360,6 +369,10 @@ also not through a `material_warning`; and that no finding `message` appears at 
   setup. Other requests get a fixed out-of-scope answer; the eval includes such cases.
 - **Limits**: at most two model calls and four HTTP requests per proposal, `max_tokens` per
   call, a job time limit, and a per-account limit of proposals per hour (value in the spec).
+  Every proposal that called the model counts against that limit, also when it failed
+  (an injected question could otherwise make it fail on purpose); only a proposal whose
+  calls got no answer from the service (connection error, server error, rate limit) does
+  not count.
 - **Propose only**: the model never calls an operation; the assistant module never writes;
   only operations the designer accepted are applied, by `simulation_setup`.
 

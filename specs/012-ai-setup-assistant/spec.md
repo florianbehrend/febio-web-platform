@@ -61,13 +61,23 @@ targets, feature off without a key." (abridged; the full text is in issue #49 an
 - Q: How is an out-of-date proposal detected? → A: With the setup version of spec 011
   (REQ-GR-050 to REQ-GR-055), not with a mechanism of its own. Applying accepted operations
   is one request that names that version and gets one history entry (spec 014).
-- Q: Who may ask for and accept a proposal? → A: Anyone the permission rule of setup writes
-  allows, including the members of a shared setup (REQ-GR-030).
+- Q: Who may ask for a proposal? → A: Anyone the permission rule of setup writes allows,
+  including the members of a shared setup (REQ-GR-030). Who sees and accepts it is
+  REQ-AI-048.
 - Q: Where is the request processed? → A: In any country where the external service runs,
   including the USA; the notice says so and promises no country.
 - Q: What if the language model ends without an answer in the agreed format
   (`schema_enforcement_failed`)? → A: The answer is discarded and counts as the one
   allowed second call; if it happens again the proposal fails.
+
+### Session 2026-12-31 (review of pull request 149, third round)
+
+- Q: Is the demo mark checked only when a proposal is requested? → A: No. It is checked
+  again when the preparation starts; if it is gone, the proposal fails without a call.
+- Q: How is "no unwanted change" scored deterministically? → A: An operation is wanted only
+  when applying it removes or changes the finding it names, when the case's expected
+  outcome contains it, or when it answers the question; every other operation, addition or
+  change, is unwanted.
 
 ### Session 2026-12-31 (review of pull request 149, second round)
 
@@ -137,7 +147,8 @@ resolve, that the predicted readiness is shown, and that the setup itself has no
    findings it addresses.
 3. **Given** a finished proposal, **When** the designer looks at it, **Then** it states the
    readiness the setup would have with all operations applied: "ready for simulation",
-   "ready once you fill in N values", or "still N findings", with those findings listed.
+   "ready once you fill in N values", or "still N blocking findings", with those findings
+   listed and any warnings listed separately.
 4. **Given** a finished proposal, **When** nothing has been accepted yet, **Then** the setup
    is exactly as it was before the request.
 5. **Given** a proposal with an operation that needs a number the setup and the question do
@@ -375,6 +386,10 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
 - **REQ-AI-015**: If a proposal is requested for a setup that is not a demo setup, then the
   system shall answer that the assistant is only available on demo setups, without calling
   the language model.
+- **REQ-AI-053**: When the preparation of a proposal starts, the system shall check the demo
+  mark of the setup again and, if it is gone, fail the proposal with the message that the
+  setup is no longer a demo setup, without calling the language model. Such a proposal
+  shall not count against the hourly limit (REQ-AI-042).
 
 **What the language model receives**
 
@@ -435,7 +450,8 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   this prediction only, it shall replace each empty value by a valid placeholder, run the
   readiness check, and count the empty values separately: "ready for simulation" when no
   blocking finding remains and no value is empty, "ready once you fill in N values" when no
-  blocking finding remains and N values are empty, and "still N findings" otherwise.
+  blocking finding remains and N values are empty, and "still N blocking findings"
+  otherwise. Warnings, including those a placeholder raises, are listed separately.
 - **REQ-AI-027**: If the language model declines to answer, its answer is cut off, or it
   does not answer within the time limit, then the proposal shall fail with a message that
   says so, and no partial proposal shall be shown.
@@ -447,7 +463,10 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   and leave the field empty. A number appears in the question when a number written there
   (with a decimal point or a decimal comma, optionally followed by the unit of the field,
   mm or N) is numerically equal to it; a number with another unit or a percentage does not
-  count. A number appears in the setup when a stored value is numerically equal to it.
+  count. A number appears in the setup when a stored value is numerically equal to it. The
+  size of a movement or force (REQ-AI-019) matches the absolute value of such a number; its
+  sign may come from that number's minus sign or from a direction stated in the question,
+  and the evaluation checks the sign under "correct choices".
 
 **Accepting and rejecting**
 
@@ -503,8 +522,8 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   the past hour, then the system shall refuse further requests from that user and say when
   they may try again.
 - **REQ-AI-042**: Every proposal that called the language model shall count against the
-  hourly limit, also when it failed. Only a proposal whose calls all got no answer from the
-  service (connection error, server error, rate limit) shall not count.
+  hourly limit, also when it failed. Only a proposal whose calls all got no usable answer
+  from the service (a connection error, a 5xx answer or a rate limit, 429) shall not count.
 - **REQ-AI-043**: The system shall let the operator set the access key, the language model,
   the effort level, the tokens per call, the time limits, the retries and the proposals per
   hour through configuration, without a code change.
@@ -544,10 +563,11 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   filled in from the expected outcome; correct choices (parts, directions, contact pairs,
   material); correct values (a number the input contains is reproduced exactly); no
   invented values (every proposed number is in the input); no unwanted change; and refusal
-  on trap cases. An operation is wanted when it addresses a finding code of the report,
-  including findings of the whole setup such as `fixation_missing`, or the question. An
-  unwanted change is an operation that changes an input that already had a value, with no
-  finding code or question behind it. "Setup ready" also requires that the start checks of
+  on trap cases. An operation is wanted when the finding it names is in the report and goes
+  away or changes once the operation is applied in memory (REQ-AI-038), including findings
+  of the whole setup such as `fixation_missing`; when the case's expected outcome contains
+  it; or when it answers the question. Every other operation, an addition or a change, is
+  an unwanted change. "Setup ready" also requires that the start checks of
   REQ-AI-038 pass.
 - **REQ-AI-063**: The targets shall be: 100 % valid format (after the retry), at least 90 %
   setups ready, at least 80 % correct choices, 100 % correct values, and 100 % no invented

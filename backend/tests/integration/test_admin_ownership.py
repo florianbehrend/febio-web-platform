@@ -546,3 +546,72 @@ def test_req_ad_069_transfer_command_that_moves_nothing_writes_no_entry_and_logs
     assert captured.out == "Transferred 0 materials and 0 setups to Bert Example.\n"
     assert '"outcome": "unchanged"' in captured.err
     assert record_entries() == []
+
+
+def test_req_ad_064_transfer_log_names_both_accounts_by_their_ids(
+    api: TestClient, bert: TestClient, admin_api: TestClient, log_capture: Log
+) -> None:
+    create_setup(api, "Anna's")
+    without_owner(create_setup(bert, "Old"))
+    deactivate_account(TEST_SIGN_IN_NAME)
+    log_capture.clear()
+
+    assert admin_api.post(TRANSFERS, json=of_account(TEST_SIGN_IN_NAME)).status_code == 200
+    assert admin_api.post(TRANSFERS, json=of_no_owner()).status_code == 200
+
+    from_account, from_nobody = events(log_capture, "administration_action")
+    assert from_account["source_account_id"] == str(account_id_of(TEST_SIGN_IN_NAME))
+    assert from_account["to_account_id"] == str(account_id_of(BERT))
+    assert from_nobody["to_account_id"] == str(account_id_of(BERT))
+    assert "source_account_id" not in from_nobody
+    assert "Anna" not in str(from_account) and "Bert" not in str(from_account)
+
+
+def test_req_ad_032_unknown_source_account_has_its_own_message(
+    bert: TestClient, admin_api: TestClient
+) -> None:
+    unknown_source = of_account(BERT) | {"source": {"kind": "account", "account_id": UNKNOWN_ID}}
+    unknown_target = of_no_owner() | {"to_account_id": UNKNOWN_ID}
+
+    for path in (PREVIEW, TRANSFERS):
+        source = assert_refused(admin_api.post(path, json=unknown_source), 404, "Account not found")
+        target = assert_refused(admin_api.post(path, json=unknown_target), 404, "Account not found")
+        assert source["detail"] == "The account whose items you chose does not exist."
+        assert target["detail"] == "This account does not exist."
+
+
+def test_req_ad_068_preview_takes_no_row_locks(
+    api: TestClient, bert: TestClient, admin_api: TestClient
+) -> None:
+    """A preview changes nothing, so it must not wait for an edit of the item or a change of
+    an account, nor hold one up (contracts/rest-api.md)."""
+    setup = create_setup(api, "Anna's")
+    material = create_material(api)
+    deactivate_account(TEST_SIGN_IN_NAME)
+    from febio_platform.identity.internal.models import Account
+
+    for body in (of_item("setup", setup), of_item("material", material)):
+        with session_scope() as session:
+            # Hold the locks an edit of the item and a change of both accounts take.
+            for model, item in ((Setup, setup), (Material, material)):
+                session.execute(
+                    select(model.id).where(model.id == uuid.UUID(item)).with_for_update()
+                )
+            session.execute(
+                select(Account.id)
+                .where(Account.id.in_([account_id_of(TEST_SIGN_IN_NAME), account_id_of(BERT)]))
+                .with_for_update(key_share=True)
+            )
+            answers: list[Any] = []
+            thread = threading.Thread(
+                target=_append_answer, args=(answers, admin_api, PREVIEW, body)
+            )
+            thread.start()
+            thread.join(timeout=5)
+            assert not thread.is_alive(), "the preview waited for a row lock"
+        thread.join(timeout=30)
+        assert answers[0].status_code == 200, answers[0].text
+
+
+def _append_answer(answers: list[Any], client: TestClient, path: str, body: Any) -> None:
+    answers.append(client.post(path, json=body))

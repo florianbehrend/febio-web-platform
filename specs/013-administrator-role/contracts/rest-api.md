@@ -79,6 +79,14 @@ No administrator operation lies under `/setups` or `/materials` (research R13).
   `to_account_id` must not be the caller's own account; otherwise 409 with the reason
   `own_account`, for the preview too (REQ-AD-035). `only` is not allowed with a source of the
   kind `item` (422). An `item_id` that names no item of the given `item_kind` is 404.
+  An unknown `to_account_id` is 404 "This account does not exist."; an unknown source account
+  is 404 "The account whose items you chose does not exist.", so the dialog does not read it as
+  being about the new owner.
+- `adminPreviewTransfer` reads without row locks: it changes nothing and holds up no edit of
+  an item or change of an account (REQ-AD-068). Only `adminTransferOwnership` takes the locks
+  of `contracts/module-interfaces.md`, because its checks must hold until it commits. The
+  preview and the transfer count with the same condition, so the numbers stated are the numbers
+  moved unless the data changes in between (REQ-AD-031, REQ-AD-083).
 - `adminOwnershipOverview`: `{deactivated_owners: [{account_id, display_name, setups,
   materials}], without_owner: {setups, materials}}`.
 - `adminListGroups`: the group view of spec 011 plus `has_active_manager`.

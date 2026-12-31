@@ -87,22 +87,28 @@ def _display_name(session: Session, account_id: uuid.UUID | None) -> str | None:
     return account.display_name if account else None
 
 
-def _item_owner(session: Session, source: ItemSource) -> ItemOwner | None:
+def _item_owner(session: Session, source: ItemSource, *, lock: bool) -> ItemOwner | None:
     if source.item_kind == "setup":
-        return simulation_setup.setup_owner_state(session=session, setup_id=source.item_id)
-    return materials.material_owner_state(session=session, material_id=source.item_id)
+        return simulation_setup.setup_owner_state(
+            session=session, setup_id=source.item_id, lock=lock
+        )
+    return materials.material_owner_state(session=session, material_id=source.item_id, lock=lock)
 
 
-def _plan(session: Session, actor: CurrentAccount, selection: TransferSelection) -> _Plan:
+def _plan(
+    session: Session, actor: CurrentAccount, selection: TransferSelection, *, lock: bool
+) -> _Plan:
     """Check the selection in the caller's transaction; raise :class:`Refused` otherwise.
 
     The same checks for the preview and the transfer (rest-api.md). The target first, then the
-    source, so that a transfer to the own account is refused whatever is selected.
+    source, so that a transfer to the own account is refused whatever is selected. Only the
+    transfer locks (``lock``): its checks must hold until it commits. The preview changes
+    nothing and holds up nothing (REQ-AD-068).
     """
     if selection.to_account_id == actor.account_id:
         raise errors.own_account("You cannot transfer items to your own account.")
     target_active = identity.account_active_state(
-        session=session, account_id=selection.to_account_id
+        session=session, account_id=selection.to_account_id, lock=lock
     )
     if target_active is None:
         raise errors.not_found()
@@ -112,7 +118,7 @@ def _plan(session: Session, actor: CurrentAccount, selection: TransferSelection)
 
     source = selection.source
     if isinstance(source, ItemSource):
-        item = _item_owner(session, source)
+        item = _item_owner(session, source, lock=lock)
         if item is None:
             raise errors.item_not_found()
         if item.state == "predefined":
@@ -133,9 +139,11 @@ def _plan(session: Session, actor: CurrentAccount, selection: TransferSelection)
         )
     with_setups, with_materials = selection.only != "materials", selection.only != "setups"
     if isinstance(source, AccountSource):
-        source_active = identity.account_active_state(session=session, account_id=source.account_id)
+        source_active = identity.account_active_state(
+            session=session, account_id=source.account_id, lock=lock
+        )
         if source_active is None:
-            raise errors.not_found()
+            raise errors.source_not_found()
         if source_active:
             raise errors.owner_active(
                 "This account is active. Only the items of a deactivated account can be "
@@ -171,7 +179,7 @@ def preview(actor: CurrentAccount, selection: TransferSelection) -> TransferCoun
     """
     try:
         with session_scope() as session:
-            plan = _plan(session, actor, selection)
+            plan = _plan(session, actor, selection, lock=False)
             return TransferCounts(
                 setups=simulation_setup.count_setups(session=session, source=plan.source)
                 if plan.with_setups
@@ -193,7 +201,14 @@ def _log(
     reason: str | None,
     counts: TransferCounts,
 ) -> None:
-    """One ``administration_action`` entry: identifiers and numbers, no names (REQ-AD-064)."""
+    """One ``administration_action`` entry: identifiers and numbers, no names (REQ-AD-064).
+
+    Both accounts are named by their IDs, as the command's ``ownership_transferred`` does
+    (configuration-and-logs.md).
+    """
+    accounts: dict[str, str] = {"to_account_id": str(selection.to_account_id)}
+    if isinstance(selection.source, AccountSource):
+        accounts["source_account_id"] = str(selection.source.account_id)
     write = log.warning if outcome == "refused" else log.info
     write(
         "administration_action",
@@ -206,6 +221,7 @@ def _log(
         source=selection.source.kind,
         setups=counts.setups,
         materials=counts.materials,
+        **accounts,
     )
 
 
@@ -216,7 +232,8 @@ def _refuse(actor: CurrentAccount, selection: TransferSelection, refusal: Refuse
     with session_scope() as session:
         if isinstance(source, ItemSource):
             # A request may name an item that does not exist (data-model.md, target_id).
-            item = _item_owner(session, source)
+            # Only the name for the entry: no lock (REQ-AD-068).
+            item = _item_owner(session, source, lock=False)
             target_kind = source.item_kind
             target_id = source.item_id if item else None
             target_name = item.name if item else None
@@ -244,7 +261,7 @@ def transfer(actor: CurrentAccount, selection: TransferSelection) -> TransferCou
     moves nothing writes no entry and logs ``unchanged`` (REQ-AD-069)."""
     try:
         with session_scope() as session:
-            plan = _plan(session, actor, selection)
+            plan = _plan(session, actor, selection, lock=True)
             moved_setups = moved_materials = 0
             if plan.with_setups:
                 moved_setups = simulation_setup.transfer_setups(

@@ -380,6 +380,13 @@ item a new owner.
 - [x] T044a [US3] [2] Review of PR 2: a transfer that moves nothing, in the app or by the command,
   writes no entry and logs `unchanged` (REQ-AD-069); tests `test_req_ad_069_transfer_*` in
   `test_admin_ownership.py` first
+- [x] T044b [US3] [2] Approving review of PR 2: the transfer log names both accounts by ID
+  (REQ-AD-064); the preview and the refused entry read without row locks (REQ-AD-068); an
+  unknown source account has its own message; `account_is_active` on `account_active_state`;
+  `transfer_setups` and `transfer_materials` select with the preview's condition (REQ-AD-031);
+  the dialog's accounts can be loaded again and the Ownership table is hidden when a reload
+  fails (REQ-AD-086). Tests `test_req_ad_064_transfer_log_*`, `test_req_ad_068_preview_*`,
+  `test_req_ad_032_unknown_source_*` and the Vitest of REQ-AD-086 first
 
 **Checkpoint**: PR 2 is complete.
 

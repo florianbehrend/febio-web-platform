@@ -84,7 +84,10 @@ feature layer; `MODULES` in `backend/tests/architecture/test_module_layout.py` g
   `account_is_active` does for the target; the check of a source account and of the target
   use the same function. A reactivation of the owner (`FOR NO KEY UPDATE`) then waits until
   the transfer or the sharing has ended, so that no item of an account that is active again
-  changes its owner (REQ-AD-030, REQ-AD-032). Two transfers do not block each other.
+  changes its owner (REQ-AD-030, REQ-AD-032). Two transfers do not block each other. The three
+  functions take `lock: bool = True`; the preview and the refused entry pass `lock=False` and
+  read without row locks (REQ-AD-068). `account_is_active` is built on `account_active_state`,
+  so the command and the app guard the target the same way.
 - New, for the preview and the overview: `count_setups(*, session, source)` and
   `count_materials(*, session, source)` with the `OwnerSource` of spec 006, and
   `setup_owner_counts(*, session)` and `material_owner_counts(*, session)`, the numbers per

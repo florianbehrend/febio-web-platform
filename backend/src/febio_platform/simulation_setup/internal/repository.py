@@ -93,14 +93,9 @@ def transfer_setups(session: Session, to: uuid.UUID, source: OwnerSource) -> int
     sees the new owner afterwards (REQ-OW-024). Setups that already belong to ``to`` count
     too. Leaves ``updated_at`` alone: the inputs did not change.
     """
-    statement = update(Setup).values(owner_id=to)
-    match source:
-        case FromAccount(account_id=account_id):
-            statement = statement.where(Setup.owner_id == account_id)
-        case Unowned():
-            statement = statement.where(Setup.owner_id.is_(None))
-        case SingleItem(item_id=item_id):
-            statement = statement.where(Setup.id == item_id)
+    # The condition of the preview's count, so the number stated is the number moved
+    # (REQ-AD-031).
+    statement = update(Setup).values(owner_id=to).where(_selected_by(source))
     result = cast(
         CursorResult[Any],
         session.execute(statement.execution_options(synchronize_session=False)),
@@ -209,9 +204,12 @@ def owner_counts(session: Session) -> dict[uuid.UUID | None, int]:
     return {owner_id: count for owner_id, count in rows}
 
 
-def lock_name_and_owner(
-    session: Session, setup_id: uuid.UUID
+def name_and_owner(
+    session: Session, setup_id: uuid.UUID, *, lock: bool
 ) -> tuple[str, uuid.UUID | None] | None:
-    """Lock the setup row and return its name and owner, or ``None`` (REQ-AD-030)."""
-    setup = lock_setup(session, setup_id)
-    return (setup.name, setup.owner_id) if setup is not None else None
+    """The setup's name and owner, or ``None``; locks the row when ``lock`` (REQ-AD-030)."""
+    if lock:
+        setup = lock_setup(session, setup_id)
+        return (setup.name, setup.owner_id) if setup is not None else None
+    row = session.execute(select(Setup.name, Setup.owner_id).where(Setup.id == setup_id)).first()
+    return (row.name, row.owner_id) if row is not None else None

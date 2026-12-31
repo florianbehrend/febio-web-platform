@@ -357,7 +357,49 @@ describe('Ownership (Administration)', () => {
     await click(row, 'Transfer…');
     http.expectOne(ACCOUNTS_URL).flush(null, { status: 503, statusText: 'Unavailable' });
     await settle();
-    expect(alertText(dialog())).toBe('The accounts could not be loaded.');
+    expect(alertText(dialog())).toBe('The accounts could not be loaded. Try again');
+  });
+
+  it('REQ-AD-086: accounts that cannot be loaded can be loaded again from the dialog', async () => {
+    await open(OVERVIEW);
+    const row = el.querySelector('tbody tr')!;
+    await click(row, 'Transfer…');
+    http.expectOne(ACCOUNTS_URL).flush(null, { status: 503, statusText: 'Unavailable' });
+    await settle();
+
+    // "Continue" keeps the reason instead of asking for an owner that cannot be chosen.
+    await click(dialog(), 'Continue');
+    expect(alertText(dialog())).toContain('The accounts could not be loaded.');
+
+    await click(dialog(), 'Try again');
+    http.expectOne(ACCOUNTS_URL).flush([ANNA, CARLA, DAN, EMRE]);
+    await settle();
+    expect(alertText(dialog())).toBe('');
+    expect(buttons(dialog())).not.toContain('Try again');
+    await chooseOwner('Anna Example');
+    await click(dialog(), 'Continue');
+    (await sent(PREVIEW_URL)).flush({ setups: 4, materials: 2 });
+    await settle();
+    expect(note()).toBe('4 setups and 2 materials will get the owner Anna Example.');
+  });
+
+  it('REQ-AD-086: when the reload after a transfer fails the old table is not shown', async () => {
+    await open(OVERVIEW);
+    await transferFrom('Emre Example');
+    await chooseOwner('Anna Example');
+    await click(dialog(), 'Continue');
+    (await sent(PREVIEW_URL)).flush({ setups: 4, materials: 2 });
+    await settle();
+    await click(dialog(), 'Transfer');
+    (await sent(TRANSFER_URL)).flush({ setups: 4, materials: 2 });
+    (await sent(URL)).flush(null, { status: 503, statusText: 'Unavailable' });
+    await settle();
+    await click(dialog(), 'Close');
+
+    // No row offers a transfer from the numbers before it.
+    expect(rows()).toEqual([]);
+    expect(el.querySelectorAll('table')).toHaveLength(0);
+    expect(alertText(el)).toContain('The items could not be loaded.');
   });
 
   it('REQ-AD-086: an overview that cannot be loaded offers to try again', async () => {

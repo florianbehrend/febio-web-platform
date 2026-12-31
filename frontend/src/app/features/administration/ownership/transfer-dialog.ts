@@ -149,7 +149,12 @@ type Only = 'all' | 'setups' | 'materials';
 
       <!-- Always rendered, so that screen readers announce what appears in them. -->
       <p class="note" role="status">{{ note() }}</p>
-      <p id="transfer-message" class="message" role="alert">{{ message() }}</p>
+      <p id="transfer-message" class="message" role="alert">
+        {{ message() }}
+        @if (accountsFailed()) {
+          <button mat-button type="button" (click)="retryAccounts()">Try again</button>
+        }
+      </p>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <!--
@@ -231,6 +236,8 @@ export class TransferDialog {
   /** Why the server refused, or what is missing. */
   protected readonly message = signal('');
   private readonly accounts = signal<Account[]>([]);
+  /** The accounts could not be loaded: no owner can be chosen until they are. */
+  protected readonly accountsFailed = signal(false);
   private busy = false;
 
   /** Active accounts without the administrator's own (REQ-AD-035, REQ-AD-032). */
@@ -270,6 +277,10 @@ export class TransferDialog {
     const step = this.step();
     if (step === 'done') {
       this.ref.close();
+      return;
+    }
+    if (this.accountsFailed()) {
+      // Keep "could not be loaded" and its "Try again": no owner can be chosen yet.
       return;
     }
     const to = this.candidates().find((account) => account.account_id === this.owner());
@@ -323,13 +334,20 @@ export class TransferDialog {
     }
   }
 
+  protected retryAccounts(): void {
+    this.message.set('');
+    this.loadAccounts();
+  }
+
   private loadAccounts(): void {
+    this.accountsFailed.set(false);
     this.api.adminListAccounts().subscribe({
       next: (accounts) => this.accounts.set(accounts),
       error: (error: unknown) => {
         if (isForbidden(error)) {
           this.ref.close();
         } else {
+          this.accountsFailed.set(true);
           this.message.set('The accounts could not be loaded.');
         }
       },

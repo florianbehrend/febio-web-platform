@@ -213,21 +213,28 @@ def material_owner_counts(*, session: Session) -> dict[uuid.UUID | None, int]:
     return repo.owner_counts(session)
 
 
-def material_owner_state(*, session: Session, material_id: uuid.UUID) -> ItemOwner | None:
+def material_owner_state(
+    *, session: Session, material_id: uuid.UUID, lock: bool = True
+) -> ItemOwner | None:
     """The material's name and the state of its owner, or ``None`` when no material has this
     ID. A predefined material has the state ``predefined`` (REQ-OW-043).
 
     For an administrator's transfer of one material (REQ-AD-030). Locks the material row,
     then reads the owner's account with a shared lock, so neither changes before the caller's
-    transaction ends (spec 013, research R4).
+    transaction ends (spec 013, research R4). With ``lock=False`` it takes no lock, for the
+    preview (REQ-AD-068).
     """
-    row = repo.lock_material(session, material_id)
+    row = (
+        repo.lock_material(session, material_id)
+        if lock
+        else repo.get_material(session, material_id)
+    )
     if row is None:
         return None
     if row.predefined:
         return ItemOwner(row.name, None, "predefined")
     active = (
-        identity.account_active_state(session=session, account_id=row.owner_id)
+        identity.account_active_state(session=session, account_id=row.owner_id, lock=lock)
         if row.owner_id
         else None
     )

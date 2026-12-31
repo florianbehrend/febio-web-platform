@@ -87,19 +87,19 @@ def transfer_materials(session: Session, to: uuid.UUID, source: OwnerSource) -> 
     each row it changes (REQ-OW-024). Leaves ``version`` and ``updated_at`` alone: the values
     did not change.
     """
-    statement = update(Material).values(owner_id=to).where(Material.predefined.is_(False))
-    match source:
-        case FromAccount(account_id=account_id):
-            statement = statement.where(Material.owner_id == account_id)
-        case Unowned():
-            statement = statement.where(Material.owner_id.is_(None))
-        case SingleItem(item_id=item_id):
-            named = session.get(Material, item_id)
-            if named is not None and named.predefined:
-                raise MaterialReadOnly(
-                    f"{named.name} is a predefined material and cannot have an owner."
-                )
-            statement = statement.where(Material.id == item_id)
+    if isinstance(source, SingleItem):
+        named = session.get(Material, source.item_id)
+        if named is not None and named.predefined:
+            raise MaterialReadOnly(
+                f"{named.name} is a predefined material and cannot have an owner."
+            )
+    # The condition of the preview's count, so the number stated is the number moved
+    # (REQ-AD-031).
+    statement = (
+        update(Material)
+        .values(owner_id=to)
+        .where(Material.predefined.is_(False), _selected_by(source))
+    )
     result = cast(
         CursorResult[Any],
         session.execute(statement.execution_options(synchronize_session=False)),

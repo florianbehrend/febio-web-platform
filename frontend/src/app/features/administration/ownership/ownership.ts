@@ -86,8 +86,12 @@ export class Ownership {
     this.failed.set(false);
     this.api.adminOwnershipOverview().subscribe({
       next: (overview) => this.overview.set(overview),
-      // 403: the role was taken back; the app says so and shows the start page (REQ-AD-088).
-      error: (error: unknown) => this.failed.set(!isForbidden(error)),
+      error: (error: unknown) => {
+        // The numbers shown before are out of date: no row may offer a transfer from them.
+        this.overview.set(null);
+        // 403: the role was taken back; the app says so and shows the start page (REQ-AD-088).
+        this.failed.set(!isForbidden(error));
+      },
     });
   }
 

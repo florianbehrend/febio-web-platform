@@ -349,19 +349,24 @@ def setup_owner_counts(*, session: Session) -> dict[uuid.UUID | None, int]:
     return repo.owner_counts(session)
 
 
-def setup_owner_state(*, session: Session, setup_id: uuid.UUID) -> ItemOwner | None:
+def setup_owner_state(
+    *, session: Session, setup_id: uuid.UUID, lock: bool = True
+) -> ItemOwner | None:
     """The setup's name and the state of its owner, or ``None`` when no setup has this ID.
 
     For an administrator's transfer of one setup (REQ-AD-030). Locks the setup row, then
     reads the owner's account with a shared lock, so neither the owner of the setup nor the
-    owner's state changes before the caller's transaction ends (spec 013, research R4).
+    owner's state changes before the caller's transaction ends (spec 013, research R4). With
+    ``lock=False`` it takes no lock, for the preview (REQ-AD-068).
     """
-    found = repo.lock_name_and_owner(session, setup_id)
+    found = repo.name_and_owner(session, setup_id, lock=lock)
     if found is None:
         return None
     name, owner_id = found
     active = (
-        identity.account_active_state(session=session, account_id=owner_id) if owner_id else None
+        identity.account_active_state(session=session, account_id=owner_id, lock=lock)
+        if owner_id
+        else None
     )
     if owner_id is None or active is None:
         return ItemOwner(name, None, "none")

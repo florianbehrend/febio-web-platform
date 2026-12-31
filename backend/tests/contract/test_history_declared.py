@@ -25,7 +25,7 @@ def undeclared(requests: dict[str, OwnerOnlyRequest]) -> list[str]:
 def test_req_ch_091_every_item_write_request_declares_history() -> None:
     missing = undeclared(OWNER_ONLY_REQUESTS)
     assert not missing, (
-        "These operations change a setup but do not declare history= in "
+        "These operations change a setup or material but do not declare history= in "
         f"tests/ownership_requests.py: {', '.join(missing)}"
     )
 
@@ -42,6 +42,7 @@ def test_req_ch_016_only_operations_without_an_input_record_nothing() -> None:
         if isinstance(request.history, NoHistory)
     }
     assert without == {
+        "deleteMaterial",
         "deleteSetup",
         "startSetupMesh",
         "deleteSetupMesh",

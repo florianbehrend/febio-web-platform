@@ -32,8 +32,8 @@ OPEN_TO_EVERY_USER = frozenset(
 )
 
 
-#: The kinds of item that have a history. Materials follow with their table (spec 014, PR B).
-HISTORY_KINDS = ("setup",)
+#: The kinds of item that have a history (spec 014).
+HISTORY_KINDS = ("setup", "material")
 
 
 @dataclass(frozen=True)
@@ -173,8 +173,14 @@ OWNER_ONLY_REQUESTS: dict[str, OwnerOnlyRequest] = {
             "parameters": {"c10_mpa": 0.92, "bulk_modulus_mpa": 183.0},
         },
         item_kind="material",
+        history=frozenset({"material.name"}),
     ),
-    "deleteMaterial": OwnerOnlyRequest("DELETE", _MATERIAL, item_kind="material"),
+    "deleteMaterial": OwnerOnlyRequest(
+        "DELETE",
+        _MATERIAL,
+        item_kind="material",
+        history=NoHistory("the history is deleted with the material (REQ-CH-061)"),
+    ),
 }
 
 

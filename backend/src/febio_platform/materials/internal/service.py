@@ -9,7 +9,6 @@ user material, and nobody changes a predefined one (spec 006, REQ-OW-010, REQ-OW
 
 import uuid
 from collections.abc import Collection
-from datetime import UTC, datetime
 
 import structlog
 from sqlalchemy.exc import IntegrityError
@@ -17,14 +16,22 @@ from sqlalchemy.orm import Session
 
 from febio_platform import identity
 from febio_platform.core.db import session_scope
+from febio_platform.core.history import (
+    HistoryChange,
+    HistoryEntryView,
+    HistoryPage,
+    decode_cursor,
+    encode_cursor,
+)
 from febio_platform.core.http_preconditions import ExpectedVersion
 from febio_platform.core.ownership import OwnerSource
+from febio_platform.materials.internal import history
 from febio_platform.materials.internal import repository as repo
 from febio_platform.materials.internal.errors import (
     MaterialNameTaken,
     MaterialNotFound,
 )
-from febio_platform.materials.internal.models import Material
+from febio_platform.materials.internal.models import Material, MaterialHistory
 from febio_platform.materials.internal.warnings import material_warnings
 from febio_platform.materials.schemas import (
     MAX_NAME_LENGTH,
@@ -121,6 +128,60 @@ def get_material(material_id: uuid.UUID, *, viewer: uuid.UUID) -> MaterialView:
     return _viewed(row, viewer)
 
 
+def list_history(
+    material_id: uuid.UUID,
+    *,
+    limit: int,
+    cursor: str | None = None,
+    after_version: int | None = None,
+    viewer: uuid.UUID,
+) -> HistoryPage:
+    """One page of the changes of a material, newest first (spec 014, REQ-CH-040, REQ-CH-041).
+
+    Every signed-in user may read it, as the material itself. A predefined material has no
+    entries (REQ-CH-044). ``viewer`` only decides ``changed_by_me``. Raises
+    ``MaterialNotFound``, and 422 for a cursor this API did not return.
+    """
+    before_seq = None if cursor is None else decode_cursor(cursor)
+    try:
+        with session_scope() as s:
+            if repo.get_material(s, material_id) is None:
+                raise MaterialNotFound(str(material_id))
+            rows = repo.list_history(
+                s, material_id, limit=limit + 1, before_seq=before_seq, after_version=after_version
+            )
+            accounts = identity.account_labels(
+                {row.account_id for row in rows if row.account_id is not None}, session=s
+            )
+    except MaterialNotFound:
+        raise
+    except Exception:
+        log.exception("history_read_failed", item_kind="material", item_id=str(material_id))
+        raise
+    shown = rows[:limit]
+    return HistoryPage(
+        entries=[_history_entry(row, accounts, viewer) for row in shown],
+        next_cursor=encode_cursor(shown[-1].seq) if len(rows) > limit else None,
+    )
+
+
+def _history_entry(
+    row: MaterialHistory, accounts: dict[uuid.UUID, identity.AccountLabel], viewer: uuid.UUID
+) -> HistoryEntryView:
+    """An entry without the account's ID or sign-in name (REQ-CH-042)."""
+    account = accounts.get(row.account_id) if row.account_id else None
+    return HistoryEntryView(
+        version=row.version,
+        kind=row.kind,
+        source=row.source,
+        changed_by=None if account is None else account.display_name,
+        changed_by_deactivated=account is not None and not account.is_active,
+        changed_by_me=row.account_id == viewer,
+        changed_at=row.created_at,
+        changes=[HistoryChange.model_validate(change) for change in row.changes],
+    )
+
+
 def create_material(data: MaterialInput, *, actor: uuid.UUID) -> MaterialView:
     """Add a user material that belongs to ``actor`` (REQ-OW-001). Raises
     ``MaterialNameTaken``."""
@@ -132,6 +193,7 @@ def create_material(data: MaterialInput, *, actor: uuid.UUID) -> MaterialView:
         _apply(row, data)
         s.add(row)
         _flush_or_name_taken(s)
+        repo.record(row, "created", actor, "request", [])
         s.refresh(row)
     _logged("created", row.id, row.version, actor)
     return _viewed(row, actor)
@@ -157,16 +219,16 @@ def update_material(
         )
         if repo.name_taken(s, data.name, except_id=material_id):
             raise MaterialNameTaken(NAME_TAKEN_MESSAGE)
+        before = history.Values.of(row)
         _apply(row, data)
-        # Nothing stored changes when every value is the one the material has (REQ-GR-051).
-        is_changed = s.is_modified(row)
-        if is_changed:
-            row.version += 1
-            row.last_changed_by = actor
-            row.updated_at = datetime.now(UTC)
+        # Empty when every value is the one the material has: no version, no entry (REQ-GR-051,
+        # REQ-CH-006).
+        changes = history.edited(before, history.Values.of(row))
+        if changes:
             _flush_or_name_taken(s)
+            repo.touch(row, actor, "request", changes)
             s.refresh(row)
-    if is_changed:
+    if changes:
         _logged("updated", material_id, row.version, actor)
     return _viewed(row, actor)
 
@@ -222,6 +284,7 @@ def copy_material(material_id: uuid.UUID, *, actor: uuid.UUID) -> MaterialView:
         )
         s.add(row)
         _flush_or_name_taken(s)
+        repo.record(row, "copied", actor, "request", history.copied_from(source.name))
         s.refresh(row)
     _logged("copied", row.id, row.version, actor)
     return _viewed(row, actor)

@@ -1,7 +1,8 @@
 """Queries of the materials module."""
 
 import uuid
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
+from datetime import UTC, datetime
 from typing import Any, cast
 
 import structlog
@@ -9,6 +10,7 @@ from sqlalchemy import CursorResult, func, select, update
 from sqlalchemy.orm import Session, object_session
 
 from febio_platform import identity
+from febio_platform.core.history import KINDS_WITHOUT_CHANGES, Change, Kind, Source
 from febio_platform.core.http_preconditions import (
     MALFORMED_VERSION,
     NO_VERSION_CHECK,
@@ -24,7 +26,7 @@ from febio_platform.materials.internal.errors import (
     MaterialReadOnly,
     NotMaterialOwner,
 )
-from febio_platform.materials.internal.models import Material
+from febio_platform.materials.internal.models import Material, MaterialHistory
 
 log = structlog.get_logger(__name__)
 
@@ -96,17 +98,16 @@ def check_version(material: Material, actor: uuid.UUID, expected_version: Expect
         current_version=material.version,
     )
     # No processing changes a material, so the last change was always a request.
+    session = _session_of(material)
     changed_by = material.last_changed_by
-    names = identity.display_names(
-        {changed_by} if changed_by else (), session=object_session(material)
-    )
+    names = identity.display_names({changed_by} if changed_by else (), session=session)
     raise PreconditionFailed(
         current_version=material.version,
         last_changed_by=names.get(changed_by) if changed_by else None,
         last_changed_at=material.updated_at,
         last_changed_by_me=changed_by == actor,
         last_change_source="request",
-        changes_since=0,  # materials get their history with PR B of spec 014 (#176)
+        changes_since=_count_after(session, material.id, expected_version),
     )
 
 
@@ -160,6 +161,102 @@ def transfer_materials(session: Session, to: uuid.UUID, source: OwnerSource) -> 
         session.execute(statement.execution_options(synchronize_session=False)),
     )
     return result.rowcount
+
+
+def _session_of(material: Material) -> Session:
+    session = object_session(material)
+    if session is None:
+        raise RuntimeError("the material belongs to no session")
+    return session
+
+
+def _add_entry(
+    material: Material,
+    kind: Kind,
+    actor: uuid.UUID | None,
+    source: Source,
+    changes: Sequence[Change],
+    at: datetime,
+) -> int:
+    session = _session_of(material)
+    entry = MaterialHistory(
+        material_id=material.id,
+        version=material.version,
+        kind=kind,
+        source=source,
+        account_id=actor,
+        changes=list(changes),
+        created_at=at,
+    )
+    session.add(entry)
+    session.flush()
+    return entry.seq
+
+
+def touch(
+    material: Material, actor: uuid.UUID | None, source: Source, changes: Sequence[Change]
+) -> int:
+    """Raise the material's version for a change of its values and write the history entry of
+    that change in the same transaction; return the entry's ``seq``.
+
+    The only place that raises a material's version (REQ-GR-050, REQ-GR-051), so no version is
+    without an entry (REQ-CH-001, REQ-CH-008). Refuses empty ``changes``: a request that changed
+    nothing must not call this (REQ-CH-006). The caller holds the material's row lock.
+    """
+    if not changes:
+        raise ValueError("a new version needs its changes")
+    now = datetime.now(UTC)
+    material.version += 1
+    material.last_changed_by = actor
+    material.updated_at = now
+    return _add_entry(material, "changed", actor, source, changes, now)
+
+
+def record(
+    material: Material,
+    kind: Kind,
+    actor: uuid.UUID | None,
+    source: Source,
+    changes: Sequence[Change],
+) -> int:
+    """Write an entry that does not raise the version, with the current one; return its ``seq``.
+
+    For the first entry of a new material, sharing and ownership (spec 014 research R4). The
+    caller holds the material's row lock, or has just created the material.
+    """
+    if not changes and kind not in KINDS_WITHOUT_CHANGES:
+        raise ValueError(f"an entry of kind {kind} needs its changes")
+    return _add_entry(material, kind, actor, source, changes, datetime.now(UTC))
+
+
+def list_history(
+    session: Session,
+    material_id: uuid.UUID,
+    *,
+    limit: int,
+    before_seq: int | None = None,
+    after_version: int | None = None,
+) -> list[MaterialHistory]:
+    """The newest ``limit`` entries, older than ``before_seq`` and above ``after_version``
+    (REQ-CH-040, REQ-CH-041)."""
+    query = select(MaterialHistory).where(MaterialHistory.material_id == material_id)
+    if before_seq is not None:
+        query = query.where(MaterialHistory.seq < before_seq)
+    if after_version is not None:
+        query = query.where(MaterialHistory.version > after_version)
+    return list(session.scalars(query.order_by(MaterialHistory.seq.desc()).limit(limit)))
+
+
+def _count_after(session: Session, material_id: uuid.UUID, version: int) -> int:
+    """How many entries :func:`list_history` has above a version (REQ-CH-045)."""
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(MaterialHistory)
+            .where(MaterialHistory.material_id == material_id, MaterialHistory.version > version)
+        )
+        or 0
+    )
 
 
 def name_taken(session: Session, name: str, except_id: uuid.UUID | None = None) -> bool:

@@ -69,13 +69,14 @@ def test_req_ch_001_every_touch_call_passes_changes() -> None:
         str(path): lines for path, tree in _sources() if (lines := touch_without_changes(tree))
     }
     assert not found, f"touch without changes: {found}"
-    writers = {
-        name
-        for path, tree in _sources()
-        if path.parts[0] == "simulation_setup"
-        for name in version_writes(tree)
-    }
-    assert writers == {"touch"}
+    for module in ("simulation_setup", "materials"):
+        writers = [
+            name
+            for path, tree in _sources()
+            if path.parts[0] == module
+            for name in version_writes(tree)
+        ]
+        assert writers == ["touch"], module
 
 
 def test_req_ch_051_no_update_of_history_rows_and_delete_only_for_a_refused_upload() -> None:

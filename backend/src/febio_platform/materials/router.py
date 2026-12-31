@@ -6,10 +6,11 @@ All endpoints are plain ``def``: database access is synchronous.
 from typing import Annotated, NoReturn
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 
 from febio_platform import identity
 from febio_platform.core.errors import ProblemError, problem_responses
+from febio_platform.core.history import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, HistoryPage
 from febio_platform.core.http_preconditions import ETAG_HEADERS, IfMatch, etag
 from febio_platform.materials.internal import service
 from febio_platform.materials.internal.errors import (
@@ -104,6 +105,45 @@ def read_material(material_id: UUID, account: SignedIn, response: Response) -> M
         _not_found(material_id)
     response.headers["ETag"] = etag(view.version)
     return view
+
+
+@router.get(
+    "/{material_id}/history",
+    operation_id="listMaterialHistory",
+    summary="The changes of a material, newest first (REQ-CH-040, REQ-CH-041)",
+    description=(
+        "Who changed which value of the material and when, with the old and the new value. "
+        "Every signed-in user may read it. A predefined material has no entries (REQ-CH-044). "
+        "Entries cannot be changed or restored."
+    ),
+    response_model=HistoryPage,
+    responses=problem_responses(404, 422),
+)
+def list_material_history(
+    material_id: UUID,
+    account: SignedIn,
+    limit: Annotated[
+        int, Query(ge=1, le=MAX_PAGE_SIZE, description="Entries per page.")
+    ] = DEFAULT_PAGE_SIZE,
+    cursor: Annotated[
+        str | None, Query(description="`next_cursor` of the previous page, for older entries.")
+    ] = None,
+    after_version: Annotated[
+        int | None,
+        # The largest value of the column; a larger one would be a database error.
+        Query(ge=1, le=2**31 - 1, description="Only entries with a version above this one."),
+    ] = None,
+) -> HistoryPage:
+    try:
+        return service.list_history(
+            material_id,
+            limit=limit,
+            cursor=cursor,
+            after_version=after_version,
+            viewer=account.account_id,
+        )
+    except MaterialNotFound:
+        _not_found(material_id)
 
 
 @router.put(

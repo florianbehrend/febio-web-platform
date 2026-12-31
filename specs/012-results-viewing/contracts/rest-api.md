@@ -61,7 +61,8 @@ does not change the setup's inputs (spec 011 REQ-GR-054).
 - `state`: `being_read` | `available` | `not_available` | `no_result` (REQ-RS-002). With
   `no_result`, `reason_code` is `not_ended`, `cancelled`, `no_converged_step` or
   `before_feature`; with `not_available` one of the codes of data-model.md. `reason` is the
-  plain text; for `cancelled` and `no_converged_step` it is the run's reason (REQ-RS-055).
+  plain text; for `cancelled` and `no_converged_step` it is the run's reason, or the stored
+  one where only the reading found that no step converged (REQ-RS-055).
 - `curves` and `key_values` are present only for `available`. Numbers are the stored floats,
   not rounded (REQ-RS-033). Incomplete key values: `highest_force_n`,
   `travel_at_highest_mm`, `travel_reached_mm`, `total_travel_mm` (REQ-RS-032).
@@ -69,15 +70,17 @@ does not change the setup's inputs (spec 011 REQ-GR-054).
   (`{"at", "reason_code", "reason"}`) names a later reading that failed (REQ-RS-009).
 - `can_read_again` (boolean) says whether `readRunResultAgain` would start a reading for this
   viewer now: true only for a user who may change the setup, where the state allows it
-  (data-model.md, validation rules), and no reading is in progress. It is false while
-  `reading_again` is true or a first reading is under way.
+  (data-model.md, validation rules), and no reading is in progress (no token is set). It is
+  therefore true for `being_read` as long as no reading was started for the run, and false
+  from the start of a reading until it has ended (REQ-RS-009).
 - `setup_name` is the setup's current name; the run's snapshot part names are used for parts.
 
 ## `readRunResultAgain` → 202
 
 Body: none. Answer: the `getRunResult` body after the request. 202 and no second reading
 while a reading is in progress (a token is set). An eligible run without a row yet is started
-(research R6). 503 when the queue is unavailable; the token is then cleared again. 409 Problem Details with `reason_code` for a run that cannot
+(research R6). 503 when the queue is unavailable; nothing is
+changed then. 409 Problem Details with `reason_code` for a run that cannot
 be read (`not_ended`, `cancelled`, `no_converged_step`).
 
 ## `exportRunCurve` → 200 `text/csv; charset=utf-8`

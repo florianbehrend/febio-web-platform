@@ -98,6 +98,15 @@ reviewer may change any of them before approval.
 - Q: Which run is "the first" in a comparison? → A: The reference run: the first one the user
   chose, which is the first in the comparison's address. The user can make another run the
   reference (REQ-RS-063).
+
+### Session 2026-12-31 (review of the plan, pull request 180)
+
+- Q: May a user start the reading of a run that has ended but for which no reading was started,
+  because the start was lost? → A: Yes, with "Read again", as long as no reading is in progress
+  (REQ-RS-009). The platform also finds such a run by itself.
+- Q: The run's metadata say that a step of the movement converged, but the output has none. Is
+  the result "not available" or "no result"? → A: "No result", as for every run without such a
+  step (REQ-RS-055); reading again would not change it.
 - Q: Is the force of a sector run scaled whatever the direction of the movement? → A: A sector
   run moves along its axis, or at most 1° off it: spec 009 refuses a sector mesh for a
   movement or force further off the axis (REQ-ME-013). The scaling of REQ-RS-021 applies to
@@ -461,10 +470,11 @@ pulls the part along. A **result** is what this feature reads from a run's outpu
   the result to "not available" with that reason; if only the 3D data are larger than
   theirs, the curve shall stay available and the run shall have no 3D result (REQ-RS-093).
 - **REQ-RS-009**: The system shall let a user who may change the setup ask to read the result
-  of a run again, where the result is "available" or "not available" or the run is older
-  than this feature, and shall refuse every other user as in REQ-OW-021. While a result is
-  "being read" or is being read again, a further request to read it shall not start a
-  second reading. While an available result is read again, the system shall keep showing it
+  of a run again, where the result is "available" or "not available", the run is older than
+  this feature, or the result is "being read" but no reading has been started for it yet (the
+  start at the end of the run was lost), and shall refuse every other user as in REQ-OW-021.
+  While a reading of the run is in progress, a further request to read it shall not start a second
+  reading. While an available result is read again, the system shall keep showing it
   to every viewer, in comparisons and in exports, with the note that it is being read again,
   and shall replace it only when the new reading has succeeded. If the new reading fails,
   then the system shall keep the earlier result "available" and shall show with it that the
@@ -547,7 +557,9 @@ pulls the part along. A **result** is what this feature reads from a run's outpu
 - **REQ-RS-055**: If a run ended without a converged step of the second step of REQ-RN-009 or
   was cancelled, then the result screen shall say that the run has no result and show the
   run's reason (REQ-RN-043); the system shall not read or store a result for it, whatever
-  output the run kept. For every other "no result" of REQ-RS-002 the screen shall show its
+  output the run kept. If only the reading finds that no such step converged, then the
+  system shall answer with the same "no result" and store no curve. For every other "no
+  result" of REQ-RS-002 the screen shall show its
   reason, and for a run older than this feature it shall offer "Read again" to users who may
   change the setup.
 - **REQ-RS-056**: When the user points at or moves the keyboard focus to a point of the curve,

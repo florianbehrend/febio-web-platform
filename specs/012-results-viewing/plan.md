@@ -34,7 +34,8 @@ today
 
 **Primary Dependencies**: existing FastAPI, SQLAlchemy 2.0, Alembic, Pydantic v2, structlog,
 Celery through `jobs` (ADR-002), Angular Material, three.js (ADR-008, PR 5 only). **No new
-libraries**, so no new ADR (research R17).
+libraries** (research R17). The periodic calls of PR 1 need an ADR on how a module registers
+one, in a pull request of its own and shared with spec 010 (research R6).
 
 **Storage**: PostgreSQL 17, one table `run_result` in one migration (PR 1), numbered after the
 last migration on `main` when the PR is opened ([data-model.md](data-model.md)). Output files
@@ -60,7 +61,7 @@ executed in exports (REQ-RS-073); no file contents in logs (REQ-RS-103).
 
 **Scale/Scope**: tens of runs per setup, at most four runs per comparison, a few hundred points
 per curve. 2 new operations in PR 1, 1 in PR 2, 2 in PR 3, 1 in PR 4, 2 in PR 5; 1 table; 1 job
-type; 2 settings; 1 new frontend feature with 2 screens (3 with PR 5).
+type; 3 settings; 1 new frontend feature with 2 screens (3 with PR 5).
 
 **Depends on**:
 - Spec 010: runs, attempts and their output (PRs #157, #158, #166 and the next ones). PR 1 of
@@ -68,6 +69,8 @@ type; 2 settings; 1 new frontend feature with 2 screens (3 with PR 5).
   attempt columns (`step2_start_time`, `reaction_files`;
   [contracts/module-interfaces.md](contracts/module-interfaces.md), research R3). They are
   proposed to spec 010 for its PR 2 or 3; PR 1 here starts when they are merged.
+- An accepted ADR on periodic calls (research R6): PR 1 needs it for the sweep (T021), spec 010
+  for `recover_lost_attempts` (its T058).
 - PR 2 needs spec 010's run list (#106) only for its entry point.
 - PR 4 states the solver version once #171 records it (REQ-RS-072).
 
@@ -171,7 +174,7 @@ Research R16. Each PR has its acceptance tests and ends usable:
 
 | PR | Issue | Content | Needs |
 |----|-------|---------|-------|
-| 1 | #107 | Adapter `read_step_values`; `run_result`; reading job, callback, sweep; state rules; `getRunResult`, `readRunResultAgain`; REQ-RS-110 test; settings; logs | Spec 010 additions of module-interfaces |
+| 1 | #107 | Adapter `read_step_values`; `run_result`; reading job, callback, sweep; state rules; `getRunResult`, `readRunResultAgain`; REQ-RS-110 test; settings; logs | Spec 010 additions of module-interfaces; ADR on periodic calls |
 | 2 | #108 | Chart component and tokens; result screen; accessibility; `exportRunCurve` | PR 1; run list of #106 for the entry point |
 | 3 | new | `compareRuns`, `exportComparison`; comparison screen and bar | PR 1 (parallel to PR 2, shares the chart) |
 | 4 | #109 | `exportRunReport` with server-side SVG | PR 2 |
@@ -193,6 +196,8 @@ No constitution deviation. Contract amendments tracked instead:
 
 ## Open points for the reviewers
 
+- **The ADR on periodic calls** (research R6) is not written yet. It concerns spec 010 as well
+  and has to be agreed with its authors.
 - **Spec 010 needs two more attempt columns** (research R3). Pull request 158 is open and adds
   the attempt table; adding them there avoids a second migration. Otherwise PR 1 of this
   feature adds them in a migration of its own, in `simulation`'s table, which the reviewers

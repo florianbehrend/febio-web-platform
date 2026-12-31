@@ -74,7 +74,8 @@ component (T032, T040) is merged.
   purpose and public API of [contracts/module-interfaces.md](contracts/module-interfaces.md)
   (`register`, `read_missing`, `router`); keep `results/internal/__init__.py` empty
 - [ ] T003 [P] [1] Add `results_max_step_values_bytes: PositiveInt = 67108864` and
-  `results_max_states_bytes: PositiveInt = 2147483648` to `backend/src/febio_platform/core/config.py`,
+  `results_max_states_bytes: PositiveInt = 2147483648` and
+  `results_reading_max_wait_seconds: PositiveInt = 1800` to `backend/src/febio_platform/core/config.py`,
   `.env.example` and `specs/001-backend-foundation/contracts/configuration-and-logs.md` (R15,
   REQ-RS-008)
 - [ ] T004 [P] [1] AGENTS.md "Module rules": `results` may use `simulation`, `simulation_setup`,
@@ -113,7 +114,7 @@ state rules, the job and its triggers.
 - [ ] T008 [1] In `backend/src/febio_platform/simulation/__init__.py` and `schemas.py`: `RunOutput`,
   `run_output(run_id)`, `run_visible(run_id, viewer)`, `lock_run(session, run_id) -> bool`,
   `lock_run_for_change(session, setup_id, run_id, actor)`, `on_run_final(callback)`,
-  `final_runs(*, ended_after)`; the attempt handler and the cancel and delete paths call the
+  `final_runs(*, ended_after)`; the attempt handler and the cancel path call the
   callbacks after their commit where the run became final with nothing pending; a callback
   error is logged as `result_callback_failed` with `run_id` and `error_type` only
 
@@ -173,9 +174,13 @@ state rules, the job and its triggers.
 - [ ] T016 [1] Migration `backend/migrations/versions/NNNN_run_result.py` and model
   `backend/src/febio_platform/results/internal/models.py`: `run_result` as in
   [data-model.md](data-model.md): `run_id` PK "FK → `simulation_run.id` ON DELETE CASCADE",
-  `state` "`reading` | `available` | `not_available` | `before_feature` (check constraint)",
+  `state` "`reading` | `available` | `not_available` | `no_result` | `before_feature` (check
+  constraint)",
   check "`state = available` ⇔ `curves`, `rules_version` and `read_at` are not null", check
-  "`state = not_available` ⇔ `reason_code` is not null and `curves` is null"; the data step
+  "`state` is `not_available` or `no_result` ⇔ `reason_code` is not null; `curves` is then null",
+  check "`no_result` ⇔ `reason_code = no_converged_step`", check "`reading_token`,
+  `reading_job_id` and `reading_started_at` all set or all null, and set where
+  `state = reading`"; the data step
   inserts `before_feature` for every run whose derived state is final; add the table to
   `backend/tests/integration/test_migrations.py`
 - [ ] T017 [1] Tests in `backend/tests/unit/results/test_state.py`, one per row of research R7:
@@ -185,7 +190,10 @@ state rules, the job and its triggers.
   `test_req_rs_002_eligible_without_row_is_being_read`,
   `test_req_rs_009_available_with_token_is_available_and_reading_again`,
   `test_req_rs_009_available_with_failure_keeps_result_and_names_the_failure`,
-  `test_req_rs_002_not_available_has_reason`
+  `test_req_rs_002_not_available_has_reason`,
+  `test_req_rs_002_not_available_with_token_is_being_read`,
+  `test_req_rs_002_before_feature_with_token_is_being_read`,
+  `test_req_rs_055_row_no_result_is_no_result_with_no_converged_step`
 - [ ] T018 [1] `backend/src/febio_platform/results/internal/state.py` (`result_state(run, row)`,
   pure) and `repository.py` (get, insert under `ON CONFLICT DO NOTHING`, set token, store,
   store failure)
@@ -205,22 +213,31 @@ state rules, the job and its triggers.
   `test_req_rs_002_daily_pass_finds_a_lost_callback_older_than_24_h`,
   `test_req_rs_009_lost_read_again_on_an_old_run_is_cleared_and_keeps_the_result`,
   `test_req_rs_009_token_of_an_unknown_job_is_cleared`,
-  `test_req_rs_009_token_overdue_after_360_s_is_cleared`,
-  `test_req_rs_009_submit_failure_clears_the_token_and_answers_503`,
+  `test_req_rs_009_reading_waiting_in_the_queue_is_not_cleared_before_the_max_wait`,
+  `test_req_rs_009_reading_queued_longer_than_the_max_wait_is_cleared`,
+  `test_req_rs_009_running_reading_is_not_cleared`,
+  `test_req_rs_009_job_with_another_token_stores_nothing`,
+  `test_req_rs_002_submit_failure_at_run_end_leaves_no_row_and_the_sweep_reads_the_run`,
+  `test_req_rs_055_no_step_after_t2_in_the_files_stores_no_result`,
   `test_req_rs_103_one_log_event_per_reading_without_file_contents`
 - [ ] T020 [1] `backend/src/febio_platform/results/internal/jobs.py` and `service.py`:
-  `start_reading(run_id, trigger)` (under `simulation.lock_run`: insert or set token, else
-  nothing), the `result_read` handler (`run_output` → `read_step_values` with
-  `results_max_step_values_bytes`, no lock → `read_curves` → `lock_run` → token check → store
-  or store failure or nothing → log `result_read`; on `QueueUnavailable` clear the token and
-  raise 503), `read_missing()` (24 h window every 60 s, no window once a day and at the first
-  call; then every row with `reading_token IS NOT NULL`, whatever its age: clear under
-  `lock_run` where the job is final without storing, unknown, or older than 360 s, and record
-  `reading_lost`); register in
+  `start_reading(run_id, trigger)` (one transaction under `simulation.lock_run`: nothing if a
+  token is set, else new token, `submit_job` with it in the params, insert or update the row
+  with token and `reading_job_id`; `QueueUnavailable` rolls back and is raised to the caller:
+  the callback and the sweep log it, the router of T026 answers 503), the `result_read`
+  handler (`run_output` → `read_step_values` with `results_max_step_values_bytes`, no lock →
+  `read_curves` → `lock_run` → the row's token is the one in the params? store, store
+  `no_result` or store failure : nothing → log `result_read`), `read_missing(*, all_runs=False)`
+  (24 h window, or none with `all_runs`; then every row with `reading_token IS NOT NULL`,
+  whatever its age: clear under `lock_run` where the job is final without storing, unknown, or
+  queued for longer than `results_reading_max_wait_seconds`, and record `reading_lost`);
+  register in
   `results/__init__.py` `register()` (job type on the general queue, 300 s, and
   `simulation.on_run_final`)
 - [ ] T021 [1] Composition root: call `results.register()` in `backend/src/febio_platform/app/`
-  (API and worker), and `results.read_missing()` every 60 s in the scheduler, next to
+  (API and worker), and register `results.read_missing()` every 60 s and
+  `results.read_missing(all_runs=True)` once a day at a fixed time, as the ADR on periodic calls
+  decides (research R6; blocked until it is accepted), next to
   `simulation.recover_lost_attempts`
 
 **Checkpoint**: a finished run of the stub adapter gets an available result in the database.
@@ -254,6 +271,9 @@ key value; the result screen shows the same.
   `test_req_rs_009_second_request_while_reading_starts_nothing`,
   `test_req_rs_009_read_again_starts_reading_for_eligible_run_without_row`,
   `test_req_rs_009_can_read_again_false_while_reading_and_for_other_users`,
+  `test_req_rs_009_can_read_again_true_for_eligible_run_without_row`,
+  `test_req_rs_002_not_available_read_again_is_being_read_meanwhile`,
+  `test_req_rs_009_queue_unavailable_is_503_and_changes_nothing`,
   `test_req_rs_009_other_user_is_refused_403` (REQ-OW-021, after "not found", REQ-OW-023),
   `test_req_rs_009_failed_read_again_keeps_earlier_result_with_failure`,
   `test_req_rs_009_success_replaces_result_and_clears_failure`,
@@ -268,7 +288,8 @@ key value; the result screen shows the same.
   `can_read_again`
 - [ ] T026 [US1] [1] `backend/src/febio_platform/results/router.py`: `getRunResult` and
   `readRunResultAgain` (with `simulation.lock_run_for_change`, then `start_reading(…,
-  "read_again")`, log `result_read_requested`); add the router with `identity.include_protected`
+  "read_again")`, `QueueUnavailable` → 503, log `result_read_requested`); add the router with
+  `identity.include_protected`
 - [ ] T027 [US1] [1] Add `readRunResultAgain` to `ITEM_WRITE_REQUESTS` in
   `backend/tests/ownership_requests.py` (REQ-RS-102, REQ-OW-061); with spec 014 merged,
   `history=NO_HISTORY` with the reason "changes no input of the setup"
@@ -316,7 +337,7 @@ anywhere, marks on screen and in exports.
 
 - [ ] T035 [P] [US2] [1] Contract tests in `backend/tests/contract/test_results_api.py`:
   `test_req_rs_032_incomplete_result_has_highest_force_and_travel_reached`,
-  `test_req_rs_047_incomplete_marked_in_the_result` (REQ-RN-047),
+  `test_req_rn_047_incomplete_marked_in_the_result`,
   `test_req_rs_055_no_converged_step_is_no_result_with_the_run_reason`,
   `test_req_rs_055_cancelled_after_part_of_the_travel_has_no_result`,
   `test_req_rs_054_not_available_has_reason_and_can_read_again_for_the_owner`,

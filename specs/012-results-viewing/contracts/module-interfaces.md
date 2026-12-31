@@ -53,7 +53,7 @@ tables; they are added in pull request 158 or the next pull request of spec 010 
 | Symbol | Notes |
 |--------|-------|
 | `register()` | Registers the job type `result_read` and the callback `on_run_final`; called by the composition root, like `simulation.register_job_types()` |
-| `read_missing()` | Called by the scheduler every 60 s: eligible runs without a row (R6) and every row with a token set (R7) |
+| `read_missing(*, all_runs: bool = False)` | Periodic, every 60 s: eligible runs of the last 24 h without a row (R6) and every row with a token set (R7). Once a day with `all_runs=True`: no time window. How it is scheduled is decided by the ADR on periodic calls (R6) |
 | `router` | Added with `identity.include_protected` |
 | `schemas.py` | `ResultView` (with `can_read_again`, `reading_again`, `last_failure`), `CurveView`, `KeyValues`, `ComparisonView`, `ResultState` |
 
@@ -65,7 +65,7 @@ report), `chart_svg.py` (PR 4), `repository.py`, `service.py`, `models.py`, `job
 
 | Job type | Queue | Params | Handler | Max runtime |
 |----------|-------|--------|---------|-------------|
-| `result_read` | general | `run_id`, `token`, `trigger` | `run_output` → `read_step_values` (no lock) → curves and key values → `lock_run` → token still own? store, clear token : store nothing → log `result_read` | 300 s |
+| `result_read` | general | `run_id`, `token`, `trigger` | `run_output` → `read_step_values` (no lock) → curves and key values → `lock_run` → the row's token is the one in the params? store, clear token : store nothing → log `result_read` | 300 s |
 
 A handler never raises for a malformed output: `OutputUnreadable` becomes the result "not
 available" (REQ-RS-007). Only an error of the platform itself (database down) fails the job;

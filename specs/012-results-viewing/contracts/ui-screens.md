@@ -49,7 +49,7 @@ States (REQ-RS-053 to REQ-RS-055):
 
 | API state | Screen |
 |-----------|--------|
-| `being_read` | "The result is being read." with a progress indicator; polls every 2 s and shows the result when it is there, without a reload |
+| `being_read` | "The result is being read." with a progress indicator; polls every 2 s and shows the result when it is there, without a reload. "Read again" with `can_read_again`, that is, while no reading was started for the run |
 | `available` + `reading_again` | The result, with "Being read again." |
 | `available` + `last_failure` | The result, with "The last reading failed on <date>: <reason>." |
 | `not_available` | The reason, no chart, "Read again" for users who may change the setup |

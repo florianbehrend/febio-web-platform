@@ -117,19 +117,25 @@ Each entry: decision, rationale, alternatives considered. Sources are specs 001,
      `simulation.on_run_final(callback)` after the commit that makes a run final with no
      retry or repeat pending (REQ-RS-001). `results` registers one at start-up
      (`results.register()`, composition root). The callback submits the job.
-  2. **Sweep.** The scheduler calls `results.read_missing()` every 60 s. It asks
-     `simulation.final_runs(ended_after=now − 24 h)` and submits a job for every run that is
-     eligible and has no result row. Once a day, and at the first call after the scheduler
-     starts, it asks `final_runs(ended_after=None)`, with no time window, so a run whose
-     callback was lost while the scheduler was down for longer than 24 h is still found. The
-     24 h window only limits the cost of the frequent pass. The same call also checks the
-     readings in progress (R7).
+  2. **Sweep.** `results.read_missing()` runs every 60 s. It asks
+     `simulation.final_runs(ended_after=now − 24 h)` and starts a reading for every run that is
+     eligible and has no result row, and it checks the readings in progress (R7). A second
+     periodic call, once a day at a fixed time of day, is `read_missing(all_runs=True)`: it asks
+     `final_runs(ended_after=None)`, with no time window, so a run whose callback was lost
+     while the scheduler was down for longer than 24 h is still found. The 24 h window only
+     limits the cost of the frequent pass. The two calls are two entries of the schedule, so
+     nothing has to remember when the last daily pass ran.
   3. **Read again** (REQ-RS-009), from the API. It starts a reading also for an eligible run
      that has no row yet: the insert under `lock_run` with `ON CONFLICT DO NOTHING` cannot
      start a second reading, so a user can recover such a run at once.
 
   Eligible means: final, not cancelled, and some step of step 2 converged (from the attempt's
   `travel_reached_mm > 0` or `sim_time_reached > t₂`); the reading confirms it from the files.
+- **Periodic calls need an ADR of their own.** The only periodic task today is `jobs.reconcile`,
+  in `beat_schedule` in `jobs/internal/celery_app.py`. AGENTS.md allows a change of the Celery
+  settings only with an ADR, and `jobs` may not import `results`. Spec 010 needs the same for
+  `recover_lost_attempts` (its T058). One ADR decides how a module above `jobs` registers a
+  periodic call; it is a pull request of its own and must be accepted before T021.
 - **Runs older than the feature**: the migration inserts a row `before_feature` for every run
   that is final when it runs. The sweep never reads such a row; only "Read again" does
   (REQ-RS-009). Runs still active at migration time are read when they end.
@@ -145,37 +151,56 @@ Each entry: decision, rationale, alternatives considered. Sources are specs 001,
 - **Decision**: One row per run in `run_result` (data-model). The state the API reports is
   derived (REQ-RS-002) from the run and the row:
 
-  | Run / row | API state |
+  | Run / row (the first line that matches) | API state |
   |-----------|-----------|
   | Run not final, or retry pending | `no_result`, reason `not_ended` |
   | Run cancelled | `no_result`, reason `cancelled` |
-  | Final, no step of step 2 converged | `no_result`, reason `no_converged_step` |
-  | Row `before_feature` | `no_result`, reason `before_feature` |
-  | No row yet (eligible), or row `reading` | `being_read` |
+  | Final, no step of step 2 converged according to the metadata, or row `no_result` | `no_result`, reason `no_converged_step` |
+  | No row yet (eligible) | `being_read` |
   | Row `available` | `available` (with `reading_again` while a token is set, and the last failure if any) |
+  | Any other row with a token set (`reading`, `not_available`, `before_feature`) | `being_read` |
+  | Row `before_feature` | `no_result`, reason `before_feature` |
   | Row `not_available` | `not_available` with reason |
 
-- **One reading at a time**: every start of a reading, under the setup row lock that changes
-  of a setup's runs take (`simulation.lock_run`), sets `reading_token` to the new job's id, or
-  does nothing if a token is already set (REQ-RS-009, edge case "asked twice"). The job reads
-  the files without a lock, then takes the lock again, checks that the run still exists and
-  that the token is still its own, and only then stores the result and clears the token
-  (REQ-RS-010). A job that finds the run gone stores nothing. The sweep does the same insert
-  under the lock with `ON CONFLICT DO NOTHING`, so a callback and the sweep at once give one
-  job.
-- **A job that dies**: the token holds the job id. Every call of `read_missing()` selects
-  **every `run_result` row with `reading_token IS NOT NULL`**, whatever the run's age, and
-  clears the token under `lock_run` where its job (`jobs.get_job`) is final without having
-  stored, is unknown to `jobs` (`JobNotFound`), or where `reading_started_at` is older than
-  the job's max runtime of 300 s plus 60 s. It records the failure as `reading_lost`: a row
-  without an earlier result becomes `not_available`; an `available` row keeps its curves and
-  gets `failed_*` (REQ-RS-009). So no token outlives its job by more than about six minutes,
-  and the state cannot stay `being_read` or `reading_again` for good.
-- **A submission that fails**: `start_reading` sets the token and submits the job. If
-  `submit_job` raises (`QueueUnavailable`, REQ-BF-037), it clears the token again in a new
-  transaction, and "Read again" answers 503 as other operations do when the queue is down. A
-  token left behind by a crash between the two steps names a job unknown to `jobs`, which the
-  scan above clears.
+- **No step after `t₂` in the files**: where the metadata makes a run eligible but the files
+  have no converged step with `t > t₂ + ε`, the reading stores the row `no_result` with
+  `no_converged_step`. The API state is the same as where the metadata already say so, and
+  "Read again" is refused with 409 (REQ-RS-055). It is not a failed reading.
+- **One reading at a time**: `start_reading` works in one transaction under the setup row lock
+  that changes of a setup's runs take (`simulation.lock_run`). It does nothing if a token is
+  set (REQ-RS-009, edge case "asked twice"). Otherwise it
+  1. makes a new UUID, the `reading_token`,
+  2. submits the job with that token in its params, and
+  3. inserts or updates the row with `reading_token` and `reading_job_id`, the id that
+     `submit_job` returned, and commits.
+
+  The token is not the job's id: `submit_job` makes that id itself, and a handler gets only its
+  params. The mesh generation works the same way (`pending_generation_id` and `job_id`, spec
+  009). The job reads the files without a lock, then takes the lock, which also waits for step
+  3, checks that the run still exists and that the row's token is the one in its params, and
+  only then stores the result and clears token and job id (REQ-RS-010). A job that finds the
+  run gone or another token stores nothing. The callback and the sweep at once give one
+  reading, because the second one finds the token.
+- **A submission that fails**: `submit_job` raises `QueueUnavailable` (REQ-BF-037) and the
+  transaction is rolled back, so the row is as it was before, or does not exist. No row can
+  stay `reading` without a job (check constraint in data-model). The next sweep starts a run
+  without a row again; "Read again" answers 503, as other operations do when the queue is
+  down. After a crash between submission and commit, the job finds no matching token and
+  stores nothing, and the sweep starts again.
+- **A job that dies**: every call of `read_missing()` selects **every `run_result` row with
+  `reading_token IS NOT NULL`**, whatever the run's age, and looks up `reading_job_id` with
+  `jobs.get_job`. Under `lock_run` it clears the token where the job
+  - is final without having stored,
+  - is unknown to `jobs` (`JobNotFound`), or
+  - is still queued more than `RESULTS_READING_MAX_WAIT_SECONDS` (default 1800 s) after its
+    `created_at`: a lost broker message must not keep a reading open forever.
+
+  A running job is never cleared here: `jobs.reconcile` makes it final when its worker is gone
+  or it exceeds its max runtime of 300 s. Time in the queue, which geometry imports and
+  meshing share, therefore does not count as reading time (as for the geometry analysis of
+  spec 009). The failure is recorded as `reading_lost`: a row without an earlier result becomes
+  `not_available`; an `available` row keeps its curves and gets `failed_*` (REQ-RS-009). So the
+  state cannot stay `being_read` or `reading_again` for good.
 - **Deletion**: `run_result.run_id` references `simulation_run.id` with `ON DELETE CASCADE`
   (REQ-RS-010); no file of its own exists until the 3D view (R12).
 - **Alternatives**: A state column on `simulation_run`: rejected, it is `simulation`'s table.
@@ -287,7 +312,7 @@ Each entry: decision, rationale, alternatives considered. Sources are specs 001,
 ## R14 Logging
 
 - **Decision**: One event `result_read` per reading with `run_id`, `trigger` (`run_final`,
-  `sweep`, `read_again`), `outcome` (`available`, `not_available`, `stored_nothing`),
+  `sweep`, `read_again`), `outcome` (`available`, `not_available`, `no_result`, `stored_nothing`),
   `reason_code` and `duration_ms` (REQ-RS-103). No file contents, paths outside
   `STORAGE_DIR`, or user texts. "Read again" requests also log `result_read_requested` with
   `run_id` and `account_id`.
@@ -299,6 +324,8 @@ Each entry: decision, rationale, alternatives considered. Sources are specs 001,
   `.env.example` and [contracts/configuration-and-logs.md](contracts/configuration-and-logs.md)
   (REQ-RS-008). The defaults are some thousand times the reference case's step values and
   about ten times its plot file; the operator can lower them.
+  `RESULTS_READING_MAX_WAIT_SECONDS` (default 1800 s, as for mesh generation) is how long a
+  reading may wait in the queue before it counts as lost (R7).
 
 ## R16 Delivery
 
@@ -321,4 +348,5 @@ Each entry: decision, rationale, alternatives considered. Sources are specs 001,
 
 ## R17 New dependencies
 
-- **Decision**: None, in backend or frontend. No ADR needed (AGENTS.md rule 6).
+- **Decision**: None, in backend or frontend, so AGENTS.md rule 6 asks for no ADR. The periodic
+  calls need one for another reason, the Celery settings (R6).

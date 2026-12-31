@@ -94,16 +94,14 @@ state rules, the job and its triggers.
 
 - [ ] T005 [1] Test in `backend/tests/unit/simulation/test_run_output.py`:
   `test_req_rn_066_attempt_records_step2_start_time_and_reaction_files` (the attempt handler
-  stores `BuiltModel.step2_start_time` and the map `write_model` returned), and in
-  `backend/tests/unit/solver_adapter/test_febio_writer.py`:
-  `test_req_rs_009_write_model_returns_the_reaction_file_of_each_part` (rigid parts "O-Ring" and
-  "O Ring" get different files, and the names are those in `model.feb`)
-- [ ] T006 [1] Migration in `backend/migrations/versions/` (or in pull request 158's 0017):
-  `simulation_attempt.step2_start_time double precision NULL`,
-  `simulation_attempt.reaction_files jsonb NULL`; model in
-  `backend/src/febio_platform/simulation/internal/models.py`; `write_model` returns
-  `{part_id: file name}` (protocol, FEBio and stub; adapter contracts of specs 001 and 010); the
-  attempt handler fills the first after `build_model` and the second after `write_model`
+  stores `BuiltModel.step2_start_time` and `WrittenModel.reaction_files`), unless spec 010's
+  T041 already brings such a test. The file names themselves are tested in pull request 158
+  (`test_req_rn_066_reaction_files_after_a_name_clash`)
+- [ ] T006 [1] Check that the attempt handler (spec 010's T041) fills
+  `simulation_attempt.step2_start_time` after `build_model` and
+  `simulation_attempt.reaction_files` after `write_model`, and add what is missing in
+  `backend/src/febio_platform/simulation/internal/attempt_job.py`. No migration here: pull
+  request 158 brings both columns (migration 0017) and `WrittenModel.reaction_files`
 - [ ] T007 [1] Tests in `backend/tests/integration/test_simulation_run_output.py`:
   `test_req_rn_060_run_output_gives_the_last_attempt_and_snapshot`,
   `test_req_rs_010_lock_run_reports_a_deleted_run`,

@@ -67,8 +67,8 @@ type; 3 settings; 1 new frontend feature with 2 screens (3 with PR 5).
 - Spec 010: runs, attempts and their output (PRs #157, #158, #166 and the next ones). PR 1 of
   this feature needs `run_output`, `lock_run`, `on_run_final`, `final_runs` and two new
   attempt columns (`step2_start_time`, `reaction_files`;
-  [contracts/module-interfaces.md](contracts/module-interfaces.md), research R3). They are
-  proposed to spec 010 for its PR 2 or 3; PR 1 here starts when they are merged.
+  [contracts/module-interfaces.md](contracts/module-interfaces.md), research R3). The
+  columns are in PR #158; PR 1 here starts when all of these are merged.
 - An accepted ADR on periodic calls (research R6): PR 1 needs it for the sweep (T021), spec 010
   for `recover_lost_attempts` (its T058).
 - PR 2 needs spec 010's run list (#106) only for its entry point.
@@ -198,10 +198,6 @@ No constitution deviation. Contract amendments tracked instead:
 
 - **The ADR on periodic calls** (research R6) is not written yet. It concerns spec 010 as well
   and has to be agreed with its authors.
-- **Spec 010 needs two more attempt columns** (research R3). Pull request 158 is open and adds
-  the attempt table; adding them there avoids a second migration. Otherwise PR 1 of this
-  feature adds them in a migration of its own, in `simulation`'s table, which the reviewers
-  of spec 010 would have to accept.
 - **The sign of FEBio's reaction force** is taken from the contact fixture of pull request 158
   (research R4) and pinned by a test. A reviewer with FEBio experience may confirm it for a
   prescribed rigid displacement in step 2 as well.

@@ -27,7 +27,7 @@ Amends the solver adapter contract of spec 001 (REQ-BF-054) and spec 008.
 | Symbol | Signature (sketch) | Notes |
 |--------|-------------------|-------|
 | `SolverAdapter.read_step_values` | `(output_dir: Path, reaction_files: Mapping[str, str], *, max_bytes: int) -> StepValues` | Research R2. `reaction_files` is `{part_id: file name}` as `write_model` returned it. Pure file reading, no process. Stub adapter: reads a JSON file the tests write |
-| `SolverAdapter.write_model` (spec 010) | `(model, model_dir) -> dict[str, str]`, was `None` | Returns `{part_id: file name}` for the parts in `outputs.rigid_reaction_forces`; the stub too. Changed in spec 010's pull request that adds `reaction_files` (research R3) |
+| `SolverAdapter.write_model` (spec 010) | `(model, model_dir) -> WrittenModel`, was `None` | `WrittenModel.reaction_files` is `{part_id: file name}` for the parts in `outputs.rigid_reaction_forces`; the stub too. Changed in pull request 158 (research R3) |
 | `StepValues` (`schemas.py`) | frozen: `times: tuple[float, ...]`, `forces: Mapping[str, tuple[Vec3, ...]]`, `ended_normally: bool` | One entry per converged step, step 0 included; `forces` by part id |
 | `OutputUnreadable` | `SolverError` with `code` (`output_missing`, `output_truncated`, `output_malformed`, `step_values_too_large`, `states_too_large`) and a plain `detail` | Never carries file contents |
 | `SolverAdapter.read_states` (PR 5) | `(output_dir: Path, *, max_bytes: int) -> StoredStates` | Research R12 |
@@ -35,7 +35,7 @@ Amends the solver adapter contract of spec 001 (REQ-BF-054) and spec 008.
 ## Public additions on `simulation` (needed by PR 1)
 
 Amends spec 010's module-interfaces contract. The two new attempt columns belong to spec 010's
-tables; they are added in pull request 158 or the next pull request of spec 010 (research R3).
+tables; they are added in pull request 158, migration 0017 (research R3).
 
 | Symbol | Signature (sketch) | Notes |
 |--------|-------------------|-------|

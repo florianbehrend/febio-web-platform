@@ -61,12 +61,13 @@ Each entry: decision, rationale, alternatives considered. Sources are specs 001,
   the total travel (spec session 2026-12-29). A position read from FEBio would differ by
   rounding only. Spec 010's metadata holds `t₂` (REQ-RN-066).
 - **Dependency**: reading an output again later needs `t₂` and which output file holds the
-  reaction force of which rigid part. Migration 0017 of pull request 158 stores `t₂` since
-  2026-12-31, but the model names of the rigid parts instead of the files. This plan asks spec 010 to store them per attempt
-  (`step2_start_time`, `reaction_files`; [contracts/module-interfaces.md](contracts/module-interfaces.md)),
-  in pull request 158 or the next one of spec 010. Until then PR 1 of this feature cannot be
-  merged.
-- **File names**: `SolverAdapter.write_model` returns `{part_id: file name}` for the parts whose
+  reaction force of which rigid part. Pull request 158 has both since 2026-12-31:
+  migration 0017 adds the columns `step2_start_time` and `reaction_files` to the attempt
+  ([contracts/module-interfaces.md](contracts/module-interfaces.md)), and `write_model` returns
+  the file names. The attempt handler of spec 010 (its T041) fills the columns. PR 1 of this
+  feature cannot be merged before both are on `main`.
+- **File names**: `SolverAdapter.write_model` returns a `WrittenModel` whose `reaction_files`
+  is `{part_id: file name}` for the parts whose
   reaction force the model asks for, for example `rigid_O_Ring_2.txt`, and the attempt stores
   that map as `reaction_files`. The writer replaces characters FEBio does not accept and
   numbers names that then clash ("O-Ring", "O Ring"), so a part's name does not give its file.

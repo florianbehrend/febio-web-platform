@@ -452,6 +452,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/setups/{setup_id}/history': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The changes of a setup, newest first (REQ-CH-040, REQ-CH-041)
+     * @description Who changed which input of the setup and when, with the old and the new value. Every signed-in user may read it. Entries cannot be changed or restored.
+     */
+    get: operations['listSetupHistory'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/setups/{setup_id}/mesh': {
     parameters: {
       query?: never;
@@ -1037,6 +1057,99 @@ export interface components {
       status: 'ok' | 'unavailable';
     };
     /**
+     * HistoryChange
+     * @description One input that changed, with its old and new value (REQ-CH-002).
+     */
+    HistoryChange: {
+      /**
+       * Field
+       * @description Stable code of the input, for example `part.mesh_size`.
+       */
+      field: string;
+      /** @description Value afterwards; null when there is none. */
+      new: components['schemas']['HistoryValue'];
+      /** @description Value before; null when there was none. */
+      old: components['schemas']['HistoryValue'];
+      /**
+       * Subject
+       * @description What the input belongs to, by the names it had then (REQ-CH-004).
+       */
+      subject: {
+        [key: string]: string;
+      };
+      /** Unit */
+      unit: string | null;
+    };
+    /**
+     * HistoryEntryView
+     * @description One change of an item, as a signed-in user sees it (REQ-CH-001, REQ-CH-042).
+     */
+    HistoryEntryView: {
+      /**
+       * Changed At
+       * Format: date-time
+       */
+      changed_at: string;
+      /**
+       * Changed By
+       * @description Display name; null when no account is recorded for the entry.
+       */
+      changed_by: string | null;
+      /** Changed By Deactivated */
+      changed_by_deactivated: boolean;
+      /** Changed By Me */
+      changed_by_me: boolean;
+      /** Changes */
+      changes: components['schemas']['HistoryChange'][];
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind:
+        | 'created'
+        | 'duplicated'
+        | 'copied'
+        | 'changed'
+        | 'geometry_imported'
+        | 'geometry_import_failed'
+        | 'owner_transferred'
+        | 'shared'
+        | 'unshared'
+        | 'baseline';
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: 'request' | 'processing' | 'administrator' | 'system';
+      /**
+       * Version
+       * @description The item's version after the change.
+       */
+      version: number;
+    };
+    /**
+     * HistoryPage
+     * @description Entries, newest first (REQ-CH-040).
+     */
+    HistoryPage: {
+      /** Entries */
+      entries: components['schemas']['HistoryEntryView'][];
+      /**
+       * Next Cursor
+       * @description Send as `cursor` for older entries; null on the last page.
+       */
+      next_cursor: string | null;
+    };
+    HistoryValue:
+      | boolean
+      | number
+      | string
+      | string[]
+      | {
+          [key: string]: number;
+        }
+      | null;
+    /**
      * ImportStatus
      * @description What the user sees of an upload that has not been taken over.
      * @enum {string}
@@ -1464,6 +1577,8 @@ export interface components {
      *     (spec 011, REQ-GR-053).
      */
     PreconditionFailedProblem: {
+      /** Changes Since */
+      changes_since: number;
       /** Code */
       code?: string | null;
       /** Current Version */
@@ -4115,6 +4230,65 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Problem'];
           'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  listSetupHistory: {
+    parameters: {
+      query?: {
+        /** @description Entries per page. */
+        limit?: number;
+        /** @description `next_cursor` of the previous page, for older entries. */
+        cursor?: string | null;
+        /** @description Only entries with a version above this one. */
+        after_version?: number | null;
+      };
+      header?: never;
+      path: {
+        setup_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HistoryPage'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Problem'];
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationProblem'];
+          'application/problem+json': components['schemas']['ValidationProblem'];
         };
       };
     };

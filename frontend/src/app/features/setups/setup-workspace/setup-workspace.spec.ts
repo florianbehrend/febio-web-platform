@@ -21,6 +21,21 @@ import {
 import { SetupWorkspace } from './setup-workspace';
 
 const URL = `/api/v1/setups/${SETUP_ID}`;
+const HISTORY: ApiSchemas['HistoryPage'] = {
+  entries: [
+    {
+      version: 8,
+      kind: 'changed',
+      source: 'request',
+      changed_by: 'Bert Example',
+      changed_by_deactivated: false,
+      changed_by_me: false,
+      changed_at: '2026-12-03T14:02:00Z',
+      changes: [{ field: 'setup.name', subject: {}, old: 'Seal A', new: 'Seal B', unit: null }],
+    },
+  ],
+  next_cursor: null,
+};
 type Finding = ApiSchemas['Finding'];
 type Setup = ApiSchemas['SetupDetail'];
 
@@ -674,5 +689,48 @@ describe('SetupWorkspace', () => {
       await settle();
       expect(text(banner())).toContain('Bert Example changed this setup');
     });
+
+    it('REQ-CH-074: the changes since the held version open over the typed value', async () => {
+      await refuseMeshSize();
+      const show = [...banner()!.querySelectorAll('button')].find(
+        (b) => text(b) === 'Show what changed',
+      );
+      show!.click();
+      (await sent(`${URL}/history?after_version=7`)).flush(HISTORY);
+      await settle();
+      expect(text(overlay().querySelector('h2'))).toBe('Changes since you opened this setup');
+      expect(text(overlay().querySelector('li'))).toContain('Name: Seal A → Seal B');
+      expect(sizeField().value).toBe('0.33');
+    });
+
+    it('REQ-CH-074: a refused rename shows them over its dialog', async () => {
+      await open('geometry', readySetup({ version: 7 }));
+      el.querySelector<HTMLButtonElement>('[aria-label="Rename setup"]')?.click();
+      await settle();
+      overlay().querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+      (await sent(URL)).flush(STALE_PROBLEM, REFUSED);
+      await settle();
+      [...overlay().querySelectorAll('button')]
+        .find((b) => text(b) === 'Show what changed')!
+        .click();
+      (await sent(`${URL}/history?after_version=7`)).flush(HISTORY);
+      await settle();
+      expect(overlay().querySelectorAll('mat-dialog-container').length).toBe(2);
+    });
   });
+
+  for (const [name, find] of [
+    ['the action', (b: Element) => /History$/.test(b.textContent!.trim())],
+    ['"last changed by"', (b: Element) => !!b.closest('app-last-changed')],
+  ] as const) {
+    it(`REQ-CH-070: ${name} opens the history, also in a setup of someone else`, async () => {
+      await open('geometry', othersSetup());
+      [...el.querySelectorAll<HTMLButtonElement>('header button')].find(find)!.click();
+      (await sent(`${URL}/history`)).flush(HISTORY);
+      await settle();
+      const panel = document.querySelector('app-history-panel')!;
+      expect(text(panel.querySelector('h2'))).toBe('History of O-ring seal');
+      expect(panel.querySelectorAll('li').length).toBe(1);
+    });
+  }
 });

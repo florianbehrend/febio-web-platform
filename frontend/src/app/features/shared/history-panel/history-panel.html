@@ -1,0 +1,50 @@
+<h2 mat-dialog-title id="history-heading">{{ data.heading }}</h2>
+<!-- Reachable with Tab, so that a long list can be scrolled with the keyboard (REQ-CH-076). -->
+<mat-dialog-content tabindex="0" role="region" aria-labelledby="history-heading">
+  @if (rows().length) {
+    <ol>
+      @for (row of rows(); track $index) {
+        <li #item tabindex="-1">
+          <p class="who">
+            <time [attr.datetime]="row.entry.changed_at" [title]="row.time">
+              {{ row.ago }}<span class="visually-hidden">, {{ row.time }}</span> </time
+            >&ngsp;
+            @if (row.by) {
+              <span class="name">{{ row.by }}</span>&ngsp;
+            }
+            @if (row.mark) {
+              <span class="mark">{{ row.mark }}</span>&ngsp;
+            }
+            <span class="version">version {{ row.entry.version }}</span>
+          </p>
+          @for (line of row.lines; track $index) {
+            <p class="change">
+              @if ('text' in line) {
+                {{ line.text }}
+              } @else {
+                <span aria-hidden="true">{{ line.label }}: {{ line.old }} → {{ line.new }}</span>
+                <span class="visually-hidden"
+                  >{{ line.label }}, was {{ line.old }}, now {{ line.new }}</span
+                >
+              }
+            </p>
+          }
+        </li>
+      }
+    </ol>
+  }
+
+  <p class="end" role="status">{{ end() }}</p>
+  @if (state() === 'loading') {
+    <mat-progress-bar mode="indeterminate" aria-label="Loading history" />
+    <p class="end">Loading history</p>
+  } @else if (state() === 'error') {
+    <p class="error" role="alert">The history could not be loaded.</p>
+    <button mat-stroked-button type="button" (click)="load()">Try again</button>
+  } @else if (hasOlder()) {
+    <button mat-stroked-button type="button" (click)="load()">Show older changes</button>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" mat-dialog-close>Close</button>
+</mat-dialog-actions>

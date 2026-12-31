@@ -19,6 +19,8 @@ export interface NameDialogData {
    * user wants to see it as it is now (REQ-GR-075).
    */
   reload?: () => void;
+  /** Shows what was changed in the meantime, over this dialog (REQ-CH-074). */
+  showChanges?: () => void;
 }
 
 export const MAX_NAME_LENGTH = 100;
@@ -49,7 +51,12 @@ export const MAX_NAME_LENGTH = 100;
           }
         </mat-form-field>
         @if (stale(); as stale) {
-          <app-stale-version-banner item="setup" [stale]="stale" (discard)="discard()" />
+          <app-stale-version-banner
+            item="setup"
+            [stale]="stale"
+            (discard)="discard()"
+            (showChanges)="data.showChanges?.()"
+          />
         }
         <p class="message" role="alert">{{ message() }}</p>
       </mat-dialog-content>

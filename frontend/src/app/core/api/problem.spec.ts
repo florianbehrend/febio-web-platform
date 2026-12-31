@@ -34,6 +34,7 @@ describe('toFormErrors (REQ-SI-092)', () => {
       last_changed_at: '2026-12-03T14:02:00Z',
       last_changed_by_me: false,
       last_change_source: 'request',
+      changes_since: 2,
     };
     expect(toFormErrors(problem(412, { detail: 'Changed.', ...stale }))).toEqual({
       fieldErrors: {},

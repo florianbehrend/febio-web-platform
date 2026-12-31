@@ -77,6 +77,22 @@ export class ApiClient {
     return this.http.get<ApiSchemas['SetupDetail']>(setupPath(setupId));
   }
 
+  /**
+   * `listSetupHistory`: who changed what, newest first (spec 014, REQ-CH-040). `cursor` reads
+   * the page after the one that named it; `afterVersion` only the changes made since then.
+   */
+  listSetupHistory(
+    setupId: string,
+    { cursor, afterVersion }: { cursor?: string | null; afterVersion?: number } = {},
+  ): Observable<ApiSchemas['HistoryPage']> {
+    return this.http.get<ApiSchemas['HistoryPage']>(`${setupPath(setupId)}/history`, {
+      params: {
+        ...(cursor ? { cursor } : {}),
+        ...(afterVersion === undefined ? {} : { after_version: afterVersion }),
+      },
+    });
+  }
+
   renameSetup(
     setupId: string,
     version: number,

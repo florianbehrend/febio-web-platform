@@ -80,11 +80,11 @@ test(
     await page.goto(`/setups/${SETUP_ID}/readiness`);
     await expect(page.locator('[data-findings="blocking"] a')).toHaveCount(5);
 
-    // Tab from the name of the setup: the chip, the six steps, the main action, then the
-    // findings in order.
+    // Tab from the name of the setup: its history (REQ-CH-070), the chip, the six steps, the
+    // main action, then the findings in order.
     await page.getByRole('button', { name: 'Rename setup' }).focus();
     const seen: string[] = [];
-    for (let presses = 0; presses < 10; presses += 1) {
+    for (let presses = 0; presses < 12; presses += 1) {
       await page.keyboard.press('Tab');
       const focused = await page.evaluate(() => {
         const element = document.activeElement as HTMLElement;
@@ -100,7 +100,9 @@ test(
       expect(focused.style).not.toBe('none');
       seen.push(focused.text);
     }
-    expect(seen.slice(0, 7)).toEqual([
+    expect(seen.slice(0, 9)).toEqual([
+      expect.stringContaining('Last changed by'),
+      expect.stringContaining('History'),
       expect.stringContaining('5 to fix'),
       'Geometry',
       'Materials',
@@ -109,8 +111,8 @@ test(
       'Mesh',
       'Readiness',
     ]);
-    expect(seen[7]).toBe('Fix: Materials'); // REQ-SI-102
-    expect(seen[8]).toContain('Assembly has no material.');
-    expect(seen[9]).toContain('Assembly.2 has no material.');
+    expect(seen[9]).toBe('Fix: Materials'); // REQ-SI-102
+    expect(seen[10]).toContain('Assembly has no material.');
+    expect(seen[11]).toContain('Assembly.2 has no material.');
   },
 );

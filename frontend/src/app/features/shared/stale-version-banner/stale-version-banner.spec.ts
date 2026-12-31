@@ -8,6 +8,7 @@ const BY_BERT: StaleVersion = {
   last_changed_at: new Date(2026, 11, 3, 14, 2).toISOString(),
   last_changed_by_me: false,
   last_change_source: 'request',
+  changes_since: 1,
 };
 
 describe('StaleVersionBanner', () => {
@@ -76,5 +77,20 @@ describe('StaleVersionBanner', () => {
     expect(button.textContent?.trim()).toBe('Discard my changes and reload');
     button.click();
     expect(asked).toHaveBeenCalledOnce();
+  });
+
+  it('REQ-CH-074: "Show what changed" lists the entries since the held version', () => {
+    const { fixture, banner } = render();
+    const asked = vi.fn();
+    fixture.componentInstance.showChanges.subscribe(asked);
+    const button = [...banner.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Show what changed',
+    );
+    button!.click();
+    expect(asked).toHaveBeenCalledOnce();
+  });
+
+  it('REQ-CH-074: the action is not offered when changes_since is 0', () => {
+    expect(render({ changes_since: 0 }).banner.textContent).not.toContain('Show what changed');
   });
 });

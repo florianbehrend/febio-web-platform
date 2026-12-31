@@ -147,6 +147,14 @@ export class SetupStore {
     return null;
   }
 
+  /**
+   * The version this screen holds: the one that a refused save named, so the changes made in
+   * between are those after it (REQ-CH-074).
+   */
+  heldVersion(): number {
+    return this.versions.get(this.id()) ?? 0;
+  }
+
   select(partId: string): void {
     this.selected.set(partId);
     this.selectedContact.set(null);

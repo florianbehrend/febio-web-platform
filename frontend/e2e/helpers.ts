@@ -183,3 +183,17 @@ export async function wcagViolations(page: Page, include?: string) {
     nodes: v.nodes.map((n) => n.target.join(' ')),
   }));
 }
+
+/**
+ * A menu, a dialog or a message below a field fades in; half-transparent text would be
+ * measured as low contrast. An animation exists only once the page was painted with what is
+ * new, so a frame goes by first. A cancelled animation rejects `finished` (seen in WebKit)
+ * and is over as well.
+ */
+export async function violationsOnceSettled(page: Page) {
+  await page.evaluate(async () => {
+    await new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(painted)));
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+  });
+  return wcagViolations(page);
+}

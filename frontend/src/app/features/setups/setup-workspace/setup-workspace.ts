@@ -25,6 +25,8 @@ import { NotFound } from '../../../pages/not-found/not-found';
 import { NameDialog, NameDialogData } from '../dialogs/name-dialog';
 import { ModelViewer } from '../model-viewer/model-viewer';
 import { SetupStore } from '../setup.store';
+import { openHistory } from '../../shared/history-panel/history-panel';
+import { openSetupChanges } from '../dialogs/setup-changes';
 import { LastChanged } from '../../shared/last-changed/last-changed';
 import { StaleVersionBanner } from '../../shared/stale-version-banner/stale-version-banner';
 import { SETUP_STEPS, isSetupStep } from '../steps';
@@ -157,10 +159,25 @@ export class SetupWorkspace {
           initialName: this.store.setup()?.name ?? '',
           save: (name) => this.store.renameSetup(name),
           reload: () => void this.reload(),
+          showChanges: () => this.showChangesSince(),
         },
       })
       .afterClosed()
       .subscribe(() => this.renaming.set(false));
+  }
+
+  /** Who changed what in the setup (REQ-CH-070). */
+  protected showHistory(): void {
+    const setupId = this.setupId();
+    openHistory(this.dialog, {
+      heading: `History of ${this.store.setup()?.name}`,
+      load: (cursor) => this.api.listSetupHistory(setupId, { cursor }),
+    });
+  }
+
+  /** What was changed since the version that a refused save named (REQ-CH-074). */
+  protected showChangesSince(): void {
+    openSetupChanges(this.dialog, this.api, this.setupId(), this.store.heldVersion());
   }
 
   /** Discard what was typed and show the setup as it is now (REQ-GR-075). */

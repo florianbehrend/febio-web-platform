@@ -25,7 +25,16 @@
               <mat-icon aria-hidden="true">edit</mat-icon>
             </button>
           }
-          <app-last-changed [by]="setup.last_changed_by" [at]="setup.last_changed_at" />
+          <app-last-changed
+            [by]="setup.last_changed_by"
+            [at]="setup.last_changed_at"
+            [link]="true"
+            (history)="showHistory()"
+          />
+          <button mat-button type="button" class="history" (click)="showHistory()">
+            <mat-icon aria-hidden="true">history</mat-icon>
+            History
+          </button>
         </div>
         @if (store.partsEnabled()) {
           <a
@@ -85,6 +94,7 @@
               [stale]="stale"
               [error]="reloadError()"
               (discard)="reload()"
+              (showChanges)="showChangesSince()"
             />
           }
           <!-- Each reload starts the step anew, without the values typed before (REQ-GR-075). -->

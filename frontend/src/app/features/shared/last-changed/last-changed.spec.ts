@@ -29,4 +29,21 @@ describe('LastChanged', () => {
   it('REQ-GR-074: says "unknown" when the account is not known', () => {
     expect(text(null, new Date(2026, 11, 3, 14, 2))).toBe('Last changed: unknown');
   });
+
+  it('REQ-CH-070: the line opens the history where the item has one', () => {
+    const fixture = TestBed.createComponent(LastChanged);
+    fixture.componentRef.setInput('by', 'Bert');
+    fixture.componentRef.setInput('at', new Date(2026, 11, 3, 14, 2).toISOString());
+    fixture.detectChanges();
+    const button = () => (fixture.nativeElement as HTMLElement).querySelector('button');
+    expect(button()).toBeNull();
+
+    fixture.componentRef.setInput('link', true);
+    fixture.detectChanges();
+    const asked = vi.fn();
+    fixture.componentInstance.history.subscribe(asked);
+    expect(button()!.textContent).toContain('Last changed by Bert');
+    button()!.click();
+    expect(asked).toHaveBeenCalledOnce();
+  });
 });

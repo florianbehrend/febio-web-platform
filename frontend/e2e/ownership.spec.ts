@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { StubAccount, presetPreference, shownTheme, stubSignedIn, wcagViolations } from './helpers';
+import {
+  StubAccount,
+  openMaterialDialog,
+  presetPreference,
+  shownTheme,
+  stubSignedIn,
+  wcagViolations,
+} from './helpers';
 import { SETUP_ID, STEEL_ID, referenceCase, stubSetupApi } from './setup-api-stub';
 
 /** All of it, but for the half pixel a scroll position cannot reach (see materials.spec.ts). */
@@ -160,8 +167,7 @@ test.describe("US1: another user's material can be copied, not changed", () => {
     async ({ page }) => {
       await page.goto('/materials');
       await expect(page.getByRole('rowheader', { name: 'NBR 70' })).toHaveCount(0);
-      await page.getByRole('button', { name: 'New material' }).click();
-      const dialog = page.getByRole('dialog');
+      const dialog = await openMaterialDialog(page);
       await dialog.getByLabel('Name').fill('nbr 70');
       await dialog.getByLabel('Density').fill('1250');
       await dialog.getByLabel(/^Young/).fill('10');
@@ -175,7 +181,7 @@ test.describe("US1: another user's material can be copied, not changed", () => {
       // With the switch on the material is listed: the owner is still named, the switch is not.
       await dialog.getByRole('button', { name: 'Cancel' }).click();
       await page.getByRole('switch', { name: "Show everyone's" }).click();
-      await page.getByRole('button', { name: 'New material' }).click();
+      await openMaterialDialog(page);
       await dialog.getByLabel('Name').fill('NBR 70');
       await dialog.getByLabel('Density').fill('1250');
       await dialog.getByLabel(/^Young/).fill('10');
@@ -203,8 +209,7 @@ test.describe("US1: another user's material can be copied, not changed", () => {
     async ({ page }) => {
       await page.setViewportSize({ width: 375, height: 667 });
       await page.goto('/materials');
-      await page.getByRole('button', { name: 'New material' }).click();
-      const dialog = page.getByRole('dialog');
+      const dialog = await openMaterialDialog(page);
       await dialog.getByLabel('Name').fill('nbr 70');
       await dialog.getByLabel('Density').fill('1250');
       await dialog.getByLabel(/^Young/).fill('10');

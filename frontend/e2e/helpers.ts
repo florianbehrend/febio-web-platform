@@ -80,6 +80,18 @@ export function openPanel(page: Page): Locator {
   return page.locator('.mat-mdc-select-panel');
 }
 
+/**
+ * Opens the material dialog and waits until it has put the focus on "Name". It does so only
+ * after its opening animation; a value typed before that can end up in "Name" instead of
+ * its own field, and "Save" then sends nothing.
+ */
+export async function openMaterialDialog(page: Page, button = 'New material'): Promise<Locator> {
+  await page.getByRole('button', { name: button }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Name')).toBeFocused();
+  return dialog;
+}
+
 /** Open a Material select and pick the option with exactly this text. */
 export async function chooseOption(select: Locator, option: string): Promise<void> {
   const page = select.page();

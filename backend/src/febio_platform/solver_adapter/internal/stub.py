@@ -20,6 +20,7 @@ from febio_platform.solver_adapter import (
     SolverResult,
     SolverRun,
     StopReason,
+    WrittenModel,
 )
 
 #: The file ``write_model`` writes: the description as canonical JSON (spec 010, T009).
@@ -29,11 +30,14 @@ STUB_MODEL_FILE = "model.json"
 class StubSolverAdapter:
     """Implements ``SolverAdapter`` with the fixed behaviour in contracts/solver-adapter.md."""
 
-    def write_model(self, model: ModelDescription, model_dir: Path) -> None:
-        """Write ``model.json`` so that tests can inspect what a handler built."""
+    def write_model(self, model: ModelDescription, model_dir: Path) -> WrittenModel:
+        """Write ``model.json`` so that tests can inspect what a handler built; each requested
+        reaction force goes to ``rigid_<part_id>.json``, which tests write themselves."""
         model_dir.mkdir(parents=True, exist_ok=True)
         text = json.dumps(dataclasses.asdict(model), sort_keys=True, separators=(",", ":"))
         (model_dir / STUB_MODEL_FILE).write_text(text + "\n", encoding="utf-8")
+        reactions = model.outputs.rigid_reaction_forces
+        return WrittenModel(reaction_files={p: f"rigid_{p}.json" for p in reactions})
 
     def prepare(self, model_dir: Path, options: Mapping[str, Any]) -> SolverInput:
         if not model_dir.is_dir():

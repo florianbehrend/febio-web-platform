@@ -343,7 +343,7 @@ def test_req_rn_031_simulation_tables(migrated_database: None) -> None:
         "files_bytes",
         "force_scale",
         "step2_start_time",
-        "rigid_part_names",
+        "reaction_files",
         "started_at",
         "ended_at",
     ):

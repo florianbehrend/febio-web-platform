@@ -61,7 +61,7 @@ can therefore both finish without a database error.
 | `files_bytes` | bigint | yes | Total size of the attempt's files (REQ-RN-062) |
 | `force_scale` | double | yes | 360 / sector angle, 1 for full 3D (REQ-RN-005, REQ-RN-066) |
 | `step2_start_time` | double | yes | Simulation time at which step 2 begins (REQ-RN-066, research R8); null for an attempt that was not prepared |
-| `rigid_part_names` | jsonb | yes | `{part_id: model name}` of the rigid parts, the names of their output files; lets the output be read again without building the model again (spec 012 REQ-RS-009) |
+| `reaction_files` | jsonb | yes | `{part_id: file name}` of the reaction force files, as `write_model` returns them (`WrittenModel.reaction_files`); null until the input is written. Lets the output be read again without building the model again (spec 012 REQ-RS-009) |
 | `automatic_changes` | jsonb | no | e.g. `[{"code":"corners_rounded","radius_mm":0.1}]` |
 | `started_at`, `ended_at` | timestamptz | yes | |
 

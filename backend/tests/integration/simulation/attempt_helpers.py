@@ -69,6 +69,8 @@ class ScriptedAdapter(StubSolverAdapter):
         self.stops: list[StopReason] = []
         self.models: list[ModelDescription] = []
         self.written: SolverResult | None = None
+        self.hide_sim_time = False
+        self.skip_polls = False
 
     def write_model(self, model: ModelDescription, model_dir: Path) -> WrittenModel:
         written = super().write_model(model, model_dir)
@@ -94,7 +96,8 @@ class ScriptedAdapter(StubSolverAdapter):
         self.poll_seconds = poll_seconds
         sim_time: float | None = None
         steps = 0
-        for i, share in enumerate(self.shares):
+        shares = () if self.skip_polls else self.shares
+        for i, share in enumerate(shares):
             if self.stops:
                 break
             steps += 1
@@ -106,10 +109,32 @@ class ScriptedAdapter(StubSolverAdapter):
                 self.during(i)
         if self.error is not None:
             raise self.error
-        return self._write(run, sim_time, steps)
+        result = self._write(run, sim_time, steps)
+        if self.hide_sim_time:
+            return SolverResult(
+                succeeded=result.succeeded,
+                output_files=result.output_files,
+                log_excerpt=result.log_excerpt,
+                sim_time=None,
+                stop_reason=result.stop_reason,
+                max_penetration_mm=result.max_penetration_mm,
+                time_steps=result.time_steps,
+            )
+        return result
 
     def collect_results(self, run: SolverRun) -> SolverResult:
-        return self.written if self.written is not None else super().collect_results(run)
+        result = self.written if self.written is not None else super().collect_results(run)
+        if self.hide_sim_time:
+            return SolverResult(
+                succeeded=result.succeeded,
+                output_files=result.output_files,
+                log_excerpt=result.log_excerpt,
+                sim_time=None,
+                stop_reason=result.stop_reason,
+                max_penetration_mm=result.max_penetration_mm,
+                time_steps=result.time_steps,
+            )
+        return result
 
     def _write(self, run: SolverRun, sim_time: float | None, steps: int) -> SolverResult:
         outputs = []

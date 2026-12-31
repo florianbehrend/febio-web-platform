@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from celery.exceptions import SoftTimeLimitExceeded
 from fastapi.testclient import TestClient
-from sqlalchemy import update
+from sqlalchemy import text, update
 
 from febio_platform import jobs
 from febio_platform.core.db import session_scope
@@ -197,6 +197,143 @@ def test_req_rn_039_keep_outputs_failure_still_ends_run(
     assert attempt.reason == reason_text("platform_error", "disk full")
     assert record.run.ended_at is not None
     assert record.state is RunState.INCOMPLETE
+
+
+def test_req_rn_039_unrecorded_job_error_is_platform_error(
+    api: TestClient, run_jobs: RunJobs
+) -> None:
+    """REQ-RN-039: a job that failed without a recorded outcome is ``platform_error``, not
+    ``prepare_failed``, and the run ends."""
+    run_id = h.create_run(h.create_setup(api))
+    with session_scope() as s:
+        [attempt] = repo.list_attempts(s, run_id)
+        s.execute(
+            text(
+                "UPDATE job SET status = 'failed', error_code = 'job_error', "
+                "error_message = 'database unavailable', finished_at = now() WHERE id = :id"
+            ),
+            {"id": attempt.job_id},
+        )
+    record = _record(run_id)
+    [attempt] = record.attempts
+    assert attempt.outcome == "platform_error"
+    assert attempt.reason == reason_text("platform_error")
+    assert "database unavailable" not in (attempt.reason or "")
+    assert record.run.ended_at is not None
+    assert record.can_change_settings
+
+
+def test_req_rn_038_job_timeout_without_handler_ends_run(
+    api: TestClient,
+) -> None:
+    """REQ-RN-038: a hard time limit that kills the job before the handler records anything
+    still ends the run when it is read."""
+    run_id = h.create_run(h.create_setup(api))
+    with session_scope() as s:
+        [attempt] = repo.list_attempts(s, run_id)
+        s.execute(
+            text(
+                "UPDATE job SET status = 'failed', error_code = 'timeout', "
+                "error_message = 'job exceeded its maximum run time', finished_at = now() "
+                "WHERE id = :id"
+            ),
+            {"id": attempt.job_id},
+        )
+        s.execute(
+            text(
+                "UPDATE simulation_attempt SET travel_reached_mm = 2.0, sim_time_reached = 1.5 "
+                "WHERE id = :id"
+            ),
+            {"id": attempt.id},
+        )
+    record = _record(run_id)
+    assert record.attempts[0].outcome == "timeout"
+    assert record.state is RunState.INCOMPLETE
+    assert record.run.ended_at is not None
+
+
+def test_attempt_is_stored_with_the_submitted_job_id(api: TestClient) -> None:
+    """The attempt's job id is the id the jobs module knows, written before the job runs."""
+    run_id = h.create_run(h.create_setup(api))
+    [attempt] = _record(run_id).attempts
+    assert jobs.get_job(attempt.job_id).job_id == attempt.job_id
+
+
+def test_req_sr_037_stall_keeps_its_code_when_finish_fails(
+    api: TestClient, run_jobs: RunJobs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-SR-037: if recording the stall fails, the job still fails as ``solver_stalled``."""
+    run_id = h.create_run(h.create_setup(api), SHARP_CORNER_SETTINGS)
+
+    def disk_full(*_args: object) -> None:
+        raise OSError("disk full")
+
+    with h.scripted(monkeypatch, h.ScriptedAdapter((0.25, 0.5), error=SolverStalled(600, 1.2))):
+        monkeypatch.setattr(attempt_job.storage, "keep_outputs", disk_full)
+        [job_id] = run_jobs()
+
+    view = jobs.get_job(job_id)
+    assert view.error is not None and view.error.code.value == "solver_stalled"
+    assert _record(run_id).attempts[0].outcome == "solver_stalled"
+
+
+def test_req_rn_035_queued_attempt_of_a_deleted_run_removes_files(
+    api: TestClient,
+    run_jobs: RunJobs,
+    storage_dir: Path,
+) -> None:
+    """REQ-RN-035: a job that starts after the run was deleted removes the run's files."""
+    run_id = h.create_run(h.create_setup(api))
+    with session_scope() as s:
+        run = repo.get_run(s, run_id)
+        assert run is not None
+        s.delete(run)
+    assert (storage_dir / "runs" / str(run_id)).is_dir()
+    run_jobs()
+    assert not (storage_dir / "runs" / str(run_id)).exists()
+
+
+def test_req_rn_047_force_only_incomplete_mark_names_the_share(api: TestClient) -> None:
+    """REQ-RN-047: without travel, the incomplete mark names the share of simulation time."""
+    run_id = h.create_run(h.create_setup(api))
+    with session_scope() as s:
+        [attempt] = repo.list_attempts(s, run_id)
+        s.execute(
+            text(
+                "UPDATE simulation_attempt SET total_travel_mm = NULL, travel_reached_mm = NULL, "
+                "sim_time_reached = 0.4, total_time_s = 1.0 WHERE id = :id"
+            ),
+            {"id": attempt.id},
+        )
+        s.execute(
+            text(
+                "UPDATE job SET status = 'failed', error_code = 'timeout', "
+                "error_message = 'job exceeded its maximum run time', finished_at = now() "
+                "WHERE id = :id"
+            ),
+            {"id": attempt.job_id},
+        )
+    record = _record(run_id)
+    assert record.state is RunState.INCOMPLETE
+    [mark] = [m for m in record.marks if m.code == "incomplete"]
+    assert "40% of simulation time" in mark.text
+    assert "part of simulation time" not in mark.text
+
+
+def test_req_rn_031_success_without_sim_time_is_normal(
+    api: TestClient, run_jobs: RunJobs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-RN-031: a normal end before the first poll, with no simulation time reported,
+    still counts as the full travel."""
+    run_id = h.create_run(h.create_setup(api))
+    adapter = h.ScriptedAdapter()
+    adapter.hide_sim_time = True
+    adapter.skip_polls = True
+    with h.scripted(monkeypatch, adapter):
+        run_jobs()
+    record = _record(run_id)
+    assert record.attempts[0].outcome == "normal"
+    assert record.state is RunState.FINISHED
 
 
 def test_req_rn_039_platform_error_before_solve(

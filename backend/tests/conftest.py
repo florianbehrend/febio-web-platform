@@ -13,10 +13,6 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-# Netgen ships its own Open CASCADE libraries and whichever copy loads first serves both;
-# with Netgen's, OCP can neither read nor write STEP and IGES. Some test modules import
-# netgen when they are collected, so OCP is loaded here, before any of them.
-import OCP.TopoDS  # noqa: F401
 import pytest
 import structlog
 from fastapi import FastAPI, Request
@@ -26,7 +22,13 @@ from febio_platform import identity
 from febio_platform.app.main import create_app
 from febio_platform.core import config, db
 from febio_platform.core.config import Settings
+from febio_platform.geometry import load_cad_kernel
 from febio_platform.identity import CurrentAccount
+
+# Netgen ships its own Open CASCADE libraries and whichever copy loads first serves both;
+# with Netgen's, OCP can neither read nor write STEP and IGES. Some test modules import
+# netgen when they are collected, so the CAD kernel is loaded here, before any of them.
+load_cad_kernel()
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_DIR.parent

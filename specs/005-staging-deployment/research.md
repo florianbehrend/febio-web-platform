@@ -111,8 +111,9 @@ a private repository and cannot be made private again).
   `STAGING_URL` are repository variables, because the job-level `if` that skips the workflow
   until the VM exists cannot read environment variables.
 - **Steps**: build and push (R4) → copy `compose.yaml`, `deploy/compose.prod.yaml` and
-  `deploy/Caddyfile` with `scp` to `/opt/febio/` → run `deploy/scripts/deploy.sh <tag>` over
-  SSH → smoke test over HTTPS (R6) → prune package versions.
+  `deploy/Caddyfile` with `scp` to `/opt/febio/` → run
+  `deploy/scripts/deploy.sh <tag> <commit>` over SSH → smoke test over HTTPS (R6) → prune
+  package versions.
 - `deploy.sh` removes old images and checks the free disk space (below), logs in to GHCR,
   pulls, runs
   `docker compose -f compose.yaml -f compose.prod.yaml up -d --wait --remove-orphans`, logs

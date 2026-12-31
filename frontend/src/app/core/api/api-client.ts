@@ -19,6 +19,14 @@ export interface Versioned<T> {
   version: number | null;
 }
 
+/** Which entries of a history to read (spec 014, REQ-CH-040, REQ-CH-041). */
+export interface HistoryRange {
+  /** `next_cursor` of the page before; null or left out for the newest entries. */
+  cursor?: string | null;
+  /** Only the changes made since this version. */
+  afterVersion?: number;
+}
+
 /** The request options that name the version a change is made on (REQ-GR-052). */
 export function ifMatch(version: number): { headers: { 'If-Match': string } } {
   return { headers: { 'If-Match': `"${version}"` } };
@@ -83,9 +91,24 @@ export class ApiClient {
    */
   listSetupHistory(
     setupId: string,
-    { cursor, afterVersion }: { cursor?: string | null; afterVersion?: number } = {},
+    range: HistoryRange = {},
   ): Observable<ApiSchemas['HistoryPage']> {
-    return this.http.get<ApiSchemas['HistoryPage']>(`${setupPath(setupId)}/history`, {
+    return this.history(setupPath(setupId), range);
+  }
+
+  /** `listMaterialHistory`: as {@link listSetupHistory}, for a material (REQ-CH-011). */
+  listMaterialHistory(
+    materialId: string,
+    range: HistoryRange = {},
+  ): Observable<ApiSchemas['HistoryPage']> {
+    return this.history(materialPath(materialId), range);
+  }
+
+  private history(
+    itemPath: string,
+    { cursor, afterVersion }: HistoryRange,
+  ): Observable<ApiSchemas['HistoryPage']> {
+    return this.http.get<ApiSchemas['HistoryPage']>(`${itemPath}/history`, {
       params: {
         ...(cursor ? { cursor } : {}),
         ...(afterVersion === undefined ? {} : { after_version: afterVersion }),

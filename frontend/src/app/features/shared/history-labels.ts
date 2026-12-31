@@ -1,4 +1,5 @@
 import type { ApiSchemas } from '../../core/api/api-client';
+import { DENSITY_UNIT, MODEL_LABELS, PARAMETER_FIELDS } from '../materials/material-format';
 import { Vector, describeVector, formatNumber, listed } from './vector-text';
 
 export type HistoryEntry = ApiSchemas['HistoryEntryView'];
@@ -68,10 +69,22 @@ function pendingFile({ old, new: uploaded }: HistoryChange): ChangeLine {
   };
 }
 
+const PARAMETER_LABELS = new Map<string, string>(
+  Object.values(PARAMETER_FIELDS)
+    .flat()
+    .map((field) => [field.key, field.label]),
+);
+
+/** A material model by its name on the input screen; an unknown one as its code. */
+function modelName(value: HistoryValue): HistoryValue {
+  const names: Record<string, string> = MODEL_LABELS;
+  return typeof value === 'string' && Object.hasOwn(names, value) ? names[value] : value;
+}
+
 /**
- * The words of the input screens for each field code of a setup
+ * The words of the input screens for each field code of a setup or material
  * (specs/014-change-history/data-model.md, "Field codes"). A feature that adds an input to the
- * version of a setup adds its code here (REQ-CH-010).
+ * version of a setup or material adds its code here (REQ-CH-010, REQ-CH-011).
  */
 const LABELS: Record<string, Label> = {
   'setup.name': (change) => values('Name', change),
@@ -95,6 +108,17 @@ const LABELS: Record<string, Label> = {
     text: `Contact ${contactOf(change)} ${change.new === null ? 'deleted' : 'added'}`,
   }),
   'contact.friction': (change) => values(`Coefficient of friction ${contactOf(change)}`, change),
+  'material.name': (change) => values('Name', change),
+  'material.source': (change) => ({ text: `Copied from ${change.new}` }),
+  'material.model': (change) =>
+    values('Model', { ...change, old: modelName(change.old), new: modelName(change.new) }),
+  // The entry has the unit as a code; the screens write it with a superscript.
+  'material.density': (change) => values('Density', { ...change, unit: DENSITY_UNIT }),
+  'material.parameter': (change) => {
+    const parameter = change.subject['parameter'];
+    return values(PARAMETER_LABELS.get(parameter) ?? parameter, change);
+  },
+  'material.hardness': (change) => values('Estimated from hardness', change),
   owner: (change) => values('Owner', change),
   sharing: (change) => ({
     text: `${change.new === null ? 'No longer shared' : 'Shared'} with ${change.subject['group']}`,

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { Page, expect, test } from '@playwright/test';
 import { ANNA, stubSignedIn, violationsOnceSettled } from './helpers';
 import {
   SETUP_ID,
@@ -9,7 +9,7 @@ import {
   stubSetupApi,
 } from './setup-api-stub';
 
-/** Who changed what in a shared setup (spec 014, User Stories 1 and 2). */
+/** Who changed what in a shared setup or material (spec 014, User Stories 1 to 3). */
 const meshSize = (old: number, now: number) => ({
   field: 'part.mesh_size',
   subject: { part: 'Housing' },
@@ -125,5 +125,83 @@ test.describe('US2: see what changed since my version', () => {
     await page.keyboard.press('Escape');
     await expect(show).toBeFocused();
     await expect(size).toHaveValue('0.33');
+  });
+});
+
+test.describe('US3: the history of a material', () => {
+  let stub: SetupApiStub;
+
+  /** A copy of Steel, whose density Bert changed after Anna opened the library. */
+  async function copyChangedByBert(page: Page): Promise<void> {
+    await page.goto('/materials');
+    await page.getByRole('button', { name: 'Copy Steel' }).click();
+    await expect(page.getByRole('button', { name: 'Edit Steel copy' })).toBeVisible();
+    const copy = stub.state.materials.find((material) => material.name === 'Steel copy')!;
+    Object.assign(copy, { version: 2, last_changed_by: 'Bert Example' });
+    stub.state.materialHistory[copy.material_id].unshift(
+      historyEntry({
+        version: 2,
+        changed_by: 'Bert Example',
+        changes: [
+          { field: 'material.density', subject: {}, old: 7850, new: 7800, unit: 'kg/m3' },
+          {
+            field: 'material.parameter',
+            subject: { parameter: 'youngs_modulus_mpa' },
+            old: 210000,
+            new: 205000,
+            unit: 'MPa',
+          },
+        ],
+      }),
+    );
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await stubSignedIn(page, ANNA);
+    stub = await stubSetupApi(page);
+  });
+
+  test('REQ-CH-070: a user material offers History, a predefined one does not', async ({
+    page,
+  }) => {
+    await copyChangedByBert(page);
+    await expect(page.getByRole('button', { name: 'History of Steel', exact: true })).toHaveCount(
+      0,
+    );
+    const row = page.getByRole('row', { name: /Steel copy/ });
+    const panel = page.getByRole('dialog', { name: 'History of Steel copy' });
+    for (const opener of [
+      row.getByRole('button', { name: 'History of Steel copy' }),
+      row.getByRole('button', { name: /^Last changed by/ }),
+    ]) {
+      await opener.click();
+      const items = panel.getByRole('listitem');
+      await expect(items.first()).toContainText('Density: 7850 kg/m³ → 7800 kg/m³');
+      await expect(items.first()).toContainText('Young’s modulus: 210000 MPa → 205000 MPa');
+      await expect(items.last()).toContainText('Copied from Steel');
+      expect(await violationsOnceSettled(page)).toEqual([]);
+      await page.keyboard.press('Escape');
+      await expect(panel).toHaveCount(0);
+      await expect(opener).toBeFocused();
+    }
+  });
+
+  test("REQ-CH-074: a refused save of a material shows the colleague's change", async ({
+    page,
+  }) => {
+    await copyChangedByBert(page);
+    await page.getByRole('button', { name: 'Edit Steel copy' }).click();
+    const density = page.getByRole('dialog').getByLabel('Density');
+    await density.fill('7700');
+    await page.getByRole('button', { name: 'Save' }).click();
+    const show = page.getByRole('button', { name: 'Show what changed' });
+    await show.click();
+    const panel = page.getByRole('dialog', { name: 'Changes since you opened this material' });
+    await expect(panel.getByRole('listitem')).toHaveCount(1);
+    await expect(panel).toContainText('Density: 7850 kg/m³ → 7800 kg/m³');
+    expect(await violationsOnceSettled(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(show).toBeFocused();
+    await expect(density).toHaveValue('7700');
   });
 });

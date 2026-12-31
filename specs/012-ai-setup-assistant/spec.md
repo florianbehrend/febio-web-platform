@@ -56,6 +56,19 @@ targets, feature off without a key." (abridged; the full text is in issue #49 an
   severity, step and the alias of their part or contact, because their text contains the
   typed part name and the material's name.
 
+### Session 2026-12-31 (review of pull request 148 by the team, ADR-016 accepted)
+
+- Q: How is an out-of-date proposal detected? → A: With the setup version of spec 011
+  (REQ-GR-050 to REQ-GR-055), not with a mechanism of its own. Applying accepted operations
+  is one request that names that version and gets one history entry (spec 014).
+- Q: Who may ask for and accept a proposal? → A: Anyone the permission rule of setup writes
+  allows, including the members of a shared setup (REQ-GR-030).
+- Q: Where is the request processed? → A: In any country where the external service runs,
+  including the USA; the notice says so and promises no country.
+- Q: What if the language model ends without an answer in the agreed format
+  (`schema_enforcement_failed`)? → A: The answer is discarded and counts as the one
+  allowed second call; if it happens again the proposal fails.
+
 ### Session 2026-12-30 (review of pull request 149)
 
 - Q: Can a proposal be accepted in several steps? → A: No. Accepting applies the accepted
@@ -254,8 +267,9 @@ existing contacts with an empty value, and changes nothing until accepted.
 4. **Given** a question that states a number ("use 0.05"), **When** the assistant proposes a
    change, **Then** it may fill in that number and shows that it came from the question.
 5. **Given** the assistant screen, **When** the designer opens it, **Then** a notice says
-   that the request is sent to an external service in the USA and that the question must not
-   contain confidential or personal information.
+   that the request is sent to an external service and may be processed in any country where
+   it runs, including the USA, and that the question must not contain confidential or
+   personal information.
 
 ---
 
@@ -313,7 +327,8 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
 - **REQ-AI-006**: While a proposal is being prepared, the system shall let the requester see
   its status (queued, running, finished, failed).
 - **REQ-AI-007**: If a user requests a proposal for a setup they may not change, then the
-  system shall refuse the request as it refuses a change to that setup (spec 006).
+  system shall refuse the request as it refuses a change to that setup (spec 006 and, for
+  shared setups, spec 011: members may, REQ-GR-030; outsiders are refused, REQ-GR-033).
 
 **Demo setups (data rule until #75 is answered, ADR-016)**
 
@@ -347,8 +362,8 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   system shall not call the language model and shall say that the setup is too large for a
   proposal.
 - **REQ-AI-014**: The system shall show on the assistant screen that the request is sent to
-  an external service in the USA and that the question must not contain confidential or
-  personal information.
+  an external service and may be processed in any country where it runs, including the USA,
+  and that the question must not contain confidential or personal information.
 - **REQ-AI-016**: If a part of the setup has a material that is not predefined, then the
   system shall send that part with an alias and the fact that a material is assigned, and
   nothing else about the material; a material warning on that part shall be sent as its
@@ -367,8 +382,9 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
 - **REQ-AI-022**: A proposal may contain an explanation of at most 1,500 characters and no
   operation.
 - **REQ-AI-023**: When the language model's answer does not match the agreed output format,
-  the system shall ask once more; if the second answer also does not match, the proposal
-  shall fail with the message that no proposal could be made.
+  or the language model reports that it could not keep to that format, the system shall
+  discard the answer and ask once more; if the second answer fails in either way, the
+  proposal shall fail with the message that no proposal could be made.
 - **REQ-AI-024**: The system shall call the language model at most twice per proposal and
   make at most four requests to its service per proposal, retries included.
 - **REQ-AI-025**: When an operation refers to an alias that is not in the setup or a
@@ -394,17 +410,23 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   accepts the operation.
 - **REQ-AI-031**: When the user accepts one or more operations of a proposal, the system
   shall apply them in one request to the part of the platform that owns setups, through the
-  same rules as the matching manual changes (validation, setup lock, owner check), together:
+  same rules as the matching manual changes (validation, setup lock, permission rule),
+  together:
   either all accepted operations are applied, or none is and the user is told which one
   failed and why.
-- **REQ-AI-032**: If the setup has changed since the proposal was prepared, then the system
-  shall refuse to apply any operation of that proposal and say that it is out of date.
+- **REQ-AI-032**: The request that applies accepted operations shall name the setup version
+  (spec 011, REQ-GR-050) the proposal was prepared on. If the setup's version has changed
+  since, then the system shall refuse it as every setup change is refused on another version
+  (REQ-GR-053), apply no operation, and say that the proposal is out of date.
 - **REQ-AI-033**: When the user rejects an operation, the system shall record the rejection
   and leave the setup unchanged.
 - **REQ-AI-034**: The system shall keep a proposal for 24 hours; after that it can be viewed
   but not accepted.
 - **REQ-AI-035**: The system shall record, for each proposal, which operations were
   accepted, rejected or left open, for the evaluation and the report.
+- **REQ-AI-047**: When accepted operations of a proposal are applied, the system shall raise
+  the setup's version once and store one history entry with all their changes, recorded for
+  the user who accepted them and as made by a request (spec 014, REQ-CH-001, REQ-CH-005).
 - **REQ-AI-036**: While an operation has an empty value, the system shall not accept it.
 - **REQ-AI-037**: The request that applies a list of setup changes together shall be part of
   the documented API for any client, not only the assistant, and the assistant's own part of
@@ -494,7 +516,7 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
 
 - **Demo setup**: a setup with the platform's demo mark (REQ-AI-008, REQ-AI-009).
 - **Proposal**: one request for help on one setup. Has the requester, the setup and a
-  fingerprint of the setup's state when it was prepared, the optional question, a status
+  setup version it was prepared on (spec 011), the optional question, a status
   (queued, running, finished, failed, applied, expired), the readiness report before, the
   predicted readiness after, an explanation, the number of dropped operations, the token
   counts, and its creation time.
@@ -538,8 +560,10 @@ Requirements use EARS notation (constitution Principle I). "The system" is the p
   setups. If the ADR changes, this spec changes with it.
 - The demo-only rule holds until the project partner answers #75. If they allow real setups,
   REQ-AI-001, REQ-AI-008 to REQ-AI-017 and SC-005 are revised in a new pull request.
-- "May change a setup" follows spec 006 and, once merged, spec 011 (groups and shared
-  editing); this spec adds no new permission rule.
+- "May change a setup" follows the permission rule of setup writes: spec 006, and spec 011
+  for shared setups (REQ-GR-030); this spec adds no new permission rule.
+- The setup version and its check (spec 011, REQ-GR-050 to REQ-GR-055) and the change
+  history (spec 014) are built before the request that applies accepted operations.
 - The readiness check of spec 003 and its finding codes are stable; a new finding code
   only needs an update of the assistant's instructions and the eval set.
 - Removing a fixation, movement or force, and changing contact settings, already exist as

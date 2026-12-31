@@ -10,9 +10,11 @@ from sqlalchemy.orm import Session, object_session
 
 from febio_platform import identity
 from febio_platform.core.http_preconditions import (
+    MALFORMED_VERSION,
     NO_VERSION_CHECK,
     ChangeSource,
     ExpectedVersion,
+    MalformedVersion,
     PreconditionFailed,
     PreconditionRequired,
 )
@@ -64,11 +66,14 @@ def check_version(setup: Setup, actor: uuid.UUID, expected_version: ExpectedVers
 
     Call it after :func:`check_owner`, so that someone who may not change the setup gets that
     refusal whatever version they name (REQ-GR-055), and before anything is written. Raises
-    ``PreconditionRequired`` without a version and ``PreconditionFailed`` with another one.
+    ``PreconditionRequired`` without a version, ``MalformedVersion`` with something else than
+    a version and ``PreconditionFailed`` with another one.
     Logs IDs and versions only (REQ-GR-113).
     """
     if expected_version is NO_VERSION_CHECK or expected_version == setup.version:
         return
+    if expected_version is MALFORMED_VERSION:
+        raise MalformedVersion
     item = {"account_id": str(actor), "item_kind": "setup", "item_id": str(setup.id)}
     if expected_version is None:
         log.info("version_missing", **item)

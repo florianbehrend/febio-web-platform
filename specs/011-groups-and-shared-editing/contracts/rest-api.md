@@ -35,7 +35,7 @@ Not read by: `createSetup`, `duplicateSetup`, `createMaterial`, `copyMaterial`,
 
 | Status | When | Body |
 |--------|------|------|
-| 400 | `If-Match` malformed or `*` | Problem Details, "invalid input" |
+| 400 | `If-Match` malformed or `*`; decided after 404 and 403, like 428 and 412 (REQ-GR-055) | Problem Details, "invalid input" |
 | 428 | `If-Match` missing (after the access check) | title "Precondition Required", detail "Send the version of the item in If-Match." |
 | 412 | `If-Match` names another version (after the access check) | title "Precondition Failed"; extension members `current_version` (integer), `last_changed_by` (string or null), `last_changed_at` (date-time), `last_changed_by_me` (boolean), `last_change_source` (`request` or `processing`) |
 

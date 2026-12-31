@@ -18,16 +18,24 @@ from febio_platform.core.errors import PreconditionFailedProblem, Problem, Probl
 ChangeSource = Literal["request", "processing"]
 
 
-class _NoVersionCheck(Enum):
+class _Special(Enum):
     NO_VERSION_CHECK = "no_version_check"
+    MALFORMED_VERSION = "malformed_version"
 
 
 #: Passed by operations that change none of an item's inputs, for example on a setup's mesh
 #: (REQ-GR-054). Skips only the comparison of the version, never the access decision.
-NO_VERSION_CHECK: Final = _NoVersionCheck.NO_VERSION_CHECK
+NO_VERSION_CHECK: Final = _Special.NO_VERSION_CHECK
+
+#: The request has an ``If-Match`` that is not one quoted version. The service refuses it with
+#: :class:`MalformedVersion`, after the access decision (REQ-GR-055).
+MALFORMED_VERSION: Final = _Special.MALFORMED_VERSION
+
+#: What a request names: a version, nothing or something malformed.
+NamedVersion = int | None | Literal[_Special.MALFORMED_VERSION]
 
 #: ``None``: the request names no version, which is refused (REQ-GR-052).
-ExpectedVersion = int | None | Literal[_NoVersionCheck.NO_VERSION_CHECK]
+ExpectedVersion = NamedVersion | Literal[_Special.NO_VERSION_CHECK]
 
 # A strong ETag with a number of at most 18 digits, which every integer type can hold.
 _VERSION = re.compile(r'"([1-9][0-9]{0,17})"')
@@ -59,23 +67,28 @@ def if_match_version(
             examples=['"7"'],
         ),
     ] = None,
-) -> int | None:
+) -> NamedVersion:
     """The version in ``If-Match``, or ``None`` without the header.
 
-    ``*`` and everything else that is not one quoted version answers 400.
+    ``*`` and everything else that is not one quoted version is :data:`MALFORMED_VERSION`.
     """
     if if_match is None:
         return None
     match = _VERSION.fullmatch(if_match.strip())
-    if match is None:
-        raise ProblemError(
-            400, "Bad Request", 'If-Match must be one version in double quotes, for example "7".'
-        )
-    return int(match[1])
+    return MALFORMED_VERSION if match is None else int(match[1])
 
 
 #: The parameter of an endpoint that changes an existing item.
-IfMatch = Annotated[int | None, Depends(if_match_version)]
+IfMatch = Annotated[NamedVersion, Depends(if_match_version)]
+
+
+class MalformedVersion(ProblemError):
+    """``If-Match`` is not one quoted version (REQ-GR-052)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            400, "Bad Request", 'If-Match must be one version in double quotes, for example "7".'
+        )
 
 
 class PreconditionRequired(ProblemError):

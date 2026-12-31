@@ -2,8 +2,12 @@
 
 import pytest
 
-from febio_platform.core.errors import ProblemError
-from febio_platform.core.http_preconditions import etag, if_match_version
+from febio_platform.core.http_preconditions import (
+    MALFORMED_VERSION,
+    MalformedVersion,
+    etag,
+    if_match_version,
+)
 
 
 def test_req_gr_052_missing_if_match_is_none() -> None:
@@ -24,7 +28,11 @@ def test_req_gr_050_etag_is_what_if_match_accepts() -> None:
     "value",
     ["*", "", "7", '"0"', '"-1"', '"07"', '"abc"', 'W/"7"', '"7", "8"', '"٧"', f'"{"9" * 5000}"'],
 )
-def test_req_gr_052_malformed_or_star_if_match_is_400(value: str) -> None:
-    with pytest.raises(ProblemError) as refused:
-        if_match_version(value)
-    assert (refused.value.status, refused.value.title) == (400, "Bad Request")
+def test_req_gr_055_malformed_or_star_if_match_is_left_to_the_service(value: str) -> None:
+    """Not refused here: the item's service answers 400 after the access check."""
+    assert if_match_version(value) is MALFORMED_VERSION
+
+
+def test_req_gr_052_a_malformed_version_is_400() -> None:
+    refused = MalformedVersion()
+    assert (refused.status, refused.title) == (400, "Bad Request")

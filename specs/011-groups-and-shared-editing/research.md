@@ -123,7 +123,8 @@ Group refusals use `NotGroupManager` → 403 "Only a manager of this group can c
   carry one header per item.
 - Every write to an existing setup or material (all operations of REQ-OW-061 except the open
   list) reads `If-Match`. A small dependency in `core/http_preconditions.py` parses it into
-  `int | None`; a malformed value or `*` is 400 invalid input.
+  the version, `None` or "malformed"; a malformed value or `*` is 400 invalid input, raised
+  after the access decision like the refusals below.
 - The service compares after the access decision (REQ-GR-055): `None` → 428 Precondition
   Required, other version → 412 Precondition Failed with extension members `current_version`,
   `last_changed_by` (display name or null) and `last_changed_at`.

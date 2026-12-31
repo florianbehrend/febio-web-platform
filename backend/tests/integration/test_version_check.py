@@ -268,7 +268,7 @@ def test_req_gr_053_an_unknown_last_account_is_null(api: TestClient) -> None:
     assert body["last_change_source"] == "request"
 
 
-@pytest.mark.parametrize("if_match", [None, '"1"', '"999"'])
+@pytest.mark.parametrize("if_match", [None, '"1"', '"999"', "*", 'W/"1"'])
 @pytest.mark.parametrize("kind", ["setup", "material"])
 def test_req_gr_055_outsider_without_if_match_gets_403_not_428(
     kind: str,
@@ -285,30 +285,37 @@ def test_req_gr_055_outsider_without_if_match_gets_403_not_428(
     assert response.json()["detail"].startswith(f"Only the owner of this {kind} can change it.")
 
 
+@pytest.mark.parametrize("if_match", [None, "*"])
 @pytest.mark.parametrize(
     "path", ["", "/parts/{none}", "/parts/{none}/fixation", "/contacts/{none}"]
 )
 def test_req_gr_055_a_missing_item_is_404_whatever_version_is_named(
-    path: str, api: TestClient, owned_setup: dict[str, str]
+    path: str, if_match: str | None, api: TestClient, owned_setup: dict[str, str]
 ) -> None:
+    headers = {"If-Match": if_match} if if_match else None
     none = str(uuid.uuid4())
     setup_id = owned_setup["setup_id"] if path else none
     with without_version(api):
         response = (
-            api.delete(f"/api/v1/setups/{setup_id}{path.format(none=none)}")
+            api.delete(f"/api/v1/setups/{setup_id}{path.format(none=none)}", headers=headers)
             if path != "/parts/{none}"
-            else api.patch(f"/api/v1/setups/{setup_id}/parts/{none}", json={"name": "x"})
+            else api.patch(
+                f"/api/v1/setups/{setup_id}/parts/{none}", json={"name": "x"}, headers=headers
+            )
         )
     assert response.status_code == 404, response.text
 
 
-def test_req_gr_052_malformed_if_match_is_400_and_changes_nothing(api: TestClient) -> None:
-    created = api.post("/api/v1/setups", json={"name": "O-ring demo"}).json()
-    url = f"/api/v1/setups/{created['setup_id']}"
-    response = api.patch(url, json={"name": "New"}, headers={"If-Match": "*"})
+@pytest.mark.parametrize("kind", ["setup", "material"])
+def test_req_gr_052_malformed_if_match_is_400_and_changes_nothing(
+    kind: str, api: TestClient, ids: Callable[[str], dict[str, str]]
+) -> None:
+    url = item_url(kind, ids(kind))
+    before = api.get(url).json()
+    response = api.delete(url, headers={"If-Match": "*"})
     assert response.status_code == 400
     assert response.headers["content-type"].startswith(PROBLEM)
-    assert api.get(url).json() == created
+    assert api.get(url).json() == before
 
 
 def test_req_gr_054_mesh_operations_need_no_version_and_change_no_version_or_last_change(

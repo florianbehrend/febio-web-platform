@@ -14,6 +14,7 @@ type Account = ApiSchemas['AdminAccountView'];
 const URL = '/api/v1/admin/accounts';
 const OWN_ACCOUNT = 'This is your own account.';
 const LAST_ADMINISTRATOR = 'The platform needs at least one active administrator.';
+const DEACTIVATED = 'A deactivated account cannot be an administrator. Reactivate it first.';
 const PASSWORD = 'a-temporary-password-1';
 
 /** A time as the screen shows it, with every kind of space as one plain space. */
@@ -243,6 +244,23 @@ describe('Accounts (Administration)', () => {
       await settle();
       expect(dialog()).toBeNull();
     }
+  });
+
+  it('REQ-AD-082, REQ-AD-003: a deactivated account cannot be made an administrator', async () => {
+    await open([CARLA, DAN, EMRE]);
+    const items = await menu(EMRE);
+    const grant = items[2];
+    expect([label(grant), disabled(grant), reason(grant)]).toEqual([
+      'Make administrator',
+      true,
+      DEACTIVATED,
+    ]);
+    // No request and so no refused entry in the record (afterEach verifies).
+    grant.click();
+    await settle();
+    expect(dialog()).toBeNull();
+    await closeMenu();
+    expect((await menu(DAN)).map(disabled)).toEqual([false, false, false]);
   });
 
   it('REQ-AD-082: with a second administrator the own role may be given up, the own account still not deactivated', async () => {

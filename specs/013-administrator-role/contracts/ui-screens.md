@@ -8,11 +8,14 @@ texts of the screens.
 - "Administration" in the main navigation only while `is_administrator` is true (REQ-AD-080).
 - Routes `/administration/accounts`, `/ownership`, `/groups`, `/record`; `/administration`
   redirects to `accounts` (REQ-AD-081). For other users the routes show "Page not available".
+  Opening a route reads the session again, so a role given during the session counts at once
+  (REQ-AD-006). If the session cannot be read for another reason than 401 (network error, 5xx),
+  the route opens and the backend decides with its 403 (REQ-AD-007).
 - While `must_change_password` is true, every route shows the change-password page with the
   note "Your password was set by an administrator. Choose your own password to continue." and
   the sign-out control; after the change the remembered page (REQ-AD-085).
-- A 403 "not allowed" inside Administration shows "Your administrator role was taken back."
-  and the start page (REQ-AD-088).
+- A 403 with `code: "not_administrator"` inside Administration shows "Your administrator role
+  was taken back." and the start page (REQ-AD-088). Other 403 answers stay with the screen.
 
 ## Accounts — PR 1 (REQ-AD-082 to REQ-AD-084)
 
@@ -20,7 +23,9 @@ Table: display name, sign-in name, state (active / deactivated), administrator, 
 password", created, last sign-in. Actions per row in a menu: "Set temporary password",
 "Deactivate" / "Reactivate", "Make administrator" / "Remove administrator role". Actions that
 REQ-AD-004 or REQ-AD-014 refuse are disabled with the reason as a description ("This is your
-own account." / "The platform needs at least one active administrator.").
+own account." / "The platform needs at least one active administrator."). "Make administrator"
+is disabled for a deactivated account: "A deactivated account cannot be an administrator.
+Reactivate it first." (REQ-AD-003).
 
 - "Create account": sign-in name, display name, temporary password, with the password rules
   below the field. On success: "Account created. Tell <name> the temporary password; they must

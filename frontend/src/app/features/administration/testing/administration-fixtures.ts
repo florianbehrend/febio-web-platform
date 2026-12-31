@@ -54,4 +54,5 @@ export const NOT_ALLOWED_PROBLEM = {
   title: 'Not allowed',
   status: 403,
   detail: 'Only an administrator may do this.',
+  code: 'not_administrator',
 };

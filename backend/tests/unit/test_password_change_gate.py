@@ -139,7 +139,7 @@ def test_req_ad_007_only_an_administrator_passes_the_role_dependency(
 
     assert refused.status_code == 403
     assert refused.json()["title"] == "Not allowed"
-    assert "code" not in refused.json()
+    assert refused.json()["code"] == "not_administrator"
     assert allowed.json() == {"administrator": "Carla"}
 
 

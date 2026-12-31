@@ -60,7 +60,7 @@ def test_req_ad_090_every_admin_operation_refuses_a_plain_user_and_a_user_who_mu
     plain = assert_refused(send(anna, request, ids), 403, "Not allowed")
     marked = assert_refused(send(dan, request, ids), 403, "Password change required")
 
-    assert "code" not in plain
+    assert plain["code"] == "not_administrator"
     assert marked["code"] == "password_change_required"
     assert account_rows() == before
     assert record_entries() == []  # REQ-AD-068 and rest-api.md: no entry for a 403

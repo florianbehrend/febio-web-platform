@@ -15,6 +15,9 @@ are regenerated in each PR.
 - Every protected operation except `getSession`, `changePassword` and `signOut`: 403 with the
   extension member `code: "password_change_required"` while the account must change its password
   (REQ-AD-021).
+- Every operation of this feature refuses a user who is not an administrator with 403 "Not
+  allowed" and the extension member `code: "not_administrator"` (REQ-AD-007), so that the
+  frontend tells it from other 403 answers, such as a refused cross-site request (REQ-AU-014).
 
 ## Changed operations (PR 2)
 
@@ -89,7 +92,7 @@ read of the record writes no entry and no log event (REQ-AD-068).
 
 | Status | When | Record |
 |--------|------|--------|
-| 403 "not allowed" | The caller is not an administrator | none; log event (REQ-AD-067) |
+| 403 "not allowed", `code: "not_administrator"` | The caller is not an administrator | none; log event (REQ-AD-067) |
 | 404 | The account, group or item does not exist | `refused`, `not_found` |
 | 409 | The change would leave no active administrator (REQ-AD-004) | `refused`, `last_administrator` |
 | 409 | The administrator's own account (REQ-AD-014, 035) | `refused`, `own_account` |

@@ -22,9 +22,10 @@ import { AccountDialog, AccountDialogData } from './account-dialog';
 
 type Account = ApiSchemas['AdminAccountView'];
 
-/** Why an action is not offered (contracts/ui-screens.md; REQ-AD-014 and REQ-AD-004). */
+/** Why an action is not offered (contracts/ui-screens.md; REQ-AD-014, REQ-AD-004, REQ-AD-003). */
 export const OWN_ACCOUNT = 'This is your own account.';
 export const LAST_ADMINISTRATOR = 'The platform needs at least one active administrator.';
+export const DEACTIVATED = 'A deactivated account cannot be an administrator. Reactivate it first.';
 
 /** One entry of the menu of a row. */
 interface RowAction {
@@ -157,7 +158,7 @@ export class Accounts {
           }
         : {
             label: 'Make administrator',
-            refused: null,
+            refused: account.is_active ? null : DEACTIVATED,
             run: (trigger) =>
               this.change(
                 this.api.adminGrantAdministrator(id),

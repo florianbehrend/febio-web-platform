@@ -8,6 +8,8 @@ import { CHANGE_PASSWORD_URL, SIGN_IN_URL, isChangePasswordPage, isSignInPage } 
 
 /** The `code` of the 403 answered while the account must change its password (REQ-AD-021). */
 export const PASSWORD_CHANGE_REQUIRED = 'password_change_required';
+/** The code of the 403 for a user without the administrator role (REQ-AD-007). */
+export const NOT_ADMINISTRATOR = 'not_administrator';
 
 /**
  * What an answer says about the session, in one place for the whole app. Never retries.
@@ -53,7 +55,9 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
               queryParams: { returnUrl: router.serializeUrl(current) },
             });
           }
-        } else if (isAdminPath(req.url)) {
+        } else if (isAdminPath(req.url) && problemCode(error) === NOT_ADMINISTRATOR) {
+          // Only this 403 means the role is gone; others, such as a refused cross-site
+          // request (REQ-AU-014), stay with the screen that asked.
           auth.administratorRoleTakenBack();
           void router.navigate(['/']);
         }

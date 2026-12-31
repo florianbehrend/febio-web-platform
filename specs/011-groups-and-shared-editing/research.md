@@ -114,10 +114,10 @@ Group refusals use `NotGroupManager` → 403 "Only a manager of this group can c
 - Exception, the geometry upload: `_start_geometry_upload` stores the pending geometry and
   touches the setup in a first transaction, then submits the import job. When the queue is
   unavailable (503), the second transaction that resets `pending_geometry_id` also restores the
-  previous `version`, `last_changed_by` and `updated_at`, provided the version is still the one
-  the first transaction set (no other change came in between; otherwise it leaves them). A
-  failed upload therefore never makes the uploader's next change stale. The version integration
-  test (REQ-GR-123) covers this case.
+  previous `version`, `last_changed_by`, `last_change_source` and `updated_at`, provided the
+  version is still the one the first transaction set (no other change came in between; otherwise
+  it leaves them). A failed upload therefore never makes the uploader's next change stale. The
+  version integration test (REQ-GR-123) covers this case.
 - `getSetup`, `getMaterial` and every successful write return `ETag: "<version>"` (a strong
   validator). Every item in a response also carries `version`, because list responses cannot
   carry one header per item.

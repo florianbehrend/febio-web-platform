@@ -230,7 +230,7 @@ components:
 
     SessionView:
       type: object
-      required: [account, expires_at, idle_timeout_seconds]
+      required: [account, expires_at, idle_timeout_seconds, is_administrator, must_change_password]
       properties:
         account: { $ref: "#/components/schemas/AccountView" }
         expires_at:
@@ -241,6 +241,14 @@ components:
           type: integer
           minimum: 1
           examples: [28800]
+        is_administrator:
+          type: boolean
+          description: Whether the account has the administrator role (spec 013, REQ-AD-008).
+        must_change_password:
+          type: boolean
+          description: >-
+            The password was set by an administrator. Until it is changed, every other protected
+            operation answers 403 with the code password_change_required (spec 013, REQ-AD-021).
 
     # Unchanged from spec 001; repeated so that this file validates on its own.
     Problem:

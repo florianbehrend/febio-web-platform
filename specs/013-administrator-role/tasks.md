@@ -58,7 +58,7 @@ both together.
 
 ## Phase 1: Setup
 
-- [ ] T001 [1] Create the module `backend/src/febio_platform/administration/` with `__init__.py`
+- [x] T001 [1] Create the module `backend/src/febio_platform/administration/` with `__init__.py`
   (docstring: purpose and public API), `schemas.py`, `router.py` and an empty
   `internal/__init__.py`; add the `forbidden` contract for
   `febio_platform.administration.internal` and the layer between `febio_platform.app` and the
@@ -67,7 +67,7 @@ both together.
   sources one by one and the layers contract allows imports downwards; add `administration` to
   `MODULES` in
   `backend/tests/architecture/test_module_layout.py` (AGENTS.md, "Adding a module")
-- [ ] T002 [P] [1] Add `temporary_password_valid_days: int = 7` (1–90) to
+- [x] T002 [P] [1] Add `temporary_password_valid_days: int = 7` (1–90) to
   `backend/src/febio_platform/core/config.py`, `TEMPORARY_PASSWORD_VALID_DAYS` to `.env.example`
   and to `specs/001-backend-foundation/contracts/configuration-and-logs.md`
 
@@ -77,14 +77,14 @@ both together.
 
 ### Tests first
 
-- [ ] T003 [P] [1] Unit tests in `backend/tests/unit/test_password_change_gate.py`:
+- [x] T003 [P] [1] Unit tests in `backend/tests/unit/test_password_change_gate.py`:
   `test_req_ad_021_gate_allows_only_session_change_password_and_sign_out`,
   `test_req_ad_021_refusal_carries_code_password_change_required`
-- [ ] T004 [P] [1] Contract tests in `backend/tests/contract/test_administration_coverage.py`:
+- [x] T004 [P] [1] Contract tests in `backend/tests/contract/test_administration_coverage.py`:
   `test_req_ad_091_every_admin_operation_is_in_the_request_table`,
   `test_req_ad_007_every_admin_operation_requires_the_administrator_dependency`,
   `test_req_ad_066_no_password_field_in_any_response_schema`
-- [ ] T005 [P] [1] Integration tests in `backend/tests/integration/test_administrator_role.py`:
+- [x] T005 [P] [1] Integration tests in `backend/tests/integration/test_administrator_role.py`:
   `test_req_ad_001_new_account_is_not_an_administrator`,
   `test_req_ad_008_session_answer_states_role_and_must_change_password`,
   `test_req_ad_007_plain_user_is_refused_and_nothing_changes`,
@@ -93,12 +93,12 @@ both together.
 
 ### Implementation
 
-- [ ] T006 [1] Add to `Account` in `backend/src/febio_platform/identity/internal/models.py`:
+- [x] T006 [1] Add to `Account` in `backend/src/febio_platform/identity/internal/models.py`:
   `is_administrator` boolean not null default false with
   `CHECK (NOT is_administrator OR is_active)`; `must_change_password` boolean not null default
   false; `temporary_password_set_at` timestamptz null with
   `CHECK (must_change_password = (temporary_password_set_at IS NOT NULL))`
-- [ ] T007 [1] Add `AdministrationRecord` to
+- [x] T007 [1] Add `AdministrationRecord` to
   `backend/src/febio_platform/administration/internal/models.py` with the columns of
   [data-model.md](data-model.md): `id` bigint identity PK; `created_at` timestamptz not null;
   `actor_kind` text not null, `administrator` or `server_command`; `actor_account_id` uuid null
@@ -107,13 +107,13 @@ both together.
   `target_kind` text not null (`account`, `setup`, `material`, `group`, `items`); `target_id`
   uuid null; `target_name` text null, 1–200 characters; `details` jsonb not null default `{}`;
   `outcome` text not null, `done` or `refused`; `reason` text null
-- [ ] T008 [1] Migration `backend/migrations/versions/NNNN_administrator_role.py` (next free
+- [x] T008 [1] Migration `backend/migrations/versions/NNNN_administrator_role.py` (next free
   number): the columns and checks of T006 and the table of T007; working `downgrade`
-- [ ] T009 [1] In `backend/src/febio_platform/identity/schemas.py` and
+- [x] T009 [1] In `backend/src/febio_platform/identity/schemas.py` and
   `internal/sessions.py`: `CurrentAccount` and `SessionView` gain `is_administrator` and
   `must_change_password`, filled from the account row that `find_valid_session` reads (R3);
   `AccountRecord` gains both and `account_id`
-- [ ] T010 [1] In `backend/src/febio_platform/core/errors.py`: add the optional member `code`
+- [x] T010 [1] In `backend/src/febio_platform/core/errors.py`: add the optional member `code`
   to `Problem` and the optional argument `code` to `ProblemError`, left out of the answer when
   not set. In `backend/src/febio_platform/identity/internal/dependencies.py`: add
   `require_administrator` (403 "not allowed"); make `require_session` refuse with 403 and
@@ -121,11 +121,11 @@ both together.
   `administration_refused` with the account, the operation id and the reason in **both** cases
   (REQ-AD-067); export both and the constant from
   `backend/src/febio_platform/identity/__init__.py`
-- [ ] T011 [1] Create `backend/src/febio_platform/administration/internal/record.py`:
+- [x] T011 [1] Create `backend/src/febio_platform/administration/internal/record.py`:
   `add_entry(session, *, actor, action, target_kind, target_id, target_name, details, outcome,
   reason)`, `record_command(session, action, …)` and `list_entries(session, *, limit, cursor)`
   (keyset on `id DESC`); export `record_command` from `administration/__init__.py`
-- [ ] T012 [1] Create `backend/tests/administration_requests.py`: one entry per `/admin`
+- [x] T012 [1] Create `backend/tests/administration_requests.py`: one entry per `/admin`
   operation with a request that succeeds for an administrator (R14); include the router in
   `backend/src/febio_platform/app/main.py` with `identity.include_protected`
 
@@ -142,7 +142,7 @@ app; the platform never loses its last active administrator.
 
 ### Tests first
 
-- [ ] T013 [P] [US2] [1] Integration tests in
+- [x] T013 [P] [US2] [1] Integration tests in
   `backend/tests/integration/test_administrator_role.py`:
   `test_req_ad_003_administrator_grants_and_revokes_the_role`,
   `test_req_ad_006_role_change_takes_effect_at_the_next_request_without_new_sign_in`,
@@ -152,20 +152,20 @@ app; the platform never loses its last active administrator.
   `test_req_ad_009_revoke_and_deactivate_of_one_account_at_once_do_not_deadlock` (two threads),
   `test_req_ad_005_deactivation_removes_the_role_and_reactivation_does_not_restore_it`,
   `test_req_ad_012_two_administrators_resetting_each_other_do_not_deadlock` (two threads)
-- [ ] T014 [P] [US2] [1] Extend `backend/tests/integration/test_account_commands.py`:
+- [x] T014 [P] [US2] [1] Extend `backend/tests/integration/test_account_commands.py`:
   `test_req_ad_002_grant_admin_and_revoke_admin_commands`,
   `test_req_ad_002_list_shows_the_administrator_column`,
   `test_req_ad_004_commands_refuse_to_remove_the_last_administrator`,
   `test_req_ad_002_grant_admin_refuses_a_deactivated_account`,
   `test_req_ad_051_existing_account_commands_keep_their_output_and_exit_codes`
-- [ ] T015 [P] [US2] [1] Vitest in `frontend/src/app/core/auth/administrator.guard.spec.ts`:
+- [x] T015 [P] [US2] [1] Vitest in `frontend/src/app/core/auth/administrator.guard.spec.ts`:
   `REQ-AD-080: the Administration route is available only to an administrator`; in
   `frontend/src/app/core/auth/auth.service.spec.ts`:
   `REQ-AD-008: the session exposes is_administrator and must_change_password`
 
 ### Implementation
 
-- [ ] T016 [US2] [1] In `backend/src/febio_platform/identity/internal/accounts.py`:
+- [x] T016 [US2] [1] In `backend/src/febio_platform/identity/internal/accounts.py`:
   `grant_administrator(account_id, *, session)` and
   `revoke_administrator(account_id, *, session)`; a helper that takes
   `pg_advisory_xact_lock` and raises `LastAdministrator` when no administrator would remain
@@ -175,20 +175,20 @@ app; the platform never loses its last active administrator.
   return `AccountChange` (account, sessions ended, role removed); add
   `account_by_sign_in_name(sign_in_name, *, session)`; remove `deactivate_account` and
   `reactivate_account` (R11); export from `identity/__init__.py`
-- [ ] T017 [US2] [1] Add `adminGrantAdministrator` and `adminRevokeAdministrator` to
+- [x] T017 [US2] [1] Add `adminGrantAdministrator` and `adminRevokeAdministrator` to
   `backend/src/febio_platform/administration/router.py` and
   `administration/internal/accounts.py` with the refusals of
   [contracts/rest-api.md](contracts/rest-api.md) (404, 409 `last_administrator`, 409 target
   deactivated), record entry and log event
-- [ ] T018 [US2] [1] In `backend/src/febio_platform/app/accounts.py`: every command opens one
+- [x] T018 [US2] [1] In `backend/src/febio_platform/app/accounts.py`: every command opens one
   `session_scope`, finds the account with `identity.account_by_sign_in_name`, calls the core
   function and logs `account_command` after the commit or with the refusal (R11); commands
   `grant-admin` and `revoke-admin`, the `administrator` column in `list`, the refusal of the
   last administrator in `deactivate` ([contracts/accounts-cli.md](contracts/accounts-cli.md))
-- [ ] T019 [US2] [1] In `frontend/src/app/core/auth/`: read the two flags in `auth.service.ts`,
+- [x] T019 [US2] [1] In `frontend/src/app/core/auth/`: read the two flags in `auth.service.ts`,
   add `administrator.guard.ts`; in `frontend/src/app/app.routes.ts` add `/administration` with
   the guard and the navigation entry (REQ-AD-080, REQ-AD-081)
-- [ ] T020 [US2] [1] Make T013–T015 pass
+- [x] T020 [US2] [1] Make T013–T015 pass
 
 **Checkpoint**: An administrator exists and can name others.
 
@@ -203,7 +203,7 @@ an administrator must be changed.
 
 ### Tests first
 
-- [ ] T021 [P] [US1] [1] Integration tests in `backend/tests/integration/test_admin_accounts.py`:
+- [x] T021 [P] [US1] [1] Integration tests in `backend/tests/integration/test_admin_accounts.py`:
   `test_req_ad_010_list_has_sign_in_names_for_administrators_and_no_password_data`,
   `test_req_ad_011_create_account_with_temporary_password`,
   `test_req_ad_020_account_created_or_reset_in_the_app_is_marked_must_change_password`,
@@ -215,7 +215,7 @@ an administrator must be changed.
   `test_req_ad_064_action_in_the_app_logs_one_event_and_no_account_command`,
   `test_req_ad_068_listing_accounts_logs_no_event`,
   `test_req_ad_023_answer_states_when_the_temporary_password_stops_working`
-- [ ] T022 [P] [US1] [1] Integration tests in
+- [x] T022 [P] [US1] [1] Integration tests in
   `backend/tests/integration/test_temporary_password.py`:
   `test_req_ad_021_only_session_change_password_and_sign_out_are_allowed`,
   `test_req_ad_022_changing_the_password_removes_the_mark`,
@@ -224,11 +224,11 @@ an administrator must be changed.
   `test_req_ad_023_expired_temporary_password_is_refused_like_a_wrong_password`,
   `test_req_ad_023_expired_and_wrong_password_take_similar_time`,
   `test_req_ad_024_password_set_by_command_is_not_temporary`
-- [ ] T023 [P] [US1] [1] Integration tests in
+- [x] T023 [P] [US1] [1] Integration tests in
   `backend/tests/integration/test_administration_refused.py`:
   `test_req_ad_090_every_admin_operation_refuses_a_plain_user_and_a_user_who_must_change`,
   `test_req_ad_093_every_protected_operation_refuses_a_user_who_must_change_the_password`
-- [ ] T024 [P] [US1] [1] Vitest in
+- [x] T024 [P] [US1] [1] Vitest in
   `frontend/src/app/features/administration/accounts/accounts.spec.ts`:
   `REQ-AD-082: the table lists accounts with their states and actions`,
   `REQ-AD-082: actions on the own account are disabled with the reason`,
@@ -236,7 +236,7 @@ an administrator must be changed.
   `REQ-AD-084: the temporary password is hidden, can be shown and is not kept`; in
   `frontend/src/app/core/auth/password-change.guard.spec.ts`:
   `REQ-AD-085: a user who must change the password sees only the change-password page`
-- [ ] T025 [P] [US1] [1] Playwright + axe in `frontend/e2e/administration.spec.ts` with the API
+- [x] T025 [P] [US1] [1] Playwright + axe in `frontend/e2e/administration.spec.ts` with the API
   stubbed: `REQ-AD-011: an administrator creates an account`,
   `REQ-AD-085: first sign-in with a temporary password leads through the password change`,
   `REQ-AD-088: a taken-back role is explained`,
@@ -244,32 +244,32 @@ an administrator must be changed.
 
 ### Implementation
 
-- [ ] T026 [US1] [1] In `backend/src/febio_platform/identity/internal/accounts.py`: the core
+- [x] T026 [US1] [1] In `backend/src/febio_platform/identity/internal/accounts.py`: the core
   functions `add_account(..., *, session, temporary=False)`, `account_records(*, session)`,
   `set_temporary_password(account_id, password, *, session)` and
   `set_permanent_password(account_id, password, *, session)`, which write no log event;
   remove `create_account`, `set_password` and `list_accounts` (R11) and move the tests that
   call them to the core functions; `set_permanent_password` clears the mark (R6, REQ-AD-024)
-- [ ] T027 [US1] [1] In `backend/src/febio_platform/identity/router.py` and
+- [x] T027 [US1] [1] In `backend/src/febio_platform/identity/router.py` and
   `internal/sessions.py`: `changePassword` clears the mark and, only for an account that must
   change its password, refuses the temporary password as the new one (REQ-AD-022); `signIn`
   refuses an expired temporary password after verifying it, with the answer and counting of a
   failed attempt (R8)
-- [ ] T028 [US1] [1] Add `adminListAccounts`, `adminCreateAccount`,
+- [x] T028 [US1] [1] Add `adminListAccounts`, `adminCreateAccount`,
   `adminSetTemporaryPassword`, `adminDeactivateAccount`, `adminReactivateAccount` to
   `backend/src/febio_platform/administration/router.py` and `internal/accounts.py`, with
   `AdminAccountView` in `schemas.py` (with `temporary_password_expires_at` from
   `temporary_password_set_at` and the configured period, REQ-AD-023), the refusals of
   [contracts/rest-api.md](contracts/rest-api.md), record entries and log events; regenerate
   `backend/openapi.json` and `frontend/src/app/core/api/schema.d.ts`
-- [ ] T029 [US1] [1] Create `frontend/src/app/features/administration/` with the shell (four
+- [x] T029 [US1] [1] Create `frontend/src/app/features/administration/` with the shell (four
   routed parts, REQ-AD-081) and `accounts/` (table, create dialog, temporary-password dialog,
   confirmations) per [contracts/ui-screens.md](contracts/ui-screens.md); add the `/admin`
   calls to `frontend/src/app/core/api/api-client.ts`
-- [ ] T030 [US1] [1] Add `frontend/src/app/core/auth/password-change.guard.ts` to every route;
+- [x] T030 [US1] [1] Add `frontend/src/app/core/auth/password-change.guard.ts` to every route;
   add the forced-change note to `frontend/src/app/pages/change-password/`; handle 403 "not
   allowed" inside Administration (REQ-AD-085, REQ-AD-088)
-- [ ] T031 [US1] [1] Make T021–T025 pass; run `ruff`, `mypy`, `lint-imports`, `pytest --cov`,
+- [x] T031 [US1] [1] Make T021–T025 pass; run `ruff`, `mypy`, `lint-imports`, `pytest --cov`,
   `ng test`, Playwright
 
 **Checkpoint**: No server command is needed for accounts once the first administrator exists.
@@ -284,7 +284,7 @@ an administrator must be changed.
 
 ### Tests first
 
-- [ ] T032 [P] [US5] [1] Integration tests in
+- [x] T032 [P] [US5] [1] Integration tests in
   `backend/tests/integration/test_administration_record.py`:
   `test_req_ad_060_each_changing_operation_writes_one_entry_with_actor_target_and_outcome`,
   `test_req_ad_060_refused_action_writes_a_refused_entry_with_its_reason`,
@@ -295,24 +295,27 @@ an administrator must be changed.
   `test_req_ad_065_command_change_and_its_entry_are_one_transaction`,
   `test_req_ad_066_no_entry_and_no_log_event_contains_a_password`,
   `test_req_ad_068_lists_previews_and_reading_the_record_write_no_entry`
-- [ ] T033 [P] [US5] [1] Vitest in
+- [x] T033 [P] [US5] [1] Vitest in
   `frontend/src/app/features/administration/record/record.spec.ts`:
   `REQ-AD-062: the record lists entries newest first with actor, action, target and outcome`,
   `REQ-AD-065: an entry of a command shows "Server command"`
 
 ### Implementation
 
-- [ ] T034 [US5] [1] Add `adminListRecord` to
+- [x] T034 [US5] [1] Add `adminListRecord` to
   `backend/src/febio_platform/administration/router.py` (`limit` 1–200 default 50, `cursor`)
   with `RecordEntryView` in `schemas.py`
-- [ ] T035 [US5] [1] In `backend/src/febio_platform/app/accounts.py`: call
+- [x] T035 [US5] [1] In `backend/src/febio_platform/app/accounts.py`: call
   `administration.record_command` in the session that T018 opens for `create`, `set-password`,
   `deactivate`, `reactivate`, `grant-admin` and `revoke-admin`, with the target and the details
   from the `AccountChange` the core function returned (R11); a failing record entry rolls the
   change back
-- [ ] T036 [US5] [1] Create `frontend/src/app/features/administration/record/` per
+- [x] T036 [US5] [1] Create `frontend/src/app/features/administration/record/` per
   [contracts/ui-screens.md](contracts/ui-screens.md), with the action and reason codes in words
-- [ ] T037 [US5] [1] Make T032–T033 pass
+- [x] T037 [US5] [1] Make T032–T033 pass
+- [x] T037a [US2] [US5] [1] Review of PR 1: a grant, revoke, deactivation or reactivation of an
+  account already in that state writes no entry and logs `unchanged` (REQ-AD-069); tests
+  `test_req_ad_069_*` in `test_administrator_role.py` and `test_account_commands.py` first
 
 **Checkpoint**: PR 1 is complete (US1, US2, US5).
 
@@ -433,14 +436,14 @@ items of deactivated owners. Needs PR 2 and PR 3 of spec 011.
 
 ## Phase 8: Polish and cross-cutting
 
-- [ ] T053 [P] [1] Update `AGENTS.md`: "Repository layout" and "Module rules" (the
+- [x] T053 [P] [1] Update `AGENTS.md`: "Repository layout" and "Module rules" (the
   `administration` module and its layer), "Backend rules" (`identity.require_administrator`,
   `backend/tests/administration_requests.py`), "Commands" (`grant-admin`, `revoke-admin`);
   update `deploy/README.md` with naming the first administrator
-- [ ] T054 [P] [1] Amend `specs/004-user-auth/spec.md` (REQ-AU-015, REQ-AU-024, REQ-AU-028,
+- [x] T054 [P] [1] Amend `specs/004-user-auth/spec.md` (REQ-AU-015, REQ-AU-024, REQ-AU-028,
   REQ-AU-050, REQ-AU-054, the assumption "One kind of user") and
   `specs/004-user-auth/contracts/account-cli.md`
-- [ ] T055 [P] [1] Architecture test in `backend/tests/architecture/test_module_layout.py`:
+- [x] T055 [P] [1] Architecture test in `backend/tests/architecture/test_module_layout.py`:
   `test_req_ad_063_no_update_or_delete_of_the_administration_record` and
   `test_req_ad_050_no_module_below_imports_administration`
 - [ ] T056 [1] Run [quickstart.md](quickstart.md), PR 1, on local compose; tick it in the PR

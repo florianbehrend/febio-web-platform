@@ -15,6 +15,9 @@ are regenerated in each PR.
 - Every protected operation except `getSession`, `changePassword` and `signOut`: 403 with the
   extension member `code: "password_change_required"` while the account must change its password
   (REQ-AD-021).
+- Every operation of this feature refuses a user who is not an administrator with 403 "Not
+  allowed" and the extension member `code: "not_administrator"` (REQ-AD-007), so that the
+  frontend tells it from other 403 answers, such as a refused cross-site request (REQ-AU-014).
 
 ## Changed operations (PR 2)
 
@@ -28,7 +31,9 @@ are regenerated in each PR.
 Every operation needs the administrator role; otherwise 403 "not allowed" (REQ-AD-007).
 "Changes data" means: writes a record entry and a log event (REQ-AD-060, REQ-AD-064),
 also when the request is refused. The operations marked "no" write neither, also when they
-are refused (REQ-AD-068).
+are refused (REQ-AD-068). A grant, revoke, deactivation or reactivation of an account that is
+already in the asked state answers 200 with the account, writes no entry and logs
+`administration_action` with `outcome` `unchanged` (REQ-AD-069).
 
 | Operation | Method and path | Changes data | PR | Requirement |
 |-----------|-----------------|--------------|----|-------------|
@@ -76,8 +81,9 @@ No administrator operation lies under `/setups` or `/materials` (research R13).
   materials}], without_owner: {setups, materials}}`.
 - `adminListGroups`: the group view of spec 011 plus `has_active_manager`.
 - `adminPreviewGroupDeletion`, `adminDeleteGroup`: `{setups: n, materials: n}` (sharings lost).
-- `adminListRecord`: `{entries: [{created_at, actor_kind, actor_name, action, target_kind,
-  target_name, details, outcome, reason}], next_cursor}`; `limit` 1–200, default 50.
+- `adminListRecord`: `{entries: [{entry_id, created_at, actor_kind, actor_name, action,
+  target_kind, target_name, details, outcome, reason}], next_cursor}`; `limit` 1–200, default
+  50. `next_cursor` is an opaque string, null on the last page.
 
 ### Refusals
 
@@ -86,7 +92,7 @@ read of the record writes no entry and no log event (REQ-AD-068).
 
 | Status | When | Record |
 |--------|------|--------|
-| 403 "not allowed" | The caller is not an administrator | none; log event (REQ-AD-067) |
+| 403 "not allowed", `code: "not_administrator"` | The caller is not an administrator | none; log event (REQ-AD-067) |
 | 404 | The account, group or item does not exist | `refused`, `not_found` |
 | 409 | The change would leave no active administrator (REQ-AD-004) | `refused`, `last_administrator` |
 | 409 | The administrator's own account (REQ-AD-014, 035) | `refused`, `own_account` |

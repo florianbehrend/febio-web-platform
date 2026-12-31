@@ -18,7 +18,11 @@ from febio_platform.core.ownership import OwnerSource
 from febio_platform.materials import RUBBER_50_SHORE_A_ID, STEEL_ID
 from febio_platform.materials.internal.models import Material
 from febio_platform.simulation_setup.internal.models import Setup
-from tests.integration.conftest import TEST_SIGN_IN_NAME, ClientAs
+from tests.integration.conftest import (
+    TEST_SIGN_IN_NAME,
+    ClientAs,
+    deactivate_account,
+)
 from tests.integration.geometry_helpers import create_setup
 
 pytestmark = pytest.mark.integration
@@ -74,7 +78,7 @@ def test_req_ow_040_all_setups_of_a_deactivated_account_to_bert(
 ) -> None:
     client_as(BERT, "Bert")
     first, second = create_setup(api, "First"), create_setup(api, "Second")
-    identity.deactivate_account(TEST_SIGN_IN_NAME)
+    deactivate_account(TEST_SIGN_IN_NAME)
     bert = _account_id(BERT)
 
     capsys.readouterr()
@@ -128,7 +132,7 @@ def test_req_ow_042_target_missing_or_deactivated_changes_nothing(
     message: str,
 ) -> None:
     client_as(BERT, "Bert")
-    identity.deactivate_account(BERT)
+    deactivate_account(BERT)
     setup_id = create_setup(api, "Stays")
     _without_owner(setup_id)
     capsys.readouterr()

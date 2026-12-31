@@ -38,6 +38,8 @@ backend/
   src/febio_platform/
     app/                     Composition root: FastAPI app, health, Celery entrypoint
     core/                    Shared base: config, logging, db, errors (imports no feature module)
+    administration/          Operations under /admin and the administration record (spec 013);
+                             its own layer between app and the feature modules
     identity/                Accounts, sessions, sign-in; its own layer below the feature modules
     jobs/                    Job queue, job records, job types
     solver_adapter/          The only place that may call a solver
@@ -56,7 +58,8 @@ specs/                       Specs, plans, tasks
 - A module's **public surface** is `__init__.py`, `schemas.py` and `router.py`. Everything else
   goes in `<module>/internal/`.
 - Never import another module's `internal`. Use its public surface.
-- Layers: `app` → feature modules → `identity` → `core`. `core` never imports a feature module.
+- Layers: `app` → `administration` → feature modules → `identity` → `core`. `core` never
+  imports a feature module, and no module below `administration` imports it (spec 013).
   Among the feature modules: `results` → `simulation` → `simulation_setup`, `projects` →
   `jobs`, `solver_adapter`, `geometry`, `materials` (`backend/pyproject.toml`).
 - Among feature modules, `simulation_setup` may use `geometry`, `materials` and `jobs`
@@ -97,6 +100,12 @@ specs/                       Specs, plans, tasks
 - Do not use Celery directly and do not change Celery settings in
   `jobs/internal/celery_app.py` without a new ADR. Never write `async def` Celery tasks.
 - Get the signed-in account with `Depends(identity.current_account)`.
+- Operations for administrators live under `/api/v1/admin` in the `administration` module.
+  Each depends on `identity.require_administrator`, writes its entry in the administration
+  record in the transaction of its change, and needs an entry in
+  `backend/tests/administration_requests.py` (CI fails otherwise, REQ-AD-091). The role
+  gives no other right: an administrator is refused like every other user elsewhere
+  (REQ-AD-050).
 - Every schema change needs an Alembic migration in `backend/migrations/versions/`.
 - Errors are RFC 9457 Problem Details: raise `core.errors.ProblemError(status, title, detail)`.
 - Uploaded files are untrusted: never parse them in a request, never build a path from a
@@ -134,6 +143,9 @@ uv run pytest -m e2e                          # needs `docker compose up`
 tests/solver/run_in_solver_image.sh IMAGE -q    # tests marked solver, in the solver image
 docker compose exec api python -m febio_platform.app.accounts create \
   --sign-in-name NAME --display-name NAME     # create an account (prompts for the password)
+docker compose exec api python -m febio_platform.app.accounts grant-admin --sign-in-name NAME
+                                              # name an administrator (spec 013); revoke-admin
+                                              # takes the role back
 docker compose exec api python -m febio_platform.app.ownership transfer --to NAME \
   (--item ID | --from NAME | --unowned) [--only {materials,setups}]
                                               # give items another owner (spec 006)

@@ -1,24 +1,35 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { ComponentFixture } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { Router, provideRouter } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { ChangePassword } from './change-password';
 
 describe('ChangePassword page', () => {
   const changePassword = vi.fn<(current: string, next: string) => Promise<void>>();
+  const mustChangePassword = signal(false);
   let fixture: ComponentFixture<ChangePassword>;
   let el: HTMLElement;
 
   beforeEach(async () => {
     changePassword.mockReset();
+    mustChangePassword.set(false);
     await TestBed.configureTestingModule({
       imports: [ChangePassword],
-      providers: [{ provide: AuthService, useValue: { changePassword } }],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { changePassword, mustChangePassword } },
+      ],
     }).compileComponents();
+    await render();
+  });
+
+  async function render() {
     fixture = TestBed.createComponent(ChangePassword);
     await fixture.whenStable();
     el = fixture.nativeElement as HTMLElement;
-  });
+  }
 
   function inputs() {
     return Array.from(el.querySelectorAll<HTMLInputElement>('input'));
@@ -124,5 +135,73 @@ describe('ChangePassword page', () => {
       (input) => el.querySelector(`label[for="${input.id}"]`)?.textContent?.trim() ?? '',
     );
     expect(labels).toEqual(['Current password', 'New password', 'Repeat new password']);
+  });
+
+  describe('with a password set by an administrator (spec 013)', () => {
+    const NOTE = 'Your password was set by an administrator. Choose your own password to continue.';
+    let navigateByUrl: ReturnType<typeof vi.spyOn>;
+
+    async function open(url: string) {
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl(url);
+      navigateByUrl = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+      mustChangePassword.set(true);
+      await render();
+    }
+
+    it('REQ-AD-085: says why the password must be changed', async () => {
+      expect(el.querySelector('[data-must-change]')).toBeNull();
+      await open('/?returnUrl=%2Fmaterials');
+      expect(el.querySelector('[data-must-change]')?.textContent?.trim()).toBe(NOTE);
+    });
+
+    it('REQ-AD-085: after the change the remembered page is shown', async () => {
+      await open('/?returnUrl=%2Fsetups%2F42%2Floads');
+      // The service removes the mark when the change worked.
+      changePassword.mockImplementation(() => {
+        mustChangePassword.set(false);
+        return Promise.resolve();
+      });
+      await submit('temporary-password-1', 'new-password-12');
+      expect(navigateByUrl).toHaveBeenCalledWith('/setups/42/loads');
+      expect(el.querySelector('[data-must-change]')).toBeNull();
+    });
+
+    it('REQ-AU-031: a returnUrl to another site or a missing one leads to the start page', async () => {
+      await open('/?returnUrl=%2F%2Fevil.example');
+      changePassword.mockResolvedValue(undefined);
+      await submit('temporary-password-1', 'new-password-12');
+      expect(navigateByUrl).toHaveBeenCalledWith('/');
+    });
+
+    it('REQ-AD-022: a new password equal to the temporary one is refused at the field, and the page stays', async () => {
+      await open('/?returnUrl=%2Fmaterials');
+      changePassword.mockRejectedValue(
+        new HttpErrorResponse({
+          status: 422,
+          error: {
+            status: 422,
+            errors: [
+              {
+                field: 'new_password',
+                message: 'The new password must differ from the temporary password.',
+              },
+            ],
+          },
+        }),
+      );
+      await submit('temporary-password-1', 'temporary-password-1');
+      expect(errorTexts()).toEqual(['The new password must differ from the temporary password.']);
+      expect(navigateByUrl).not.toHaveBeenCalled();
+      expect(el.querySelector('[data-must-change]')?.textContent?.trim()).toBe(NOTE);
+    });
+
+    it('REQ-AU-037: without the mark the page stays after a change', async () => {
+      const router = TestBed.inject(Router);
+      navigateByUrl = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+      changePassword.mockResolvedValue(undefined);
+      await submit();
+      expect(navigateByUrl).not.toHaveBeenCalled();
+    });
   });
 });

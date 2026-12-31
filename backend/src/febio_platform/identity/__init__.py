@@ -11,25 +11,46 @@ The composition root adds routers only with :func:`include_protected` or
 ``Depends(identity.current_account)``. Features that show or check an item's owner use
 :func:`display_names`; the ownership transfer command uses :func:`find_account` and
 :func:`account_is_active` (spec 006).
+
+Spec 013 adds the administrator role and temporary passwords. The operations under ``/admin``
+depend on :func:`require_administrator`. The account functions (:func:`add_account`,
+:func:`set_temporary_password`, :func:`deactivate`, :func:`grant_administrator`, …) take an
+account id and the caller's session and write no log event: the caller, the ``administration``
+module or an account command, owns the transaction and writes the record entry in it
+(specs/013-administrator-role/contracts/module-interfaces.md).
 """
 
 from febio_platform.identity.internal.accounts import (
+    account_by_sign_in_name,
     account_is_active,
-    create_account,
-    deactivate_account,
+    account_records,
+    add_account,
+    deactivate,
     display_names,
     find_account,
-    list_accounts,
-    reactivate_account,
-    set_password,
+    find_account_record,
+    grant_administrator,
+    reactivate,
+    revoke_administrator,
+    set_permanent_password,
+    set_temporary_password,
 )
 from febio_platform.identity.internal.body_guard import SessionBeforeBodyMiddleware
 from febio_platform.identity.internal.csrf import CrossSiteRequestMiddleware
-from febio_platform.identity.internal.dependencies import current_account, require_session
+from febio_platform.identity.internal.dependencies import (
+    PASSWORD_CHANGE_OPERATION_IDS,
+    PasswordChangeRequired,
+    current_account,
+    require_administrator,
+    require_session,
+)
 from febio_platform.identity.internal.errors import (
+    AccountDeactivated,
+    AccountIdNotFound,
     AccountNotFound,
     DuplicateSignInName,
     InvalidAccountField,
+    LastAdministrator,
     PasswordRuleViolation,
 )
 from febio_platform.identity.internal.passwords import init_password_hashing
@@ -39,8 +60,10 @@ from febio_platform.identity.internal.protection import (
     include_protected,
     include_public,
 )
+from febio_platform.identity.internal.sessions import temporary_password_expires_at
 from febio_platform.identity.router import public_router, router
 from febio_platform.identity.schemas import (
+    AccountChange,
     AccountRecord,
     AccountRef,
     AccountView,
@@ -51,7 +74,11 @@ from febio_platform.identity.schemas import (
 )
 
 __all__ = [
+    "PASSWORD_CHANGE_OPERATION_IDS",
     "PUBLIC_OPERATION_IDS",
+    "AccountChange",
+    "AccountDeactivated",
+    "AccountIdNotFound",
     "AccountNotFound",
     "AccountRecord",
     "AccountRef",
@@ -62,23 +89,32 @@ __all__ = [
     "CurrentAccount",
     "DuplicateSignInName",
     "InvalidAccountField",
+    "LastAdministrator",
+    "PasswordChangeRequired",
     "PasswordRuleViolation",
     "SessionView",
     "SignInRequest",
+    "account_by_sign_in_name",
     "account_is_active",
+    "account_records",
+    "add_account",
     "assert_all_routes_protected",
-    "create_account",
     "current_account",
-    "deactivate_account",
+    "deactivate",
     "display_names",
     "find_account",
+    "find_account_record",
+    "grant_administrator",
     "include_protected",
     "include_public",
     "init_password_hashing",
-    "list_accounts",
     "public_router",
-    "reactivate_account",
+    "reactivate",
+    "require_administrator",
     "require_session",
+    "revoke_administrator",
     "router",
-    "set_password",
+    "set_permanent_password",
+    "set_temporary_password",
+    "temporary_password_expires_at",
 ]

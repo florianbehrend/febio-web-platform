@@ -12,7 +12,15 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from febio_platform import __version__, geometry, identity, jobs, materials, simulation_setup
+from febio_platform import (
+    __version__,
+    administration,
+    geometry,
+    identity,
+    jobs,
+    materials,
+    simulation_setup,
+)
 from febio_platform.app import health
 from febio_platform.app.solver_jobs import SOLVER_QUEUE
 from febio_platform.app.solver_smoke import register_solver_smoke
@@ -95,6 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     include_protected(app, simulation_setup.router)
     include_protected(app, geometry.router)
     include_protected(app, materials.router)
+    include_protected(app, administration.router)
     # /health reports the solver worker even before a solver job type exists (spec 008).
     jobs.declare_worker_queue(SOLVER_QUEUE)
     if settings.dummy_jobs_enabled:

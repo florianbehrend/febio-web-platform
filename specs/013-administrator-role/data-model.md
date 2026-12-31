@@ -30,7 +30,7 @@ PostgreSQL 17, SQLAlchemy 2.0, Alembic. Columns and tables below are new unless 
 | `target_name` | text, null | Name at the time (REQ-AD-061): display name, item name or group name, 1–200 characters |
 | `details` | jsonb, not null, default `{}` | Numbers and second names, see below; never a password (REQ-AD-066) |
 | `outcome` | text, not null | `done` or `refused` (check constraint) |
-| `reason` | text, null | Reason code for `refused`; null for `done` |
+| `reason` | text, null | Reason code for `refused`; null for `done` (`CHECK ((outcome = 'refused') = (reason IS NOT NULL))`) |
 
 Index on `id DESC` (the primary key serves it). No update or delete path (REQ-AD-063).
 
@@ -92,7 +92,8 @@ validity period no longer signs in; the state stays "temporary" until a new one 
 
 | File | PR | Content |
 |------|----|---------|
-| `NNNN_administrator_role.py` | 1 | The three `account` columns with their checks; `administration_record` |
+| `0016_administrator_role.py` | 1 | The three `account` columns with their checks; `administration_record` |
 
-`NNNN` is the next free number on `main` when the PR is opened. Working `downgrade`. PR 2 and
+The number is the next free one on `main` when the PR is opened; it moves if another
+migration is merged first. Working `downgrade`. PR 2 and
 PR 3 need no migration: they only add action codes, which the migration of PR 1 already allows.

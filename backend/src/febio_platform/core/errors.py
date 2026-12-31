@@ -25,6 +25,9 @@ class Problem(BaseModel):
     detail: str | None = None
     instance: str | None = None
     request_id: str | None = None
+    #: Machine-readable reason, where a client must tell refusals apart (spec 013,
+    #: REQ-AD-021). Left out when not set.
+    code: str | None = None
 
 
 class FieldError(BaseModel):
@@ -53,6 +56,7 @@ class ProblemError(Exception):
         detail: str | None = None,
         headers: Mapping[str, str] | None = None,
         errors: Sequence[FieldError] | None = None,
+        code: str | None = None,
     ) -> None:
         super().__init__(detail or title)
         self.status = status
@@ -60,6 +64,7 @@ class ProblemError(Exception):
         self.detail = detail
         self.headers = dict(headers or {})
         self.errors = list(errors) if errors is not None else None
+        self.code = code
 
 
 def _problem(e: Problem, headers: Mapping[str, str] | None = None) -> JSONResponse:
@@ -103,6 +108,7 @@ def install_error_handlers(app: FastAPI) -> None:
             detail=exc.detail,
             instance=request.url.path,
             request_id=_request_id(),
+            code=exc.code,
         )
         if exc.errors is not None:
             problem = ValidationProblem(**problem.model_dump(), errors=exc.errors)

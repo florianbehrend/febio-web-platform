@@ -30,6 +30,7 @@ The session and sign-in variables from spec 004 are validated too: all integers 
 | `SIGN_IN_MAX_FAILURES_PER_NAME` | no      | `5`            | no     | api                        | Failures per sign-in name in the window before attempts are refused (REQ-AU-040) |
 | `SIGN_IN_MAX_FAILURES_PER_ADDRESS` | no   | `20`           | no     | api                        | Failures per client address in the window (REQ-AU-041) |
 | `SIGN_IN_FAILURE_WINDOW_SECONDS` | no     | `900` (15 min) | no     | api                        | Length of the sliding window (REQ-AU-043)           |
+| `TEMPORARY_PASSWORD_VALID_DAYS` | no      | `7`            | no     | api                        | Days a password set by an administrator signs in, 1 to 90 (spec 013, REQ-AD-023) |
 | `FORWARDED_ALLOW_IPS`          | no       | `127.0.0.1`    | no     | api (read by Uvicorn)      | Proxies allowed to set `X-Forwarded-For` (spec 004 research R5); not set in `.env.example`; `compose.yaml` sets it to the frontend proxy, `PROXY_ADDRESS` (default `10.231.250.10`; never `*` while port 8000 is published) |
 | `STORAGE_DIR`                  | no       | `/data`        | no     | api, worker                | Directory for uploaded geometry files (spec 003)    |
 | `MAX_UPLOAD_BYTES`             | no       | `52428800`     | no     | api                        | Largest accepted geometry file (REQ-SI-013)         |
@@ -115,8 +116,10 @@ by `session_id` (the row ID), never by the secret.
 |---|---|---|---|---|
 | `sign_in_attempt` | `info` (succeeded) / `warning` (other) | api | `outcome` (`succeeded`, `failed`, `rate_limited`, `service_unavailable`), `account_id` (`null` when unknown), `account_known` (bool; `null` on `service_unavailable`), `client_address`, `session_id` (on success), `limit` (`name` / `address`, when rate-limited) | REQ-AU-060, REQ-AU-061 |
 | `session_ended` | `info` | api, cli | `session_id`, `account_id`, `reason` (`signed_out`, `idle_timeout`, `max_lifetime`, `account_deactivated`, `password_set`, `password_changed`) | REQ-AU-062 |
-| `password_change_attempt` | `info` / `warning` | api | `account_id`, `outcome` (`changed`, `wrong_current_password`, `rule_violation`, `rate_limited`), `rule_id` (on rule violation), `sessions_ended` | REQ-AU-065 |
-| `account_command` | `info` / `warning` | cli | `action` (`create`, `set_password`, `deactivate`, `reactivate`, `list`), `account_id` (when known), `outcome` (`ok`, `duplicate`, `not_found`, `rule_violation`, `invalid_field`), `sessions_ended` | REQ-AU-063 |
+| `password_change_attempt` | `info` / `warning` | api | `account_id`, `outcome` (`changed`, `wrong_current_password`, `rule_violation`, `same_as_temporary` (spec 013, REQ-AD-022), `rate_limited`), `rule_id` (on rule violation), `sessions_ended` | REQ-AU-065 |
+| `account_command` | `info` / `warning` | cli | `action` (`create`, `set_password`, `deactivate`, `reactivate`, `list`, `grant_admin`, `revoke_admin`), `account_id` (when known), `outcome` (`ok`, `duplicate`, `not_found`, `rule_violation`, `invalid_field`, `last_administrator`, `deactivated`), `sessions_ended` | REQ-AU-063 |
+| `administration_action` | `info` / `warning` | api | `action`, `actor_account_id`, `target_kind`, `target_id`, `outcome` (`done`, `refused`), `reason`, the numbers of the action (`sessions_ended`, `role_removed`); never a name | spec 013, REQ-AD-064 |
+| `administration_refused` | `warning` | api | `account_id`, `operation_id`, `reason` (`not_administrator`, `password_change_required`) | spec 013, REQ-AD-067 |
 | `cross_site_request_refused` | `warning` | api | `method`, `path`, `origin`, `sec_fetch_site` | REQ-AU-014 |
 
 #### Never logged (REQ-AU-064, SC-007)

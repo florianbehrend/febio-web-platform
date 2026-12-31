@@ -16,6 +16,9 @@ What the repository contains so far:
   and contacts, set mesh sizes, and see whether the setup is ready for simulation.
 - **User accounts** (spec [004](specs/004-user-auth/spec.md)): sign-in for every page and
   endpoint.
+- **Administrators** (spec [013](specs/013-administrator-role/spec.md)): accounts with the
+  administrator role create, reset, deactivate and reactivate accounts in the app, under
+  "Administration", and see a record of what administrators did.
 
 Meshing and running a simulation are not part of the platform yet.
 
@@ -74,6 +77,19 @@ Passwords are never accepted as command-line arguments. `set-password`, `deactiv
 `reactivate` and `list` work the same way; see
 [account-cli.md](specs/004-user-auth/contracts/account-cli.md). Then sign in at
 <http://localhost:4200>.
+
+The first administrator is named with a command; after that, administrators manage accounts
+in the app (spec [013](specs/013-administrator-role/spec.md)):
+
+```bash
+docker compose exec api python -m febio_platform.app.accounts grant-admin \
+  --sign-in-name anna@example.com     # revoke-admin takes the role back
+```
+
+An account that an administrator creates in the app gets a temporary password, which the
+user must change at the first sign-in and which stops working after
+`TEMPORARY_PASSWORD_VALID_DAYS` (default 7). The commands stay the way back in when no
+administrator can sign in.
 
 ## Enter a simulation setup
 
@@ -160,7 +176,11 @@ self-registration):
 ```bash
 docker compose exec api python -m febio_platform.app.accounts create \
   --sign-in-name NAME --display-name NAME      # also: deactivate, list
+docker compose exec api python -m febio_platform.app.accounts grant-admin \
+  --sign-in-name NAME                          # the first administrator (spec 013)
 ```
+
+Once one administrator exists, accounts are managed in the app under "Administration".
 
 **Restore a backup** (for example onto a temporary VM for the V5 drill, then delete that VM):
 

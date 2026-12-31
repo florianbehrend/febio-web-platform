@@ -660,6 +660,18 @@ def test_req_ch_045_changes_since_counts_the_same_entries_as_after_version(
     assert [len(entries(api, setup_id, after_version=v)) for v in (1, 2, 9)] == [3, 1, 0]
 
 
+@pytest.mark.parametrize("version", [99, 2**31, 10**18 - 1])
+def test_req_gr_053_a_version_above_the_current_one_is_refused_with_412(
+    api: TestClient, version: int
+) -> None:
+    """Also one that the version column cannot hold: ``If-Match`` takes up to 18 digits."""
+    setup_id = create_setup(api)
+    refused = api.patch(
+        f"/api/v1/setups/{setup_id}", json={"name": "B"}, headers={"If-Match": f'"{version}"'}
+    )
+    assert (refused.status_code, refused.json()["changes_since"]) == (412, 0)
+
+
 def test_req_ch_045_stale_version_answer_states_changes_since(
     api: TestClient, owned_setup: dict[str, str], owned_material: dict[str, str]
 ) -> None:

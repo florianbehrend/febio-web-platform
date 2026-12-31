@@ -165,6 +165,12 @@ material, with the item's version, `created_at = now()`, no account and `source 
 **Rationale**: REQ-CH-030. Done in the migration, it cannot be forgotten at deploy and needs no
 start-up code.
 
+**Known limit**: A deployment runs the migration while the old version still answers, and the old
+version writes no entries. A setup created between the migration and the start of the new version
+has no first entry, and one changed in that time has a gap after its baseline. Later entries are
+complete. Accepted for staging, where the time is short: a baseline written later would cover
+setups without any entry, but not the gaps. To avoid it, deploy while nobody works on setups.
+
 ## R8 Reading: paging and "since my version"
 
 **Decision**: `GET …/history?limit=&cursor=&after_version=`. Entries have a `bigint` identity

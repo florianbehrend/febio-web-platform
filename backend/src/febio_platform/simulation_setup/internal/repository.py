@@ -96,7 +96,13 @@ def check_version(setup: Setup, actor: uuid.UUID, expected_version: ExpectedVers
         last_changed_at=setup.updated_at,
         last_changed_by_me=changed_by == actor,
         last_change_source=setup.last_change_source or "request",
-        changes_since=_count_after(session, setup.id, expected_version),
+        # No entry is above the current version. The database would refuse a number that the
+        # column cannot hold, which ``If-Match`` allows.
+        changes_since=(
+            _count_after(session, setup.id, expected_version)
+            if expected_version < setup.version
+            else 0
+        ),
     )
 
 

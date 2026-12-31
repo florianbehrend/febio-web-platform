@@ -391,6 +391,8 @@ for the upload, one for the finished import, one for the transfer and two for th
 - **Kept as long as the item.** Entries are small (a few values per change). There is no cleanup
   and no export in this version. Entries are personal data in the sense that they name who did
   what; they disappear with the item, and accounts are never deleted (spec 004).
+- **Changes made while this feature is being deployed can be missing.** The old version still
+  answers for a short time after the migration and writes no entries (research R7).
 - **Display names are shown as they are now**, not as they were at the time of the change;
   display names cannot be changed in the app today.
 - **This spec replaces the assumption "no history of changes" of spec 011**, which carries a note

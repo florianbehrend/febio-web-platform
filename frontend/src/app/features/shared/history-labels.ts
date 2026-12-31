@@ -82,6 +82,9 @@ const LABELS: Record<string, Label> = {
     text: `${counted(Number(change.new), 'part')} (before: ${change.old})`,
   }),
   'geometry.import_failed': ({ subject }) => ({ text: `Reading ${subject['file']} failed` }),
+  'geometry.upload_taken_back': ({ subject }) => ({
+    text: `Upload of ${subject['file']} taken back: its processing could not be started`,
+  }),
   'part.name': (change) => values('Part name', change),
   'part.mesh_size': (change) => values(`Maximum mesh size of ${change.subject['part']}`, change),
   'part.material': (change) => values(`Material of ${change.subject['part']}`, change),

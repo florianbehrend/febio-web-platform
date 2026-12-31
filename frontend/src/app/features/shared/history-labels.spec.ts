@@ -28,6 +28,10 @@ describe('history labels', () => {
     [change('geometry.removed_contacts', { old: 1, new: 0 }), 'Removed: 1 contact'],
     [change('geometry.import_failed', { subject: { file: 'b.step' } }), 'Reading b.step failed'],
     [
+      change('geometry.upload_taken_back', { subject: { file: 'b.step' } }),
+      'Upload of b.step taken back: its processing could not be started',
+    ],
+    [
       change('part.name', { subject: PART, old: 'Housing', new: 'Cover' }),
       'Part name: Housing → Cover',
     ],

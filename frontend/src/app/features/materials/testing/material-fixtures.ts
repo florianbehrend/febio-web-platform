@@ -21,6 +21,7 @@ export const STEEL: Material = {
   last_changed_by: null,
   last_changed_at: '2026-12-03T09:00:00Z',
   owner_display_name: null,
+  owner_is_active: null,
   may_change: false,
   warnings: [],
 };
@@ -45,6 +46,7 @@ export const NBR: Material = {
   predefined: false,
   owner_display_name: 'Bert Example',
   last_changed_by: 'Bert Example',
+  owner_is_active: true,
   may_change: true,
 };
 
@@ -72,6 +74,7 @@ export const OLD: Material = {
   material_id: 'cccccccc-0000-4000-8000-000000000004',
   name: 'Old silicone',
   owner_display_name: null,
+  owner_is_active: null,
   may_change: false,
 };
 

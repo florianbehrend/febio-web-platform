@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from febio_platform import identity
 from febio_platform.core.db import session_scope
 from febio_platform.core.http_preconditions import ExpectedVersion
-from febio_platform.core.ownership import OwnerSource
+from febio_platform.core.ownership import ItemOwner, OwnerSource
 from febio_platform.materials.internal import repository as repo
 from febio_platform.materials.internal.errors import (
     MaterialNameTaken,
@@ -39,17 +39,22 @@ log = structlog.get_logger(__name__)
 NAME_TAKEN_MESSAGE = "Another material already has this name. Choose a different name."
 
 
-def _account_names(rows: Collection[Material]) -> dict[uuid.UUID, str]:
-    """Display names of the owners of these materials and of who changed them last, in one
-    query (REQ-OW-013, REQ-GR-061)."""
+Accounts = dict[uuid.UUID, identity.AccountSummary]
+
+
+def _accounts(rows: Collection[Material]) -> Accounts:
+    """Display name and active state of the owners of these materials and of who changed them last,
+    in one query (REQ-OW-013, REQ-AD-036, REQ-GR-061)."""
     ids = (account_id for row in rows for account_id in (row.owner_id, row.last_changed_by))
-    return identity.display_names({account_id for account_id in ids if account_id is not None})
+    return identity.account_summaries({account_id for account_id in ids if account_id is not None})
 
 
-def _view(row: Material, *, viewer: uuid.UUID, names: dict[uuid.UUID, str]) -> MaterialView:
+def _view(row: Material, *, viewer: uuid.UUID, accounts: Accounts) -> MaterialView:
     """The material as ``viewer`` sees it (REQ-OW-013, REQ-OW-014)."""
     model = MaterialModel(row.model)
     parameters = parse_parameters(model, row.parameters)
+    owner = accounts.get(row.owner_id) if row.owner_id else None
+    changed_by = accounts.get(row.last_changed_by) if row.last_changed_by else None
     return MaterialView(
         material_id=row.id,
         name=row.name,
@@ -61,17 +66,18 @@ def _view(row: Material, *, viewer: uuid.UUID, names: dict[uuid.UUID, str]) -> M
         version=row.version,
         created_at=row.created_at,
         updated_at=row.updated_at,
-        last_changed_by=names.get(row.last_changed_by) if row.last_changed_by else None,
+        last_changed_by=changed_by.display_name if changed_by else None,
         last_changed_at=row.updated_at,
         # Never the owner's ID or sign-in name (REQ-OW-050).
-        owner_display_name=names.get(row.owner_id) if row.owner_id else None,
+        owner_display_name=owner.display_name if owner else None,
+        owner_is_active=owner.is_active if owner else None,
         may_change=row.owner_id is not None and row.owner_id == viewer,
         warnings=material_warnings(parameters),
     )
 
 
 def _viewed(row: Material, viewer: uuid.UUID) -> MaterialView:
-    return _view(row, viewer=viewer, names=_account_names([row]))
+    return _view(row, viewer=viewer, accounts=_accounts([row]))
 
 
 def _apply(row: Material, data: MaterialInput) -> None:
@@ -107,8 +113,8 @@ def list_materials(*, viewer: uuid.UUID) -> list[MaterialView]:
     REQ-OW-010). ``viewer`` only decides ``may_change``."""
     with session_scope() as s:
         rows = repo.list_materials(s)
-    names = _account_names(rows)
-    return [_view(row, viewer=viewer, names=names) for row in rows]
+    accounts = _accounts(rows)
+    return [_view(row, viewer=viewer, accounts=accounts) for row in rows]
 
 
 def get_material(material_id: uuid.UUID, *, viewer: uuid.UUID) -> MaterialView:
@@ -227,14 +233,59 @@ def copy_material(material_id: uuid.UUID, *, actor: uuid.UUID) -> MaterialView:
     return _viewed(row, actor)
 
 
-def transfer_materials(*, session: Session, to: uuid.UUID, source: OwnerSource) -> int:
+def count_materials(*, session: Session, source: OwnerSource) -> int:
+    """How many user materials ``source`` selects, for the preview of a transfer
+    (REQ-AD-031). Never counts a predefined material."""
+    return repo.count_materials(session, source)
+
+
+def material_owner_counts(*, session: Session) -> dict[uuid.UUID | None, int]:
+    """The number of user materials per owner, ``None`` for those without one (REQ-AD-033)."""
+    return repo.owner_counts(session)
+
+
+def material_owner_state(
+    *, session: Session, material_id: uuid.UUID, lock: bool = True
+) -> ItemOwner | None:
+    """The material's name and the state of its owner, or ``None`` when no material has this
+    ID. A predefined material has the state ``predefined`` (REQ-OW-043).
+
+    For an administrator's transfer of one material (REQ-AD-030). Locks the material row,
+    then reads the owner's account with a shared lock, so neither changes before the caller's
+    transaction ends (spec 013, research R4). With ``lock=False`` it takes no lock, for the
+    preview (REQ-AD-068).
+    """
+    row = (
+        repo.lock_material(session, material_id)
+        if lock
+        else repo.get_material(session, material_id)
+    )
+    if row is None:
+        return None
+    if row.predefined:
+        return ItemOwner(row.name, None, "predefined")
+    active = (
+        identity.account_active_state(session=session, account_id=row.owner_id, lock=lock)
+        if row.owner_id
+        else None
+    )
+    if row.owner_id is None or active is None:
+        return ItemOwner(row.name, None, "none")
+    return ItemOwner(row.name, row.owner_id, "active" if active else "deactivated")
+
+
+def transfer_materials(
+    *, session: Session, to: uuid.UUID, source: OwnerSource, actor: uuid.UUID | None = None
+) -> int:
     """Give the user materials that ``source`` selects to ``to``, in the caller's transaction.
 
     Returns the number of materials, which is 0 when a ``SingleItem`` names no material.
     Never gives a predefined material an owner: raises ``MaterialReadOnly`` when a
     ``SingleItem`` names one (REQ-OW-043). The caller checks that ``to`` is an active account
-    (spec 006, REQ-OW-040 to REQ-OW-042).
+    (spec 006, REQ-OW-040 to REQ-OW-042). ``actor`` is the administrator who acts in the app;
+    it is not used yet (spec 014, REQ-CH-020).
     """
+    del actor
     return repo.transfer_materials(session, to, source)
 
 

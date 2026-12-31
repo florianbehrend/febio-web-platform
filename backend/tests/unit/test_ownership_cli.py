@@ -43,6 +43,20 @@ class FakeDatabase:
         monkeypatch.setattr(ownership.simulation_setup, "transfer_setups", self.transfer)
         monkeypatch.setattr(ownership.materials, "transfer_materials", self.transfer_materials)
         monkeypatch.setattr(ownership, "session_scope", self.session_scope)
+        # Spec 013: the command reads the item before the transfer and records the transfer.
+        self.recorded: list[dict[str, Any]] = []
+        monkeypatch.setattr(ownership.simulation_setup, "setup_owner_state", self.no_item)
+        monkeypatch.setattr(ownership.materials, "material_owner_state", self.no_item)
+        monkeypatch.setattr(ownership, "_record", self.record)
+
+    @staticmethod
+    def no_item(**_: object) -> None:
+        return None
+
+    def record(
+        self, session: object, source: OwnerSource, item: object, target: uuid.UUID, **counts: int
+    ) -> None:
+        self.recorded.append({"source": source, "target": target, **counts})
 
     @staticmethod
     def find_account(sign_in_name: str) -> identity.AccountRef:
@@ -189,6 +203,24 @@ def test_req_ow_041_nothing_matched_is_still_done(
     FakeDatabase(monkeypatch, moved=0, materials_moved=0)
     assert _run(["--to", "anna@example.com", "--unowned"]) == 0
     assert capsys.readouterr().out == "Transferred 0 materials and 0 setups to Anna.\n"
+
+
+def test_req_ad_065_a_transfer_is_recorded_once_and_a_refused_one_is_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db = FakeDatabase(monkeypatch, moved=2, materials_moved=1)
+
+    assert _run(["--to", "anna@example.com", "--from", "old@example.com"]) == 0
+    assert _run(["--to", "old@example.com", "--unowned"]) == 1  # deactivated target
+
+    assert db.recorded == [
+        {
+            "source": FromAccount(OLD.account_id),
+            "target": ANNA.account_id,
+            "setups": 2,
+            "materials": 1,
+        }
+    ]
 
 
 @pytest.mark.parametrize(

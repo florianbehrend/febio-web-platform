@@ -38,8 +38,7 @@ to PR B.
 
 - Follow [research.md](research.md) **R1–R15**. No new library.
 - A change and its entry are written in one transaction, only through `repo.touch` or
-  `repo.record` (R3, R4). No code updates a history row; the only deletion is that of a refused
-  upload's entry (R6).
+  `repo.record` (R3, R4). No code updates or deletes a history row (R6).
 - Entries hold field codes from [data-model.md](data-model.md) and names as text; never account
   identifiers in responses, sign-in names or file content (REQ-CH-042, REQ-CH-080).
 - Endpoints that use the database are `def`; errors are `ProblemError`; routers are added with
@@ -75,7 +74,7 @@ to PR B.
   `test_req_ch_040_cursor_round_trip_and_malformed_cursor_is_422`
 - [X] T004 [P] [A] Architecture tests in `backend/tests/architecture/test_history_rules.py`:
   `test_req_ch_001_every_touch_call_passes_changes`,
-  `test_req_ch_051_no_update_of_history_rows_and_delete_only_for_a_refused_upload`
+  `test_req_ch_051_no_update_or_delete_of_history_rows`
 - [X] T005 [P] [A] Contract test in `backend/tests/contract/test_history_declared.py`:
   `test_req_ch_091_every_item_write_request_declares_history`
 - [X] T006 [P] [A] Integration tests in `backend/tests/integration/test_setup_history.py`:
@@ -102,11 +101,9 @@ to PR B.
   `source = system`, no account (research R7); working `downgrade`
 - [X] T010 [A] In `backend/src/febio_platform/simulation_setup/internal/repository.py`: change
   `touch` to `touch(setup, actor, source, changes, kind="changed")` that refuses empty
-  `changes`, raises the version, inserts an entry of that kind and returns its `seq`; add
+  `changes`, raises the version, and inserts an entry of that kind; add
   `record(setup, kind, actor, source, changes)` that inserts an entry with the current version
-  and refuses empty `changes` except for `created` and `baseline`, and
-  `remove_upload_entry(setup, seq) -> bool` that deletes the entry only while no later entry
-  exists; add `change(...)` next to `changed(...)` in
+  and refuses empty `changes` except for `created` and `baseline`; add `change(...)` next to `changed(...)` in
   `backend/src/febio_platform/core/history.py` (research R3, R4, R6)
 - [X] T011 [A] Add `history=` to every setup entry of `ITEM_WRITE_REQUESTS` in
   `backend/tests/ownership_requests.py`: the field codes the call records, or `NO_HISTORY` with
@@ -116,8 +113,8 @@ to PR B.
   at least `assign_material` (done with T019), and amend REQ-GR-051 in
   `specs/011-groups-and-shared-editing/spec.md`: a call that changes no stored data raises no
   version
-- [X] T013 [A] Add `account_labels(ids, *, session=None)` to `backend/src/febio_platform/identity/__init__.py`
-  if spec 011 added no equivalent (display name and active state, research R11)
+- [X] T013 [A] Use `identity.account_summaries` (display name and active state, research R11); spec
+  013 added it, so nothing new is needed
 
 **Checkpoint**: T003–T006 pass except the tests that need Phase 3.
 
@@ -187,7 +184,7 @@ to PR B.
   `created` and `duplicated` entries with `repo.record` at version 1 (REQ-CH-007)
 - [X] T021 [US1] [A] Add `list_history(session, setup_id, *, limit, cursor, after_version)` to
   `backend/src/febio_platform/simulation_setup/internal/repository.py` (keyset on `seq DESC`,
-  research R8) and a service function that resolves accounts with `identity.account_labels` and
+  research R8) and a service function that resolves accounts with `identity.account_summaries` and
   returns `HistoryPage`
 - [X] T022 [US1] [A] Add `listSetupHistory` (`GET /setups/{setup_id}/history`) to
   `backend/src/febio_platform/simulation_setup/router.py` with `limit` 1–200 default 50, `cursor`
@@ -253,10 +250,8 @@ to PR B.
 - [X] T032 [P] [US4] [A] Integration tests in `backend/tests/integration/test_setup_history.py`:
   `test_req_ch_013_upload_entry_names_the_uploaded_file_and_not_a_changed_geometry`,
   `test_req_ch_013_upload_with_the_same_file_name_raises_the_version_and_writes_an_entry`,
-  `test_req_ch_009_upload_refused_with_503_leaves_no_entry_and_the_earlier_version`,
-  `test_req_ch_009_upload_refused_with_503_after_another_change_keeps_its_entry`,
-  `test_req_ch_009_upload_refused_with_503_after_an_entry_at_the_same_version_keeps_both`
-  (an entry recorded with `repo.record` between the upload and the 503),
+  `test_req_ch_009_upload_taken_back_writes_a_second_entry_at_a_new_version`,
+  `test_req_ch_009_upload_taken_back_after_other_entries_keeps_them`,
   `test_req_ch_014_import_of_a_file_with_equal_name_and_part_count_writes_an_entry`,
   `test_req_ch_015_lost_worker_and_time_limit_write_no_entry`,
   `test_req_ch_014_import_entry_is_by_processing_for_the_uploader_with_files_and_part_counts`,
@@ -272,9 +267,8 @@ to PR B.
 
 - [X] T034 [US4] [A] In `backend/src/febio_platform/simulation_setup/internal/service.py`
   record `geometry.pending_file` in the upload (always, with `change`) and in
-  `dismiss_failed_import`, and in the step that takes a refused upload back call
-  `remove_upload_entry` and restore the version only when it returns true, in place of the
-  version comparison of spec 011 (research R6); in
+  `dismiss_failed_import`, and in the step that takes a refused upload back
+  record `geometry.upload_taken_back` (research R6); in
   `backend/src/febio_platform/simulation_setup/internal/import_job.py` record the
   `geometry_imported` entry with `geometry.file`, `geometry.parts` and the
   `geometry.removed_*` counts through

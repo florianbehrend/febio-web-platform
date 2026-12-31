@@ -93,7 +93,7 @@ def test_req_ad_050_no_module_below_imports_administration() -> None:
         for path in SRC.rglob("*.py")
         if path.relative_to(SRC).parts[0] != "administration" and _imports_administration(path)
     )
-    assert importing == ["app/accounts.py", "app/main.py"]
+    assert importing == ["app/accounts.py", "app/main.py", "app/ownership.py"]
     config = tomllib.loads((BACKEND_DIR / "pyproject.toml").read_text())
     [layers] = [c for c in config["tool"]["importlinter"]["contracts"] if c["type"] == "layers"]
     assert layers["layers"][:2] == ["febio_platform.app", "febio_platform.administration"]

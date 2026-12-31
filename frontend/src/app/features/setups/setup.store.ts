@@ -1,5 +1,5 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, firstValueFrom, tap } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import type { ApiSchemas, Versioned } from '../../core/api/api-client';
 import {
@@ -9,6 +9,12 @@ import {
   isNotFound,
   toFormErrors,
 } from '../../core/api/problem';
+import {
+  StaleItemError,
+  outcomeUnknown,
+  versionAfterLostAnswer,
+} from '../../core/api/version-check';
+import { AuthService } from '../../core/auth/auth.service';
 
 export type SetupDetail = ApiSchemas['SetupDetail'];
 export type Part = ApiSchemas['PartView'];
@@ -21,9 +27,24 @@ export const POLL_INTERVAL_MS = 1000;
 /** Shown in the banner when the setup cannot be read again (REQ-GR-075). */
 export const RELOAD_FAILED_MESSAGE = 'The setup could not be loaded. Try again.';
 
-/** A save that waits for the one before it. */
-interface Queued {
+/** How far an upload can raise the version: by itself, then by its import or its undoing. */
+const RAISED_BY_UPLOAD = 2;
+
+/** A change of a setup, from the moment the user makes it. */
+interface Change {
   setupId: string;
+  /** The `load()` during which it was made. */
+  visit: number;
+  /**
+   * The version the user saw when they made the change. Only the answers to this store's own
+   * changes move it on, so a change by someone else is never overwritten unseen (REQ-GR-053).
+   */
+  base: number;
+}
+
+/** A change that waits for the one before it. */
+interface Queued {
+  change: Change;
   run: () => Promise<FormErrors | null>;
   done: (errors: FormErrors | null) => void;
 }
@@ -35,6 +56,7 @@ interface Queued {
 @Injectable()
 export class SetupStore {
   private readonly api = inject(ApiClient);
+  private readonly auth = inject(AuthService);
   private setupId: string | null = null;
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
@@ -56,6 +78,12 @@ export class SetupStore {
   private queued = 0;
   /** The last known version by setup: a save that waits can outlast the setup being open. */
   private readonly versions = new Map<string, number>();
+  /** By setup, the version of the last save whose outcome is unknown (REQ-GR-083). */
+  private readonly unsure = new Map<string, { base: number; raises: number }>();
+  /** The version named by the save that `stale` refused. */
+  private refusedOn = 0;
+  /** Raised by each `load()`: a refusal from an earlier visit is not about what is shown. */
+  private visit = 0;
   /** Raised when the setup was changed here: an answer read before that is out of date. */
   private epoch = 0;
 
@@ -104,6 +132,7 @@ export class SetupStore {
   load(setupId: string): void {
     this.stopPolling();
     this.setupId = setupId;
+    this.visit += 1;
     this.epoch += 1;
     this.stale.set(null);
     this.detail.set(null);
@@ -148,11 +177,12 @@ export class SetupStore {
   }
 
   /**
-   * The version this screen holds: the one that a refused save named, so the changes made in
-   * between are those after it (REQ-CH-074).
+   * The version that the refused save was made on: what was changed in the meantime are the
+   * changes after it (REQ-CH-074). Not the last one read, which a poll may have moved on
+   * while the save waited.
    */
   heldVersion(): number {
-    return this.versions.get(this.id()) ?? 0;
+    return this.refusedOn;
   }
 
   select(partId: string): void {
@@ -196,6 +226,8 @@ export class SetupStore {
       return await this.save(
         (version) => this.api.uploadSetupGeometry(setupId, version, file, replace),
         (setup) => this.show(setup),
+        undefined,
+        RAISED_BY_UPLOAD,
       );
     } finally {
       this.sending.update((n) => n - 1);
@@ -343,27 +375,75 @@ export class SetupStore {
   }
 
   /**
-   * Save a change of the setup that is open now, on the version of the answer before it
-   * (REQ-GR-083). The request is built when it is sent, because only then that is known.
+   * Save a change of the setup that is open now, on the version the user sees or, after an
+   * own change before it, on the version of that answer (REQ-GR-083). The request is built
+   * when it is sent, because only then that is known.
    */
   private save<T>(
     send: (version: number) => Observable<Versioned<T>>,
     apply: (body: T) => void,
     key?: string,
+    raises = 1,
   ): Promise<FormErrors | null> {
-    const setupId = this.id();
     return this.change(
-      () =>
-        send(this.versions.get(setupId) ?? 0).pipe(
-          tap(({ version }) => {
-            if (version !== null) {
-              this.versions.set(setupId, version);
-            }
-          }),
-        ),
+      (change) => this.sendOnVersion(change, send, raises),
       ({ body }) => apply(body),
       key,
     );
+  }
+
+  private async sendOnVersion<T>(
+    change: Change,
+    send: (version: number) => Observable<Versioned<T>>,
+    raises: number,
+  ): Promise<Versioned<T>> {
+    if (this.unsure.get(change.setupId)?.base === change.base) {
+      await this.readLostOutcome(change);
+    }
+    const base = change.base;
+    try {
+      const answer = await firstValueFrom(send(base));
+      if (answer.version !== null) {
+        this.moveOn(change, answer.version);
+      }
+      return answer;
+    } catch (error) {
+      if (outcomeUnknown(error)) {
+        this.unsure.set(change.setupId, { base, raises });
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * The answer to a save on this version was lost: find out whether it was made, so that the
+   * next one is not refused for the user's own change (REQ-GR-083). Throws when the setup
+   * cannot be read, or has another change.
+   */
+  private async readLostOutcome(change: Change): Promise<void> {
+    const { setupId, base } = change;
+    const raises = this.unsure.get(setupId)?.raises;
+    const setup = await firstValueFrom(this.api.getSetup(setupId));
+    const name = this.auth.account()?.display_name;
+    const version = versionAfterLostAnswer(setup, base, name, raises);
+    this.unsure.delete(setupId);
+    this.moveOn(change, version);
+    if (version !== base && setupId === this.setupId) {
+      this.epoch += 1;
+      this.show(setup);
+    }
+  }
+
+  /** An own change made `version`: the changes that wait on the same version follow it. */
+  private moveOn(change: Change, version: number): void {
+    const { setupId, base } = change;
+    this.versions.set(setupId, version);
+    change.base = version;
+    for (const { change: waiting } of this.queue.values()) {
+      if (waiting.setupId === setupId && waiting.base === base) {
+        waiting.base = version;
+      }
+    }
   }
 
   /**
@@ -372,7 +452,7 @@ export class SetupStore {
    * still sent when the user has gone on to another step.
    */
   private change<T>(
-    send: () => Observable<T>,
+    send: (change: Change) => Promise<T>,
     apply: (result: T) => void,
     key = `change:${++this.queued}`,
   ): Promise<FormErrors | null> {
@@ -382,12 +462,13 @@ export class SetupStore {
       // It would be refused as well: the user has to reload the setup first (REQ-GR-075).
       return Promise.resolve(refused);
     }
-    const run = () => this.run(setupId, send, apply);
+    const change = { setupId, visit: this.visit, base: this.versions.get(setupId) ?? 0 };
+    const run = () => this.run(change, () => send(change), apply);
     if (!this.saving() && this.queue.size === 0) {
       return run();
     }
     this.forget(key);
-    return new Promise((done) => this.queue.set(key, { setupId, run, done }));
+    return new Promise((done) => this.queue.set(key, { change, run, done }));
   }
 
   private forget(key: string): void {
@@ -395,10 +476,10 @@ export class SetupStore {
     this.queue.delete(key);
   }
 
-  /** End every change of the setup that waits, without sending it, with the given answer. */
-  private dropQueued(setupId: string, answer: FormErrors): void {
+  /** End the waiting changes of the same visit, without sending them, with this answer. */
+  private dropQueued({ setupId, visit }: Change, answer: FormErrors): void {
     for (const [key, queued] of [...this.queue]) {
-      if (queued.setupId === setupId) {
+      if (queued.change.setupId === setupId && queued.change.visit === visit) {
         this.queue.delete(key);
         queued.done(answer);
       }
@@ -417,35 +498,37 @@ export class SetupStore {
 
   /** Run a change; resolves to null on success or to the messages to show. */
   private async run<T>(
-    setupId: string,
-    send: () => Observable<T>,
+    change: Change,
+    send: () => Promise<T>,
     apply: (result: T) => void,
   ): Promise<FormErrors | null> {
+    const { setupId } = change;
     this.pending.update((n) => n + 1);
     try {
-      const result = await firstValueFrom(send());
+      const result = await send();
       if (setupId === this.setupId) {
         this.epoch += 1;
         apply(result);
       }
       return null;
     } catch (error) {
-      const refused = toFormErrors(error);
+      const refused = error instanceof StaleItemError ? error.toFormErrors() : toFormErrors(error);
       if (isForbidden(error)) {
         // Ownership has moved: read the setup again, so the screen becomes read-only, and
         // send none of the saves that wait: each would be refused the same way (REQ-OW-034).
         refused.forbidden = true;
-        this.dropQueued(setupId, refused);
+        this.dropQueued(change, refused);
         if (setupId === this.setupId) {
           this.refresh();
         }
       } else if (refused.stale) {
         // The saves that wait were made on the same old version (REQ-GR-083). Nothing is read
         // until the user asks for it, so that what they typed stays (REQ-GR-075).
-        this.dropQueued(setupId, refused);
-        if (setupId === this.setupId) {
+        this.dropQueued(change, refused);
+        if (change.visit === this.visit) {
           this.epoch += 1;
           this.stopPolling();
+          this.refusedOn = change.base;
           this.stale.set(refused);
         }
       }
@@ -511,7 +594,7 @@ export class SetupStore {
   async startMesh(): Promise<FormErrors | null> {
     const setupId = this.id();
     const refused = await this.change(
-      () => this.api.startSetupMesh(setupId),
+      () => firstValueFrom(this.api.startSetupMesh(setupId)),
       () => this.refresh(),
     );
     if (refused && !refused.forbidden && !refused.stale && setupId === this.setupId) {
@@ -524,7 +607,7 @@ export class SetupStore {
   deleteMesh(): Promise<FormErrors | null> {
     const setupId = this.id();
     return this.change(
-      () => this.api.deleteSetupMesh(setupId),
+      () => firstValueFrom(this.api.deleteSetupMesh(setupId)),
       () => this.refresh(),
     );
   }
@@ -532,7 +615,7 @@ export class SetupStore {
   dismissMeshFailure(): Promise<FormErrors | null> {
     const setupId = this.id();
     return this.change(
-      () => this.api.dismissSetupMeshFailure(setupId),
+      () => firstValueFrom(this.api.dismissSetupMeshFailure(setupId)),
       () => this.refresh(),
     );
   }

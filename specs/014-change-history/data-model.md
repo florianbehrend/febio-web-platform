@@ -24,9 +24,7 @@ PostgreSQL 17, SQLAlchemy 2.0, Alembic. Both tables are new.
 As `setup_history`, with `material_id` FK `material.id` `ON DELETE CASCADE`. Predefined
 materials never get a row (REQ-CH-044).
 
-No table has an update path in the code. Rows leave by the cascade, and in one more case: the
-step that takes a refused upload back deletes the entry of that upload while it is still the
-item's latest entry (REQ-CH-009, REQ-CH-051, research R6).
+No table has an update path in the code. Rows leave only by the cascade (REQ-CH-051).
 
 ## A change (`changes[]`)
 
@@ -47,6 +45,7 @@ Setups (REQ-CH-010, REQ-CH-012 to REQ-CH-015, REQ-CH-020 to REQ-CH-022):
 | `setup.name` | – | string | `renameSetup` |
 | `setup.source` | – | new: name of the original | `duplicateSetup` (kind `duplicated`) |
 | `geometry.pending_file` | – | old: failed upload replaced or removed, or null; new: uploaded file name, or null when removed | `uploadSetupGeometry`, `dismissGeometryImport` |
+| `geometry.upload_taken_back` | `file` | null / null; the processing of the uploaded file could not be started (REQ-CH-009) | `uploadSetupGeometry` answered with 503 |
 | `geometry.file` | – | file names of the setup's geometry | import job (kind `geometry_imported`) |
 | `geometry.parts` | – | numbers of parts | import job (kind `geometry_imported`) |
 | `geometry.removed_assignments`, `…_fixations`, `…_movements`, `…_forces`, `…_contacts` | – | old: number removed, new: 0 | import job |

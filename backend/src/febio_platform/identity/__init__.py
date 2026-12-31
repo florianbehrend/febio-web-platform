@@ -10,7 +10,7 @@ The composition root adds routers only with :func:`include_protected` or
 ``create_app``. Later features get the signed-in account with
 ``Depends(identity.current_account)``. Features that show or check an item's owner use
 :func:`display_names`; a history also shows whether an account is active, with
-:func:`account_labels` (spec 014); the ownership transfer command uses :func:`find_account` and
+:func:`account_summaries` (spec 014); the ownership transfer command uses :func:`find_account` and
 :func:`account_is_active` (spec 006).
 
 Spec 013 adds the administrator role and temporary passwords. The operations under ``/admin``
@@ -22,10 +22,11 @@ module or an account command, owns the transaction and writes the record entry i
 """
 
 from febio_platform.identity.internal.accounts import (
+    account_active_state,
     account_by_sign_in_name,
     account_is_active,
-    account_labels,
     account_records,
+    account_summaries,
     add_account,
     deactivate,
     display_names,
@@ -66,9 +67,9 @@ from febio_platform.identity.internal.sessions import temporary_password_expires
 from febio_platform.identity.router import public_router, router
 from febio_platform.identity.schemas import (
     AccountChange,
-    AccountLabel,
     AccountRecord,
     AccountRef,
+    AccountSummary,
     AccountView,
     ChangePasswordRequest,
     CurrentAccount,
@@ -82,9 +83,9 @@ __all__ = [
     "AccountChange",
     "AccountDeactivated",
     "AccountIdNotFound",
-    "AccountLabel",
     "AccountNotFound",
     "AccountRecord",
+    "AccountSummary",
     "AccountRef",
     "AccountView",
     "ChangePasswordRequest",
@@ -99,8 +100,9 @@ __all__ = [
     "SessionView",
     "SignInRequest",
     "account_by_sign_in_name",
+    "account_active_state",
     "account_is_active",
-    "account_labels",
+    "account_summaries",
     "account_records",
     "add_account",
     "assert_all_routes_protected",

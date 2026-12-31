@@ -159,8 +159,8 @@ merge to main / manual dispatch
        ├─ build + push ghcr.io/<owner>/febio-{backend,frontend}:sha-<commit>, :staging
        ├─ scp compose.yaml, deploy/compose.prod.yaml, deploy/Caddyfile → /opt/febio/
        ├─ ssh deploy.sh sha-<commit>
-       │    login (job token) → pull → up -d --wait (migrate first) → logout
-       │    → DEPLOYED_COMMIT → prune images
+       │    prune images → free space ≥ 5 GB → login (job token) → pull
+       │    → up -d --wait (migrate first) → logout → DEPLOYED_COMMIT
        ├─ smoke: HTTPS health, HTTP→HTTPS redirect, internal ports closed
        └─ keep 2 newest package versions
 ```
@@ -199,7 +199,8 @@ policy → e-mail channel per team member.
 | REQ-DP-042 | bucket lifecycle rule (quickstart set-up, V6) |
 | REQ-DP-043 | `backup-staging.yml` failure step; quickstart V6 (forced failure) |
 | REQ-DP-050, 051 | uptime check and alert policy; quickstart V7 (stop `api`, wait for mail) |
-| REQ-DP-052 | `test_deploy_config.py::test_req_dp_052_log_limits`; `deploy.sh` prune |
+| REQ-DP-052 | `test_deploy_config.py::test_req_dp_052_log_limits`; `test_deploy_scripts.py::test_req_dp_052_*` |
+| REQ-DP-054 | `test_deploy_scripts.py::test_req_dp_054_*` |
 | REQ-DP-053 | quickstart V3 (`docker compose logs api` shows JSON) |
 | REQ-DP-060 | gitleaks; `test_deploy_config.py::test_req_dp_060_no_secrets_in_override` |
 | REQ-DP-061, 062 | quickstart V8 (second member connects with OS Login and creates an account) |

@@ -40,10 +40,14 @@ Reactivate it first." (REQ-AD-003).
 ## Ownership — PR 2 (REQ-AD-086)
 
 - "Items without an active owner": one row per deactivated owner with the numbers of setups and
-  materials, one row "No owner"; each with "Transfer…".
+  materials, one row "No owner"; each with "Transfer…". If the list cannot be loaded, also on a
+  reload after a transfer, the table is not shown: "The items could not be loaded." and "Try
+  again", so no row offers a transfer from numbers that are out of date.
 - Transfer dialog: what to transfer (all / only setups / only materials), new owner (active
   accounts by display name and sign-in name). "Continue" shows "4 setups and 2 materials will
   get the owner Anna." and "Transfer"; afterwards "Transferred 4 setups and 2 materials."
+  If the accounts cannot be loaded: "The accounts could not be loaded." with "Try again";
+  "Continue" keeps that message instead of asking to choose an owner that cannot be chosen.
 - Setup screen and material library: for an administrator the menu of an item whose owner is
   deactivated or missing has "Transfer ownership…", which opens the same dialog for that one
   item. Items of active owners do not offer it (`owner_is_active`, REQ-AD-036). The list of new

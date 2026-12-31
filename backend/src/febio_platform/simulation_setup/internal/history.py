@@ -102,6 +102,12 @@ def pending_file(old: str | None, new: str | None) -> list[Change]:
     return [change("geometry.pending_file", old, new)]
 
 
+def upload_taken_back(file: str) -> list[Change]:
+    """The import of an uploaded file could not be started, so the upload was undone
+    (REQ-CH-009)."""
+    return [change("geometry.upload_taken_back", None, None, subject={"file": file})]
+
+
 def geometry_imported(
     old_file: str | None,
     new_file: str,

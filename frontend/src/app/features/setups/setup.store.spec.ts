@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { AuthService } from '../../core/auth/auth.service';
 import { RELOAD_FAILED_MESSAGE, SetupStore } from './setup.store';
 import {
   PARTS,
@@ -470,6 +471,123 @@ describe('SetupStore', () => {
       http.expectOne(URL).flush({}, { status: 404, statusText: 'Not Found' });
       expect(await gone).toBeNull();
       expect(store.loadState()).toBe('not-found');
+    });
+
+    describe('a save whose answer was lost', () => {
+      const lost = { status: 503, statusText: 'Service Unavailable' };
+
+      /** A rename of part 0 on version 7 without an answer of the API. */
+      async function loseAnswer() {
+        const saved = store.renamePart(PARTS[0].part_id, 'Housing');
+        http.expectOne(partUrl(0)).flush({}, lost);
+        expect((await saved)?.formError).toBe('Could not save. Try again.');
+      }
+
+      beforeEach(async () => {
+        const loaded = TestBed.inject(AuthService).loadSession();
+        http.expectOne('/api/v1/auth/session').flush({
+          account: { sign_in_name: 'anna@example.com', display_name: 'Anna Example' },
+        });
+        await loaded;
+      });
+
+      it('REQ-GR-083: the retry reads the version first and is not refused for the own change', async () => {
+        await loseAnswer();
+        const retry = store.renamePart(PARTS[0].part_id, 'Housing');
+        http.expectNone(partUrl(0));
+        http.expectOne(URL).flush(readySetup({ version: 8, last_changed_by: 'Anna Example' }));
+        await vi.advanceTimersByTimeAsync(0);
+        const request = http.expectOne(partUrl(0));
+        expect(request.request.headers.get('If-Match')).toBe('"8"');
+        request.flush(PARTS[0], made(9));
+        expect(await retry).toBeNull();
+        http.expectOne(URL).flush(readySetup({ version: 9 }));
+      });
+
+      it('REQ-GR-083: a save that waited behind it goes on when the change was not made', async () => {
+        const first = store.renamePart(PARTS[0].part_id, 'Housing');
+        const second = store.renamePart(PARTS[1].part_id, 'Seating');
+        http.expectOne(partUrl(0)).error(new ProgressEvent('error'));
+        await first;
+        http.expectNone(partUrl(1));
+        http.expectOne(URL).flush(readySetup({ version: 7, last_changed_by: 'Bert Example' }));
+        await vi.advanceTimersByTimeAsync(0);
+        const request = http.expectOne(partUrl(1));
+        expect(request.request.headers.get('If-Match')).toBe('"7"');
+        request.flush(PARTS[1], made(8));
+        expect(await second).toBeNull();
+        http.expectOne(URL).flush(readySetup({ version: 8 }));
+      });
+
+      it.each([
+        { version: 8, last_changed_by: 'Bert Example' },
+        { version: 9, last_changed_by: 'Anna Example' }, // more than the one lost change
+      ])('REQ-GR-053: the retry does not overwrite another change: %o', async (current) => {
+        await loseAnswer();
+        const retry = store.renamePart(PARTS[0].part_id, 'Housing');
+        http.expectOne(URL).flush(readySetup(current));
+        expect((await retry)?.stale?.last_changed_by).toBe(current.last_changed_by);
+        http.expectNone(partUrl(0));
+        expect(store.staleVersion()?.current_version).toBe(current.version);
+        // REQ-CH-074: found by reading, so it states itself how much was changed since.
+        expect(store.staleVersion()?.changes_since).toBe(current.version - 7);
+        expect(store.heldVersion()).toBe(7);
+      });
+
+      it('REQ-GR-083: nothing is sent while the version cannot be read', async () => {
+        await loseAnswer();
+        const retry = store.renamePart(PARTS[0].part_id, 'Housing');
+        http.expectOne(URL).flush({}, lost);
+        expect((await retry)?.formError).toBe('Could not save. Try again.');
+        http.expectNone(partUrl(0));
+        void store.renamePart(PARTS[0].part_id, 'Housing');
+        http.expectOne(URL); // reads again
+      });
+
+      it('REQ-GR-083: an upload that was taken back does not make the next change stale', async () => {
+        const uploaded = store.upload(new File(['x'], 'seal.step'), true);
+        http.expectOne((r) => r.url.startsWith(`${URL}/geometry`)).flush({}, lost);
+        await uploaded;
+        void store.renamePart(PARTS[0].part_id, 'Housing');
+        http.expectOne(URL).flush(readySetup({ version: 9, last_changed_by: 'Anna Example' }));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(http.expectOne(partUrl(0)).request.headers.get('If-Match')).toBe('"9"');
+      });
+    });
+
+    it('REQ-GR-053: a save that waits keeps the version it was made on', async () => {
+      store.refresh();
+      http
+        .expectOne(URL)
+        .flush(readySetup({ version: 7, geometry_import: pendingImport('processing') }));
+      const started = store.startMesh();
+      const saved = store.renamePart(PARTS[0].part_id, 'Housing');
+      vi.advanceTimersByTime(1000);
+      http.expectOne(URL).flush(readySetup({ version: 8 })); // a change the user had not seen
+      http.expectOne(`${URL}/mesh`).flush({ state: 'generating' });
+      await started;
+      http.match(URL).forEach((read) => read.flush(readySetup({ version: 8 })));
+      const request = http.expectOne(partUrl(0));
+      expect(request.request.headers.get('If-Match')).toBe('"7"');
+      request.flush(STALE_PROBLEM, refusal);
+      expect((await saved)?.stale).toBeDefined();
+      // REQ-CH-074: "what changed" starts at the version the user saw, not at the one read since.
+      expect(store.heldVersion()).toBe(7);
+    });
+
+    it('REQ-GR-075: a 412 from an earlier visit does not stop the setup from loading', async () => {
+      const COPY_ID = '44444444-4444-4444-8444-444444444444';
+      const saved = store.renamePart(PARTS[0].part_id, 'Housing');
+      store.load(COPY_ID);
+      http.expectOne(`/api/v1/setups/${COPY_ID}`);
+      store.load(SETUP_ID);
+      const read = http.expectOne(URL);
+      http.expectOne(partUrl(0)).flush(STALE_PROBLEM, refusal);
+      expect((await saved)?.stale).toBeDefined();
+      read.flush(readySetup({ name: 'By Bert', version: 8 }));
+      expect(store.loadState()).toBe('loaded');
+      expect(store.setup()?.name).toBe('By Bert');
+      expect(store.staleVersion()).toBeNull();
     });
 
     it('REQ-GR-054: a mesh operation names no version and keeps the known one', async () => {

@@ -456,8 +456,9 @@ member of the item.
   shall raise the item's version and record which account made the change, when, and whether it
   was made by a request or by processing. Processing that runs later is recorded for the account
   whose request started it. A finished mesh generation or run does not raise the version. A
-  request that changes no stored data, for example one that sends the values the item already
-  has, does not raise the version either (spec 014, REQ-CH-006).
+  version is never used again: undoing a change raises it as well. A request that changes no
+  stored data, for example one that sends the values the item already has, does not raise the
+  version (spec 014, REQ-CH-006).
 - **REQ-GR-052**: Every request that changes an input of a setup or a material, or deletes it, shall
   name the version of the item it was made on. If the request names no version, then the system shall
   refuse it as "precondition required", saying that the version is required, and change nothing.
@@ -512,7 +513,12 @@ member of the item.
   version, the screen shall also offer "Show what changed" (spec 014, REQ-CH-074).
 - **REQ-GR-083**: The screens shall send the changes of one item one after the other, each with the
   version from the answer to the previous change, so that two quick changes by the same user (for
-  example leaving two fields in a row) are never refused under REQ-GR-053.
+  example leaving two fields in a row) are never refused under REQ-GR-053. A change that waits
+  keeps the version the user saw when they made it; only the answers to the user's own changes on
+  the same screen move it on. If the answer to a change does not say whether it was made (no
+  answer, or a server error), then the screen shall read the item before it sends the next change:
+  it goes on if at most that change of the user's own was made, and otherwise shows the refusal
+  of REQ-GR-075.
 - **REQ-GR-076**: If a member's change is refused because they are no longer a member, then the
   screen shall show the refusal at the place of the action and show the item read-only, as in
   REQ-OW-034.

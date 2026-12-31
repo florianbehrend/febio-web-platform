@@ -727,48 +727,48 @@ def _queue_down_after(
     monkeypatch.setattr(jobs, "submit_job", down)
 
 
-def test_req_ch_009_upload_refused_with_503_leaves_no_entry_and_the_earlier_version(
+def test_req_ch_009_upload_taken_back_writes_a_second_entry_at_a_new_version(
     api: TestClient, fixture_file: Files, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The version of the upload may have been read, so it is not used again (REQ-GR-051)."""
     setup_id = create_setup(api)
-    before = (get_setup(api, setup_id), entries(api, setup_id))
     _queue_down_after(monkeypatch)
-    assert upload(api, setup_id, fixture_file("assembly.step")).status_code == 503
-    assert (get_setup(api, setup_id), entries(api, setup_id)) == before
-
-
-def test_req_ch_009_upload_refused_with_503_after_another_change_keeps_its_entry(
-    api: TestClient, fixture_file: Files, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    setup_id = create_setup(api)
-    _queue_down_after(monkeypatch, lambda: rename(api, setup_id, "In between"))
     assert upload(api, setup_id, fixture_file("assembly.step")).status_code == 503
     history = entries(api, setup_id)
     assert [e["version"] for e in history] == [3, 2, 1]
-    assert [e["changes"][0]["field"] for e in history[:2]] == [
-        "setup.name",
-        "geometry.pending_file",
+    assert history[0]["changes"] == [
+        {
+            "field": "geometry.upload_taken_back",
+            "subject": {"file": "assembly.step"},
+            "old": None,
+            "new": None,
+            "unit": None,
+        }
     ]
-    assert get_setup(api, setup_id)["version"] == 3
+    assert (history[0]["source"], history[0]["changed_by"]) == ("request", "Anna Example")
+    assert history[1]["changes"] == [shown("geometry.pending_file", None, "assembly.step")]
+    setup = get_setup(api, setup_id)
+    assert (setup["version"], setup["geometry_import"]) == (3, None)
 
 
-def test_req_ch_009_upload_refused_with_503_after_an_entry_at_the_same_version_keeps_both(
+def test_req_ch_009_upload_taken_back_after_other_entries_keeps_them(
     api: TestClient, fixture_file: Files, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The version alone does not tell that something was recorded in between (research R6)."""
     setup_id = create_setup(api)
-    _queue_down_after(monkeypatch, lambda: _record_sharing(setup_id))
+
+    def in_between() -> None:
+        _record_sharing(setup_id)
+        rename(api, setup_id, "In between")
+
+    _queue_down_after(monkeypatch, in_between)
     assert upload(api, setup_id, fixture_file("assembly.step")).status_code == 503
-    history = entries(api, setup_id)
-    assert [(e["kind"], e["version"]) for e in history] == [
+    assert [(e["kind"], e["version"]) for e in entries(api, setup_id)] == [
+        ("changed", 4),
+        ("changed", 3),
         ("shared", 2),
         ("changed", 2),
         ("created", 1),
     ]
-    setup = get_setup(api, setup_id)
-    assert (setup["version"], setup["geometry_import"]) == (2, None)
-    rename(api, setup_id, "Next")
-    assert newest(api, setup_id)["version"] == 3
 
 
 def test_req_ch_014_import_entry_is_by_processing_for_the_uploader_with_files_and_part_counts(
@@ -937,17 +937,17 @@ def test_req_ch_016_mesh_and_run_operations_write_no_entry(
     assert entries(api, setup_id) == before
 
 
-def test_req_ch_042_account_labels_are_read_in_one_query(
+def test_req_ch_042_account_summaries_are_read_in_one_query(
     api: TestClient, client_as: ClientAs
 ) -> None:
     client_as("bert@example.com", "Bert Example")
     ids = [account_id_of(), account_id_of("bert@example.com")]
-    labels = identity.account_labels([*ids, uuid.uuid4()])
+    labels = identity.account_summaries([*ids, uuid.uuid4()])
     assert {i: (a.display_name, a.is_active) for i, a in labels.items()} == {
         ids[0]: ("Anna Example", True),
         ids[1]: ("Bert Example", True),
     }
-    assert identity.account_labels([]) == {}
+    assert identity.account_summaries([]) == {}
 
 
 def test_req_ch_001_every_version_has_exactly_one_entry(

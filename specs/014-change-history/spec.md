@@ -213,11 +213,9 @@ for the upload, one for the finished import, one for the transfer and two for th
 - **REQ-CH-008**: The system shall store a change and its entry together, so that neither exists
   without the other.
 - **REQ-CH-009**: If a change is refused, then the system shall store no entry. If the system
-  takes an upload back because its processing could not be started, then it shall remove the
-  entry of that upload together with the upload, so that a refused upload leaves no entry. It
-  shall do so, and restore the earlier version, only while the upload's entry is still the
-  item's latest entry; if any entry was stored since, also one that does not raise the version
-  (REQ-CH-020, REQ-CH-021), then the upload's entry and the version stay.
+  takes an upload back because its processing could not be started, then it shall keep the
+  entry of that upload and store a second one that names the file and says that the upload was
+  taken back, because undoing a change raises the version as well (REQ-GR-051).
 
 **Inputs covered**
 
@@ -301,8 +299,7 @@ for the upload, one for the finished import, one for the transfer and two for th
 - **REQ-CH-050**: The system shall offer no operation that restores an item to an earlier
   version or that sets an input back from a history entry.
 - **REQ-CH-051**: The system shall offer no operation that changes or deletes a single history
-  entry. The only removal of a single entry is that of REQ-CH-009 for an upload the system takes
-  back.
+  entry.
 
 **Retention**
 

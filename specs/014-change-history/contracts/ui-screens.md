@@ -25,6 +25,7 @@ Wording per kind:
 | `created` | "Created" |
 | `duplicated`, `copied` | "Duplicated from <name>" / "Copied from <name>" |
 | `changed` with `geometry.pending_file` | "Geometry file uploaded: <name>" / "Failed upload removed: <name>" |
+| `changed` with `geometry.upload_taken_back` | "Upload of <name> taken back: its processing could not be started" |
 | `changed` with `part.material_values` | "Material <name> of <part> updated to the current library values" |
 | `changed` with `part.movement` or `part.force` | The vector as on the input screen: a direction and a size along an axis, otherwise its three components |
 | `geometry_imported` | "Geometry: <old file> → <new file>", "<n> parts (before: <m>)", then "Removed: 2 material assignments, 1 contact" where it applies |

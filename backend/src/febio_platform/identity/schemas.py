@@ -111,8 +111,8 @@ class AccountChange(BaseModel):
     changed: bool = True
 
 
-class AccountLabel(BaseModel):
-    """How a history names an account (spec 014, REQ-CH-042); never its ID or sign-in name."""
+class AccountSummary(BaseModel):
+    """What the views of items show of an owner (REQ-OW-013, REQ-AD-036). No sign-in name."""
 
     model_config = ConfigDict(frozen=True)
 

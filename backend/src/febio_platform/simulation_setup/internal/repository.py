@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Any, cast
 
 import structlog
-from sqlalchemy import CursorResult, delete, func, select, update
+from sqlalchemy import ColumnElement, CursorResult, delete, func, select, update
 from sqlalchemy.orm import Session, object_session
 
 from febio_platform import identity
@@ -155,14 +155,9 @@ def transfer_setups(session: Session, to: uuid.UUID, source: OwnerSource) -> int
     sees the new owner afterwards (REQ-OW-024). Setups that already belong to ``to`` count
     too. Leaves the version and the last change alone: the inputs did not change.
     """
-    statement = update(Setup).values(owner_id=to)
-    match source:
-        case FromAccount(account_id=account_id):
-            statement = statement.where(Setup.owner_id == account_id)
-        case Unowned():
-            statement = statement.where(Setup.owner_id.is_(None))
-        case SingleItem(item_id=item_id):
-            statement = statement.where(Setup.id == item_id)
+    # The condition of the preview's count, so the number stated is the number moved
+    # (REQ-AD-031).
+    statement = update(Setup).values(owner_id=to).where(_selected_by(source))
     result = cast(
         CursorResult[Any],
         session.execute(statement.execution_options(synchronize_session=False)),
@@ -184,7 +179,7 @@ def _add_entry(
     source: Source,
     changes: Sequence[Change],
     at: datetime,
-) -> int:
+) -> None:
     session = _session_of(setup)
     entry = SetupHistory(
         setup_id=setup.id,
@@ -196,8 +191,7 @@ def _add_entry(
         created_at=at,
     )
     session.add(entry)
-    session.flush()
-    return entry.seq
+    session.flush()  # ``seq`` follows the order of the calls
 
 
 def touch(
@@ -206,9 +200,9 @@ def touch(
     source: ChangeSource,
     changes: Sequence[Change],
     kind: Kind = "changed",
-) -> int:
+) -> None:
     """Raise the setup's version for a change of its inputs and write the history entry of that
-    change in the same transaction; return the entry's ``seq``.
+    change in the same transaction.
 
     The only place that raises a setup's version (REQ-GR-050, REQ-GR-051), so no version is
     without an entry (REQ-CH-001, REQ-CH-008). Refuses empty ``changes``: a request that
@@ -223,7 +217,7 @@ def touch(
     setup.last_changed_by = actor
     setup.last_change_source = source
     setup.updated_at = now
-    return _add_entry(setup, kind, actor, source, changes, now)
+    _add_entry(setup, kind, actor, source, changes, now)
 
 
 def record(
@@ -232,32 +226,15 @@ def record(
     actor: uuid.UUID | None,
     source: Source,
     changes: Sequence[Change],
-) -> int:
-    """Write an entry that does not raise the version, with the current one; return its ``seq``.
+) -> None:
+    """Write an entry that does not raise the version, with the current one.
 
     For the first entry of a new setup, a failed import, sharing and ownership (spec 014
     research R4). The caller holds the setup's row lock, or has just created the setup.
     """
     if not changes and kind not in KINDS_WITHOUT_CHANGES:
         raise ValueError(f"an entry of kind {kind} needs its changes")
-    return _add_entry(setup, kind, actor, source, changes, datetime.now(UTC))
-
-
-def remove_upload_entry(setup: Setup, seq: int) -> bool:
-    """Delete the entry of an upload that is taken back; return whether it was deleted.
-
-    Only while it is the setup's latest entry (REQ-CH-009): a later one, also one that did not
-    raise the version, was made on the upload's version. The one place that deletes a single
-    entry (REQ-CH-051). The caller holds the setup's row lock.
-    """
-    session = _session_of(setup)
-    latest = session.scalar(
-        select(func.max(SetupHistory.seq)).where(SetupHistory.setup_id == setup.id)
-    )
-    if latest != seq:
-        return False
-    session.execute(delete(SetupHistory).where(SetupHistory.seq == seq))
-    return True
+    _add_entry(setup, kind, actor, source, changes, datetime.now(UTC))
 
 
 def list_history(
@@ -353,3 +330,39 @@ def contact_of_pair(
             Contact.part_b_id == part_b_id,
         )
     ).first()
+
+
+def _selected_by(source: OwnerSource) -> ColumnElement[bool]:
+    """The condition for the setups that ``source`` selects."""
+    match source:
+        case FromAccount(account_id=account_id):
+            return Setup.owner_id == account_id
+        case Unowned():
+            return Setup.owner_id.is_(None)
+        case SingleItem(item_id=item_id):
+            return Setup.id == item_id
+
+
+def count_setups(session: Session, source: OwnerSource) -> int:
+    """How many setups a transfer of ``source`` would move (REQ-AD-031)."""
+    statement = select(func.count()).select_from(Setup)
+    return int(session.scalar(statement.where(_selected_by(source))) or 0)
+
+
+def owner_counts(session: Session) -> dict[uuid.UUID | None, int]:
+    """The number of setups per owner; the key ``None`` counts those without an owner
+    (REQ-AD-033)."""
+    statement = select(Setup.owner_id, func.count())
+    rows = session.execute(statement.group_by(Setup.owner_id))
+    return {owner_id: count for owner_id, count in rows}
+
+
+def name_and_owner(
+    session: Session, setup_id: uuid.UUID, *, lock: bool
+) -> tuple[str, uuid.UUID | None] | None:
+    """The setup's name and owner, or ``None``; locks the row when ``lock`` (REQ-AD-030)."""
+    if lock:
+        setup = lock_setup(session, setup_id)
+        return (setup.name, setup.owner_id) if setup is not None else None
+    row = session.execute(select(Setup.name, Setup.owner_id).where(Setup.id == setup_id)).first()
+    return (row.name, row.owner_id) if row is not None else None

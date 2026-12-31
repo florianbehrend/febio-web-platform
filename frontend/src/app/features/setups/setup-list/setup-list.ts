@@ -2,21 +2,31 @@ import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   LOCALE_ID,
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../../core/api/api-client';
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { isForbidden, toFormErrors } from '../../../core/api/problem';
+import {
+  StaleItemError,
+  outcomeUnknown,
+  versionAfterLostAnswer,
+} from '../../../core/api/version-check';
+import { AuthService } from '../../../core/auth/auth.service';
+import { askTransfer, offersTransfer } from '../../administration/ownership/transfer-dialog';
 import { visibleItems } from '../../shared/own-items';
 import { OwnerLabel } from '../../shared/owner-label/owner-label';
 import { staleVersionText } from '../../shared/stale-version-banner/stale-version-text';
@@ -28,7 +38,8 @@ type SetupSummary = ApiSchemas['SetupSummary'];
 
 /**
  * The list of simulation setups (REQ-SI-001, REQ-SI-002, REQ-SI-006) with their owners
- * (REQ-OW-032, REQ-OW-035, REQ-OW-036).
+ * (REQ-OW-032, REQ-OW-035, REQ-OW-036). An administrator can transfer a setup whose owner
+ * is deactivated or missing (REQ-AD-086).
  */
 @Component({
   selector: 'app-setup-list',
@@ -37,6 +48,7 @@ type SetupSummary = ApiSchemas['SetupSummary'];
     RouterLink,
     MatButtonModule,
     MatIconModule,
+    MatMenuModule,
     MatProgressBarModule,
     MatSlideToggleModule,
     OwnerLabel,
@@ -50,6 +62,8 @@ export class SetupList {
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly locale = inject(LOCALE_ID);
+  private readonly auth = inject(AuthService);
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
   protected readonly setups = signal<SetupSummary[] | null>(null);
   protected readonly failed = signal(false);
@@ -65,15 +79,44 @@ export class SetupList {
     () => !this.showEveryone() && !(this.setups() ?? []).some((setup) => setup.may_change),
   );
 
+  /** Raised by each `load()`: the answer to an earlier one is out of date. */
+  private loads = 0;
+
   constructor() {
     this.load();
   }
 
+  /** "Transfer ownership…" is for an administrator and a setup without an active owner. */
+  protected transferOffered(setup: SetupSummary): boolean {
+    return this.auth.isAdministrator() && offersTransfer(setup);
+  }
+
+  /**
+   * Give one setup a new owner (REQ-AD-086). `opener` is the menu button of the row; after a
+   * transfer the menu is gone with its only entry, so the focus goes to the heading.
+   */
+  protected async transfer(setup: SetupSummary, opener: { focus(): void }): Promise<void> {
+    const transferred = await askTransfer(
+      this.dialog,
+      {
+        source: { kind: 'item', item_kind: 'setup', item_id: setup.setup_id },
+        what: `Setup "${setup.name}"`,
+      },
+      () => this.load(),
+    );
+    if (transferred) {
+      this.heading().nativeElement.focus();
+    } else {
+      opener.focus();
+    }
+  }
+
   protected load(): void {
     this.failed.set(false);
+    const load = ++this.loads;
     this.api.listSetups().subscribe({
-      next: (setups) => this.setups.set(setups),
-      error: () => this.failed.set(true),
+      next: (setups) => load === this.loads && this.setups.set(setups),
+      error: () => load === this.loads && this.failed.set(true),
     });
   }
 
@@ -96,7 +139,18 @@ export class SetupList {
     });
   }
 
+  /** Show what a rename made at once: the next action needs its version (REQ-GR-083). */
+  private renamed({ setup_id, name, version }: ApiSchemas['SetupDetail']): void {
+    this.setups.update(
+      (setups) =>
+        setups &&
+        setups.map((row) => (row.setup_id === setup_id ? { ...row, name, version } : row)),
+    );
+  }
+
   protected rename(setup: SetupSummary): void {
+    let version = setup.version;
+    let lostAnswer = false;
     this.dialog.open<NameDialog, NameDialogData>(NameDialog, {
       data: {
         title: 'Rename setup',
@@ -104,10 +158,22 @@ export class SetupList {
         initialName: setup.name,
         save: async (name) => {
           try {
-            await firstValueFrom(this.api.renameSetup(setup.setup_id, setup.version, name));
+            if (lostAnswer) {
+              const current = await firstValueFrom(this.api.getSetup(setup.setup_id));
+              version = versionAfterLostAnswer(current, version, this.auth.account()?.display_name);
+              lostAnswer = false;
+            }
+            const answer = await firstValueFrom(
+              this.api.renameSetup(setup.setup_id, version, name),
+            );
+            this.renamed(answer.body);
             this.load();
             return null;
           } catch (error) {
+            if (error instanceof StaleItemError) {
+              return error.toFormErrors();
+            }
+            lostAnswer ||= outcomeUnknown(error);
             if (isForbidden(error)) {
               // The setup has another owner now: show it as it is (REQ-OW-034).
               this.load();
@@ -116,7 +182,7 @@ export class SetupList {
           }
         },
         reload: () => this.load(),
-        showChanges: () => openSetupChanges(this.dialog, this.api, setup.setup_id, setup.version),
+        showChanges: () => openSetupChanges(this.dialog, this.api, setup.setup_id, version),
       },
     });
   }

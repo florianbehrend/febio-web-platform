@@ -9,8 +9,6 @@ from tests.conftest import BACKEND_DIR
 SRC = BACKEND_DIR / "src" / "febio_platform"
 HISTORY_MODELS = {"SetupHistory", "MaterialHistory"}
 HISTORY_TABLES = ("setup_history", "material_history")
-#: The one place that deletes a single entry: that of an upload the system takes back.
-MAY_DELETE = {"remove_upload_entry"}
 
 
 def _name(node: ast.expr) -> str:
@@ -78,12 +76,12 @@ def test_req_ch_001_every_touch_call_passes_changes() -> None:
     assert writers == {"touch"}
 
 
-def test_req_ch_051_no_update_of_history_rows_and_delete_only_for_a_refused_upload() -> None:
+def test_req_ch_051_no_update_or_delete_of_history_rows() -> None:
     bad = "def f(s):\n    s.execute(update(SetupHistory).values(version=1))"
     assert history_writes(ast.parse(bad)) == ["f"]
 
     writers = {name for _, tree in _sources() for name in history_writes(tree)}
-    assert writers == MAY_DELETE
+    assert writers == set()
     # Raw SQL would escape the check above.
     raw = [
         str(path)

@@ -39,7 +39,7 @@
               </td>
               <td>{{ actor(entry.actor_kind, entry.actor_name) }}</td>
               <td>{{ action(entry.action) }}</td>
-              <td>{{ entry.target_name ?? '–' }}</td>
+              <td>{{ target(entry) }}</td>
               <td class="outcome">{{ outcome(entry.outcome, entry.reason) }}</td>
             </tr>
           }

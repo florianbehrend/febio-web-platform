@@ -5,7 +5,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { ApiClient } from '../../../core/api/api-client';
 import type { ApiSchemas } from '../../../core/api/api-client';
 import { isForbidden } from '../../../core/api/problem';
-import { actionInWords, actorInWords, outcomeInWords } from './record-words';
+import { actionInWords, actorInWords, outcomeInWords, targetInWords } from './record-words';
 
 type Entry = ApiSchemas['RecordEntryView'];
 
@@ -26,6 +26,7 @@ export class AdministrationRecord {
   protected readonly action = actionInWords;
   protected readonly actor = actorInWords;
   protected readonly outcome = outcomeInWords;
+  protected readonly target = targetInWords;
   /** The entries read so far, newest first; `null` until the first page is there. */
   protected readonly entries = signal<Entry[] | null>(null);
   /** Where the next, older page starts; `null` on the last page. */

@@ -54,7 +54,7 @@ export const routes: Routes = [
   },
   {
     // Spec 013: only an administrator gets the screen (REQ-AD-080); its four parts have their
-    // own addresses (REQ-AD-081). "Ownership" and "Groups" come with PR 2 and PR 3.
+    // own addresses (REQ-AD-081). "Groups" comes with PR 3.
     path: 'administration',
     canMatch: [administratorGuard],
     canActivate: signedIn,
@@ -71,12 +71,8 @@ export const routes: Routes = [
       {
         path: 'ownership',
         title: 'Ownership · Administration · FEBio Web Platform',
-        data: {
-          heading: 'Ownership',
-          note: 'Ownership comes with the next step of this feature.',
-        },
         loadComponent: () =>
-          import('./features/administration/coming-later').then((m) => m.ComingLater),
+          import('./features/administration/ownership/ownership').then((m) => m.Ownership),
       },
       {
         path: 'groups',

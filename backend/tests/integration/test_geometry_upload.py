@@ -208,6 +208,32 @@ def test_req_si_014_queue_unreachable_stores_nothing(
     assert get_setup(api, setup_id)["geometry_import"] is None
 
 
+def test_req_gr_053_a_version_seen_during_a_failed_upload_is_never_used_again(
+    api: TestClient, fixture_file: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Someone reads the setup between the upload and its end by 503; that version must not
+    stand for a later state as well (review of pull request 191)."""
+    setup_id = create_setup(api)
+    before = get_setup(api, setup_id)["version"]
+    seen: list[int] = []
+
+    def unreachable(*_args: object, **_kwargs: object) -> None:
+        seen.append(get_setup(api, setup_id)["version"])
+        raise OperationalError("broker unreachable")
+
+    monkeypatch.setattr(jobs_service.run, "apply_async", unreachable)
+    assert upload(api, setup_id, fixture_file("assembly.step")).status_code == 503
+    after = get_setup(api, setup_id)
+    assert seen == [before + 1]
+    assert after["version"] == before + 2
+    assert (after["geometry_import"], after["last_changed_by"]) == (None, "Anna Example")
+
+    url = f"/api/v1/setups/{setup_id}"
+    late = api.patch(url, json={"name": "Late"}, headers={"If-Match": f'"{seen[0]}"'})
+    assert late.status_code == 412
+    assert late.json()["last_changed_by_me"] is True
+
+
 def test_req_si_018_upload_while_one_is_processing_is_a_conflict(
     api: TestClient, storage_dir: Path, fixture_file: Callable[[str], Path]
 ) -> None:

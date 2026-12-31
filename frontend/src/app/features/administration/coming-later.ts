@@ -8,9 +8,8 @@ export interface ComingLaterData {
 }
 
 /**
- * Stands in for the parts "Ownership" and "Groups", which come with the second and third
- * pull request of spec 013 (REQ-AD-086, REQ-AD-087). Their addresses exist already
- * (REQ-AD-081).
+ * Stands in for the part "Groups", which comes with the third pull request of spec 013
+ * (REQ-AD-087). Its address exists already (REQ-AD-081).
  */
 @Component({
   selector: 'app-coming-later',

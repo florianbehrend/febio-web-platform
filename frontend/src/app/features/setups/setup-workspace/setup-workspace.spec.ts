@@ -6,6 +6,13 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { ApiSchemas } from '../../../core/api/api-client';
+import { AuthService } from '../../../core/auth/auth.service';
+import {
+  ANNA,
+  CARLA,
+  CARLAS_SESSION,
+  EMRE,
+} from '../../administration/testing/administration-fixtures';
 import { ModelViewer } from '../model-viewer/model-viewer';
 import { SetupStore } from '../setup.store';
 import { NBR } from '../../materials/testing/material-fixtures';
@@ -106,6 +113,8 @@ describe('SetupWorkspace', () => {
     // The Materials step reads the library; nothing in these tests depends on it.
     http.match('/api/v1/materials').forEach((request) => request.flush([]));
     http.verify();
+    // A dialog or menu a test left open must not reach the next test.
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
   });
 
   async function open(step: string, setup: Setup) {
@@ -733,4 +742,90 @@ describe('SetupWorkspace', () => {
       expect(panel.querySelectorAll('li').length).toBe(1);
     });
   }
+
+  describe('transfer of ownership (spec 013)', () => {
+    const EMRES = othersSetup({ owner_display_name: EMRE.display_name, owner_is_active: false });
+
+    async function asAdministrator() {
+      const loaded = TestBed.inject(AuthService).loadSession();
+      http.expectOne('/api/v1/auth/session').flush(CARLAS_SESSION);
+      await loaded;
+    }
+
+    function moreActions(): HTMLButtonElement | null {
+      return el.querySelector<HTMLButtonElement>('.head button[aria-label="More actions"]');
+    }
+
+    function overlay(): HTMLElement {
+      return document.querySelector('.cdk-overlay-container') as HTMLElement;
+    }
+
+    it('REQ-AD-086: "Transfer ownership…" is offered only to an administrator and only for a setup whose owner is deactivated or missing', async () => {
+      await open('geometry', EMRES);
+      expect(moreActions()).toBeNull(); // not an administrator
+
+      await asAdministrator();
+      harness.detectChanges();
+      expect(moreActions()).not.toBeNull();
+    });
+
+    it('REQ-AD-086: a setup without an owner offers the transfer to an administrator', async () => {
+      await asAdministrator();
+      await open('loads', othersSetup({ owner_display_name: null, owner_is_active: null }));
+      expect(moreActions()).not.toBeNull();
+    });
+
+    it('REQ-AD-036: a setup of an active owner does not offer the transfer', async () => {
+      await asAdministrator();
+      await open('geometry', othersSetup());
+      expect(moreActions()).toBeNull();
+    });
+
+    it('REQ-AD-086: the entry transfers this setup and reads it again', async () => {
+      await asAdministrator();
+      await open('geometry', EMRES);
+      moreActions()!.click();
+      await settle();
+      const item = overlay().querySelector<HTMLElement>('[role="menuitem"]')!;
+      expect(text(item)).toBe('Transfer ownership…');
+      item.click();
+      (await sent('/api/v1/admin/accounts')).flush([ANNA, CARLA, EMRE]);
+      await settle();
+
+      const dialog = overlay().querySelector('mat-dialog-container') as HTMLElement;
+      expect(text(dialog)).toContain('Setup "O-ring seal"');
+      const press = (label: string) =>
+        [...dialog.querySelectorAll('button')].find((button) => text(button) === label)!.click();
+      dialog.querySelector<HTMLElement>('mat-select')!.click();
+      await settle();
+      overlay().querySelector<HTMLElement>('mat-option')!.click();
+      await settle();
+      press('Continue');
+      const preview = await sent('/api/v1/admin/ownership/transfers/preview');
+      expect(preview.request.body).toEqual({
+        source: { kind: 'item', item_kind: 'setup', item_id: SETUP_ID },
+        only: null,
+        to_account_id: ANNA.account_id,
+      });
+      preview.flush({ setups: 1, materials: 0 });
+      await settle();
+      press('Transfer');
+      (await sent('/api/v1/admin/ownership/transfers')).flush({ setups: 1, materials: 0 });
+      (await sent(URL)).flush(
+        othersSetup({ owner_display_name: ANNA.display_name, owner_is_active: true }),
+      );
+      await settle();
+      expect(text(dialog.querySelector('[role="status"]'))).toBe(
+        'Transferred 1 setup and 0 materials.',
+      );
+      press('Close');
+      await settle();
+
+      expect(text(el.querySelector('[data-read-only]'))).toContain(
+        'This setup belongs to Anna Example.',
+      );
+      expect(moreActions()).toBeNull();
+      expect(document.activeElement).toBe(el.querySelector('h1'));
+    });
+  });
 });

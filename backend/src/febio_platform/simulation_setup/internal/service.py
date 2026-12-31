@@ -30,8 +30,8 @@ from febio_platform.core.history import (
     decode_cursor,
     encode_cursor,
 )
-from febio_platform.core.http_preconditions import ChangeSource, ExpectedVersion
-from febio_platform.core.ownership import OwnerSource
+from febio_platform.core.http_preconditions import ExpectedVersion
+from febio_platform.core.ownership import ItemOwner, OwnerSource
 from febio_platform.geometry import GeometryNotFound, GeometryStatus, GeometryView
 from febio_platform.simulation_setup.internal import history, loads
 from febio_platform.simulation_setup.internal import models as orm
@@ -192,11 +192,14 @@ def _contact_view(row: orm.Contact) -> ContactView:
     )
 
 
-def _account_names(setups: list[Setup]) -> dict[uuid.UUID, str]:
-    """Display names of the owners of these setups and of who changed them last, in one query
-    (REQ-OW-013, REQ-GR-061)."""
-    ids = (account_id for row in setups for account_id in (row.owner_id, row.last_changed_by))
-    return identity.display_names({account_id for account_id in ids if account_id is not None})
+Accounts = dict[uuid.UUID, identity.AccountSummary]
+
+
+def _accounts(rows: list[Setup]) -> Accounts:
+    """Display name and active state of the owners of these setups and of who changed them last,
+    in one query (REQ-OW-013, REQ-AD-036, REQ-GR-061)."""
+    ids = (account_id for row in rows for account_id in (row.owner_id, row.last_changed_by))
+    return identity.account_summaries({account_id for account_id in ids if account_id is not None})
 
 
 def _detail(
@@ -204,7 +207,7 @@ def _detail(
     inputs: _Inputs,
     *,
     viewer: uuid.UUID,
-    names: dict[uuid.UUID, str],
+    accounts: Accounts,
     include_mesh: bool = True,
 ) -> SetupDetail:
     """The full view of a setup as ``viewer`` sees it (REQ-OW-013, REQ-OW-014)."""
@@ -270,6 +273,8 @@ def _detail(
                 if mesh_view is not None
                 else mesh_svc.geometry_analysis_view(info.geometry_id, reconcile=False)
             )
+    owner = accounts.get(setup.owner_id) if setup.owner_id else None
+    changed_by = accounts.get(setup.last_changed_by) if setup.last_changed_by else None
     detail = SetupDetail(
         setup_id=setup.id,
         name=setup.name,
@@ -283,10 +288,11 @@ def _detail(
         created_at=setup.created_at,
         updated_at=setup.updated_at,
         version=setup.version,
-        last_changed_by=names.get(setup.last_changed_by) if setup.last_changed_by else None,
+        last_changed_by=changed_by.display_name if changed_by else None,
         last_changed_at=setup.updated_at,
         # Never the owner's ID or sign-in name (REQ-OW-050).
-        owner_display_name=names.get(setup.owner_id) if setup.owner_id else None,
+        owner_display_name=owner.display_name if owner else None,
+        owner_is_active=owner.is_active if owner else None,
         may_change=setup.owner_id is not None and setup.owner_id == viewer,
     )
     return detail.model_copy(update={"readiness": evaluate_readiness(detail)})
@@ -320,7 +326,7 @@ def get_setup(setup_id: uuid.UUID, *, viewer: uuid.UUID) -> SetupDetail:
         if setup is None:
             raise SetupNotFound(str(setup_id))
         inputs = _read_inputs(s, setup_id)
-    return _detail(setup, inputs, viewer=viewer, names=_account_names([setup]))
+    return _detail(setup, inputs, viewer=viewer, accounts=_accounts([setup]))
 
 
 def list_history(
@@ -344,15 +350,15 @@ def list_history(
             rows = repo.list_history(
                 s, setup_id, limit=limit + 1, before_seq=before_seq, after_version=after_version
             )
-            accounts = identity.account_labels(
-                {row.account_id for row in rows if row.account_id is not None}, session=s
-            )
     except SetupNotFound:
         raise
     except Exception:
         log.exception("history_read_failed", item_kind="setup", item_id=str(setup_id))
         raise
     shown = rows[:limit]
+    accounts = identity.account_summaries(
+        {row.account_id for row in shown if row.account_id is not None}
+    )
     return HistoryPage(
         entries=[_history_entry(row, accounts, viewer) for row in shown],
         next_cursor=encode_cursor(shown[-1].seq) if len(rows) > limit else None,
@@ -360,7 +366,7 @@ def list_history(
 
 
 def _history_entry(
-    row: orm.SetupHistory, accounts: dict[uuid.UUID, identity.AccountLabel], viewer: uuid.UUID
+    row: orm.SetupHistory, accounts: Accounts, viewer: uuid.UUID
 ) -> HistoryEntryView:
     """An entry without the account's ID or sign-in name (REQ-CH-042)."""
     account = accounts.get(row.account_id) if row.account_id else None
@@ -380,10 +386,10 @@ def list_setups(*, viewer: uuid.UUID) -> list[SetupSummary]:
     """All setups, whoever owns them, newest change first (REQ-SI-002, REQ-OW-010)."""
     with session_scope() as s:
         rows = [(setup, _read_inputs(s, setup.id)) for setup in repo.list_setups(s)]
-    names = _account_names([setup for setup, _ in rows])
+    accounts = _accounts([setup for setup, _ in rows])
     summaries = []
     for setup, inputs in rows:
-        detail = _detail(setup, inputs, viewer=viewer, names=names, include_mesh=False)
+        detail = _detail(setup, inputs, viewer=viewer, accounts=accounts, include_mesh=False)
         summaries.append(
             SetupSummary(
                 setup_id=detail.setup_id,
@@ -397,19 +403,59 @@ def list_setups(*, viewer: uuid.UUID) -> list[SetupSummary]:
                 last_changed_by=detail.last_changed_by,
                 last_changed_at=detail.last_changed_at,
                 owner_display_name=detail.owner_display_name,
+                owner_is_active=detail.owner_is_active,
                 may_change=detail.may_change,
             )
         )
     return summaries
 
 
-def transfer_setups(*, session: Session, to: uuid.UUID, source: OwnerSource) -> int:
+def transfer_setups(
+    *, session: Session, to: uuid.UUID, source: OwnerSource, actor: uuid.UUID | None = None
+) -> int:
     """Give the setups that ``source`` selects to ``to``, in the caller's transaction.
 
     Returns the number of setups, which is 0 when a ``SingleItem`` names no setup. The
     caller checks that ``to`` is an active account (spec 006, REQ-OW-040 to REQ-OW-042).
+    ``actor`` is the administrator who acts in the app; it is not used yet (spec 014 writes it
+    into the history of the setup, REQ-CH-020). The server command passes nothing.
     """
+    del actor
     return repo.transfer_setups(session, to, source)
+
+
+def count_setups(*, session: Session, source: OwnerSource) -> int:
+    """How many setups ``source`` selects, for the preview of a transfer (REQ-AD-031)."""
+    return repo.count_setups(session, source)
+
+
+def setup_owner_counts(*, session: Session) -> dict[uuid.UUID | None, int]:
+    """The number of setups per owner, ``None`` for those without one (REQ-AD-033)."""
+    return repo.owner_counts(session)
+
+
+def setup_owner_state(
+    *, session: Session, setup_id: uuid.UUID, lock: bool = True
+) -> ItemOwner | None:
+    """The setup's name and the state of its owner, or ``None`` when no setup has this ID.
+
+    For an administrator's transfer of one setup (REQ-AD-030). Locks the setup row, then
+    reads the owner's account with a shared lock, so neither the owner of the setup nor the
+    owner's state changes before the caller's transaction ends (spec 013, research R4). With
+    ``lock=False`` it takes no lock, for the preview (REQ-AD-068).
+    """
+    found = repo.name_and_owner(session, setup_id, lock=lock)
+    if found is None:
+        return None
+    name, owner_id = found
+    active = (
+        identity.account_active_state(session=session, account_id=owner_id, lock=lock)
+        if owner_id
+        else None
+    )
+    if owner_id is None or active is None:
+        return ItemOwner(name, None, "none")
+    return ItemOwner(name, owner_id, "active" if active else "deactivated")
 
 
 def create_setup(name: str, *, actor: uuid.UUID) -> SetupDetail:
@@ -1115,48 +1161,26 @@ def start_geometry_upload(
         structlog.contextvars.unbind_contextvars("setup_id")
 
 
-@dataclass(frozen=True)
-class _LastChange:
-    """What ``repo.touch`` sets, to put it back when an upload is taken back."""
-
-    version: int
-    last_changed_by: uuid.UUID | None
-    last_change_source: ChangeSource | None
-    updated_at: datetime
-
-    @classmethod
-    def of(cls, setup: Setup) -> "_LastChange":
-        return cls(setup.version, setup.last_changed_by, setup.last_change_source, setup.updated_at)
-
-    def restore(self, setup: Setup) -> None:
-        setup.version = self.version
-        setup.last_changed_by = self.last_changed_by
-        setup.last_change_source = self.last_change_source
-        setup.updated_at = self.updated_at
-
-
 def _take_upload_back(
     setup_id: uuid.UUID,
     refused_id: uuid.UUID,
-    upload_entry: int,
+    filename: str,
     previous_pending: uuid.UUID | None,
-    previous_change: _LastChange,
+    actor: uuid.UUID,
 ) -> None:
     """Undo an upload whose import could not be queued (spec 011 research R6).
 
-    It changed nothing in the end, so the version before it is valid again and the uploader's
-    next change is not stale, and the upload leaves no history entry. If any entry was written
-    since, also one that did not raise the version, then the version and the upload's entry stay
-    (REQ-CH-009, spec 014 research R6).
-    The owner is not checked again: this undoes the request's own change.
+    A change of its own: the version of the upload was committed and may have been read, so it
+    must not stand for the state after it as well (REQ-GR-051, REQ-GR-053). The history says
+    that the upload was taken back (REQ-CH-009). The owner is not checked again: this undoes
+    the request's own change.
     """
     with session_scope() as s:
         setup = repo.lock_setup(s, setup_id)
         if setup is None or setup.pending_geometry_id != refused_id:
             return
         setup.pending_geometry_id = previous_pending
-        if repo.remove_upload_entry(setup, upload_entry):
-            previous_change.restore(setup)
+        repo.touch(setup, actor, "request", history.upload_taken_back(filename))
 
 
 def _start_geometry_upload(
@@ -1179,7 +1203,6 @@ def _start_geometry_upload(
                 s, setup_id, actor, expected_version=expected_version
             )
             previous_pending = setup.pending_geometry_id
-            previous_change = _LastChange.of(setup)
             if seen.processing or previous_pending != seen.geometry_id:
                 # Processing, or another upload started or ended since the state was read.
                 raise UploadConflict(
@@ -1195,8 +1218,8 @@ def _start_geometry_upload(
             new_id = stored.id
             setup.pending_geometry_id = new_id
             # Always an entry, also for a file with the same name (REQ-CH-013).
-            changes = history.pending_file(seen.filename, stored.original_filename)
-            entry = repo.touch(setup, actor, "request", changes)
+            stored_name = stored.original_filename
+            repo.touch(setup, actor, "request", history.pending_file(seen.filename, stored_name))
             version = setup.version
     except Exception:
         if new_id is not None:
@@ -1209,7 +1232,7 @@ def _start_geometry_upload(
             GeometryImportParams(setup_id=setup_id, geometry_id=new_id, requested_by=actor),
         )
     except jobs.QueueUnavailable:
-        _take_upload_back(setup_id, new_id, entry, previous_pending, previous_change)
+        _take_upload_back(setup_id, new_id, stored_name, previous_pending, actor)
         delete_geometry_if_unused(new_id)
         raise
     geometry.attach_job(new_id, job.job_id)

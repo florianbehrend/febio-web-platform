@@ -138,22 +138,14 @@ equal file names and part counts (R3).
 
 **An upload that is taken back.** Spec 011 (research R6) commits the pending file and the new
 version first and submits the import job afterwards; when the queue is unavailable (503), a
-second transaction resets the pending file and restores the earlier version, provided no other
-change came in between. That same step deletes the entry of the refused upload, by the `seq`
-that `touch` returned. It is the one place that deletes a single entry (REQ-CH-009,
-REQ-CH-051); the architecture test names it as the only exception. Without it the entry would
-stay, and the next change would write a second entry with the same version.
+second transaction resets the pending file. A committed version may have been read, so spec 011
+never lowers it: the second transaction raises it again. It is therefore a change with an entry
+of its own, `geometry.upload_taken_back` with the file name in `subject`, by the uploader
+(REQ-CH-009). A code of its own, because `geometry.pending_file` would read as a new upload when
+an earlier failed one comes back. No entry is ever deleted (REQ-CH-051).
 
-"No other change came in between" means: the upload's entry is still the item's latest entry
-(no entry with a higher `seq`). Comparing the version alone is not enough, because a sharing or
-a transfer (R4) records an entry without raising the version. Example: the upload sets version
-6 and writes entry 100, a sharing writes entry 101 at version 6, then the queue answers 503.
-With the version check alone, the version would go back to 5 while entry 101 says 6, and the
-next change would write version 6 a second time. So `remove_upload_entry(setup, seq)` deletes
-the entry only while no later entry exists and returns whether it did; the step restores the
-version only then. PR A uses this condition in place of the version comparison of spec 011.
-When any entry came in between, the version is not restored and the upload's entry stays,
-followed by the entries that came after it.
+This replaces the first decision, to delete the upload's entry and restore the version: the
+review of pull request 191 showed that a version used twice lets a change be overwritten unseen.
 
 **A failed import.** The entry is written by the import job where it catches the failure of the
 import itself (`GeometryImportError` and the errors of writing the parts). A lost worker and a

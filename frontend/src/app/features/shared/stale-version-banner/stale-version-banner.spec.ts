@@ -90,6 +90,10 @@ describe('StaleVersionBanner', () => {
     expect(asked).toHaveBeenCalledOnce();
   });
 
+  it('REQ-CH-074: the action is not offered for a material, which has no history yet', () => {
+    expect(render({}, 'material').banner.textContent).not.toContain('Show what changed');
+  });
+
   it('REQ-CH-074: the action is not offered when changes_since is 0', () => {
     expect(render({ changes_since: 0 }).banner.textContent).not.toContain('Show what changed');
   });

@@ -32,7 +32,7 @@ import { staleVersionText } from './stale-version-text';
       <button mat-flat-button type="button" (click)="discard.emit()">
         Discard my changes and reload
       </button>
-      @if (stale().changes_since > 0) {
+      @if (historyOffered()) {
         <button mat-stroked-button type="button" class="show" (click)="showChanges.emit()">
           Show what changed
         </button>
@@ -82,6 +82,10 @@ export class StaleVersionBanner {
   /** The user wants to see what was changed in the meantime (REQ-CH-074). */
   readonly showChanges = output<void>();
 
+  /** Materials have no history yet (spec 014, issue #176). */
+  protected readonly historyOffered = computed(
+    () => this.item() === 'setup' && this.stale().changes_since > 0,
+  );
   protected readonly text = computed(() =>
     staleVersionText(this.item(), this.stale(), this.locale),
   );

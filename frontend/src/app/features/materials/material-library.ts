@@ -18,6 +18,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import { toFormErrors } from '../../core/api/problem';
 import { visibleItems } from '../shared/own-items';
+import { openHistory } from '../shared/history-panel/history-panel';
 import { LastChanged } from '../shared/last-changed/last-changed';
 import { staleVersionText } from '../shared/stale-version-banner/stale-version-text';
 import { OwnerLabel } from '../shared/owner-label/owner-label';
@@ -105,6 +106,7 @@ export class MaterialLibrary {
             forbidden: () => this.load(),
             // Changed in the meantime, and the user gives up what they typed (REQ-GR-075).
             reload: () => this.load(),
+            showChanges: () => material && this.showChangesSince(material),
             ofOthers: this.ofOthers(),
             everyoneShown: this.showEveryone(),
             show: (taken) => (asked.toShow = taken),
@@ -136,6 +138,24 @@ export class MaterialLibrary {
       () => this.host.nativeElement.querySelector<HTMLElement>('tbody tr[aria-current]')?.focus(),
       { injector: this.injector },
     );
+  }
+
+  /** Who changed what in the material (REQ-CH-070). */
+  protected showHistory({ material_id: id, name }: Material): void {
+    this.shownId.set(null);
+    openHistory(this.dialog, {
+      heading: `History of ${name}`,
+      load: (cursor) => this.api.listMaterialHistory(id, { cursor }),
+    });
+  }
+
+  /** What was changed since the version that a refused save named (REQ-CH-074). */
+  private showChangesSince({ material_id: id, version: afterVersion }: Material): void {
+    openHistory(this.dialog, {
+      heading: 'Changes since you opened this material',
+      partial: true,
+      load: (cursor) => this.api.listMaterialHistory(id, { cursor, afterVersion }),
+    });
   }
 
   protected copy(material: Material): Promise<void> {

@@ -18,6 +18,9 @@ a release: [docs/releasing.md](docs/releasing.md).
   uploads and imports of a geometry; "Show what changed" after a refused save lists what others
   changed in the meantime (spec 014, REQ-CH-001 to REQ-CH-017, REQ-CH-030, REQ-CH-040 to
   REQ-CH-045, REQ-CH-070 to REQ-CH-077).
+- History of a user material: who changed its name, model, density, parameters or hardness, when,
+  and the old and new value; "Show what changed" after a refused save (spec 014, REQ-CH-007,
+  REQ-CH-011, REQ-CH-030, REQ-CH-044, REQ-CH-070, REQ-CH-074).
 
 ### Changed
 

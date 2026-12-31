@@ -65,7 +65,12 @@
                   [ownerDisplayName]="material.owner_display_name"
                   [predefined]="material.predefined"
                 />
-                <app-last-changed [by]="material.last_changed_by" [at]="material.last_changed_at" />
+                <app-last-changed
+                  [by]="material.last_changed_by"
+                  [at]="material.last_changed_at"
+                  [link]="!material.predefined"
+                  (history)="showHistory(material)"
+                />
               </th>
               <td>{{ modelLabels[material.model] }}</td>
               <td class="number">{{ material.density_kg_m3 }} {{ densityUnit }}</td>
@@ -97,6 +102,16 @@
                 >
                   <mat-icon aria-hidden="true">content_copy</mat-icon>
                 </button>
+                @if (!material.predefined) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    [attr.aria-label]="'History of ' + material.name"
+                    (click)="showHistory(material)"
+                  >
+                    <mat-icon aria-hidden="true">history</mat-icon>
+                  </button>
+                }
                 @if (material.may_change) {
                   <button
                     mat-icon-button

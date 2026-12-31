@@ -197,9 +197,11 @@ interface State {
   lastChangeSource: 'request' | 'processing';
   /** The history, newest first; the tests write it (spec 014). */
   history: HistoryEntryStub[];
+  /** The histories of the user materials by ID, newest first (spec 014, User Story 3). */
+  materialHistory: Record<string, HistoryEntryStub[]>;
 }
 
-/** An entry as `listSetupHistory` returns it (spec 014 contracts/rest-api.md). */
+/** An entry as `listSetupHistory` and `listMaterialHistory` return it (spec 014 contracts/rest-api.md). */
 export interface HistoryEntryStub {
   version: number;
   kind: string;
@@ -456,6 +458,20 @@ function changesAfter(history: HistoryEntryStub[], version: number): HistoryEntr
   return history.filter((entry) => entry.version > version);
 }
 
+/** Two entries a page, so that a short history has older ones (REQ-CH-072). */
+function historyPage(route: Route, history: HistoryEntryStub[]) {
+  const query = new URL(route.request().url()).searchParams;
+  const entries = changesAfter(history, Number(query.get('after_version') ?? 0));
+  const from = Number(query.get('cursor') ?? 0);
+  const next = from + 2;
+  return route.fulfill({
+    json: {
+      entries: entries.slice(from, next),
+      next_cursor: next < entries.length ? String(next) : null,
+    },
+  });
+}
+
 /** The answer to a change that names no version, or an old one; null when it may go on. */
 function versionProblem(
   route: Route,
@@ -603,6 +619,7 @@ export async function stubSetupApi(
     lastChangedAt: '2026-12-03T10:05:00Z',
     lastChangeSource: 'request',
     history: [historyEntry({ kind: 'created', changed_by: viewer })],
+    materialHistory: {},
     ...initial,
   };
 
@@ -1068,6 +1085,7 @@ export async function stubSetupApi(
               by: material.last_changed_by,
               at: material.last_changed_at,
               source: 'request',
+              history: state.materialHistory[material.material_id],
             },
             viewer,
           );
@@ -1111,6 +1129,15 @@ export async function stubSetupApi(
       may_change: true,
     };
     state.materials.push(copy);
+    state.materialHistory[copy.material_id] = [
+      historyEntry({
+        kind: 'copied',
+        changed_by: viewer,
+        changes: [
+          { field: 'material.source', subject: {}, old: null, new: source.name, unit: null },
+        ],
+      }),
+    ];
     return route.fulfill({ status: 201, json: copy });
   });
 
@@ -1122,22 +1149,14 @@ export async function stubSetupApi(
       : route.fulfill(validationProblem('body.shore_a', 'Enter a Shore A hardness from 30 to 90.'));
   });
 
-  // Two entries a page, so that a short history has older ones (spec 014, REQ-CH-072).
   await page.route('**/api/v1/setups/*/history*', (route) => {
     const setup = setupOf(route);
-    if (!setup) {
-      return noSetup(route);
-    }
-    const query = new URL(route.request().url()).searchParams;
-    const entries = changesAfter(setup.history, Number(query.get('after_version') ?? 0));
-    const from = Number(query.get('cursor') ?? 0);
-    const next = from + 2;
-    return route.fulfill({
-      json: {
-        entries: entries.slice(from, next),
-        next_cursor: next < entries.length ? String(next) : null,
-      },
-    });
+    return setup ? historyPage(route, setup.history) : noSetup(route);
+  });
+
+  await page.route('**/api/v1/materials/*/history*', (route) => {
+    const materialId = new URL(route.request().url()).pathname.split('/').at(-2) ?? '';
+    return historyPage(route, state.materialHistory[materialId] ?? []);
   });
 
   // After setups/* so mesh paths are not treated as a setup id (Playwright LIFO).

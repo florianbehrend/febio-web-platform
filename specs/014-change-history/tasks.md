@@ -18,6 +18,10 @@ titles: `it('REQ-CH-071: ...')` / `test('REQ-CH-074: ...')`.
 **Organization**: Two pull requests (research R15). Tasks marked **[A]** belong to PR A, **[B]**
 to PR B.
 
+PR B is delivered in two parts, as the plan allows: first the history of materials (Phase 6),
+which needs only PR A, then the entries for ownership and sharing (Phase 7) after spec 011 PR 2
+and PR 3.
+
 | Phase | Story | Priority | PR | Outcome |
 |-------|-------|----------|----|---------|
 | 1–2 | — | — | A | Shared types, table, `touch(changes=)`, `record`, CI declaration |
@@ -297,7 +301,7 @@ to PR B.
 
 ### Tests first
 
-- [ ] T037 [P] [US3] [B] Integration tests in
+- [X] T037 [P] [US3] [B] Integration tests in
   `backend/tests/integration/test_material_history.py`:
   `test_req_ch_011_name_density_and_parameter_changes_write_entries_with_units`,
   `test_req_ch_007_copied_material_starts_with_copied_from`,
@@ -306,31 +310,31 @@ to PR B.
   `test_req_ch_061_deleting_a_material_deletes_its_history`; extend
   `test_req_ch_090_...` in `backend/tests/integration/test_history_per_operation.py` to the
   material operations
-- [ ] T038 [P] [US3] [B] Vitest for the material labels in
+- [X] T038 [P] [US3] [B] Vitest for the material labels in
   `frontend/src/app/features/shared/history-labels.spec.ts` and Playwright in
   `frontend/e2e/history.spec.ts`: `REQ-CH-070: a user material offers History, a predefined one
   does not`
 
 ### Implementation
 
-- [ ] T039 [US3] [B] Add `MaterialHistory` to
+- [X] T039 [US3] [B] Add `MaterialHistory` to
   `backend/src/febio_platform/materials/internal/models.py` (as T008, with `material_id` FK
   `material.id` `ON DELETE CASCADE`) and migration
   `backend/migrations/versions/NNNN_material_history.py` with one `baseline` row per existing
   user material
-- [ ] T040 [US3] [B] In `backend/src/febio_platform/materials/internal/repository.py` and
+- [X] T040 [US3] [B] In `backend/src/febio_platform/materials/internal/repository.py` and
   `service.py`: `touch(material, actor, source, changes)` and `record(...)`; pass the changes
   `material.name`, `material.model`, `material.density`, `material.parameter`,
   `material.hardness`; write `created` and `copied` entries; add `history=` to the material
   entries of `backend/tests/ownership_requests.py`
-- [ ] T041 [US3] [B] Add `listMaterialHistory` (`GET /materials/{material_id}/history`) to
+- [X] T041 [US3] [B] Add `listMaterialHistory` (`GET /materials/{material_id}/history`) to
   `backend/src/febio_platform/materials/router.py`, with 200 and no entries for a predefined
   material; fill `changes_since` in the material's 412 answer; regenerate `backend/openapi.json`
   and `frontend/src/app/core/api/schema.d.ts`
-- [ ] T042 [US3] [B] In `frontend/src/app/features/materials/`: "History" action and
+- [X] T042 [US3] [B] In `frontend/src/app/features/materials/`: "History" action and
   last-changed link for user materials; material labels in
   `frontend/src/app/features/shared/history-labels.ts`
-- [ ] T043 [US3] [B] Make T037–T038 pass
+- [X] T043 [US3] [B] Make T037–T038 pass
 
 **Checkpoint**: A changed material parameter is traceable.
 

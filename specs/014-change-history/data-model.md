@@ -64,8 +64,13 @@ Setups (REQ-CH-010, REQ-CH-012 to REQ-CH-015, REQ-CH-020 to REQ-CH-022):
 | `sharing` | `group` | old/new: "shared" or null | share, take back, group deleted |
 
 Materials (REQ-CH-011): `material.name`, `material.model`, `material.density` (unit
-`kg/m3`), `material.parameter` with `subject = {"parameter": "<name>"}` and the parameter's unit,
+`kg/m3`), `material.parameter` with `subject = {"parameter": "<name>"}`, where the name is the
+field name of the API (for example `c10_mpa`), and the parameter's unit,
 `material.hardness` (unit `Shore A`), `material.source` (kind `copied`), `owner`, `sharing`.
+
+When the model of a material changes, its values are recorded as `material.model`, one
+`material.parameter` with `new = null` per parameter that the new model does not have, and one
+with `old = null` per parameter that the old one did not have.
 
 A later feature that adds an input to the version of a setup adds its code here and its label
 in the frontend (REQ-CH-010, REQ-CH-091).

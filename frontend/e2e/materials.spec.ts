@@ -63,7 +63,7 @@ test.describe('US2: material library and assignment (quickstart Scenario 5)', ()
     // REQ-SI-036: a copy is the way to change a predefined material.
     await steel.getByRole('button', { name: 'Copy Steel' }).click();
     const copy = row(page, 'Steel copy');
-    await expect(copy.getByRole('button')).toHaveCount(3);
+    await expect(copy.getByRole('button', { name: /^(Edit|Copy|Delete)/ })).toHaveCount(3);
     await expect(copy).not.toContainText('predefined');
   });
 

@@ -140,15 +140,17 @@ test.describe("US1: another user's material can be copied, not changed", () => {
       await page.getByRole('switch', { name: "Show everyone's" }).click();
       const annas = row('NBR 70');
       await expect(annas).toContainText('Anna Example');
-      await expect(annas.getByRole('button')).toHaveCount(1);
+      // Copy, and the history from its action and from "last changed" (REQ-CH-070).
+      await expect(annas.getByRole('button')).toHaveCount(3);
       await expect(annas.getByRole('button', { name: 'Copy NBR 70' })).toBeVisible();
+      await expect(annas.getByRole('button', { name: /^(Edit|Delete)/ })).toHaveCount(0);
       expect(await wcagViolations(page)).toEqual([]);
 
       // REQ-OW-003: the copy is Bert's own, to change and delete.
       await annas.getByRole('button', { name: 'Copy NBR 70' }).click();
       const copy = row('NBR 70 copy');
       await expect(copy).toContainText('Bert Example');
-      await expect(copy.getByRole('button')).toHaveCount(3);
+      await expect(copy.getByRole('button', { name: /^(Edit|Delete)/ })).toHaveCount(2);
       await expect(page.locator('[data-no-own-items]')).toHaveCount(0);
       expect(await wcagViolations(page)).toEqual([]);
     },

@@ -57,6 +57,8 @@ export interface MaterialDialogData {
    * now; the dialog then closes without saving (REQ-GR-075).
    */
   reload?: () => void;
+  /** Shows what was changed in the meantime, over this dialog (REQ-CH-074). */
+  showChanges?: () => void;
   /**
    * The materials of other users, so a name one of them uses can be explained (REQ-OW-037).
    */
@@ -211,7 +213,12 @@ const anyNumber = numberCheck(() => true, 'Enter a number.');
         </div>
 
         @if (stale(); as stale) {
-          <app-stale-version-banner item="material" [stale]="stale" (discard)="discard()" />
+          <app-stale-version-banner
+            item="material"
+            [stale]="stale"
+            (discard)="discard()"
+            (showChanges)="data.showChanges?.()"
+          />
         }
         <p class="message" role="alert">{{ formMessage() }}</p>
         @if (data.show && nameTakenByOther(); as taken) {

@@ -661,7 +661,7 @@ def test_req_ch_045_changes_since_counts_the_same_entries_as_after_version(
 
 
 def test_req_ch_045_stale_version_answer_states_changes_since(
-    api: TestClient, owned_setup: dict[str, str], owned_material: dict[str, str]
+    api: TestClient, owned_setup: dict[str, str]
 ) -> None:
     setup_id = owned_setup["setup_id"]
     version = get_setup(api, setup_id)["version"]
@@ -669,11 +669,6 @@ def test_req_ch_045_stale_version_answer_states_changes_since(
     ok(api.patch(part_url(owned_setup), json={"name": "Seat"}))
     refused = api.delete(part_url(owned_setup) + "/fixation", headers={"If-Match": f'"{version}"'})
     assert (refused.status_code, refused.json()["changes_since"]) == (412, 2)
-
-    # A material has no entries yet (PR B), so there is nothing to offer.
-    material = f"/api/v1/materials/{owned_material['material_id']}"
-    refused = api.delete(material, headers={"If-Match": '"5"'})
-    assert (refused.status_code, refused.json()["changes_since"]) == (412, 0)
 
 
 # --- US4: geometry ----------------------------------------------------------------------------

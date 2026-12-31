@@ -135,9 +135,14 @@ describe('MaterialLibrary page', () => {
   it('REQ-SI-037: predefined rows offer only "copy"', async () => {
     await open([RUBBER, STEEL, NBR]);
     const labels = (name: string) =>
-      [...row(name).querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+      [...row(name).querySelectorAll('.actions button')].map((b) => b.getAttribute('aria-label'));
     expect(labels('Steel')).toEqual(['Copy Steel']);
-    expect(labels('NBR 70')).toEqual(['Edit NBR 70', 'Copy NBR 70', 'Delete NBR 70']);
+    expect(labels('NBR 70')).toEqual([
+      'Edit NBR 70',
+      'Copy NBR 70',
+      'History of NBR 70',
+      'Delete NBR 70',
+    ]);
   });
 
   it('has no empty-state text once the user has a material', async () => {
@@ -163,7 +168,9 @@ describe('MaterialLibrary page', () => {
     }
 
     function labels(name: string) {
-      return [...row(name).querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+      return [...row(name).querySelectorAll('.actions button')].map((b) =>
+        b.getAttribute('aria-label'),
+      );
     }
 
     it('REQ-OW-030: owner label beside predefined and hardness labels', async () => {
@@ -181,9 +188,14 @@ describe('MaterialLibrary page', () => {
     it('REQ-OW-031: edit and delete only when may_change; copy always', async () => {
       await open([RUBBER, STEEL, NBR, ANNAS, OLD]);
       await showEveryone();
-      expect(labels('NBR 70')).toEqual(['Edit NBR 70', 'Copy NBR 70', 'Delete NBR 70']);
-      expect(labels('FKM 80')).toEqual(['Copy FKM 80']);
-      expect(labels('Old silicone')).toEqual(['Copy Old silicone']);
+      expect(labels('NBR 70')).toEqual([
+        'Edit NBR 70',
+        'Copy NBR 70',
+        'History of NBR 70',
+        'Delete NBR 70',
+      ]);
+      expect(labels('FKM 80')).toEqual(['Copy FKM 80', 'History of FKM 80']);
+      expect(labels('Old silicone')).toEqual(['Copy Old silicone', 'History of Old silicone']);
       expect(labels('Steel')).toEqual(['Copy Steel']);
     });
 
@@ -231,7 +243,7 @@ describe('MaterialLibrary page', () => {
       // It is Anna's now: listed with the switch, and only to copy.
       expect(names()).not.toContain('NBR 70');
       await showEveryone();
-      expect(labels('NBR 70')).toEqual(['Copy NBR 70']);
+      expect(labels('NBR 70')).toEqual(['Copy NBR 70', 'History of NBR 70']);
     });
 
     it('REQ-OW-034: 403 on save shows the message in the dialog and reloads the library', async () => {
@@ -249,7 +261,7 @@ describe('MaterialLibrary page', () => {
       button(overlay(), 'Cancel').click();
       await settle();
       await showEveryone();
-      expect(labels('NBR 70')).toEqual(['Copy NBR 70']);
+      expect(labels('NBR 70')).toEqual(['Copy NBR 70', 'History of NBR 70']);
     });
   });
 
@@ -257,6 +269,48 @@ describe('MaterialLibrary page', () => {
     await open([STEEL, { ...NBR, last_changed_by: 'Anna Example' }]);
     expect(text(row('NBR 70'))).toContain('Last changed by Anna Example, ');
     expect(text(row('Steel'))).toContain('Last changed: unknown');
+  });
+
+  const HISTORY_URL = `${URL}/${NBR.material_id}/history`;
+  const HISTORY: ApiSchemas['HistoryPage'] = {
+    entries: [
+      {
+        version: 8,
+        kind: 'changed',
+        source: 'request',
+        changed_by: 'Bert Example',
+        changed_by_deactivated: false,
+        changed_by_me: false,
+        changed_at: '2026-12-03T14:02:00Z',
+        changes: [{ field: 'material.density', subject: {}, old: 1250, new: 1300, unit: 'kg/m3' }],
+      },
+    ],
+    next_cursor: null,
+  };
+
+  for (const [name, find] of [
+    ['the action', (tr: Element) => button(tr, 'History of NBR 70')],
+    ['"last changed by"', (tr: Element) => tr.querySelector('app-last-changed button')],
+  ] as const) {
+    it(`REQ-CH-070: ${name} opens the history, also of a material of someone else`, async () => {
+      await open([{ ...NBR, owner_display_name: 'Anna Example', may_change: false }]);
+      (el.querySelector('mat-slide-toggle button') as HTMLButtonElement).click();
+      await settle();
+      (find(row('NBR 70')) as HTMLButtonElement).click();
+      (await sent(HISTORY_URL)).flush(HISTORY);
+      await settle();
+      const panel = overlay().querySelector('app-history-panel')!;
+      expect(text(panel.querySelector('h2')!)).toBe('History of NBR 70');
+      expect(panel.querySelectorAll('li').length).toBe(1);
+    });
+  }
+
+  it('REQ-CH-044, REQ-CH-070: a predefined material offers no history', async () => {
+    await open([STEEL, OLD]);
+    expect(row('Steel').querySelector('app-last-changed button')).toBeNull();
+    expect(row('Steel').querySelector('[aria-label^="History"]')).toBeNull();
+    // A user material without an owner has one.
+    expect(row(OLD.name).querySelector('[aria-label^="History"]')).not.toBeNull();
   });
 
   describe('a material that was changed in the meantime (REQ-GR-075)', () => {
@@ -289,6 +343,16 @@ describe('MaterialLibrary page', () => {
       const banner = overlay().querySelector('app-stale-version-banner [role="alert"]');
       expect(banner?.textContent).toContain('Bert Example changed this material');
       expect(document.activeElement).toBe(banner);
+
+      // What Bert changed since the version of the list (REQ-CH-074).
+      button(overlay(), 'Show what changed').click();
+      (await sent(`${HISTORY_URL}?after_version=7`)).flush(HISTORY);
+      await settle();
+      const panel = overlay().querySelector('app-history-panel')!;
+      expect(text(panel.querySelector('h2')!)).toBe('Changes since you opened this material');
+      expect(text(panel.querySelector('li')!)).toContain('Density: 1250 kg/m³ → 1300 kg/m³');
+      button(panel, 'Close').click();
+      await settle();
 
       button(overlay(), 'Discard my changes and reload').click();
       (await sent(URL)).flush([{ ...NBR, density_kg_m3: 1300, version: 8 }]);

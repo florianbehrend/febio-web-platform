@@ -1,3 +1,4 @@
+import { PARAMETER_FIELDS } from '../materials/material-format';
 import { HistoryChange, HistoryEntry, entryLines, entryMark } from './history-labels';
 
 const PART = { part: 'Housing' };
@@ -71,6 +72,57 @@ describe('history labels', () => {
     for (const [one, words] of EVERY_SETUP_CODE) {
       expect(read([one])).toEqual([words]);
     }
+  });
+
+  const EVERY_MATERIAL_CODE: [HistoryChange, string][] = [
+    [change('material.name', { old: 'NBR 70', new: 'NBR 75' }), 'Name: NBR 70 → NBR 75'],
+    [change('material.source', { new: 'Steel' }), 'Copied from Steel'],
+    [
+      change('material.model', { old: 'neo_hooke', new: 'mooney_rivlin' }),
+      'Model: Neo-Hooke → Mooney-Rivlin',
+    ],
+    [
+      change('material.density', { old: 1250, new: 1300.5, unit: 'kg/m3' }),
+      'Density: 1250 kg/m³ → 1300.5 kg/m³',
+    ],
+    [
+      change('material.parameter', {
+        subject: { parameter: 'bulk_modulus_mpa' },
+        old: 183,
+        new: 200,
+        unit: 'MPa',
+      }),
+      'Bulk modulus: 183 MPa → 200 MPa',
+    ],
+    [
+      change('material.parameter', { subject: { parameter: 'poissons_ratio' }, new: 0.49 }),
+      'Poisson’s ratio: not set → 0.49',
+    ],
+    [
+      change('material.hardness', { old: 70, unit: 'Shore A' }),
+      'Estimated from hardness: 70 Shore A → not set',
+    ],
+  ];
+
+  it('REQ-CH-011: every material field code of the data model reads as on the input screen', () => {
+    for (const [one, words] of EVERY_MATERIAL_CODE) {
+      expect(read([one])).toEqual([words]);
+    }
+  });
+
+  it('REQ-CH-011: every parameter of every model has the label of the input screen', () => {
+    for (const field of Object.values(PARAMETER_FIELDS).flat()) {
+      const one = change('material.parameter', { subject: { parameter: field.key }, new: 1 });
+      expect(read([one])).toEqual([`${field.label}: not set → 1`]);
+    }
+  });
+
+  it('an unknown model or parameter is shown as the code', () => {
+    expect(read([change('material.model', { old: 'yeoh', new: 'ogden' })])).toEqual([
+      'Model: Yeoh → ogden',
+    ]);
+    const unknown = change('material.parameter', { subject: { parameter: 'd1' }, new: 2 });
+    expect(read([unknown])).toEqual(['d1: not set → 2']);
   });
 
   it('REQ-CH-002: what is taken away reads as such', () => {

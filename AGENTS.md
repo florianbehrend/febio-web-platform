@@ -213,4 +213,4 @@ Caddy ·
 [ADR-015](docs/adr/ADR-015-febio-solver-image.md) FEBio 4.13 from source in the backend image,
 own solver worker ·
 [ADR-016](docs/adr/ADR-016-ai-setup-assistant.md) first AI feature: readiness-driven setup
-assistant on the Anthropic Claude API (proposed; only its module may import `anthropic`)
+assistant on the Anthropic Claude API (only its module may import `anthropic`)

@@ -1,6 +1,6 @@
 ---
-status: proposed
-date: 2026-12-29
+status: accepted
+date: 2026-12-31
 decision-makers: FEBio Web Platform team (5 members)
 consulted: Claude Code (drafting agent, issue #48)
 informed: Course supervisors, project partner (data rule, #75)
@@ -20,7 +20,7 @@ evaluations, guardrails", and constitution Principle IV sets the rules for any A
 
 Issue #48 asks for one use case, one provider and model, a data rule, and an evaluation plan.
 The feature spec (#49) follows from this ADR. Deadline for a working feature is the final
-presentation on 2027-02-02 (M2).
+presentation on 2027-02-03 (M2).
 
 What is already in place:
 
@@ -32,7 +32,12 @@ What is already in place:
   is fixed. `evaluate_readiness(setup)` is pure and on the module's public surface.
 - **Setup operations** exist as REST endpoints under `/api/v1/setups/{id}`: material
   assignment, fixation, movement and force per part, and contacts. Each locks the setup and
-  checks the owner (spec 006). The module's public Python surface has no write functions.
+  checks the permission rule of setup writes (spec 006, and spec 011 for group members). The
+  module's public Python surface has no write functions.
+- **Setup version** (spec 011, REQ-GR-050 to REQ-GR-055, approved, not yet built): every
+  setup gets a version that covers its inputs; every change names it with `If-Match` and is
+  refused with 428 without it and 412 on a mismatch. **Change history** (spec 014) stores one
+  entry per raised version.
 - **Reference case**: the O-ring mounting case of the project partner (spec 003, "Reference
   Case") is a complete, ready setup with known values.
 - **Generated test geometry**: `backend/tests/fixtures/geometry/generate.py` builds an
@@ -57,7 +62,7 @@ there so that the team, not the drafting tool, makes the provider choice.
 3. **Evaluability**: an eval that scores objectively, cheaply and repeatably.
 4. **Fits Principle IV** naturally: proposals that map to concrete, confirmable operations;
    a deterministic check that already exists to run first.
-5. **Deliverable by 2027-02-02** with the dependencies that are merged today.
+5. **Deliverable by 2027-02-03** with the dependencies that are merged today.
 6. **Data protection**: no data of the project partner leaves the stack until #75 is
    answered.
 7. **Cost and operations**: affordable for the course period; runs in the existing Docker
@@ -86,6 +91,7 @@ there so that the team, not the drafting tool, makes the provider choice.
 - **P4. Mistral AI La Plateforme** (hosted, EU endpoint).
 - **P5. Self-hosted open-weight model** (for example through Ollama in a container).
 - **P6. Provider-neutral adapter** with one hosted provider first and a second one later.
+- **P7. Claude on Google Cloud (Google managed)** with the `eu` multi-region endpoint.
 
 **Interaction pattern**
 
@@ -112,6 +118,18 @@ residency, "your data" and structured outputs guides (developers.openai.com); Mi
 Foundry deployment types, data privacy and structured outputs pages (learn.microsoft.com);
 Mistral pricing, regional inference, zero data retention and structured output pages
 (docs.mistral.ai). Library licences from the packages' repositories.
+
+**P7, Claude on Google Cloud (Google managed)**, checked 2026-12-31 on the "Claude models on
+Google Cloud (Google managed)" page (platform.claude.com/docs): the same Claude models, with
+an `eu` multi-region endpoint (`aiplatform.eu.rep.googleapis.com`) whose requests are
+processed in the European Union; the inference region follows from the endpoint, not from
+`inference_geo`. Multi-region endpoints cost 10 % more than global ones. The client is the
+same `anthropic` SDK (`AnthropicVertex`, extra `anthropic[vertex]`, MIT). Billing and data
+handling are governed by Google Cloud. Caveats: the page does not confirm that Claude Opus
+5.6 is offered on the `eu` endpoint; Claude Opus 5.6 answers `403` there until **data
+sharing with Anthropic** is turned on for the project ("gives Anthropic access to your
+prompts to this model and its responses"), unless zero data retention is approved; and the
+Message Batches API and the `fallbacks` parameter are not available.
 
 ## Decision Outcome
 
@@ -157,13 +175,24 @@ The assistant module never writes to a setup. Accepted operations are applied by
   (the same change types as the existing endpoints), with its public request schema. It is
   a general endpoint, not specific to the assistant; the frontend calls it after the
   designer confirms.
-- The request carries the **state fingerprint** of the setup the proposal was made for (a
-  hash of the setup's inputs). Under the setup lock, `simulation_setup` compares it with the
-  current state and refuses the whole request if the setup has changed. Otherwise it applies
-  all changes through the same validation as the single endpoints, in one transaction:
-  all or nothing.
-- The endpoint is protected, checks the owner like every write (spec 006), gets an entry in
-  `tests/ownership_requests.py` (REQ-OW-061), and appears in `openapi.json`.
+- The endpoint uses the **setup version of spec 011**, no mechanism of its own. A proposal
+  stores the version of the setup it was made on, and the request names it with `If-Match`
+  like every setup change (REQ-GR-052 to REQ-GR-055): without it the request is refused
+  with 428, on another version with 412 and the details of REQ-GR-053, and the frontend then
+  says that the proposal is out of date. Otherwise `simulation_setup` applies all changes
+  under the setup lock, through the same validation as the single endpoints, in one
+  transaction: all or nothing. The whole request raises the version once. This endpoint
+  therefore depends on spec 011's version check being built first.
+- **History** (spec 014): the request is one request, so it gets **one history entry** with
+  all its changes (REQ-CH-001, REQ-CH-005), recorded for the acting account and as made by
+  a request, like any other setup change. A refused request stores no entry (REQ-CH-009).
+  The history adds no assistant-specific field; which operations came from which proposal
+  is recorded with the proposal (accepted, rejected, left open).
+- **Permissions**: the endpoint applies **the same permission rule as the other setup
+  writes**: today the owner (spec 006), and with spec 011 also the members of a shared setup
+  (REQ-GR-030), with the same refusal for outsiders (REQ-GR-033). It is protected, gets an
+  entry in `tests/ownership_requests.py` (REQ-OW-061), and appears in `openapi.json`. The
+  same rule decides who may ask for a proposal.
 
 This keeps "propose only" strict: the model proposes, the assistant module validates and
 predicts, the designer confirms, and the module that owns setups writes.
@@ -186,12 +215,21 @@ predicts, the designer confirms, and the module that owns setups writes.
   confirmed, and P4 does not state a guarantee. P1 costs half of P2's flagship per token.
   Range checks do not depend on the provider: the backend validates every value. If the
   project partner allows real setups only with EU processing, P3 and P4 are the candidates,
-  and that change needs a new ADR (see "Revisit").
+  and so is P7 (Claude on Google Cloud, `eu` endpoint, same models and SDK; see its caveats
+  above); that change needs a new ADR (see "Revisit").
 - **Settings**: adaptive thinking with an explicit `effort` (starting at `medium`, tuned by
   the eval); structured outputs (`output_config.format`) with the proposal's JSON schema.
   Thinking cannot be turned off on this model and is billed as output, so `max_tokens` is
-  16,000 per call to leave room for thinking and the answer. `stop_reason` is checked before
-  the content is read: `refusal` and `max_tokens` fail the proposal with a clear message.
+  16,000 per call to leave room for thinking and the answer.
+- **Stop reasons**: the content is read **only when `stop_reason` is `end_turn`**. The call
+  uses `messages.create()` and checks the stop reason before parsing, because
+  `messages.parse()` raises a validation error on cut-off JSON that does not name the stop
+  reason. `refusal` and `max_tokens` fail the proposal with a clear message. In rare cases
+  the model ends with `schema_enforcement_failed`: HTTP 200, billed, and the content can be
+  empty or cut off; the SDK does not retry it. Such a response is discarded and counts as
+  the one allowed second model call; if the second call also fails this way, the proposal
+  fails with a clear message ("no proposal could be made"), and the event is logged with its
+  stop reason. So "output constrained to the schema" holds except for this reported case.
 - **HTTP retries and timeouts**: the client is built with `max_retries=1` and an explicit
   per-attempt `timeout`, so one proposal makes at most 2 model calls × 2 attempts = 4 HTTP
   requests. A call with up to 5,000 output tokens including thinking does not reliably
@@ -279,15 +317,30 @@ For a demo setup the request contains:
   operations.
 
 The screen of the assistant as a whole (not only the question field) says that the request
-is sent to an external service in the USA and that the question must not contain
-confidential or personal information.
+is sent to an external service (Anthropic) and may be processed in any country where the
+service runs, including the USA, and that the question must not contain confidential or
+personal information. The client keeps the default `inference_geo: "global"`, under which
+inference "may run in any available geography", so the notice does not promise a country.
+`inference_geo: "us"` (1.1× price) would make a narrower notice true; it is one of the
+choices for #75, not the default.
 
-**Where the data goes** (facts for #75): processing by Anthropic; the first-party API offers
-no EU-only processing (`inference_geo` is `global` or `us`). Inputs and outputs are deleted
-within 30 days and never used for training without express permission; zero data retention
-is available by contract. The question on #75 asks the project partner whether real setups
-(with their part names and material values, but never their files or geometry) may be sent
-under these terms, or only with EU processing.
+**Where the data goes** (facts for #75, checked 2026-12-31): processing by Anthropic; the
+first-party API offers no EU-only processing: `inference_geo` is `global` (the default,
+"inference may run in any available geography") or `us` ("only in US-based
+infrastructure", 1.1×). Retention: inputs and outputs are deleted within 30 days and never
+used for training without express permission, **with these exceptions**:
+- if a request is flagged by the provider's automated trust and safety systems as a usage
+  policy violation, inputs and outputs may be kept for **up to 2 years** and the trust and
+  safety classification scores for **up to 7 years**;
+- data may be kept as required by law or as needed to enforce the usage policy;
+- for Covered Models such as Claude Opus 5.6, the provider requires limited data retention
+  and review as part of its safety work.
+
+Zero data retention is available by contract. Source: privacy.claude.com article 7996866 ("How
+long do you store my organization's data?") and the data residency page. EU-only processing of
+the same models is possible through P7, with the caveats above. The question on #75 asks the
+project partner whether real setups (with their part names and material values, but never
+their files or geometry) may be sent under these terms, or only with EU processing.
 
 The prompt builder is the only place that assembles the request body. Its unit tests
 assert that the output contains only the allowed fields and only aliases (schema
@@ -432,8 +485,9 @@ appear in `openapi.json`.
 5. The proposal schema: operation types, reasons, finding codes, empty fields for unknown
    values, the source of each number.
 6. Validation, dropped operations and the predicted readiness.
-7. The change-list endpoint in `simulation_setup`: state fingerprint, all or nothing, owner
-   check, ownership test entry.
+7. The change-list endpoint in `simulation_setup`: the setup version of spec 011
+   (`If-Match`, 428, 412), all or nothing, one history entry (spec 014), the permission rule
+   of setup writes including group members (REQ-GR-030), ownership test entry.
 8. Limits and configuration: calls, HTTP retries, timeouts measured by the eval with
    `4 × timeout < max_runtime_seconds`, `max_tokens`, hourly limit, 503 without a key.
 9. Token-usage logging and stored token counts.
@@ -441,8 +495,8 @@ appear in `openapi.json`.
 
 ### Revisit
 
-- When #75 is answered: allow real setups, keep demo only, or move to an EU provider (P3 or
-  P4) with a new ADR.
+- When #75 is answered: allow real setups, keep demo only, or move to EU processing with a
+  new ADR: P7 (the same models on Google Cloud's `eu` endpoint), P3 or P4.
 - If the eval shows a smaller model meets the targets, consider it as the default to save
   cost (team decision).
 - If proposal jobs delay geometry imports, give them their own queue.
@@ -512,6 +566,14 @@ appear in `openapi.json`.
 - Good: keeps the option of an EU or self-hosted provider.
 - Bad: more code and a second eval baseline before the first feature ships.
 - Bad: lowest common denominator of features (structured outputs, refusal handling).
+
+### P7. Claude on Google Cloud (Google managed, `eu` endpoint)
+
+- Good: EU-only processing of the same Claude models through the same SDK; the prompt,
+  schema and eval stay as they are.
+- Bad: needs a Google Cloud project and billing; 10 % more per token; Claude Opus 5.6 on
+  the `eu` endpoint not confirmed, and it needs data sharing with Anthropic turned on (or
+  zero data retention approved); no batches and no `fallbacks`.
 
 ### I1. One structured-output call (chosen)
 

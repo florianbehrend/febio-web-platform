@@ -184,6 +184,8 @@ contract and proxy e2e tests pass; on the VM, quickstart V1 and V2.
   `DEPLOYED_COMMIT`, `docker image prune -af --filter "until=168h"`; print `[deploy]` lines.
   If T019 shows that `api` is replaced before a failed `migrate`, run
   `docker compose … run --rm migrate` before `up` instead
+  (Changed for issue 189: the clean-up runs before the pull and keeps only images in use and
+  those of `DEPLOYED_COMMIT`, REQ-DP-052; then the free disk space is checked, REQ-DP-054.)
 - [x] T022 [US2] Create `.github/workflows/deploy-staging.yml` (contract "Workflows",
   research R4–R6): triggers, concurrency, `environment: staging` with URL, permissions
   `contents: read, packages: write`; job steps: checkout `ref`; `docker/setup-buildx-action`;

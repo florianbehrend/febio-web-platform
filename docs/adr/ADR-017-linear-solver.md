@@ -67,9 +67,15 @@ silicon, one run per case, one run at a time.
 |-------|------|-----------|---------|------------|-----------------------------------|
 | Reference, friction 0.01, O-ring 0.1 mm | 438 | 2,576 | 2:37 | 0:34 | 58 MB / 219 MB |
 | Reference, friction 0.05, O-ring 0.1 mm | 438 | 2,576 | 2:11 | 0:36 | 57 MB / 209 MB |
-| O-ring 0.06 mm, the largest under the limit (2,874 elements) | 1,326 | 7,560 | 25:50 | 5:23 | 126 MB / 538 MB |
+| O-ring 0.06 mm, just under the limit (see below) | 1,326 | 7,560 | 25:50 | 5:23 | 126 MB / 538 MB |
 | O-ring 0.05 mm, above the limit | 2,064 | 11,730 | stopped after 5:00 at 42 % of the travel | 9:34 | 155 MB / 801 MB |
 | O-ring 0.035 mm, above the limit | 4,290 | 24,164 | stopped after 5:00 in the first load step | stopped after 25:00 at 81 % of the travel | 387 MB / 1,530 MB |
+
+The hex8 column counts the deformable O-ring only. The element limit (REQ-ME-012) counts the
+mesh of every part, and the held-stiff parts add 1,569 elements in this case, whatever the
+O-ring's mesh size: about 2,895 of 3,000 for the 0.06 mm model (derived from the totals the
+platform reported for the two finer meshes, 3,633 and 5,859). In the solver input the
+held-stiff parts are rigid surfaces instead, 1,548 facets, so that file has 2,874 elements.
 
 Why SuperLU_MT is faster, from FEBio's own counts:
 
@@ -127,8 +133,12 @@ and a setting switches back to Skyline.**
 - **Licence**: SuperLU_MT's `License.txt` is the three-clause BSD licence of Lawrence
   Berkeley National Laboratory (checked in its repository for this ADR). It allows
   commercial use and redistribution in binary form with the notice; the file is copied to
-  `/opt/febio/LICENSE.superlu_mt` (REQ-SR-003, REQ-SR-004). The bundled BLAS is covered by the
-  same file.
+  `/opt/febio/LICENSE.superlu_mt` (REQ-SR-003, REQ-SR-004). The licence file does
+  not mention the bundled BLAS (`CBLAS/`), and none of its files carries a notice of its
+  own. Most of them are the reference BLAS from netlib, translated to C with f2c. Netlib allows its
+  use in commercial software and asks that the authors are credited
+  (<https://www.netlib.org/blas/faq.html>), so the image also gets
+  `/opt/febio/LICENSE.blas`, which names the origin and the authors and quotes these terms.
 - **Choosing the solver**: a new setting `SOLVER_LINEAR_SOLVER` with the values `superlu_mt`
   (default) and `skyline`. The adapter writes FEBio's configuration file next to the model
   and passes it with `-cnf`; for SuperLU_MT it sets `nprocs` to the run's `threads` option,
@@ -167,10 +177,13 @@ program (synthetic matrix, 80 factorisations): the heap grew by 60 kB per factor
 
 **The element limit does not bound it**, because the growth depends on how many
 factorisations a run needs, not only on the model. The 0.06 mm model at the limit reached
-538 MB after 1,923 factorisations in 5:23; at about 0.16 MB for each further one it would
-reach the staging worker's 3 GB after about 17,000 factorisations, or about 48 minutes. A
+538 MB after 1,923 factorisations in 5:23. That is 0.21 MB for each one if Skyline's 126 MB
+are taken as the part that does not grow, and 0.28 MB if nothing is subtracted; spike 3
+measured 0.24 MB. At these rates a run would reach the staging worker's 3 GB after about
+11,000 to 14,000 factorisations, or 31 to 39 minutes. The 0.16 MB of the C program, which
+covers the library calls only, would give about 17,800 factorisations and 50 minutes. A
 sector run may take 60 minutes, so a run that converges badly could reach the memory limit
-first.
+first on every one of these figures.
 
 **Therefore the patch is part of the decision**: the image build applies a small patch to
 FEBio's wrapper that calls `pxgstrf_finalize` (and `StatFree`) for the previous
@@ -185,7 +198,8 @@ limit as the likely cause (REQ-SR-024, REQ-SR-037). This was not tried with Supe
 
 ### Consequences
 
-- Good, because the reference case runs in about 35 seconds instead of 2 to 3 minutes, and
+- Good, because the reference case runs in about 35 seconds instead of 2:11 to 2:37 minutes
+  (measured here; spec 010 recorded up to 4:51 with an earlier input), and
   the largest model the platform can build in 5 minutes instead of 26. Queue waiting times
   and CI runs with the real solver shrink by the same factor.
 - Good, because fewer steps fail and are repeated, which leaves more room before the stall
@@ -206,7 +220,10 @@ limit as the likely cause (REQ-SR-024, REQ-SR-037). This was not tried with Supe
 ### Confirmation
 
 - The image build fails if SuperLU_MT's tag does not match its pinned commit, and the image
-  contains `/opt/febio/LICENSE.superlu_mt`.
+  contains `/opt/febio/LICENSE.superlu_mt` and `/opt/febio/LICENSE.blas`.
+- The image build fails if the patch to FEBio's wrapper does not apply.
+- A run of the patched image shows that the peak memory no longer grows with the number of
+  factorisations. Without this, SuperLU_MT does not become the default.
 - The smoke test of spec 008 passes with each value of `SOLVER_LINEAR_SOLVER`, and FEBio's
   log names the solver that was asked for ("Default linear solver").
 - A unit test checks the configuration file the adapter writes for each value, and that an
@@ -223,7 +240,7 @@ limit as the likely cause (REQ-SR-024, REQ-SR-037). This was not tried with Supe
 - Good, because it needs the least memory.
 - Bad, because the largest model the platform accepts takes 26 minutes, and anything above
   the element limit is out of reach.
-- Bad, because 1.5 to 2 times as many time steps are needed (about twice on the reference
+- Bad, because 1.5 to 2.2 times as many time steps are needed (about twice on the reference
   mesh, 1.5 times at the element limit), so more runs come close to the stall timeout.
 
 ### B. SuperLU_MT only

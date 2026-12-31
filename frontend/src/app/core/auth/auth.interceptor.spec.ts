@@ -96,7 +96,12 @@ describe('authInterceptor', () => {
     status: 403,
     code: 'password_change_required',
   };
-  const notAllowed = { type: 'about:blank', title: 'Not allowed', status: 403 };
+  const notAllowed = {
+    type: 'about:blank',
+    title: 'Not allowed',
+    status: 403,
+    code: 'not_administrator',
+  };
 
   it('REQ-AD-085: 403 "password_change_required" leads to the change-password page, remembering the current page', async () => {
     const result = firstValueFrom(http.get('/api/v1/materials'));
@@ -135,6 +140,17 @@ describe('authInterceptor', () => {
       expect(navigate).toHaveBeenCalledWith(['/']);
     }
     expect(passwordChangeRequired).not.toHaveBeenCalled();
+  });
+
+  it('REQ-AD-088: another 403 from an Administration request does not mean the role was taken back', async () => {
+    // A refused cross-site request (REQ-AU-014) has no code; the role is unchanged.
+    const crossSite = { type: 'about:blank', title: 'Forbidden', status: 403 };
+    const result = firstValueFrom(http.post('/api/v1/admin/accounts/7/deactivate', {}));
+    backend.expectOne('/api/v1/admin/accounts/7/deactivate').flush(crossSite, forbidden);
+    await expect(result).rejects.toMatchObject({ status: 403 });
+    expect(administratorRoleTakenBack).not.toHaveBeenCalled();
+    expect(passwordChangeRequired).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('REQ-AD-088: 403 from other requests stays with the page that asked (REQ-OW-034)', async () => {

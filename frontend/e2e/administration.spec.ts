@@ -339,7 +339,17 @@ async function stubBackend(
       return mustChange(route);
     }
     if (!who.is_administrator) {
-      return route.fulfill(problem(403, 'Not allowed', 'Only an administrator may do this.'));
+      return route.fulfill({
+        status: 403,
+        contentType: 'application/problem+json',
+        body: JSON.stringify({
+          type: 'about:blank',
+          title: 'Not allowed',
+          status: 403,
+          detail: 'Only an administrator may do this.',
+          code: 'not_administrator',
+        }),
+      });
     }
     if (method !== 'GET') {
       state.calls.push({ method, path, body: request.postDataJSON() as unknown });

@@ -25,6 +25,7 @@ PASSWORD_CHANGE_OPERATION_IDS = frozenset({"getSession", "changePassword", "sign
 
 #: The extension member `code` of the refusal; a reason code, not a password.
 REFUSAL_CODE = "password_change_required"
+NOT_ADMINISTRATOR = "not_administrator"
 
 #: Declared through APIKeyCookie so that every protected operation documents
 #: ``security: [{sessionCookie: []}]`` in the OpenAPI description (REQ-AU-013).
@@ -115,9 +116,12 @@ def require_administrator(
     """The signed-in administrator; every other user is refused with 403 (REQ-AD-007).
 
     The role comes from the account row read for this request, so giving or taking it back
-    takes effect at the next request (REQ-AD-006).
+    takes effect at the next request (REQ-AD-006). The answer carries ``code`` so that clients
+    tell it from other 403 answers (contracts/rest-api.md).
     """
     if not account.is_administrator:
-        _log_refused(account, _operation_id(request), "not_administrator")
-        raise ProblemError(403, "Not allowed", "This needs the administrator role.")
+        _log_refused(account, _operation_id(request), NOT_ADMINISTRATOR)
+        raise ProblemError(
+            403, "Not allowed", "This needs the administrator role.", code=NOT_ADMINISTRATOR
+        )
     return account

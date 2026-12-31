@@ -426,7 +426,8 @@ too.
 - **REQ-AD-082**: "Accounts" shall list the accounts of REQ-AD-010 and offer to create an
   account, set a temporary password, deactivate, reactivate, and give or take back the
   administrator role. It shall not offer the actions that REQ-AD-004 and REQ-AD-014 refuse for
-  the administrator's own account, and shall say why.
+  the administrator's own account, nor the administrator role for a deactivated account
+  (REQ-AD-003), and shall say why.
 - **REQ-AD-083**: Before an account is deactivated, the role is taken back, a transfer runs or a
   group is deleted, the screen shall ask for confirmation and state what will happen, with the
   numbers of REQ-AD-031 and REQ-AD-043 where they apply.

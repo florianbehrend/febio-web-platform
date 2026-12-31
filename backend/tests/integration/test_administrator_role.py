@@ -101,7 +101,7 @@ def test_req_ad_007_plain_user_is_refused_and_nothing_changes(
         anna.get(RECORD),
     ):
         problem = assert_refused(response, 403, "Not allowed")
-        assert "code" not in problem
+        assert problem["code"] == "not_administrator"  # told from other 403 answers
 
     assert account_rows() == before
     assert record_entries() == []

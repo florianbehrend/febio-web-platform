@@ -54,6 +54,7 @@ export const NOT_ALLOWED_PROBLEM = {
   title: 'Not allowed',
   status: 403,
   detail: 'Only an administrator may do this.',
+  code: 'not_administrator',
 };
 
 /** The session of Carla, the administrator, as `getSession` answers it (REQ-AD-008). */

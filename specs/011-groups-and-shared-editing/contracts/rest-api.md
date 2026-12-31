@@ -16,6 +16,7 @@ are regenerated in each PR.
   |-------|------|
   | `version` | integer ≥ 1 (setups; materials already have it) |
   | `last_changed_by` | string or null (display name) |
+  | `last_changed_by_me` | boolean: the caller made the last change (REQ-GR-061) |
   | `last_changed_at` | date-time |
 
 ### Requests

@@ -32,6 +32,7 @@ interface Material {
   created_at: string;
   updated_at: string;
   last_changed_by: string | null;
+  last_changed_by_me: boolean;
   last_changed_at: string;
 }
 
@@ -63,6 +64,7 @@ function predefinedMaterials(): Material[] {
       created_at: CREATED,
       updated_at: CREATED,
       last_changed_by: null,
+      last_changed_by_me: false,
       last_changed_at: CREATED,
       owner_display_name: null,
       may_change: false,
@@ -80,6 +82,7 @@ function predefinedMaterials(): Material[] {
       created_at: CREATED,
       updated_at: CREATED,
       last_changed_by: null,
+      last_changed_by_me: false,
       last_changed_at: CREATED,
       owner_display_name: null,
       may_change: false,
@@ -195,6 +198,8 @@ interface State {
   /** The version a change has to name, and the last change (spec 011, REQ-GR-050 to 053). */
   version: number;
   lastChangedBy: string | null;
+  /** The display name of the signed-in account. */
+  viewer: string;
   lastChangedAt: string;
   lastChangeSource: 'request' | 'processing';
 }
@@ -398,6 +403,7 @@ function lastChange(state: State) {
   return {
     version: state.version,
     last_changed_by: state.lastChangedBy,
+    last_changed_by_me: state.lastChangedBy === state.viewer,
     last_changed_at: state.lastChangedAt,
   };
 }
@@ -553,6 +559,7 @@ export async function stubSetupApi(
     mesh: null,
     meshRefusal: null,
     version: 1,
+    viewer,
     lastChangedBy: initial.owner === undefined ? viewer : initial.owner,
     lastChangedAt: '2026-12-03T10:05:00Z',
     lastChangeSource: 'request',
@@ -979,6 +986,7 @@ export async function stubSetupApi(
       created_at: CREATED,
       updated_at: CREATED,
       last_changed_by: viewer,
+      last_changed_by_me: true,
       last_changed_at: CREATED,
       // The new material belongs to the signed-in user (REQ-OW-001).
       owner_display_name: viewer,
@@ -1039,6 +1047,7 @@ export async function stubSetupApi(
       Object.assign(material, body, {
         version: material.version + 1,
         last_changed_by: viewer,
+        last_changed_by_me: true,
       });
     }
     return route.fulfill({ json: material });
@@ -1059,6 +1068,7 @@ export async function stubSetupApi(
       predefined: false,
       version: 1,
       last_changed_by: viewer,
+      last_changed_by_me: true,
       // The copy belongs to the signed-in user (REQ-OW-003).
       owner_display_name: viewer,
       may_change: true,

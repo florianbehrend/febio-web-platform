@@ -94,6 +94,7 @@ test.describe('US1: nobody overwrites a change they have not seen', () => {
     Object.assign(copy, {
       version: copy.version + 1,
       last_changed_by: 'Bert Example',
+      last_changed_by_me: false,
       last_changed_at: TODAY(),
     });
 

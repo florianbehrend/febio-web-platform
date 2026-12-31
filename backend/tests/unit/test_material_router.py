@@ -60,6 +60,7 @@ def _view(data: MaterialInput | None = None, material_id: uuid.UUID = MATERIAL_I
         updated_at=NOW,
         last_changed_by="Anna Example",
         last_changed_at=NOW,
+        last_changed_by_me=True,
         owner_display_name="Anna Example",
         owner_is_active=True,
         may_change=True,

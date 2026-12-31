@@ -339,6 +339,12 @@ class SetupSummary(BaseModel):
         ),
         examples=["Bert Schmidt"],
     )
+    last_changed_by_me: bool = Field(
+        description=(
+            "Whether the signed-in account made the last change; false when it is not known. "
+            "REQ-GR-061."
+        )
+    )
     last_changed_at: datetime = Field(description="Time of the last change (REQ-GR-061).")
     owner_display_name: str | None = Field(
         description=(
@@ -441,6 +447,12 @@ class SetupDetail(BaseModel):
             "(items last changed before spec 011). REQ-GR-061."
         ),
         examples=["Bert Schmidt"],
+    )
+    last_changed_by_me: bool = Field(
+        description=(
+            "Whether the signed-in account made the last change; false when it is not known. "
+            "REQ-GR-061."
+        )
     )
     last_changed_at: datetime = Field(description="Time of the last change (REQ-GR-061).")
     owner_display_name: str | None = Field(

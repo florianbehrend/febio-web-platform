@@ -29,6 +29,7 @@ const SUMMARY: ApiSchemas['SetupSummary'] = {
   updated_at: '2026-12-03T11:30:00Z',
   version: 1,
   last_changed_by: 'Anna Example',
+  last_changed_by_me: true,
   last_changed_at: '2026-12-03T10:00:00Z',
   owner_display_name: 'Anna Example',
   owner_is_active: true,
@@ -391,12 +392,29 @@ describe('SetupList page', () => {
       expect(el.querySelector('tbody tr')).toBeNull();
     });
 
+    it('REQ-GR-083: cancelling a rename after a lost answer reads the list again', async () => {
+      await open([{ ...SUMMARY, version: 7 }]);
+      button(el, 'Rename O-ring seal').click();
+      await settle();
+      await typeName('Seal final');
+      button(overlay(), 'Rename').click();
+      (await sent(`/api/v1/setups/${SETUP_ID}`)).flush({}, { status: 502, statusText: 'Bad' });
+      await settle();
+      http.expectNone('/api/v1/setups'); // not while the dialog is open
+      button(overlay(), 'Cancel').click();
+      (await sent('/api/v1/setups')).flush([{ ...SUMMARY, name: 'Seal final', version: 8 }]);
+      await settle();
+      button(el, 'Delete Seal final').click();
+      await settle();
+      button(overlay(), 'Delete').click();
+      const request = await sent(`/api/v1/setups/${SETUP_ID}`);
+      expect(request.request.headers.get('If-Match')).toBe('"8"');
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      (await sent('/api/v1/setups')).flush([]);
+      await settle();
+    });
+
     it('REQ-GR-083: a rename after a lost answer reads the version first', async () => {
-      const loaded = TestBed.inject(AuthService).loadSession();
-      http.expectOne('/api/v1/auth/session').flush({
-        account: { sign_in_name: 'anna@example.com', display_name: 'Anna Example' },
-      });
-      await loaded;
       await open([{ ...SUMMARY, version: 7 }]);
       button(el, 'Rename O-ring seal').click();
       await settle();
@@ -407,7 +425,7 @@ describe('SetupList page', () => {
       button(overlay(), 'Rename').click();
       const read = await sent(`/api/v1/setups/${SETUP_ID}`);
       expect(read.request.method).toBe('GET');
-      read.flush(emptySetup({ version: 8, last_changed_by: 'Anna Example' }));
+      read.flush(emptySetup({ version: 8, last_changed_by_me: true }));
       const retry = await sent(`/api/v1/setups/${SETUP_ID}`);
       expect(retry.request.headers.get('If-Match')).toBe('"8"');
       retry.flush(emptySetup({ name: 'Seal final', version: 9 }), { headers: { ETag: '"9"' } });

@@ -67,6 +67,7 @@ def _view(row: Material, *, viewer: uuid.UUID, accounts: Accounts) -> MaterialVi
         created_at=row.created_at,
         updated_at=row.updated_at,
         last_changed_by=changed_by.display_name if changed_by else None,
+        last_changed_by_me=row.last_changed_by == viewer,
         last_changed_at=row.updated_at,
         # Never the owner's ID or sign-in name (REQ-OW-050).
         owner_display_name=owner.display_name if owner else None,

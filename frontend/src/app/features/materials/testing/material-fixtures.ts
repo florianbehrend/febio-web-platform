@@ -19,6 +19,7 @@ export const STEEL: Material = {
   created_at: '2026-12-03T09:00:00Z',
   updated_at: '2026-12-03T09:00:00Z',
   last_changed_by: null,
+  last_changed_by_me: false,
   last_changed_at: '2026-12-03T09:00:00Z',
   owner_display_name: null,
   owner_is_active: null,

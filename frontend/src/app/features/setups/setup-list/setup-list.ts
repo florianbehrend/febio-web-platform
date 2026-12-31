@@ -150,7 +150,7 @@ export class SetupList {
   protected rename(setup: SetupSummary): void {
     let version = setup.version;
     let lostAnswer = false;
-    this.dialog.open<NameDialog, NameDialogData>(NameDialog, {
+    const dialog = this.dialog.open<NameDialog, NameDialogData>(NameDialog, {
       data: {
         title: 'Rename setup',
         action: 'Rename',
@@ -159,7 +159,7 @@ export class SetupList {
           try {
             if (lostAnswer) {
               const current = await firstValueFrom(this.api.getSetup(setup.setup_id));
-              version = versionAfterLostAnswer(current, version, this.auth.account()?.display_name);
+              version = versionAfterLostAnswer(current, version);
               lostAnswer = false;
             }
             const answer = await firstValueFrom(
@@ -182,6 +182,12 @@ export class SetupList {
         },
         reload: () => this.load(),
       },
+    });
+    dialog.afterClosed().subscribe(() => {
+      if (lostAnswer) {
+        // Cancelled, but the rename may have been made: the row may show an old version.
+        this.load();
+      }
     });
   }
 

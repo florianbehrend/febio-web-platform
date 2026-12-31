@@ -35,7 +35,6 @@ import {
   outcomeUnknown,
   versionAfterLostAnswer,
 } from '../../core/api/version-check';
-import { AuthService } from '../../core/auth/auth.service';
 import { StaleVersionBanner } from '../shared/stale-version-banner/stale-version-banner';
 import {
   DENSITY_UNIT,
@@ -63,6 +62,11 @@ export interface MaterialDialogData {
    * now; the dialog then closes without saving (REQ-GR-075).
    */
   reload?: () => void;
+  /**
+   * Called when a save may have been made although its answer was lost, so the caller can read
+   * the material again once the dialog has closed, also when the user cancels (REQ-GR-083).
+   */
+  outcomeUnknown?: () => void;
   /** Called with the material as an edit saved it, before the dialog closes. */
   changed?: (material: Material) => void;
   /**
@@ -315,7 +319,6 @@ export class MaterialDialog {
   protected readonly minShoreA = MIN_SHORE_A;
   protected readonly maxShoreA = MAX_SHORE_A;
   protected readonly busy = signal(false);
-  private readonly auth = inject(AuthService);
   /** The version the next save names. */
   private version = this.data.material?.version ?? 0;
   /** The answer to the last save was lost: it may have been made (REQ-GR-083). */
@@ -524,6 +527,9 @@ export class MaterialDialog {
       }
       this.ref.close(true);
     } catch (error) {
+      if (outcomeUnknown(error)) {
+        this.data.outcomeUnknown?.();
+      }
       this.showRefusal(error, body.name);
     }
     this.busy.set(false);
@@ -533,8 +539,7 @@ export class MaterialDialog {
   private async update(materialId: string, body: ApiSchemas['MaterialInput']): Promise<Material> {
     if (this.lostAnswer) {
       const current = await firstValueFrom(this.api.getMaterial(materialId));
-      const name = this.auth.account()?.display_name;
-      this.version = versionAfterLostAnswer(current, this.version, name);
+      this.version = versionAfterLostAnswer(current, this.version);
       this.lostAnswer = false;
     }
     try {

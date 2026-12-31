@@ -14,7 +14,6 @@ import {
   outcomeUnknown,
   versionAfterLostAnswer,
 } from '../../core/api/version-check';
-import { AuthService } from '../../core/auth/auth.service';
 
 export type SetupDetail = ApiSchemas['SetupDetail'];
 export type Part = ApiSchemas['PartView'];
@@ -56,7 +55,6 @@ interface Queued {
 @Injectable()
 export class SetupStore {
   private readonly api = inject(ApiClient);
-  private readonly auth = inject(AuthService);
   private setupId: string | null = null;
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
@@ -413,8 +411,7 @@ export class SetupStore {
     const { setupId, base } = change;
     const raises = this.unsure.get(setupId)?.raises;
     const setup = await firstValueFrom(this.api.getSetup(setupId));
-    const name = this.auth.account()?.display_name;
-    const version = versionAfterLostAnswer(setup, base, name, raises);
+    const version = versionAfterLostAnswer(setup, base, raises);
     this.unsure.delete(setupId);
     this.moveOn(change, version);
     if (version !== base && setupId === this.setupId) {

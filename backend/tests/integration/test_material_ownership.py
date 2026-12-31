@@ -105,7 +105,7 @@ def test_req_ow_010_013_014_non_owner_sees_the_material_and_its_owner(
     annas_view = _get(api, material_id)
     berts_view = _get(bert, material_id)
 
-    assert {**berts_view, "may_change": True} == annas_view
+    assert {**berts_view, "may_change": True, "last_changed_by_me": True} == annas_view
     assert _ownership(berts_view) == (ANNA, False)
     assert _ownership(_listed(bert, material_id)) == (ANNA, False)
 

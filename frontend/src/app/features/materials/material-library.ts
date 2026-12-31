@@ -108,7 +108,10 @@ export class MaterialLibrary {
   /** Create (`null`) or edit a material; the list is read again after saving. */
   protected async edit(material: Material | null): Promise<void> {
     this.shownId.set(null);
-    const asked: { toShow: Material | null } = { toShow: null };
+    const asked: { toShow: Material | null; readAgain: boolean } = {
+      toShow: null,
+      readAgain: false,
+    };
     const saved = await firstValueFrom(
       this.dialog
         .open<MaterialDialog, MaterialDialogData, boolean>(MaterialDialog, {
@@ -118,6 +121,8 @@ export class MaterialLibrary {
             forbidden: () => this.load(),
             // Changed in the meantime, and the user gives up what they typed (REQ-GR-075).
             reload: () => this.load(),
+            // The save may have been made: the row may show an old version (REQ-GR-083).
+            outcomeUnknown: () => (asked.readAgain = true),
             // At once: the next action needs the new version (REQ-GR-083).
             changed: (changed) => this.replace(changed),
             ofOthers: this.ofOthers(),
@@ -129,6 +134,8 @@ export class MaterialLibrary {
     );
     if (saved) {
       this.message.set('');
+    }
+    if (saved || asked.readAgain) {
       this.load();
     }
     if (asked.toShow) {

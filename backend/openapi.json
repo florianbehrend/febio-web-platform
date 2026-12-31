@@ -1249,6 +1249,11 @@
             ],
             "title": "Last Changed By"
           },
+          "last_changed_by_me": {
+            "description": "Whether the signed-in account made the last change; false when it is not known. REQ-GR-061.",
+            "title": "Last Changed By Me",
+            "type": "boolean"
+          },
           "material_id": {
             "format": "uuid",
             "title": "Material Id",
@@ -1345,6 +1350,7 @@
           "created_at",
           "updated_at",
           "last_changed_by",
+          "last_changed_by_me",
           "last_changed_at",
           "owner_display_name",
           "owner_is_active",
@@ -2247,6 +2253,11 @@
             ],
             "title": "Last Changed By"
           },
+          "last_changed_by_me": {
+            "description": "Whether the signed-in account made the last change; false when it is not known. REQ-GR-061.",
+            "title": "Last Changed By Me",
+            "type": "boolean"
+          },
           "may_change": {
             "description": "True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.",
             "title": "May Change",
@@ -2332,6 +2343,7 @@
           "updated_at",
           "version",
           "last_changed_by",
+          "last_changed_by_me",
           "last_changed_at",
           "owner_display_name",
           "owner_is_active",
@@ -2420,6 +2432,11 @@
             ],
             "title": "Last Changed By"
           },
+          "last_changed_by_me": {
+            "description": "Whether the signed-in account made the last change; false when it is not known. REQ-GR-061.",
+            "title": "Last Changed By Me",
+            "type": "boolean"
+          },
           "may_change": {
             "description": "True exactly when the signed-in account owns the setup and may change and delete it (REQ-OW-014). Always false for a setup without an owner.",
             "title": "May Change",
@@ -2490,6 +2507,7 @@
           "updated_at",
           "version",
           "last_changed_by",
+          "last_changed_by_me",
           "last_changed_at",
           "owner_display_name",
           "owner_is_active",

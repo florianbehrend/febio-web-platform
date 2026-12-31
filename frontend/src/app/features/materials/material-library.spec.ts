@@ -288,6 +288,27 @@ describe('MaterialLibrary page', () => {
       );
     });
 
+    it('REQ-GR-083: cancelling an edit after a lost answer reads the list again', async () => {
+      await open([{ ...NBR, version: 7 }]);
+      button(el, 'Edit NBR 70').click();
+      await settle();
+      button(overlay(), 'Save').click();
+      (await sent(`${URL}/${NBR.material_id}`)).flush({}, { status: 502, statusText: 'Bad' });
+      await settle();
+      http.expectNone(URL); // not while the dialog is open
+      button(overlay(), 'Cancel').click();
+      (await sent(URL)).flush([{ ...NBR, version: 8 }]);
+      await settle();
+      button(el, 'Delete NBR 70').click();
+      await settle();
+      button(overlay(), 'Delete').click();
+      const request = await sent(`${URL}/${NBR.material_id}`);
+      expect(request.request.headers.get('If-Match')).toBe('"8"');
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      (await sent(URL)).flush([]);
+      await settle();
+    });
+
     it('REQ-GR-083: a delete right after an edit names the version the edit made', async () => {
       await open([{ ...NBR, version: 7 }]);
       button(el, 'Edit NBR 70').click();
@@ -309,14 +330,9 @@ describe('MaterialLibrary page', () => {
     });
 
     it.each([
-      { by: 'Bert Example', sent: false },
-      { by: 'Carla Example', sent: true },
+      { mine: false, sent: false },
+      { mine: true, sent: true },
     ])('REQ-GR-083: a save after a lost answer reads the version first: %o', async (last) => {
-      const loaded = TestBed.inject(AuthService).loadSession();
-      http.expectOne('/api/v1/auth/session').flush({
-        account: { sign_in_name: 'carla@example.com', display_name: 'Carla Example' },
-      });
-      await loaded;
       await open([{ ...NBR, version: 7 }]);
       button(el, 'Edit NBR 70').click();
       await settle();
@@ -326,7 +342,7 @@ describe('MaterialLibrary page', () => {
       button(overlay(), 'Save').click();
       const read = await sent(`${URL}/${NBR.material_id}`);
       expect(read.request.method).toBe('GET');
-      read.flush({ ...NBR, version: 8, last_changed_by: last.by });
+      read.flush({ ...NBR, version: 8, last_changed_by_me: last.mine });
       if (last.sent) {
         const retry = await sent(`${URL}/${NBR.material_id}`);
         expect(retry.request.headers.get('If-Match')).toBe('"8"');

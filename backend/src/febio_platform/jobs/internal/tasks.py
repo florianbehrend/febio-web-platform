@@ -13,6 +13,8 @@ from typing import Any
 import structlog
 from celery import Task
 from celery.exceptions import SoftTimeLimitExceeded
+from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
+from sqlalchemy.orm import Session
 
 from febio_platform.core.db import session_scope
 from febio_platform.jobs.internal import repository as repo
@@ -52,6 +54,63 @@ def error_code_of(exc: BaseException) -> str:
     return JobErrorCode.JOB_ERROR.value
 
 
+def error_message_of(exc: BaseException) -> str:
+    """The exception's text, or its type name if it has no text that can be stored."""
+    try:
+        text = str(exc)
+    except Exception:
+        text = ""
+    return text if text.strip("\x00") else type(exc).__name__
+
+
+#: SQLSTATE classes that mean the connection is gone: connection exception, and the server
+#: shutting down or starting up.
+_CONNECTION_LOST_STATES = ("08", "57P")
+
+
+def _is_database_unreachable(exc: Exception) -> bool:
+    """Whether the database could not be reached, as opposed to refusing the statement."""
+    if not isinstance(exc, DBAPIError):
+        return False
+    if exc.connection_invalidated:
+        return True
+    state = getattr(exc.orig, "sqlstate", None)
+    if state is None:  # the server sent no answer
+        return isinstance(exc, (OperationalError, InterfaceError))
+    return str(state).startswith(_CONNECTION_LOST_STATES)
+
+
+def _save_outcome(
+    job_id: uuid.UUID, max_runtime_seconds: int, save: Callable[[Session], bool]
+) -> None:
+    """Save a finished handler's outcome; if that fails, fail the job instead (REQ-BF-034).
+
+    Otherwise the job would stay ``running`` until the reconciler reports a false timeout.
+    Only when the database is unreachable is the job left to the reconciler: then nothing can
+    be saved, and a good result must not be recorded as an error.
+    """
+    try:
+        with session_scope() as s:
+            save(s)
+        return
+    except SoftTimeLimitExceeded:
+        code, message = "timeout", _timeout_message(max_runtime_seconds)
+    except Exception as exc:
+        if _is_database_unreachable(exc):
+            raise
+        log.exception("job_outcome_not_saved", job_id=str(job_id))
+        # SQLAlchemy's own text holds the whole statement; the driver's first line says why.
+        cause = exc.orig if isinstance(exc, DBAPIError) and exc.orig is not None else exc
+        reason = error_message_of(cause).splitlines()[0]
+        code, message = "job_error", f"the job's outcome could not be saved: {reason}"
+    with session_scope() as s:
+        repo.mark_failed(s, job_id, code, message)
+
+
+def _timeout_message(max_runtime_seconds: int) -> str:
+    return f"job exceeded its maximum run time of {max_runtime_seconds} s"
+
+
 def execute_handler(job_type: JobType, params: Mapping[str, Any]) -> Mapping[str, Any]:
     """Validate stored params with the type's model and call its handler."""
     return job_type.handler(job_type.params_model.model_validate(params))
@@ -89,16 +148,18 @@ def _run_job(job_id: str, worker_id: str) -> None:
     try:
         result = execute_handler(get_job_type(job.job_type), job.params)
     except SoftTimeLimitExceeded:
-        message = f"job exceeded its maximum run time of {job.max_runtime_seconds} s"
-        with session_scope() as s:
-            repo.mark_failed(s, jid, "timeout", message)
+        message = _timeout_message(job.max_runtime_seconds)
+        _save_outcome(
+            jid, job.max_runtime_seconds, lambda s: repo.mark_failed(s, jid, "timeout", message)
+        )
     except Exception as exc:
         log.exception("job_handler_failed", job_id=job_id)
-        with session_scope() as s:
-            repo.mark_failed(s, jid, error_code_of(exc), str(exc) or type(exc).__name__)
+        code, message = error_code_of(exc), error_message_of(exc)
+        _save_outcome(
+            jid, job.max_runtime_seconds, lambda s: repo.mark_failed(s, jid, code, message)
+        )
     else:
-        with session_scope() as s:
-            repo.mark_succeeded(s, jid, result)
+        _save_outcome(jid, job.max_runtime_seconds, lambda s: repo.mark_succeeded(s, jid, result))
     finally:
         _current_max_runtime.reset(token)
 
@@ -127,7 +188,7 @@ def reconcile_jobs(alive_workers: set[str] | None) -> None:
                     s,
                     job.id,
                     "timeout",
-                    f"job exceeded its maximum run time of {job.max_runtime_seconds} s",
+                    _timeout_message(job.max_runtime_seconds),
                 )
 
 

@@ -21,6 +21,12 @@ a release: [docs/releasing.md](docs/releasing.md).
   (428 without it, 412 for an old one); answers state it as `ETag` and `version` (spec 011,
   REQ-GR-050 to REQ-GR-053).
 
+### Fixed
+
+- A job whose result or error text cannot be stored is reported as failed at once with the
+  reason, instead of staying "running" and then reporting a false timeout (spec 001,
+  REQ-BF-034).
+
 ## [0.1.0] - 2026-12-23
 
 ### Added

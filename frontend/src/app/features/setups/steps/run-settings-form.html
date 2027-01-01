@@ -1,0 +1,29 @@
+<form novalidate aria-label="Change settings" (submit)="submit($event)">
+  @for (row of rows(); track row.name) {
+    <div class="field">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ row.label }}</mat-label>
+        <input
+          matInput
+          [name]="row.name"
+          inputmode="decimal"
+          autocomplete="off"
+          [attr.aria-invalid]="row.error ? 'true' : null"
+          [aria-describedby]="row.id + '-about ' + row.id + '-limits ' + row.id + '-error'"
+          [value]="row.text"
+          (input)="type(row.name, $event)"
+          (blur)="check(row.name)"
+        />
+      </mat-form-field>
+      <p class="about" [id]="row.id + '-about'">{{ row.explanation }}</p>
+      <!-- The message names the limits and takes their line, so the buttons below do not move
+           when a field is left by clicking one of them. -->
+      <p class="limits" [id]="row.id + '-limits'">{{ row.error ? '' : row.limits }}</p>
+      <p class="error" role="alert" [id]="row.id + '-error'">{{ row.error }}</p>
+    </div>
+  }
+  <div class="actions">
+    <button mat-button type="button" (click)="leave.emit()">Leave as it is</button>
+    <button mat-flat-button type="submit">Change settings and run again</button>
+  </div>
+</form>

@@ -1,0 +1,44 @@
+:host {
+  display: block;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+}
+
+mat-form-field {
+  width: min(280px, 100%);
+}
+
+p {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.about,
+.limits {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.error {
+  color: var(--mat-sys-error);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--app-space-2);
+}

@@ -96,13 +96,18 @@ def mark_running(session: Session, job_id: uuid.UUID, worker_id: str) -> bool:
 
 
 def mark_succeeded(session: Session, job_id: uuid.UUID, result: Mapping[str, Any]) -> bool:
-    if len(json.dumps(result, default=str).encode()) > MAX_PAYLOAD_BYTES:
+    """Store the result; raise if it is no JSON object that the database accepts.
+
+    NaN and infinity are refused here because PostgreSQL's ``jsonb`` has no such values.
+    """
+    stored = dict(result)
+    if len(json.dumps(stored, allow_nan=False).encode()) > MAX_PAYLOAD_BYTES:
         return mark_failed(session, job_id, "job_error", "result too large")
     return _transition(
         session,
         job_id,
         "running",
-        {"status": "succeeded", "result": dict(result), "finished_at": func.now()},
+        {"status": "succeeded", "result": stored, "finished_at": func.now()},
     )
 
 
@@ -113,7 +118,9 @@ def mark_failed(
     message: str,
     expected_status: str = "running",
 ) -> bool:
-    truncated = message.encode()[:MAX_PAYLOAD_BYTES].decode(errors="ignore")
+    # PostgreSQL text holds neither null characters nor lone surrogates (REQ-BF-034).
+    storable = message.replace("\x00", "").encode(errors="backslashreplace")
+    truncated = storable[:MAX_PAYLOAD_BYTES].decode(errors="ignore")
     return _transition(
         session,
         job_id,

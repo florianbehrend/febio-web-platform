@@ -111,8 +111,9 @@ a private repository and cannot be made private again).
   `STAGING_URL` are repository variables, because the job-level `if` that skips the workflow
   until the VM exists cannot read environment variables.
 - **Steps**: build and push (R4) → copy `compose.yaml`, `deploy/compose.prod.yaml` and
-  `deploy/Caddyfile` with `scp` to `/opt/febio/` → run `deploy/scripts/deploy.sh <tag>` over
-  SSH → smoke test over HTTPS (R6) → prune package versions.
+  `deploy/Caddyfile` with `scp` to `/opt/febio/` → run
+  `deploy/scripts/deploy.sh <tag> <commit>` over SSH → smoke test over HTTPS (R6) → prune
+  package versions.
 - `deploy.sh` removes old images and checks the free disk space (below), logs in to GHCR,
   pulls, runs
   `docker compose -f compose.yaml -f compose.prod.yaml up -d --wait --remove-orphans`, logs
@@ -123,10 +124,13 @@ only images that a container uses and those of `DEPLOYED_COMMIT` (label
 `org.opencontainers.image.revision`, set by the build). The VM so holds at most the running and
 the new version during a deployment, and the running and the previous one after it. Before, it
 ran at the end and kept images for 7 days: a day with 12 merges filled the 30 GB disk, the pull
-failed, and the script never reached the clean-up that would have helped. If less than 5 GB is
+failed, and the script never reached the clean-up that would have helped. If less than 5 GiB is
 free after the clean-up, the script stops before it changes anything (REQ-DP-054): the backend
-image takes about 2 GB, and the database and the backup need room on the same disk. The disk
-usage is logged first, so the cause is visible in the run without access to the VM.
+image takes about 2 GB, and the database and the backup need room on the same disk. The space is
+measured on `/var/lib`, which holds `/var/lib/docker` and `/var/lib/containerd` on the one disk
+of the VM; if either moves to another disk, the check has to follow it. The commit is a required
+argument, because the clean-up finds the images of the last version by it. The disk usage is
+logged first, so the cause is visible in the run without access to the VM.
 
 **Migrations**: `deploy.sh` first starts `db` alone (`up -d --wait db`; on the first deployment
 of a VM nothing runs yet, and `--no-deps` would not start it), then runs

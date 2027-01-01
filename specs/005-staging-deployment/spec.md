@@ -257,9 +257,10 @@ creates a user account with the account command; the repository's secret scan fi
   the clean-up ran only after a successful deployment and kept every image for 7 days.)
 - **REQ-DP-053**: The staging instance shall keep the structured JSON logs of all services
   (ADR-004) readable by operators on the server.
-- **REQ-DP-054**: If less than 5 GB of disk space is free after the removal of REQ-DP-052, then
+- **REQ-DP-054**: If less than 5 GiB of disk space is free after the removal of REQ-DP-052, then
   the deployment shall stop before it downloads images, leave the running version unchanged, and
-  state how much space is free and how much is needed.
+  state how much space is free and how much is needed. This also applies when the images are
+  already on the server, because the database and the backup need room on the same disk.
 
 **Access and secrets**
 
